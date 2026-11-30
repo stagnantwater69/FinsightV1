@@ -1,9 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Animated, Easing, Platform, useWindowDimensions } from "react-native";
+import { Animated, useWindowDimensions } from "react-native";
+import { DURATION, nativeDriver, SETTLE } from "../lib/motion";
 import { useReducedMotion } from "../lib/useReducedMotion";
-
-/** Fast start, long settle: the same curve the web app's entrances use. */
-const SETTLE = Easing.bezier(0.16, 1, 0.3, 1);
 
 /**
  * The moving part of a bottom sheet or dialog, placed inside the Modal's
@@ -26,9 +24,9 @@ export function RisingSheet({ children, dialog = false }: { children: ReactNode;
     }
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: dialog ? 280 : 360,
+      duration: dialog ? DURATION.ui : DURATION.sheet,
       easing: SETTLE,
-      useNativeDriver: Platform.OS !== "web",
+      useNativeDriver: nativeDriver(),
     });
     animation.start();
     return () => animation.stop();

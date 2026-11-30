@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { T } from "./ui";
+import { ListCardRow, T } from "./ui";
 import { SectionTitle as CoachSectionTitle } from "./CoachKit";
 import { TAP_FLOOR } from "./touchTarget";
 import { useTheme } from "../context/ThemeContext";
@@ -47,7 +47,7 @@ export function SectionTitle({
         icon={icon}
         right={
           action && onAction ? (
-            <Pressable accessibilityRole="link" onPress={onAction} hitSlop={8} style={{ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: 2 }}>
+            <Pressable accessibilityRole="link" onPress={onAction} hitSlop={8} style={({ pressed }) => [{ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: 2 }, { opacity: pressed ? 0.7 : 1 }]}>
               <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.label, color: t.brandText }}>{action}</T>
               <Ionicons name="chevron-forward" size={14} color={t.brandText} />
             </Pressable>
@@ -72,44 +72,25 @@ export function CompactRecords({
 }) {
   const t = useTheme();
   return (
-    <View style={{ borderRadius: radius.lg, backgroundColor: t.surface, borderWidth: 1, borderColor: t.border, overflow: "hidden" }}>
-      {records.map((r, i) => {
+    <View style={{ gap: space.sm }}>
+      {records.map((r) => {
         const sale = r.type === "sales";
         const parts = dateParts(r.date);
         const flagged = r.reviewStatus === "Needs Review" || r.duplicateStatus === "Flagged";
         const meta = `${parts.month} ${parts.day} · ${sale ? "Sales" : categoryName(r.categoryId)}`;
         return (
-          <Pressable
+          <ListCardRow
             key={`${r.type}-${r.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={`${r.description}, ${sale ? "sale" : "expense"} ${formatMoney(r.amount)}, ${meta}${flagged ? ", needs review" : ""}`}
+            // Same arrows as the Records tab: money in up-right, money out down-left.
+            icon={sale ? "arrow-up" : "arrow-down"}
+            rotate="45deg"
+            title={r.description}
+            subtitle={flagged ? <><T variant="caption" style={{ fontFamily: font.sansMedium, color: t.statusText.serious }}>Needs review</T>{` · ${meta}`}</> : meta}
+            amount={`${sale ? "+" : "−"}${formatMoney(r.amount, { bare: true, decimals: "auto" })}`}
+            amountColor={sale ? t.brandText : t.textPrimary}
+            accessibilityLabel={`${r.description}, ${sale ? "sale" : "expense"} ${formatMoney(r.amount, { decimals: "auto" })}, ${meta}${flagged ? ", needs review" : ""}`}
             onPress={() => onOpen(r)}
-            style={({ pressed }) => ({
-              minHeight: 60,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: space.md,
-              paddingHorizontal: space.md,
-              paddingVertical: space.sm,
-              backgroundColor: pressed ? t.surfaceMuted : "transparent",
-              borderTopWidth: i === 0 ? 0 : 1,
-              borderTopColor: t.border,
-            })}
-          >
-            <View style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center" }}>
-              <Ionicons name={sale ? "arrow-down" : "arrow-up"} size={16} color={t.textMuted} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <T numberOfLines={1} style={{ fontFamily: font.sansMedium, fontSize: typeScale.bodySm, color: t.textPrimary }}>{r.description}</T>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
-                {flagged ? <Ionicons name="flag" size={11} color={t.statusText.serious} /> : null}
-                <T numberOfLines={1} variant="caption" style={{ flexShrink: 1 }}>{meta}</T>
-              </View>
-            </View>
-            <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.bodySm, color: sale ? t.brandText : t.textPrimary }}>
-              {`${sale ? "+" : "−"}${formatMoney(r.amount, { bare: true })}`}
-            </T>
-          </Pressable>
+          />
         );
       })}
     </View>

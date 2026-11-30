@@ -1,4 +1,4 @@
-import { formatMoney } from "./money";
+import { formatMoney, roundMoneyToCentavos } from "./money";
 import { monthLabel } from "./reportingPeriod";
 import { addDays } from "./paymentCalendar";
 import type {
@@ -7,6 +7,14 @@ import type {
   RecoveryInsight,
   RecoveryReportingPeriod,
 } from "./types";
+
+/** Whole-number share of a checkpoint target; a near miss or near pass never reads as exactly "100". Same rule as web. */
+export function checkpointPercentText(percent: number): string {
+  const whole = Math.round(percent);
+  if (whole === 100 && percent < 100) return "<100";
+  if (whole === 100 && percent > 100) return ">100";
+  return String(whole);
+}
 
 export function recoveryPeriodLabel(period: RecoveryReportingPeriod): string {
   if (period.kind === "week") return "This week";
@@ -194,12 +202,12 @@ export function recoveryHighlights(rows: readonly DailyCoverageRow[]): RecoveryH
 
 /** Share of today's target recorded so far, 0..∞ (it can pass 100). */
 export function todayPercent(data: Pick<RecoveryInsight, "todaysSales" | "todaysTarget">): number {
-  if (data.todaysTarget > 0) return (data.todaysSales / data.todaysTarget) * 100;
+  if (data.todaysTarget > 0) return (roundMoneyToCentavos(data.todaysSales) / roundMoneyToCentavos(data.todaysTarget)) * 100;
   return data.todaysSales > 0 ? 100 : 0;
 }
 
 export function recoveryAskQuestion(period: RecoveryReportingPeriod): string {
-  const variance = period.paceVarianceAmount;
+  const variance = roundMoneyToCentavos(period.paceVarianceAmount);
   const position = variance < 0 ? "behind" : variance > 0 ? "ahead of" : "on";
   return `Why are my recorded sales ${formatMoney(Math.abs(variance))} ${position} pace ${recoveryPeriodPhrase(period)}, and what should I review?`;
 }

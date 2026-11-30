@@ -49,6 +49,18 @@ describe("expense summary figures", () => {
     expect(s.fundsShare).toBe(25);
   });
 
+  it("treats a summed-total residue as no change, not a rise", () => {
+    const residue = {
+      ...week,
+      totals: { current: 0.1 + 0.2, previous: 0.3 },
+      categoryTrends: [trend("Food", 0.1 + 0.2, 0.3)],
+    };
+    const s = expenseSummaryFigures(residue, null);
+    expect(s.periodDelta).toBe(0);
+    expect(s.biggestIncrease).toBeNull();
+    expect(expenseSummaryPoints(s, ctx).some((p) => p.kind === "total" || p.kind === "increase")).toBe(false);
+  });
+
   it("has no funds share without a positive balance, and none for All time", () => {
     expect(expenseSummaryFigures(week, null).fundsShare).toBeNull();
     expect(expenseSummaryFigures(week, 0).fundsShare).toBeNull();
@@ -78,6 +90,13 @@ describe("expense summary points", () => {
   it("drops comparison points for All time", () => {
     const points = expenseSummaryPoints(expenseSummaryFigures(week, null), { ...ctx, allTime: true, comparedWith: null });
     expect(points.map((p) => p.kind)).toEqual(["top"]);
+  });
+
+  it("has no biggest rise when the earlier period had no spending", () => {
+    const empty = { ...week, totals: { current: 1000, previous: 0 }, categoryTrends: [trend("Ingredients", 700, 0), trend("Rent", 300, 0)] };
+    const figures = expenseSummaryFigures(empty, null);
+    expect(expenseSummaryPoints(figures, ctx).map((p) => p.kind)).not.toContain("increase");
+    expect(expenseSummaryQuestions(figures, ctx)[0]?.label).toBe("Why is Ingredients highest?");
   });
 
   it("offers questions that name the figures on screen", () => {

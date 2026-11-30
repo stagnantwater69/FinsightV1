@@ -4,12 +4,13 @@ import { ActivityIndicator, Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as haptics from "../lib/haptics";
 import { Button, Callout, Card, ErrorNote, SelectChip, T } from "./ui";
+import { cardSurface } from "../theme/card";
 import { TAP_FLOOR } from "./touchTarget";
 import { ExpenseActionButton } from "./ExpenseActionButton";
 import { api, errorMessage } from "../lib/api";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
-import { formatMoney } from "../lib/money";
+import { formatMoney, roundMoneyToCentavos } from "../lib/money";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum } from "./ChartInteraction";
 import type {
   ReductionOpportunity,
@@ -156,7 +157,7 @@ function OpportunityCard({
   const evidence = opportunity.evidence;
   const previous = evidence.previousAmount;
   const maximum = Math.max(evidence.currentAmount, previous ?? 0, 1);
-  const change = previous === null ? null : evidence.currentAmount - previous;
+  const change = previous === null ? null : roundMoneyToCentavos(evidence.currentAmount - previous);
   const changeLabel = previous === null || evidence.changePercent === null
     ? "No earlier comparison"
     : change === 0 ? "0% · unchanged" : `${Math.abs(evidence.changePercent).toFixed(1)}% ${change! > 0 ? "higher" : "lower"}`;
@@ -198,10 +199,10 @@ function OpportunityCard({
      * Now the category is the card's title and this period's amount sits
      * beside it, so the pair is read as one line: what, and how much.
      */
-    <View style={{ borderWidth: 1, borderColor: t.border, borderRadius: radius.lg, backgroundColor: t.surface, padding: space.lg, gap: space.md }}>
+    <View style={{ ...cardSurface(t), padding: space.xl, gap: space.md }}>
       <View style={{ gap: space.xs }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs }}>
-          <T accessibilityRole="header" style={{ flexShrink: 1, fontSize: typeScale.subpageTitle, fontFamily: font.sansSemibold, color: t.brandHeading }}>{opportunity.categoryName}</T>
+          <T accessibilityRole="header" style={{ flexShrink: 1, fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.brandHeading }}>{opportunity.categoryName}</T>
           <View style={{ alignItems: "flex-end" }}>
             <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.title, color: t.textPrimary, fontVariant: ["tabular-nums"] }}>{formatMoney(evidence.currentAmount, { decimals: true })}</T>
             <T variant="caption">This period</T>
@@ -265,7 +266,7 @@ function OpportunityCard({
         accessibilityState={{ expanded: showDetails }}
         accessibilityLabel={showDetails ? `Hide details for ${opportunity.categoryName}` : `Details for ${opportunity.categoryName}`}
         onPress={() => setShowDetails((value) => !value)}
-        style={{ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, borderTopWidth: 1, borderTopColor: t.border, paddingTop: space.md }}
+        style={({ pressed }) => [{ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, borderTopWidth: 1, borderTopColor: t.border, paddingTop: space.md }, { opacity: pressed ? 0.7 : 1 }]}
       >
         <T style={{ color: t.brandText, flex: 1, fontFamily: font.sansSemibold }}>{showDetails ? "Hide details" : "Why this was highlighted"}</T>
         <Ionicons name={showDetails ? "chevron-up" : "chevron-down"} size={18} color={t.brandText} />
@@ -340,7 +341,7 @@ export function ReductionOpportunitiesSection({
   return (
     <View>
       <View style={{ marginBottom: space.sm }}>
-        <SectionTitle eyebrow="Reduction opportunities" question="Where can I save?" icon="bulb-outline" />
+        <SectionTitle question="Where can I save?" icon="bulb-outline" />
       </View>
 
       {error ? (

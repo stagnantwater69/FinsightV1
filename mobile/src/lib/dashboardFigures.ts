@@ -1,3 +1,4 @@
+import { roundMoneyToCentavos } from "./money";
 import { formatDayRange } from "./reportingPeriod";
 import type { DashboardPeriodComparison, RecurringSchedule } from "./types";
 
@@ -31,7 +32,7 @@ export function summaryDelta(
   if (!comparison) return null;
   return {
     percent: comparison[figure].changePercent,
-    amount: comparison[figure].changeAmount,
+    amount: roundMoneyToCentavos(comparison[figure].changeAmount),
     against: previousPeriodCaption(comparison),
     upIsBad: figure === "expenses",
   };
@@ -68,6 +69,11 @@ export function upcomingSchedules(schedules: readonly RecurringSchedule[], limit
     .filter((schedule) => schedule.isActive)
     .sort((a, b) => DUE_ORDER[a.dueState] - DUE_ORDER[b.dueState] || a.nextDueDate.localeCompare(b.nextDueDate))
     .slice(0, limit);
+}
+
+/** The change, or null when there was no earlier figure to compare with: "New" against nothing tells the owner nothing. */
+export function comparableDelta(delta: SummaryDelta | null): SummaryDelta | null {
+  return delta && (delta.percent !== null || delta.amount === 0) ? delta : null;
 }
 
 /** The pill form of a change: "▲ 15%", "▼ 3%", "New", "0%". The period it is against is said once, elsewhere. */

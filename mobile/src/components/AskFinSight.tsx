@@ -25,7 +25,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
  */
 const SHEET_HEIGHT = Math.round(Dimensions.get("window").height * 0.88);
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Callout, ErrorNote, T } from "./ui";
+import { Button, Callout, ErrorNote, RowIcon, ScreenGlow, T } from "./ui";
+import { cardSurface, listCard } from "../theme/card";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChatHistoryPanel } from "./ChatHistoryPanel";
 import { ChatMarkdown, ChatReplyExtras } from "./ChatReply";
@@ -34,6 +35,7 @@ import { useAiChat } from "../context/AiChatContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import * as haptics from "../lib/haptics";
 import { formatMoney } from "../lib/money";
+import { DURATION, SETTLE } from "../lib/motion";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { shadowStyle } from "../theme/shadow";
@@ -158,7 +160,8 @@ export function AskFinSight({
         Animated.timing(translateY, {
           toValue: settled,
           duration: to === "open" ? 260 : 200,
-          easing: to === "open" ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+          // Opening settles; closing accelerates away, since the owner already decided.
+          easing: to === "open" ? SETTLE : Easing.in(Easing.cubic),
           useNativeDriver: Platform.OS !== "web",
         }),
         Animated.timing(backdrop, {
@@ -418,7 +421,9 @@ export function AskFinSight({
           transform: [{ translateY }],
         }}
       >
-        <View style={{ backgroundColor: paper[50], paddingHorizontal: space.lg, paddingBottom: space.md, borderBottomWidth: 1, borderBottomColor: t.border }}>
+        {/* Same light behind the sheet as behind every tab, so the chat reads as part of the app. */}
+        <ScreenGlow mode={t.mode} />
+        <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md, borderBottomWidth: 1, borderBottomColor: t.border }}>
           {/*
             The drag handle, and the ONLY part that responds to a drag. Putting
             the pan responder on the whole sheet would make it fight the
@@ -434,7 +439,7 @@ export function AskFinSight({
             <View style={{ flex: 1, marginLeft: space.sm }}>
               <T
                 accessibilityRole="header"
-                style={{ color: t.textPrimary, fontFamily: font.sansSemibold, fontSize: typeScale.title }}
+                style={{ color: t.textPrimary, fontFamily: font.displayBold, fontSize: typeScale.title, letterSpacing: -0.2 }}
               >
                 {historyOpen ? "Chat history" : "Ask FinSight"}
               </T>
@@ -516,7 +521,7 @@ export function AskFinSight({
                       {/* Fin at full size once, for the "ready to listen" moment. */}
                       <View style={{ alignItems: "center", gap: space.md, paddingTop: space.md }}>
                         <FinAvatar size={88} />
-                        <T accessibilityRole="header" style={{ fontFamily: font.sansSemibold, fontSize: typeScale.titleLg, lineHeight: 32, color: t.textPrimary, textAlign: "center" }}>
+                        <T accessibilityRole="header" style={{ fontFamily: font.displayBold, fontSize: typeScale.titleLg, lineHeight: 32, letterSpacing: -0.4, color: t.textPrimary, textAlign: "center" }}>
                           Make sense of your numbers.
                         </T>
                         <T style={{ color: t.textSecondary, textAlign: "center" }}>Ask about your records, a planned expense or your recovery target.</T>
@@ -532,24 +537,19 @@ export function AskFinSight({
                             disabled={chat.sending}
                             accessibilityState={{ disabled: chat.sending }}
                             onPress={() => startStarter(starter.module, starter.question)}
+                            // The tabs' list card, so a starter looks like the records it asks about.
                             style={({ pressed }) => ({
+                              ...listCard(t),
                               minHeight: 64,
                               flexDirection: "row",
                               alignItems: "center",
                               gap: space.md,
-                              paddingHorizontal: space.md,
-                              paddingVertical: space.sm,
-                              borderWidth: 1,
-                              borderColor: t.border,
-                              borderRadius: radius.lg,
-                              backgroundColor: pressed ? t.surfaceMuted : t.surface,
+                              transform: [{ scale: pressed ? 0.98 : 1 }],
                             })}
                           >
-                            <View style={{ width: 38, height: 38, alignItems: "center", justifyContent: "center" }}>
-                              <Ionicons name={starter.icon} size={20} color={t.textMuted} />
-                            </View>
-                            <View style={{ flex: 1, gap: space.xs }}>
-                              <T style={{ fontFamily: font.sansMedium, color: t.textPrimary }}>{starter.question}</T>
+                            <RowIcon name={starter.icon} />
+                            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                              <T style={{ fontFamily: font.sansSemibold, color: t.textPrimary }}>{starter.question}</T>
                               <T variant="caption">{starter.module}</T>
                             </View>
                             {/* The composer's send mark: pressing this asks it. */}
@@ -606,7 +606,7 @@ export function AskFinSight({
                   {chat.sending ? (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
                       <FinAvatar size={28} thinking />
-                      <View style={{ paddingHorizontal: space.md, paddingVertical: space.sm, borderWidth: 1, borderColor: t.border, borderRadius: radius.lg, borderTopLeftRadius: space.xs, backgroundColor: t.surface }}>
+                      <View style={{ ...cardSurface(t, radius.lg), paddingHorizontal: space.md, paddingVertical: space.sm, borderTopLeftRadius: space.xs }}>
                         <T variant="caption" accessibilityLiveRegion="polite" style={{ color: t.textSecondary }}>Working from your records…</T>
                       </View>
                     </View>
@@ -647,7 +647,7 @@ export function AskFinSight({
                         disabled={chat.sending}
                         accessibilityState={{ disabled: chat.sending }}
                         onPress={() => void submit(failedSend.question, true)}
-                        style={({ pressed }) => ({ minHeight: TAP_FLOOR, alignSelf: "flex-start", justifyContent: "center", paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: pressed ? t.brandFillPressed : t.brandFill })}
+                        style={({ pressed }) => ({ minHeight: TAP_FLOOR, alignSelf: "flex-start", justifyContent: "center", paddingHorizontal: space.lg, borderRadius: radius.full, backgroundColor: pressed ? t.brandFillPressed : t.brandFill })}
                       >
                         <T style={{ color: t.onBrandFill, fontFamily: font.sansSemibold }}>Retry question</T>
                       </Pressable>
@@ -736,7 +736,6 @@ export function AskFinSight({
               // clearing it as well left a band of empty space above the keys.
               paddingTop: space.xs,
               paddingBottom: space.md + (inputFocused ? 0 : insets.bottom),
-              backgroundColor: paper[50],
             }}
           >
             {/*
@@ -760,32 +759,31 @@ export function AskFinSight({
                       haptics.tapped();
                       void submit(question);
                     }}
+                    // The tabs' unselected filter pill.
                     style={({ pressed }) => ({
                       minHeight: TAP_FLOOR,
                       justifyContent: "center",
                       paddingHorizontal: space.lg,
-                      borderRadius: 999,
+                      borderRadius: radius.full,
                       borderWidth: 1,
-                      borderColor: t.brandBorder,
-                      backgroundColor: pressed ? t.surfaceMuted : t.surface,
+                      borderColor: t.border,
+                      backgroundColor: t.surface,
+                      opacity: pressed ? 0.85 : 1,
                     })}
                   >
-                    <T style={{ color: t.brandText, fontFamily: font.sansMedium, fontSize: typeScale.label }}>{question}</T>
+                    <T style={{ color: t.textPrimary, fontFamily: font.sansMedium, fontSize: typeScale.bodySm }}>{question}</T>
                   </Pressable>
                 ))}
               </ScrollView>
             ) : null}
             <View style={{
+              // A card like the tabs' cards: the box is the one place the owner acts.
+              ...cardSurface(t, radius.xl),
               flexDirection: "row",
               alignItems: "flex-end",
               gap: space.xs,
               padding: space.xs,
-              borderWidth: 1,
-              borderColor: inputFocused ? t.brandText : t.ink[400],
-              borderRadius: radius.xl,
-              backgroundColor: t.surface,
-              // Lifted off the sheet: the box is the one place the owner acts.
-              ...shadowStyle({ color: t.shadow, offsetY: 6, opacity: 0.1 * t.shadowStrength, blurRadius: 16, elevation: 4 }),
+              borderColor: inputFocused ? t.brandText : t.cardEdge,
             }}>
             <TextInput
               nativeID={composerInputId}
@@ -834,7 +832,7 @@ export function AskFinSight({
                 alignSelf: "center",
                 alignItems: "center",
                 justifyContent: "center",
-                borderRadius: radius.md,
+                borderRadius: radius.full,
                 backgroundColor: !chat.input.trim() || chat.sending ? t.surfaceMuted : pressed ? t.ACCENT.fillStrong : t.ACCENT.fill,
               })}
             >
@@ -937,7 +935,7 @@ function Reveal({ animate, children }: { animate: boolean; children: React.React
   const progress = useRef(new Animated.Value(animate && !reduceMotion ? 0 : 1)).current;
   useEffect(() => {
     if (!animate || reduceMotion) return;
-    Animated.timing(progress, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== "web" }).start();
+    Animated.timing(progress, { toValue: 1, duration: DURATION.ui, easing: SETTLE, useNativeDriver: Platform.OS !== "web" }).start();
     // Mount-only: an answer animates once, when it first appears.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

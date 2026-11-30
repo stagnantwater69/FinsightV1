@@ -1,4 +1,4 @@
-import { formatMoney } from "./money";
+import { formatMoney, roundMoneyToCentavos } from "./money";
 import type { CategoryTrend, ExpenseBehavior } from "./types";
 
 export interface CategoryFigure {
@@ -25,7 +25,7 @@ export interface ExpenseSummaryFigures {
 }
 
 function changeOf(trend: CategoryTrend): number {
-  return trend.change ?? trend.current - trend.previous;
+  return roundMoneyToCentavos(trend.change ?? trend.current - trend.previous);
 }
 
 function figure(trend: CategoryTrend): CategoryFigure {
@@ -41,7 +41,7 @@ export function expenseSummaryFigures(
   const top = [...spending].sort((a, b) => b.current - a.current)[0] ?? null;
   // Ranked by peso movement: a 300% rise on a PHP 200 category is noise.
   const risen = data.categoryTrends.filter((t) => changeOf(t) > 0).sort((a, b) => changeOf(b) - changeOf(a));
-  const periodDelta = total - data.totals.previous;
+  const periodDelta = roundMoneyToCentavos(total - data.totals.previous);
   const monthsCovered = data.dailyBucket === "month" ? (data.dailyTotals ?? []).length : 0;
   return {
     total,
@@ -90,6 +90,11 @@ export interface SummaryContext {
   unusualCount: number;
 }
 
+/** A "biggest rise" only means something against an earlier period that had spending. */
+function hasRise(summary: ExpenseSummaryFigures, ctx: SummaryContext): summary is ExpenseSummaryFigures & { biggestIncrease: CategoryFigure } {
+  return summary.biggestIncrease !== null && summary.periodPercent !== null && !ctx.allTime && ctx.comparedWith !== null;
+}
+
 /**
  * The page's plain-language reading, composed from the figures above it,
  * never generated. Each point is one line the owner can check against a tile.
@@ -108,7 +113,7 @@ export function expenseSummaryPoints(summary: ExpenseSummaryFigures, ctx: Summar
       ],
     });
   }
-  if (summary.biggestIncrease && !ctx.allTime && ctx.comparedWith) {
+  if (hasRise(summary, ctx)) {
     points.push({
       kind: "increase",
       segments: [
@@ -160,7 +165,7 @@ export interface SummaryQuestion {
 /** Questions that open Ask FinSight with the text typed in. Nothing is sent for the owner. */
 export function expenseSummaryQuestions(summary: ExpenseSummaryFigures, ctx: SummaryContext): SummaryQuestion[] {
   const questions: SummaryQuestion[] = [];
-  if (summary.biggestIncrease && !ctx.allTime && ctx.comparedWith) {
+  if (hasRise(summary, ctx)) {
     questions.push({
       label: `Why did ${summary.biggestIncrease.categoryName} rise?`,
       question: `Why did ${summary.biggestIncrease.categoryName} increase by ${formatMoney(summary.biggestIncrease.change)} compared with ${ctx.comparedWith}?`,

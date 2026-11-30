@@ -54,8 +54,8 @@ describe('RecordCard exact peso amounts', () => {
     { type: 'expense', amount: 250.01, printed: 'PHP 250.01', kind: 'expense, Stock' },
     { type: 'expense', amount: 1234.56, printed: 'PHP 1,234.56', kind: 'expense, Stock' },
     { type: 'sales', amount: 0.09, printed: 'PHP 0.09', kind: 'sales' },
-    { type: 'sales', amount: 250, printed: 'PHP 250.00', kind: 'sales' },
-  ] as const)('shows and speaks $printed for $type without rounding away cents', async ({ type, amount, printed, kind }) => {
+    { type: 'sales', amount: 250, printed: 'PHP 250', kind: 'sales' },
+  ] as const)('shows and speaks $printed for $type, with cents only when there are some', async ({ type, amount, printed, kind }) => {
     const { screen, onPress, onDelete, onResolve } = await mount(record(type, amount));
     expect(screen.getByText(printed)).toBeTruthy();
     const card = screen.getByRole('button', {

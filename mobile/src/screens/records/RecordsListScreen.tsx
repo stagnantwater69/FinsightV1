@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openReviewTab } from "../../lib/flaggedRecordsNavigation";
 import { CONTENT_WIDTH } from "../../components/ContentScrollView";
+import { barAreaHeight } from "../../components/floatingTabBarLayout";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState,
   Alert as RNAlert,
@@ -16,7 +18,8 @@ import {
 // scroll stalls. Its RefreshControl keeps pull-to-refresh in that arbitration.
 import { FlatList, RefreshControl } from "react-native-gesture-handler";
 import { useFocusEffect } from "@react-navigation/native";
-import { Button, Callout, EmptyState, ErrorNote, Screen, T } from "../../components/ui";
+import { Button, Callout, CardWash, EmptyState, ErrorNote, FilterPills, Screen, T } from "../../components/ui";
+import { cardSurface } from "../../theme/card";
 import { RecordExportSheet } from "../../components/RecordExportSheet";
 import { businessToday } from "../../lib/businessDate";
 import { FutureDatedNotice } from "../../components/FutureDatedNotice";
@@ -33,18 +36,22 @@ import {
 import { useDebounced } from "../../lib/useDebounced";
 import { takeFlash } from "../../lib/flash";
 import { SkeletonList } from "../../components/Skeleton";
+import { Reveal } from "../../components/Reveal";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as haptics from "../../lib/haptics";
 import { recordUpdatePath } from "../../lib/recordUpdate";
 import { TAP, font, radius, space, typeScale } from "../../theme/tokens";
 import { useTheme } from "../../context/ThemeContext";
 import { RECORD_SOURCE_LABELS, type RecordItem, type RecordSource } from "../../lib/types";
+import { placeSavedRecord, takeSavedRecord, type SavedRecord } from "../../lib/savedRecordHandoff";
 import { RecordCard, type RecordCardPosition } from "./RecordCard";
+import { claimNextBatch } from "../../lib/loadMoreGuard";
 import { NumberedPagination } from "../../components/NumberedPagination";
 import { RecordFilterSheet } from "./RecordFilterSheet";
 import { TAP_FLOOR } from "../../components/touchTarget";
 import { SOURCE_TILES } from "./recordSources";
 import { Mascot } from "../../components/MascotState";
+import { plural } from "../../lib/text";
 import { useInsight } from "../../lib/useInsight";
 import { useCursorCollection } from "../../lib/useCursorCollection";
 import type { ImportBatchPage } from "../../lib/types";
@@ -99,11 +106,12 @@ function dayHeading(date: string): string {
 
 /** One shared empty page, so "no records yet" keeps the same identity between renders. */
 const NO_RECORDS: RecordItem[] = [];
+const PAGE_SIZE = 10;
 
 export function RecordsScreen({ navigation, route }: RecordsScreenProps<"RecordsList">) {
   const t = useTheme();
-  const { width, fontScale } = useWindowDimensions();
-  const stackedFilters = width < 360 || fontScale > 1.2;
+  const { fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { brand, ink } = t;
   const { selected, categories } = useBusinessProfiles();
   // Only the headline number for the review banner; a failure just hides it.
@@ -117,8 +125,10 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   selectedBusinessProfileIdRef.current = selected?.id ?? null;
   const [records, setRecords] = useState<RecordItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [pageIndex, setPageIndex] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  // The cursor already asked for at the end of the list; see claimNextBatch.
+  const claimedCursor = useRef<string | null>(null);
+  const [pageIndex, setPageIndex] = useState(0);
   // The cursor whose batch failed to load. Pauses the automatic fetch so a
   // dead connection is not retried in a loop; "Try again" clears it.
   const [failedCursor, setFailedCursor] = useState<string | null>(null);
@@ -172,6 +182,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
    * there is one place a confirmation can appear and one rule for how long.
    */
   const [notice, setNotice] = useState<string | null>(null);
+  // The notice whose 4s are up and is fading out; cleared when a new one arrives.
+  const [leavingNotice, setLeavingNotice] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   /**
@@ -251,18 +263,30 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   const loadedRecords = currentPage?.items ?? NO_RECORDS;
   const loadedRecordsRef = useRef<RecordItem[]>(loadedRecords);
   loadedRecordsRef.current = loadedRecords;
-  const loadedPageCount = Math.max(1, Math.ceil(loadedRecords.length / 10));
+  const visibleNextCursor = currentPage?.nextCursor ?? null;
+  const visibleLoadedAt = loadedIdentity === currentIdentity ? loadedAt : cachedCurrent?.updatedAt ?? null;
+  // A record just saved from an add form, shown in place until a page loaded
+  // after the save arrives. Only on the unfiltered list (or its own type chip):
+  // matching a search or filter here would be the server's job done twice.
+  const [justSaved, setJustSaved] = useState<SavedRecord | null>(null);
+  const showsSaved = justSaved !== null
+    && justSaved.record.businessProfileId === selected?.id
+    && (type === "all" || type === justSaved.record.type)
+    && !searchTerm && categoryId == null && !source && !isCompleteDate(dateFrom) && !isCompleteDate(dateTo)
+    && (visibleLoadedAt === null || visibleLoadedAt < justSaved.at);
+  // Every loaded batch, in one continuous list; the next batch loads as the end comes into view.
+  const listedRecords = (showsSaved && placeSavedRecord(loadedRecords, justSaved.record, visibleNextCursor !== null)) || loadedRecords;
+  // Ten records a page, numbered; reaching the last loaded page fetches the next batch.
+  const loadedPageCount = Math.max(1, Math.ceil(listedRecords.length / PAGE_SIZE));
   const visiblePageIndex = Math.min(pageIndex, loadedPageCount - 1);
-  // Memoised: it is the list's data and extraData, so a fresh slice re-rendered
-  // every swipeable card on each keystroke, load flag and clock tick.
+  // Memoised: it is the list's data and extraData, so a fresh slice would
+  // re-render every card on each keystroke, load flag and clock tick.
   const visibleRecords = useMemo(
-    () => loadedRecords.slice(visiblePageIndex * 10, (visiblePageIndex + 1) * 10),
-    [loadedRecords, visiblePageIndex],
+    () => listedRecords.slice(visiblePageIndex * PAGE_SIZE, (visiblePageIndex + 1) * PAGE_SIZE),
+    [listedRecords, visiblePageIndex],
   );
   const visibleRecordsRef = useRef<RecordItem[]>(visibleRecords);
   visibleRecordsRef.current = visibleRecords;
-  const visibleNextCursor = currentPage?.nextCursor ?? null;
-  const visibleLoadedAt = loadedIdentity === currentIdentity ? loadedAt : cachedCurrent?.updatedAt ?? null;
   const visibleLoadFailure = loadFailureIdentity === currentIdentity ? loadFailure : null;
   const switchingQuery = !currentPage && loadedIdentity !== currentIdentity;
 
@@ -301,9 +325,14 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           const changedQuery = firstSnapshot.current?.identity !== identity;
           firstSnapshot.current = { identity, data: page };
           consumedCursors.current = new Set();
+          claimedCursor.current = null;
           setRecords(items);
           setNextCursor(page.nextCursor);
-          setPageIndex((current) => changedQuery ? 0 : Math.min(current, Math.max(0, Math.ceil(items.length / 10) - 1)));
+          // A new search or filter starts at the top of its results.
+          if (changedQuery) {
+            setPageIndex(0);
+            scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
+          }
         }
         setLoadedIdentity(identity);
         setLoadedAt(updatedAt);
@@ -351,16 +380,20 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
     setPageIndex((current) => Math.min(current, loadedPageCount - 1));
   }, [loadedPageCount]);
 
-  // Same as the web table: reaching the last loaded page fetches the next
-  // batch. Not while another read is in flight (the cursor may belong to
-  // results being replaced), nor after a failed batch.
-  const onLastLoadedPage = loadedRecords.length > 0 && visiblePageIndex === loadedPageCount - 1;
+  // Reaching the last loaded page fetches the next batch, once per cursor. Not
+  // while another read is in flight (the cursor may belong to results being
+  // replaced), nor after a failed batch: that waits for "Try again".
   const readInFlight = loading || loadingMore || refreshing || revalidating || switchingQuery;
+  const onLastLoadedPage = loadedRecords.length > 0 && visiblePageIndex === loadedPageCount - 1;
   useEffect(() => {
-    if (onLastLoadedPage && visibleNextCursor && !readInFlight && failedCursor !== visibleNextCursor) {
-      void load(false, visibleNextCursor, true);
-    }
-  }, [onLastLoadedPage, visibleNextCursor, readInFlight, failedCursor, load]);
+    if (!onLastLoadedPage || failedCursor === visibleNextCursor) return;
+    if (claimNextBatch(claimedCursor, visibleNextCursor, readInFlight)) void load(false, visibleNextCursor, true);
+  }, [onLastLoadedPage, failedCursor, visibleNextCursor, readInFlight, load]);
+
+  const changePage = (targetPage: number) => {
+    setPageIndex(Math.max(0, Math.min(targetPage, loadedPageCount - 1)));
+    scrollRef.current?.scrollToOffset({ offset: 0, animated: true });
+  };
 
   const activeFilters =
     (categoryId !== null ? 1 : 0) +
@@ -414,6 +447,14 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
 
   useFocusEffect(
     useCallback(() => {
+      if (!selected) return;
+      const handed = takeSavedRecord(selected.id);
+      if (handed) setJustSaved(handed);
+    }, [selected]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
       focused.current = true;
       void load();
       return () => {
@@ -444,6 +485,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           requestVersion.current += 1;
           setRecords([]);
           setNextCursor(null);
+          claimedCursor.current = null;
           setPageIndex(0);
           firstSnapshot.current = null;
           consumedCursors.current = new Set();
@@ -532,7 +574,10 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   useFocusEffect(
     useCallback(() => {
       const handed = takeFlash();
-      if (handed) setNotice(handed);
+      if (handed) {
+        setLeavingNotice(null);
+        setNotice(handed);
+      }
       return () => setNotice(null);
     }, []),
   );
@@ -542,7 +587,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   // that has gone away.
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 4000);
+    const timer = setTimeout(() => setLeavingNotice(notice), 4000);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -627,6 +672,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
     () => new Map(categories.map((category) => [category.id, category.name])),
     [categories],
   );
+  const openRecord = useCallback((record: RecordItem) => navigation.navigate("EditRecord", { record }), [navigation]);
+  const justSavedKey = justSaved?.record;
   const renderRecord = useCallback<ListRenderItem<RecordItem>>(
     ({ item, index }) => {
       const dayKey = item.date.slice(0, 10);
@@ -642,28 +689,27 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
             style={{
               marginTop: index === 0 ? 0 : space.xl,
               marginBottom: space.sm,
-              fontSize: typeScale.caption,
-              fontFamily: font.sansSemibold,
+              fontSize: typeScale.label,
+              fontFamily: font.sansMedium,
               color: t.textMuted,
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
             }}
           >
             {dayHeading(item.date)}
           </T>
         ) : null}
-        <RecordCard
-          r={item}
+        <RecordRow
+          item={item}
           categoryName={categoryNames.get(item.categoryId ?? -1) ?? "—"}
-          onPress={() => navigation.navigate("EditRecord", { record: item })}
-          onDelete={() => confirmDelete(item)}
-          onResolve={() => resolve(item)}
+          onOpen={openRecord}
+          onDelete={confirmDelete}
+          onResolve={resolve}
           position={position}
+          highlight={item.id === justSavedKey?.id && item.type === justSavedKey.type}
         />
         </>
       );
     },
-    [categoryNames, confirmDelete, navigation, resolve, t],
+    [categoryNames, confirmDelete, openRecord, resolve, t, justSavedKey],
   );
 
   if (!selected) {
@@ -691,16 +737,12 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
     subject: "your records",
   });
 
-  function changePage(targetPage: number) {
-    setPageIndex(Math.max(0, Math.min(targetPage, loadedPageCount - 1)));
-    scrollRef.current?.scrollToOffset({ offset: 0, animated: true });
-  }
-
   return (
     <Screen safeTop>
       <FlatList<RecordItem>
         style={{ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center" }}
         ref={scrollRef}
+        testID="records-list"
         data={visibleRecords}
         renderItem={renderRecord}
         // Each row reads its neighbours (day header above it, group edges
@@ -712,7 +754,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         windowSize={7}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ padding: space.lg, paddingTop: space.md, paddingBottom: space.xxl * 2 }}
+        contentContainerStyle={{ padding: space.lg, paddingTop: space.md, paddingBottom: space.xxl * 2 + barAreaHeight(insets.bottom, fontScale) }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -722,7 +764,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         }
         ListHeaderComponent={
           <>
-        <T accessibilityRole="header" variant="title" numberOfLines={2} style={{ fontFamily: font.display, fontSize: typeScale.titleLg, marginBottom: space.lg }}>
+        <T accessibilityRole="header" variant="title" numberOfLines={2} style={{ fontFamily: font.display, fontSize: typeScale.subpageTitle, lineHeight: 29, marginBottom: space.lg }}>
           Records
         </T>
 
@@ -747,30 +789,29 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
               paddingVertical: space.sm,
               paddingRight: space.md,
               paddingLeft: space.sm,
-              borderRadius: 20,
-              borderWidth: 1,
-              borderColor: t.accent[100],
-              backgroundColor: pressed ? t.accent[100] : t.ACCENT.surface,
+              ...cardSurface(t),
+              opacity: pressed ? 0.85 : 1,
             })}
           >
+            <CardWash />
             <Mascot state="possibleDuplicate" size={52} />
             <View style={{ flex: 1 }}>
               <T style={{ fontSize: typeScale.bodySm, fontFamily: font.sansSemibold, color: t.textPrimary }}>
                 {`${flagged.data.total} ${flagged.data.total === 1 ? "record needs" : "records need"} a quick check`}
               </T>
-              <T variant="caption">{`${flagged.data.expenses} expenses · ${flagged.data.sales} sales`}</T>
+              <T variant="caption">{[flagged.data.expenses > 0 ? plural(flagged.data.expenses, "expense") : null, flagged.data.sales > 0 ? plural(flagged.data.sales, "sale") : null].filter(Boolean).join(" · ")}</T>
             </View>
             <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.brandText }}>Review ›</T>
           </Pressable>
         ) : null}
 
         {notice ? (
-          <View style={{ marginBottom: space.md }}>
+          <Reveal style={{ marginBottom: space.md }} leaving={leavingNotice === notice} onLeft={() => setNotice(null)}>
             <Callout tone="info">{notice}</Callout>
-          </View>
+          </Reveal>
         ) : null}
 
-        <View style={{ marginBottom: space.md, gap: space.sm }}>
+        <View style={{ marginBottom: space.lg, gap: space.md }}>
           <View style={{ flexDirection: "row", gap: space.sm }}>
             <View
               style={{
@@ -780,13 +821,13 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
                 gap: space.sm,
                 minHeight: TAP + 4,
                 borderWidth: 1,
-                borderColor: keywordFocused ? brand[600] : t.border,
-                borderRadius: radius.lg,
-                paddingHorizontal: space.md,
+                borderColor: keywordFocused ? brand[600] : t.cardEdge,
+                borderRadius: radius.full,
+                paddingHorizontal: space.lg,
                 backgroundColor: t.surface,
               }}
             >
-              <Ionicons name="search" size={18} color={ink[400]} />
+              <Ionicons name="search" size={18} color={t.textMuted} />
               <TextInput
                 value={keyword}
                 onChangeText={setKeyword}
@@ -830,13 +871,12 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
                 minHeight: TAP + 4,
                 alignItems: "center",
                 justifyContent: "center",
-                borderRadius: radius.lg,
-                borderWidth: filterChips.length > 0 ? 0 : 1,
-                borderColor: t.border,
-                backgroundColor: filterChips.length > 0 ? t.brandFill : pressed ? t.surfaceMuted : t.surface,
+                borderRadius: radius.full,
+                backgroundColor: filterChips.length > 0 ? t.brandFill : t.textPrimary,
+                opacity: pressed ? 0.85 : 1,
               })}
             >
-              <Ionicons name="options-outline" size={20} color={filterChips.length > 0 ? t.onBrandFill : brand[700]} />
+              <Ionicons name="filter" size={20} color={filterChips.length > 0 ? t.onBrandFill : t.surface} />
               {filterChips.length > 0 ? (
                 <View style={{ position: "absolute", top: -6, right: -6, minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: t.brandHeading, borderWidth: 2, borderColor: t.surfaceSunken }}>
                   {/* An explicit line box: the inherited 22pt one is taller than this badge, and Android clips to it. */}
@@ -846,82 +886,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
             </Pressable>
           </View>
 
-          {/*
-            One segmented track, not three loose pills: the three are a single
-            choice, and the track reads as one. Same look as SegmentedControl,
-            but kept as radios, which is the right spoken role for a filter.
-            No hitSlop: the segments touch, so slop would overlap a neighbour.
-          */}
-          <View style={{ flexDirection: stackedFilters ? "column" : "row", backgroundColor: t.surfaceMuted, borderRadius: radius.md, padding: 3 }}>
-            {RECORD_TYPES.map((option) => {
-              const checked = type === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  accessibilityRole="radio"
-                  accessibilityLabel={option.label}
-                  accessibilityState={{ checked }}
-                  onPress={() => setType(option.value)}
-                  style={({ pressed }) => ({
-                    // Large text or a narrow phone stacks the segments, as SegmentedControl does.
-                    flex: stackedFilters ? 0 : 1,
-                    minHeight: TAP_FLOOR,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    paddingHorizontal: space.sm,
-                    borderRadius: radius.sm,
-                    backgroundColor: checked ? t.brandFill : "transparent",
-                    opacity: pressed ? 0.85 : 1,
-                  })}
-                >
-                  <T style={{ fontSize: typeScale.label, fontFamily: checked ? font.sansSemibold : font.sansMedium, color: checked ? t.onBrandFill : t.ink[600] }}>{option.label}</T>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/*
-            The count and the export share a line: the export writes exactly
-            the records the count describes, so it reads as an action on them
-            rather than a second big button under the filters.
-          */}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md }}>
-            {/*
-              How many records the current filters actually leave — the useful
-              number is what came back, not how many filters are on.
-            */}
-            <T variant="caption" style={{ flexShrink: 1 }}>
-              {loading || switchingQuery
-                ? ""
-                : loadedPageCount > 1 || visibleNextCursor
-                  // More pages exist, so this is one page, not everything that matches.
-                  ? `Page ${visiblePageIndex + 1} · ${visibleRecords.length} shown`
-                  : `${visibleRecords.length} record${visibleRecords.length === 1 ? "" : "s"}`}
-            </T>
-            {selected && (visibleRecords.length > 0 || filterChips.length > 0) ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Export these records as a CSV file"
-                accessibilityState={{ disabled: exporting, busy: exporting }}
-                disabled={exporting}
-                onPress={() => setExportOpen(true)}
-                style={({ pressed }) => ({
-                  minHeight: TAP_FLOOR,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: space.xs,
-                  marginLeft: "auto",
-                  paddingHorizontal: space.sm,
-                  borderRadius: radius.sm,
-                  backgroundColor: pressed ? t.brandSurface : "transparent",
-                  opacity: exporting ? 0.6 : 1,
-                })}
-              >
-                <Ionicons name="download-outline" size={16} color={t.brandText} />
-                <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.brandText }}>{exporting ? "Exporting…" : "Export CSV"}</T>
-              </Pressable>
-            ) : null}
-          </View>
+          {/* Export lives in the filter sheet: this row is tapped all day, an export rarely. */}
+          <FilterPills options={RECORD_TYPES} value={type} onChange={setType} />
 
           {/* What is filtered, each one removable, only while something is. */}
           {filterChips.length > 0 ? (
@@ -1004,6 +970,12 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           }}
           onClear={clearFilters}
           activeCount={activeFilters}
+          exporting={exporting}
+          onExport={visibleRecords.length > 0 || filterChips.length > 0 ? () => {
+            setShowFilters(false);
+            // shortcut: waits out the filter sheet's fade, because iOS drops a modal opened while another is closing; use the Modal's onDismiss if 300ms proves short on a device.
+            setTimeout(() => setExportOpen(true), 300);
+          } : undefined}
         />
 
         {error ? <ErrorNote>{error}</ErrorNote> : null}
@@ -1019,7 +991,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
             the container, so this carries its own. */}
         {visibleRecords.length > 0 ? (
           <FreshnessStatus
-            at={visibleLoadedAt}
+            // No "Updated …" line on Records; only "Refreshing…" while a reload runs.
+            at={null}
             now={clock}
             refreshing={refreshing || revalidating}
             style={{ marginBottom: space.sm }}
@@ -1055,17 +1028,13 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         }
         ListFooterComponent={
           visibleRecords.length > 0 ? (
-              <View style={{ marginTop: space.md, gap: space.sm }}>
-                <T
-                  variant="caption"
-                  accessibilityLiveRegion="polite"
-                  style={{ textAlign: "center", color: t.textMuted }}
-                >
-                  Page {visiblePageIndex + 1} of {loadedPageCount} · {loadedRecords.length} records loaded{loadingMore ? " · Loading more…" : ""}
-                </T>
-                <NumberedPagination page={visiblePageIndex} totalPages={loadedPageCount} reachablePages={loadedPageCount} busy={loadingMore || refreshing || revalidating} available={!switchingQuery} hasNext={visiblePageIndex + 1 < loadedPageCount} onPage={changePage} onNext={() => changePage(visiblePageIndex + 1)} />
-                {visibleNextCursor && failedCursor === visibleNextCursor ? <Button title="Try again" accessibilityLabel="Try loading more records again" variant="secondary" loading={loadingMore} disabled={readInFlight} onPress={() => void load(false, visibleNextCursor, true)} style={{ marginTop: space.md }} /> : null}
-              </View>
+            <View style={{ marginTop: space.md, gap: space.sm }}>
+              <T variant="caption" accessibilityLiveRegion="polite" style={{ textAlign: "center", color: t.textMuted }}>
+                Page {visiblePageIndex + 1} of {loadedPageCount} · {listedRecords.length} records loaded{loadingMore ? " · Loading more…" : ""}
+              </T>
+              <NumberedPagination page={visiblePageIndex} totalPages={loadedPageCount} reachablePages={loadedPageCount} busy={loadingMore || refreshing || revalidating} available={!switchingQuery} hasNext={visiblePageIndex + 1 < loadedPageCount} onPage={changePage} onNext={() => changePage(visiblePageIndex + 1)} />
+              {visibleNextCursor && failedCursor === visibleNextCursor ? <Button title="Try again" accessibilityLabel="Try loading more records again" variant="secondary" loading={loadingMore} disabled={readInFlight} onPress={() => void load(false, visibleNextCursor, true)} style={{ marginTop: space.md }} /> : null}
+            </View>
           ) : undefined
         }
       />
@@ -1073,3 +1042,29 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
     </Screen>
   );
 }
+
+/**
+ * One list row. Memoised with record-taking handlers, so a load-more or a
+ * neighbour's edit doesn't re-render every card already on screen.
+ */
+const RecordRow = memo(function RecordRow({ item, categoryName, onOpen, onDelete, onResolve, position, highlight }: {
+  item: RecordItem;
+  categoryName: string;
+  onOpen: (record: RecordItem) => void;
+  onDelete: (record: RecordItem) => void;
+  onResolve: (record: RecordItem) => void;
+  position: RecordCardPosition;
+  highlight: boolean;
+}) {
+  return (
+    <RecordCard
+      r={item}
+      categoryName={categoryName}
+      onPress={() => onOpen(item)}
+      onDelete={() => onDelete(item)}
+      onResolve={() => onResolve(item)}
+      position={position}
+      highlight={highlight}
+    />
+  );
+});

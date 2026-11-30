@@ -17,16 +17,15 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as Font from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
-import { IBMPlexSans_400Regular } from "@expo-google-fonts/ibm-plex-sans/400Regular";
-import { IBMPlexSans_500Medium } from "@expo-google-fonts/ibm-plex-sans/500Medium";
-import { IBMPlexSans_600SemiBold } from "@expo-google-fonts/ibm-plex-sans/600SemiBold";
-import { IBMPlexSans_700Bold } from "@expo-google-fonts/ibm-plex-sans/700Bold";
-import { IBMPlexMono_400Regular } from "@expo-google-fonts/ibm-plex-mono/400Regular";
-import { IBMPlexMono_500Medium } from "@expo-google-fonts/ibm-plex-mono/500Medium";
-import { IBMPlexMono_600SemiBold } from "@expo-google-fonts/ibm-plex-mono/600SemiBold";
+import { Nunito_400Regular } from "@expo-google-fonts/nunito/400Regular";
+import { Nunito_500Medium } from "@expo-google-fonts/nunito/500Medium";
+import { Nunito_600SemiBold } from "@expo-google-fonts/nunito/600SemiBold";
+import { Nunito_700Bold } from "@expo-google-fonts/nunito/700Bold";
 
 import { AuthProvider, useAuth } from "./src/context/AuthContext";
 import { LaunchScreen } from "./src/components/LaunchScreen";
+import { Reveal } from "./src/components/Reveal";
+import { markLaunchSeen, readLaunchSeen } from "./src/lib/launchStore";
 import { BusinessProfileProvider, useBusinessProfiles } from "./src/context/BusinessProfileContext";
 import { TourProvider, useTourOptional } from "./src/context/TourContext";
 import { AiChatProvider } from "./src/context/AiChatContext";
@@ -518,11 +517,8 @@ function ScanTabButton({
         borderRadius: BAR_HEIGHT / 2,
         alignItems: "center",
         justifyContent: "center",
-        // `brandSolid`, not the brand ramp: this disc is dark teal in BOTH
-        // themes. The ramp's 700 step lightens in Dark so brand TEXT stays
-        // legible on a dark card, which would turn this into a pale mint
-        // circle carrying white glyphs.
-        backgroundColor: pressed || lit ? t.brandSolidPressed : t.brandSolid,
+        // The lime fill, fixed in both themes, carrying dark ink.
+        backgroundColor: pressed || lit ? t.brandFillPressed : t.brandFill,
         // The "you are here" signal for a quick-add screen: a ring in the
         // brand border colour, where the tabs use a tinted pill.
         borderWidth: lit ? 3 : 0,
@@ -530,7 +526,7 @@ function ScanTabButton({
         ...shadowStyle({ color: t.shadow, offsetY: 8, opacity: 0.22 * t.shadowStrength, blurRadius: 16, elevation: 8 }),
       })}
     >
-      <Ionicons name={active ? "close" : "add"} size={30} color={t.onBrandSolid} />
+      <Ionicons name={active ? "close" : "add"} size={30} color={t.onBrandFill} />
     </Pressable>
   );
 }
@@ -539,7 +535,9 @@ function ScanTabButton({
 function MainTabs() {
   const t = useTheme();
   const reduceMotion = useReducedMotion();
-  const { ACCENT, categorical, categoricalOnColor } = t;
+  // Every action on one quiet surface with a brand icon: the colours meant nothing
+  // and the "+" button is already the one accent here.
+  const actionSurface = { color: t.surfaceRaised, onColor: t.brandText };
   /**
    * The five actions the "+" offers instead of going straight to the camera.
    * See components/QuickActionMenu for why they rise as a labelled stack.
@@ -614,10 +612,7 @@ function MainTabs() {
       icon: "receipt-outline",
       // The tour's "Record an expense by hand" step.
       tourTarget: "quick-add-expense",
-      color: ACCENT.fill,
-      // Amber takes DARK ink, never white — measured, and the same rule the
-      // primary button follows.
-      onColor: ACCENT.onFill,
+      ...actionSurface,
       onPress: () => openInRecords("AddExpense"),
     },
     {
@@ -628,8 +623,7 @@ function MainTabs() {
       // a receipt or a spreadsheet, which is why the phone teaches them and
       // web does not have to.
       tourTarget: "quick-add-sales",
-      color: categorical[2],
-      onColor: categoricalOnColor[2],
+      ...actionSurface,
       onPress: () => openInRecords("AddSales"),
     },
     {
@@ -639,10 +633,7 @@ function MainTabs() {
       // The tour's "Receipt scanner" step spotlights this circle, with the
       // menu held open around it — see components/tour/steps.ts.
       tourTarget: "quick-add-scan",
-      // The middle of the arc, in FinSight's own green: still the action the
-      // button is for, just no longer the only one it can reach.
-      color: t.brandSolid,
-      onColor: t.onBrandSolid,
+      ...actionSurface,
       // ScanReceiptScreen owns its own camera and opens it on arrival — see
       // that screen's `cameraOpen` comment for why backing out of an
       // unsupported/failed scanner needs to land on a screen rather than a
@@ -657,16 +648,14 @@ function MainTabs() {
       // Import CSV tile — a shortcut on one screen rather than the control the
       // owner will find on every screen.
       tourTarget: "quick-add-csv",
-      color: categorical[0],
-      onColor: categoricalOnColor[0],
+      ...actionSurface,
       onPress: () => openInRecords("ImportCsv"),
     },
     {
       key: "categories",
       label: "Manage categories",
       icon: "grid-outline",
-      color: categorical[6],
-      onColor: categoricalOnColor[6],
+      ...actionSurface,
       onPress: () => openInRecords("Categories"),
     },
   ];
@@ -886,16 +875,28 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
   // Restoring the session from the device keystore is async, so the app waits
   // here rather than flashing Login at an already-signed-in user. A cold
   // email link must also resolve before choosing the destination screen.
-  const ready = fontsReady && !loading && initialLinkReady;
+  // The full launch sequence plays on a device's first launch only; after
+  // that the app fades straight in. Null until the flag has been read.
+  const [launchSeen, setLaunchSeen] = useState<boolean | null>(null);
+  useEffect(() => {
+    let active = true;
+    void readLaunchSeen().then((seen) => { if (active) setLaunchSeen(seen); });
+    return () => { active = false; };
+  }, []);
+  const ready = fontsReady && !loading && initialLinkReady && launchSeen !== null;
   /*
    * The launch animation gets to finish. It writes the name out beside the
    * logo, and replacing it the instant the session was restored cut it off
    * mid-word on every fast start. LaunchScreen reports when it is done: once
    * the sequence has played and its minimum time on screen (MIN_SHOW_MS, 3s
    * by product decision) has passed, never later than two seconds after that.
+   * That is the first launch only; later ones report as soon as the fonts are in.
    */
   const [launchDone, setLaunchDone] = useState(false);
   const onLaunchFinished = useCallback(() => setLaunchDone(true), []);
+  useEffect(() => {
+    if (launchDone && launchSeen === false) void markLaunchSeen();
+  }, [launchDone, launchSeen]);
 
   useEffect(() => {
     // Once typography and theme are ready, hand over from the native splash
@@ -904,7 +905,8 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
   }, [fontsReady]);
 
   if (!ready || !launchDone) {
-    return <LaunchScreen fontsReady={fontsReady} onFinished={onLaunchFinished} />;
+    // Logo only until the flag is read, so a full sequence never starts and then switches to quick.
+    return <LaunchScreen fontsReady={fontsReady && launchSeen !== null} onFinished={onLaunchFinished} quick={launchSeen === true} />;
   }
 
   /*
@@ -941,7 +943,7 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
     }
   }
 
-  return profile ? (
+  const app = profile ? (
     <BusinessProfileProvider>
       <MainOrOnboarding />
     </BusinessProfileProvider>
@@ -950,6 +952,8 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
       <AuthStack />
     </LightTheme>
   );
+  // `launchSeen` is fixed for the session, so the wrapper never remounts the app.
+  return launchSeen ? <Reveal style={{ flex: 1 }}>{app}</Reveal> : app;
 }
 
 /**
@@ -1103,13 +1107,10 @@ export default function App() {
 
   useEffect(() => {
     Font.loadAsync({
-      IBMPlexSans_400Regular,
-      IBMPlexSans_500Medium,
-      IBMPlexSans_600SemiBold,
-      IBMPlexSans_700Bold,
-      IBMPlexMono_400Regular,
-      IBMPlexMono_500Medium,
-      IBMPlexMono_600SemiBold,
+      Nunito_400Regular,
+      Nunito_500Medium,
+      Nunito_600SemiBold,
+      Nunito_700Bold,
     })
       // A font failure must not block the app — React Native falls back to the
       // system face, which looks worse but is entirely usable.

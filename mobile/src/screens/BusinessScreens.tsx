@@ -432,7 +432,7 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
   }
 
   return (
-    <FormScreen>
+    <FormScreen overTabBar={false}>
           <Card>
             <T variant="title" style={{ marginBottom: space.md }}>
               {existing ? "Edit business" : "Add a business"}

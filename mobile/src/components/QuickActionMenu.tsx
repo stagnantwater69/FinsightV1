@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Animated, BackHandler, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "./ui";
@@ -10,6 +10,7 @@ import { font, radius, space, typeScale } from "../theme/tokens";
 import { shadowStyle } from "../theme/shadow";
 import { BAR_HEIGHT, addCentreFromBottom, barAreaHeight, barSideInset } from "./floatingTabBarLayout";
 import { useTheme } from "../context/ThemeContext";
+import { DURATION, nativeDriver, SETTLE } from "../lib/motion";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import * as haptics from "../lib/haptics";
 
@@ -111,12 +112,10 @@ export function QuickActionMenu({
       return;
     }
 
-    // Nearest the button first, so the stack reads as rising out of it.
+    // Nearest the button first, so the stack reads as rising out of it. No
+    // overshoot: this opens many times a day, so it settles fast and still.
     const animations = progress.map((value, i) =>
-      Animated.sequence([
-        Animated.delay(i * 40),
-        Animated.spring(value, { toValue: 1, useNativeDriver: Platform.OS !== "web", speed: 14, bounciness: 7 }),
-      ]),
+      Animated.timing(value, { toValue: 1, delay: i * 30, duration: DURATION.ui, easing: SETTLE, useNativeDriver: nativeDriver() }),
     );
     const animation = Animated.parallel(animations);
     animation.start();
@@ -254,9 +253,8 @@ function DialItem({
   onClose: () => void;
 }) {
   const t = useTheme();
-  const { paper } = t;
   // Registered on the circle itself, so the tour's spotlight is measured on the
-  // coloured disc the owner is being shown.
+  // disc the owner is being shown.
   const tourTarget = useTourTarget(action.tourTarget, {
     radius: 999,
     pad: { top: 6, right: 6, bottom: 6, left: 6 },
@@ -297,10 +295,11 @@ function DialItem({
           backgroundColor: action.color,
           alignItems: "center",
           justifyContent: "center",
-          // A ring in the page's own colour, so the circles read as sitting
-          // above the dimmed page rather than punched into it.
-          borderWidth: 3,
-          borderColor: paper.DEFAULT,
+          // A hairline plus the same lift as the label beside it, so a light
+          // circle still reads as raised above the dimmed page.
+          borderWidth: 1,
+          borderColor: t.border,
+          ...shadowStyle({ color: t.shadow, offsetY: 3, opacity: 0.16 * t.shadowStrength, blurRadius: 8, elevation: 4 }),
         }}
       >
         <QuickActionIcon actionKey={action.key} fallback={action.icon} color={action.onColor} />
@@ -324,8 +323,8 @@ function DialItem({
         maxWidth: "100%",
         opacity: value,
         transform: [
-          { translateY: value.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) },
-          { scale: value.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) },
+          { translateY: value.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
+          { scale: value.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) },
         ],
       }}
     >

@@ -8,9 +8,10 @@ import { Callout, Card, Disclosure, Money, Screen, T } from "../components/ui";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { describeLoadFailure, toLoadFailure } from "../lib/connectionState";
 import { useInsight } from "../lib/useInsight";
-import { formatMoney } from "../lib/money";
+import { formatMoney, roundMoneyToCentavos } from "../lib/money";
 import { formatFinancialDate, monthlyExpenseBasisProvenance } from "../lib/financialPosition";
 import { formatMonthLabel, lastMonthKey, shiftMonthKey } from "../lib/monthEndReview";
+import { checkpointPercentText } from "../lib/recoveryPeriodView";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { TAP_FLOOR } from "../components/touchTarget";
 import { useTheme } from "../context/ThemeContext";
@@ -144,15 +145,17 @@ function ReviewContent({
   const t = useTheme();
   const { width, fontScale } = useWindowDimensions();
   const stacked = width < 360 || fontScale > 1.2;
-  const shortfall = data.surplusOrShortfall < 0;
-  const aboveBasis = data.surplusOrShortfall > 0;
-  const coverage = Number.isFinite(data.coveragePercent) ? data.coveragePercent.toFixed(1) : null;
+  const surplusOrShortfall = roundMoneyToCentavos(data.surplusOrShortfall);
+  const shortfall = surplusOrShortfall < 0;
+  const aboveBasis = surplusOrShortfall > 0;
+  const targetChange = roundMoneyToCentavos((data.finalAdjustedDailyTarget ?? data.originalDailyTarget) - data.originalDailyTarget);
+  const coverage = Number.isFinite(data.coveragePercent) ? checkpointPercentText(data.coveragePercent) : null;
   const coverageFontSize = coverage === null ? typeScale.bodySm : coverage.length > 6 ? typeScale.bodySm : coverage.length > 4 ? typeScale.title : typeScale.titleLg;
   const progress = Number.isFinite(data.coveragePercent) ? Math.max(0, Math.min(100, data.coveragePercent)) : 0;
   const circumference = 2 * Math.PI * 50;
   const missing = data.missingOrProvisionalDayCount > 0;
   const sourceLabel = data.monthlyExpenseBasis?.source === "previous_complete_month" ? "Confirmed expense records" : "Starting estimate";
-  const coverageData: ChartDatum[] = [{ key: data.month, label: `${formatMonthLabel(data.month)} costs paid by sales`, values: [{ label: "Monthly costs", value: data.monthlyExpenseBasis?.amount ?? null, unavailableLabel: "Unavailable" }, { label: "Coverage", value: Number.isFinite(data.coveragePercent) ? data.coveragePercent : null, display: coverage === null ? undefined : `${coverage}%`, unavailableLabel: "Unavailable" }, { label: shortfall ? "Shortfall" : "Above monthly costs", value: Math.abs(data.surplusOrShortfall) }], note: `${sourceLabel}. Sales above monthly costs are not a measure of profit.${missing ? " Some open days need complete sales records." : ""}` }];
+  const coverageData: ChartDatum[] = [{ key: data.month, label: `${formatMonthLabel(data.month)} costs paid by sales`, values: [{ label: "Monthly costs", value: data.monthlyExpenseBasis?.amount ?? null, unavailableLabel: "Unavailable" }, { label: "Coverage", value: Number.isFinite(data.coveragePercent) ? data.coveragePercent : null, display: coverage === null ? undefined : `${coverage}%`, unavailableLabel: "Unavailable" }, { label: shortfall ? "Shortfall" : "Above monthly costs", value: Math.abs(surplusOrShortfall) }], note: `${sourceLabel}. Sales above monthly costs are not a measure of profit.${missing ? " Some open days need complete sales records." : ""}` }];
   const coverageSelection = useChartSelection(coverageData, data.month);
 
   return (
@@ -161,7 +164,7 @@ function ReviewContent({
         <T accessibilityRole="header" style={{ color: t.onBrandSolid, fontFamily: font.sansSemibold, fontSize: typeScale.bodyLg }}>Costs paid by sales</T>
         <View style={{ flexDirection: stacked ? "column" : "row", alignItems: "center", gap: space.lg }}>
           <ChartPlotPressArea selection={coverageSelection} count={1} chartLabel="Costs paid by sales this month" style={{ width: 116, height: 116 }}>
-          <View accessible accessibilityRole="progressbar" accessibilityLabel={`Costs paid by sales for ${formatMonthLabel(data.month)}: ${coverage === null ? "unavailable" : `${coverage}% covered`}`} accessibilityValue={{ min: 0, max: 100, now: progress, text: coverage === null ? "Unavailable" : `${coverage}% covered` }} style={{ width: 116, height: 116, alignItems: "center", justifyContent: "center" }}>
+          <View accessible accessibilityRole="progressbar" accessibilityLabel={`Costs paid by sales for ${formatMonthLabel(data.month)}: ${coverage === null ? "unavailable" : `${coverage}% covered`}`} accessibilityValue={{ min: 0, max: 100, now: progress >= 100 ? 100 : Math.min(99, Math.round(progress)), text: coverage === null ? "Unavailable" : `${coverage}% covered` }} style={{ width: 116, height: 116, alignItems: "center", justifyContent: "center" }}>
             <Svg width={116} height={116} viewBox="0 0 116 116" {...(Platform.OS === "web" ? { "aria-hidden": true } : { accessible: false })} style={{ position: "absolute" }}>
               <Circle cx={58} cy={58} r={50} fill="none" stroke={t.onBrandSolidMuted + "35"} strokeWidth={9} />
               {progress > 0 ? <Circle cx={58} cy={58} r={50} fill="none" stroke={t.onBrandSolidMuted} strokeWidth={9} strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={circumference * (1 - progress / 100)} strokeLinecap="round" transform="rotate(-90 58 58)" /> : null}
@@ -171,7 +174,7 @@ function ReviewContent({
           </View>
           </ChartPlotPressArea>
           <View style={{ flex: stacked ? undefined : 1, width: stacked ? "100%" : undefined, gap: space.sm, alignItems: stacked ? "center" : "flex-start" }}>
-            <Money value={Math.abs(data.surplusOrShortfall)} decimals size={typeScale.titleLg} weight="semibold" color={t.onBrandSolid} style={{ alignSelf: "stretch", textAlign: stacked ? "center" : "left" }} />
+            <Money value={Math.abs(surplusOrShortfall)} decimals size={typeScale.titleLg} weight="semibold" color={t.onBrandSolid} style={{ alignSelf: "stretch", textAlign: stacked ? "center" : "left" }} />
             <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: stacked ? "center" : "flex-start" }}>
               <Ionicons name={shortfall ? "alert-circle" : "checkmark-circle"} size={20} color={shortfall ? t.ACCENT.fill : t.onBrandSolidMuted} accessible={false} />
               <T style={{ flexShrink: 1, color: t.onBrandSolidMuted, fontFamily: font.sansMedium, fontSize: typeScale.bodyLg, lineHeight: 24 }}>{shortfall ? "still to cover" : aboveBasis ? "Above monthly costs" : "Monthly costs covered"}</T>
@@ -227,7 +230,7 @@ function ReviewContent({
               {data.finalAdjustedDailyTarget === null ? <T style={{ color: t.textSecondary, fontSize: typeScale.bodySm, lineHeight: 22 }}>Not available: no per-day rate on the last open day.</T> : (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
                   <Money value={data.finalAdjustedDailyTarget} decimals size={typeScale.title} weight="semibold" />
-                  {data.originalDailyTarget > 0 ? <DeltaPill percentChange={(data.finalAdjustedDailyTarget - data.originalDailyTarget) / data.originalDailyTarget * 100} direction={data.finalAdjustedDailyTarget > data.originalDailyTarget ? "up" : data.finalAdjustedDailyTarget < data.originalDailyTarget ? "down" : "flat"} /> : null}
+                  {data.originalDailyTarget > 0 ? <DeltaPill percentChange={(data.finalAdjustedDailyTarget - data.originalDailyTarget) / data.originalDailyTarget * 100} direction={targetChange > 0 ? "up" : targetChange < 0 ? "down" : "flat"} /> : null}
                 </View>
               )}
             </View>

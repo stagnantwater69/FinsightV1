@@ -3,7 +3,7 @@ import { Pressable, RefreshControl, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "@react-navigation/native";
 import { ContentScrollView } from "../components/ContentScrollView";
-import { FAB_CLEARANCE } from "../components/AskFinSightFab";
+import { useFabClearance } from "../components/floatingTabBarLayout";
 import { SubpageHeader } from "../components/SubpageKit";
 import { SkeletonCard } from "../components/Skeleton";
 import { TAP_FLOOR } from "../components/touchTarget";
@@ -13,6 +13,7 @@ import { useTheme } from "../context/ThemeContext";
 import { api, errorMessage } from "../lib/api";
 import { businessToday } from "../lib/businessDate";
 import * as haptics from "../lib/haptics";
+import { plural } from "../lib/text";
 import {
   addDays,
   calendarEntries,
@@ -70,10 +71,6 @@ function daysBetweenKeys(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86_400_000);
 }
 
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 /** The colour that marks an entry, used for its dot and its card's edge. */
 function entryColor(entry: CalendarEntry, t: Palette): string {
   if (entry.overdue) return t.statusText.critical;
@@ -107,6 +104,7 @@ type Confirming =
 
 export function PaymentCalendarScreen({ navigation, route }: DashboardScreenProps<"PaymentCalendar">) {
   const t = useTheme();
+  const fabClearance = useFabClearance();
   const { selected, categories } = useBusinessProfiles();
   const today = businessToday(selected?.timezone);
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -414,7 +412,7 @@ export function PaymentCalendarScreen({ navigation, route }: DashboardScreenProp
         }
       />
       <ContentScrollView
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + FAB_CLEARANCE, gap: space.lg }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + fabClearance, gap: space.lg }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.brandFill} />}
       >
         {loadError ? (

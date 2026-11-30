@@ -12,7 +12,6 @@ import { DateField } from "../../components/DateField";
 import { CategorySuggestionAction } from "../../components/CategorySuggestionAction";
 import { useImportOperation } from "../../lib/useImportOperation";
 import * as haptics from "../../lib/haptics";
-import { space } from "../../theme/tokens";
 import { FIELD_LIMITS } from "../../lib/fieldLimits";
 import { amountInputError, parseAmountInput } from "../../lib/money";
 import { useDiscardGuard } from "../../lib/useDiscardGuard";
@@ -21,8 +20,12 @@ import { businessToday } from "../../lib/businessDate";
 import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../../components/AvailableFundsBaselineChoice";
 import { useManualRecordRecovery } from "../../lib/useManualRecordRecovery";
 import { isDefiniteManualRecordRejection, verifiedManualRecordResult, type ManualRecordIntent } from "../../lib/manualRecordRecovery";
+import { handOffSavedRecord } from "../../lib/savedRecordHandoff";
+import type { RecordItem } from "../../lib/types";
 import { ManualRecordRecoveryNotice } from "../../components/ManualRecordRecoveryNotice";
 import type { RecordsScreenProps } from "../../navigation/types";
+
+type FieldErrors = { amount?: string; description?: string; category?: string };
 
 export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddExpense">) {
   const { selected, categories, refreshCategories } = useBusinessProfiles();
@@ -35,6 +38,10 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
   const [vendor, setVendor] = useState("");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Validation messages, each shown on its own field; `error` is for request and recovery problems.
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const clearFieldError = (key: keyof FieldErrors) => setFieldErrors((current) => (current[key] ? { ...current, [key]: undefined } : current));
+  const retryHint = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const operation = useImportOperation(selected?.id);
   const retryPrompt = useRef<string | null>(null);
@@ -58,6 +65,7 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
     setVendor("");
     setAmount("");
     setError(null);
+    setFieldErrors({});
     setBusy(false);
     clearBaselineDecision(null);
     return () => { retryPrompt.current = null; };
@@ -88,12 +96,13 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
     navigation.goBack();
   }
   /*
-   * The category picker and the date field are pressables, not text inputs —
-   * they cannot carry a return key at all. So the keyboard chain starts at the
-   * first field that actually has one and runs to the end of the form.
+   * The keyboard chain runs Amount → Description → Vendor, the text fields at
+   * the top of the form. The category picker and the date field after them are
+   * pressables and cannot carry a return key.
    */
-  const vendorRef = useRef<TextInputInstance>(null);
   const amountRef = useRef<TextInputInstance>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
+  const vendorRef = useRef<TextInputInstance>(null);
 
   if (!selected) return null;
 
@@ -123,10 +132,18 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
     }
     const value = parseAmountInput(amount) ?? 0;
     if (!retryApproval) {
-      if (!categoryId) return setError("Choose a category first.");
-      if (!description.trim()) return setError("Give this expense a description.");
-      const amountProblem = amountInputError(amount);
-      if (amountProblem) return setError(amountProblem);
+      const problems: FieldErrors = {
+        amount: amountInputError(amount) ?? undefined,
+        description: description.trim() ? undefined : "Give this expense a description.",
+        category: categoryId ? undefined : "Choose a category.",
+      };
+      setFieldErrors(problems);
+      if (problems.amount || problems.description || problems.category) {
+        // Top to bottom, so the owner lands on the first thing to fix.
+        if (problems.amount) amountRef.current?.focus();
+        else if (problems.description) descriptionRef.current?.focus();
+        return;
+      }
       if (!baselineChoice.check()) return;
     }
     const task = operation.begin();
@@ -153,6 +170,8 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
       const recordId = verifiedManualRecordResult(result, intent.scope);
       if (!operation.current(task) || !recovery.current(intent)) return;
       if (!await recovery.confirm(intent, recordId) || !operation.current(task)) return;
+      // Verified above as this business's record; the list shows it before its refetch lands.
+      handOffSavedRecord(result as RecordItem);
       haptics.succeeded();
       // The haptic is silent for anyone who has haptics off; the flash is what
       // the owner actually sees once the list comes back.
@@ -167,7 +186,8 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
       // to say so. It stops short of promising a background retry, because
       // there is no queue behind it. See lib/connectionState.ts.
       if (operation.current(task) && (retryApproval || !(await baselineChoice.absorb(err))) && operation.current(task)) {
-        setError(saveFailureMessage(err, "Save expense"));
+        retryHint.current = saveFailureMessage(err, "Retry previous save");
+        setError(retryHint.current);
       }
     } finally {
       if (operation.current(task)) setBusy(false);
@@ -192,24 +212,32 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
   }
 
   return (
-    <FormScreen>
+    <FormScreen
+      footer={<Button title="Save expense" variant="primary" onPress={() => void submit()} loading={busy} disabled={recovery.frozen} />}
+    >
       <ScreenHeader
         eyebrow="Money out"
         title={from === "PaymentCalendar" ? "Record payment" : "Add expense"}
-        subtitle="Record what the business paid and where it belongs."
       />
       <Card>
         <ManualRecordRecoveryNotice recovery={recovery} busy={busy} onRetry={() => void submit()} onCheckRecords={() => navigation.push("RecordsList")} onResolve={resolvePrevious} />
-        <CategoryPicker
-          disabled={busy || recovery.frozen}
-          categories={categories}
-          value={categoryId}
-          onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) setCategoryId(value); }}
-          onCreated={refreshCategories}
+        {/*
+          The amount leads: it is the one field every expense needs. On iOS
+          its decimal pad has no return key, so the pinned Save button below
+          is how the form is sent; on Android the return key moves on.
+        */}
+        <Field
+          ref={amountRef}
+          label="Amount (PHP)"
+          editable={!busy && !recovery.frozen}
+          value={amount}
+          error={fieldErrors.amount}
+          onChangeText={(value) => { if (!frozen.current && currentFormScope.current === formScope) { setAmount(value); clearFieldError("amount"); } }}
+          keyboardType="decimal-pad"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => descriptionRef.current?.focus()}
         />
-        {!busy && !recovery.frozen ? <CategorySuggestionAction businessId={selected.id} description={description} vendor={vendor} categories={categories} value={categoryId} onApply={(value) => { if (!frozen.current && currentFormScope.current === formScope) setCategoryId(value); }} /> : null}
-        <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) setDate(value); }} disabled={busy || recovery.frozen} />
-        {!recovery.intent ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy || recovery.frozen} /> : null}
         {/*
           `submitBehavior="submit"` keeps the keyboard up between fields so
           it does not flicker shut and open on every hop. It is the
@@ -217,11 +245,13 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
           same note on the login form in AuthScreens.
         */}
         <Field
+          ref={descriptionRef}
           label="Description"
           editable={!busy && !recovery.frozen}
           value={description}
+          error={fieldErrors.description}
           maxLength={FIELD_LIMITS.recordDescription}
-          onChangeText={(value) => { if (!frozen.current && currentFormScope.current === formScope) setDescription(value); }}
+          onChangeText={(value) => { if (!frozen.current && currentFormScope.current === formScope) { setDescription(value); clearFieldError("description"); } }}
           placeholder="e.g. Rice sacks"
           returnKeyType="next"
           submitBehavior="submit"
@@ -234,22 +264,6 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
           value={vendor}
           maxLength={FIELD_LIMITS.vendor}
           onChangeText={(value) => { if (!frozen.current && currentFormScope.current === formScope) setVendor(value); }}
-          returnKeyType="next"
-          submitBehavior="submit"
-          onSubmitEditing={() => amountRef.current?.focus()}
-        />
-        {/*
-          A decimal keypad has no return key on iOS, so this hand-off only
-          fires on Android. Wired anyway: it costs nothing where it does
-          not apply, and the Save button is the reliable path on both.
-        */}
-        <Field
-          ref={amountRef}
-          label="Amount (PHP)"
-          editable={!busy && !recovery.frozen}
-          value={amount}
-          onChangeText={(value) => { if (!frozen.current && currentFormScope.current === formScope) setAmount(value); }}
-          keyboardType="decimal-pad"
           returnKeyType="done"
           // Mirrors the button's own `loading` guard, so a return key
           // pressed twice cannot post the expense twice.
@@ -257,8 +271,20 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
             if (!busy) submit();
           }}
         />
-        {error ? <ErrorNote>{error}</ErrorNote> : null}
-        <Button title="Save expense" variant="primary" onPress={() => void submit()} loading={busy} disabled={recovery.frozen} style={{ marginTop: space.md }} />
+        {/* The suggestion reads the description and vendor above, so it sits right under the field it fills. */}
+        <CategoryPicker
+          disabled={busy || recovery.frozen}
+          categories={categories}
+          value={categoryId}
+          error={fieldErrors.category}
+          onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) { setCategoryId(value); clearFieldError("category"); } }}
+          onCreated={refreshCategories}
+        />
+        {!busy && !recovery.frozen ? <CategorySuggestionAction businessId={selected.id} description={description} vendor={vendor} categories={categories} value={categoryId} onApply={(value) => { if (!frozen.current && currentFormScope.current === formScope) { setCategoryId(value); clearFieldError("category"); } }} /> : null}
+        <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) setDate(value); }} disabled={busy || recovery.frozen} />
+        {!recovery.intent ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy || recovery.frozen} /> : null}
+        {/* The notice hides Retry previous save while recovery.error is set, so a stale hint naming it would point at nothing. */}
+        {error && !(recovery.error && error === retryHint.current) ? <ErrorNote>{error}</ErrorNote> : null}
       </Card>
     </FormScreen>
   );

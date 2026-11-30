@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, type LayoutChangeEvent } from "react-native";
+import { Animated, type LayoutChangeEvent } from "react-native";
+import { DURATION, SETTLE } from "../lib/motion";
 import { useReducedMotion } from "../lib/useReducedMotion";
-
-const SETTLE = Easing.bezier(0.16, 1, 0.3, 1);
 
 interface Box {
   x: number;
@@ -39,10 +38,12 @@ export function useSegmentHighlight(selectedIndex: number) {
       setReady(true);
       return;
     }
-    // Width and height cannot run on the native driver, so all four share the JS one.
+    // Width and height cannot run on the native driver, and one view can't mix
+    // native- and JS-driven values (React Native throws on a phone), so all
+    // four share the JS one.
     const animation = Animated.parallel(
       (["x", "y", "width", "height"] as const).map((key) =>
-        Animated.timing({ x, y, width, height }[key], { toValue: to[key], duration: 280, easing: SETTLE, useNativeDriver: false }),
+        Animated.timing({ x, y, width, height }[key], { toValue: to[key], duration: DURATION.ui, easing: SETTLE, useNativeDriver: false }),
       ),
     );
     animation.start();

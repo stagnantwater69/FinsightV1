@@ -250,6 +250,11 @@ export interface Palette {
    */
   shadow: string;
   shadowStrength: number;
+  /** A card's hairline edge, and the brighter top edge that catches the light. */
+  cardEdge: string;
+  cardHighlight: string;
+  /** The faint wash on key summary cards; drawn at low opacity over `surface`. */
+  cardWash: string;
 
   /** What `expo-status-bar` should draw — dark glyphs on Light, light on Dark. */
   statusBarStyle: "dark" | "light";
@@ -263,50 +268,50 @@ export interface Palette {
    ------------------------------------------------------------------ */
 
 const LIGHT_INK: InkRamp = {
-  50: "#f7faf8",
-  100: "#eaf1ee",
-  200: "#d8e4de",
-  300: "#aec1b7",
-  400: "#7c9186", // decorative / placeholder only
-  500: "#53675f",
-  600: "#40564c",
-  700: "#30463d",
-  800: "#20352c",
-  900: "#142b22",
+  50: "#f7f8f5",
+  100: "#eef0eb",
+  200: "#e2e5df",
+  300: "#c3c8c1",
+  400: "#8a908a", // decorative / placeholder only
+  500: "#5c625c",
+  600: "#4a504a",
+  700: "#3a3f3a",
+  800: "#242824",
+  900: "#141514",
 };
 
 const LIGHT_PAPER: PaperRamp = {
   DEFAULT: "#ffffff",
-  50: "#f3f7f5",
-  100: "#eaf1ee",
-  200: "#d8e4de",
+  50: "#f3f4f0",
+  100: "#eef0eb",
+  200: "#e2e5df",
 };
 
 const LIGHT_BRAND: BrandRamp = {
-  50: "#effcf9",
-  100: "#c8f7ec",
-  200: "#92eeda",
-  300: "#5adcc4",
-  400: "#2ec2ac",
-  500: "#149e8d",
-  600: "#0d7f72",
-  700: "#0e655c",
-  800: "#0f504b",
-  900: "#0f423f",
-  950: "#052624",
+  50: "#f3fae6",
+  100: "#e3f4c6",
+  200: "#cdeb98",
+  300: "#b4e46f",
+  400: "#9be15a", // the lime fill: buttons, the + button, selected marks
+  500: "#7cc23e",
+  600: "#5a9a1f",
+  700: "#3f7a0e", // brand text on white, 5.3:1
+  800: "#2f5e08",
+  900: "#234707",
+  950: "#142a04",
 };
 
 const LIGHT_ACCENT: AccentRamp = {
-  50: "#fff9ed",
-  100: "#fdedcc",
-  200: "#fbd894",
-  300: "#f8bd55",
-  400: "#f5a524",
-  500: "#e08c0b",
-  600: "#b96c06",
-  700: "#94520b",
-  800: "#7a4210",
-  900: "#683810",
+  50: "#f3fae6",
+  100: "#e3f4c6",
+  200: "#cdeb98",
+  300: "#b4e46f",
+  400: "#9be15a",
+  500: "#7cc23e",
+  600: "#5a9a1f",
+  700: "#3f7a0e",
+  800: "#2f5e08",
+  900: "#234707",
 };
 
 /* ==================================================================
@@ -315,29 +320,30 @@ const LIGHT_ACCENT: AccentRamp = {
    Mirrored from web's [data-theme="dark"] block in web/src/index.css, so the
    same account looks like the same product on a laptop and on a phone.
 
-   Surfaces are LIFTED rather than pure black: #0e1415 page, #151d1e cards.
+   Surfaces are LIFTED rather than pure black: #0e1415 page, #172219 green-tinted cards.
    Pure black plus a bright card is a harsher edge than the OLED saving is
    worth, and the near-black keeps the shadow from disappearing entirely.
    ------------------------------------------------------------------ */
 
 const DARK_INK: InkRamp = {
-  50: "#0e1415",
-  100: "#1d2729",
-  200: "#2b3739",
-  300: "#46585b",
-  400: "#7c9095", // decorative / placeholder only, same as Light's 400
-  500: "#9cafb3",
-  600: "#b6c5c8",
-  700: "#ccd8da",
-  800: "#e2eaeb",
-  900: "#f1f6f6",
+  50: "#0a0a0a",
+  100: "#1c1d1c",
+  200: "#2a2c2a",
+  300: "#444744",
+  400: "#7d817d", // decorative / placeholder only, same as Light's 400
+  500: "#9fa29f",
+  600: "#b8bbb8",
+  700: "#d0d3d0",
+  800: "#e6e8e6",
+  900: "#f5f5f5",
 };
 
+// Green-tinted elevation ladder: page, card, nested tile, edge. Each layer is one step lighter.
 const DARK_PAPER: PaperRamp = {
-  DEFAULT: "#151d1e",
+  DEFAULT: "#172219",
   50: "#0e1415",
-  100: "#1d2729",
-  200: "#2b3739",
+  100: "#213023",
+  200: "#2c3b2e",
 };
 
 /**
@@ -355,30 +361,30 @@ const DARK_PAPER: PaperRamp = {
  * handles, the tour spotlight all use it against black today.
  */
 const DARK_BRAND: BrandRamp = {
-  50: "#0f2f2b", // wash (web's --tint-brand)
-  100: "#1b4a44", // wash edge (web's --edge-brand)
-  200: "#22625a", // stronger edge / inactive track
-  300: "#2a7a70",
-  400: "#2ec2ac", // unchanged — already the on-dark step
-  500: "#2ec2ac", // progress fills, gradients
-  600: "#2ec2ac", // interactive text/icons/focus. 7.3:1 on #151d1e
-  700: "#5adcc4", // brand text (web's --tone-brand). 10.6:1 on #151d1e
-  800: "#92eeda",
-  900: "#d7f5ee", // headings with a teal cast — Light's #0f423f, inverted
-  950: "#effcf9",
+  50: "#1c2a10", // wash
+  100: "#2c4018", // wash edge
+  200: "#3d5a1f", // stronger edge / inactive track
+  300: "#5f8a2c",
+  400: "#9be15a",
+  500: "#9be15a", // progress fills, gradients
+  600: "#b4e46f", // interactive text/icons/focus
+  700: "#c3f27a", // brand text on #1a1b1a
+  800: "#d6f98a",
+  900: "#eafbc9", // headings with a lime cast
+  950: "#f6fde8",
 };
 
 const DARK_ACCENT: AccentRamp = {
-  50: "#33260c", // web's --tint-accent
-  100: "#59431a", // web's --edge-accent
-  200: "#7a5a1e",
-  300: "#f8bd55",
-  400: "#f5a524", // the CTA fill does not move — see ACCENT below
-  500: "#e08c0b",
-  600: "#f5a524",
-  700: "#f8bd55", // web's --tone-accent
-  800: "#fbd894",
-  900: "#fdedcc",
+  50: "#1c2a10",
+  100: "#2c4018",
+  200: "#3d5a1f",
+  300: "#b4e46f",
+  400: "#9be15a",
+  500: "#7cc23e",
+  600: "#9be15a",
+  700: "#c3f27a",
+  800: "#d6f98a",
+  900: "#eafbc9",
 };
 
 /* ------------------------------------------------------------------
@@ -493,7 +499,7 @@ export const lightPalette: Palette = {
   ACCENT: {
     fill: LIGHT_ACCENT[400],
     fillStrong: LIGHT_ACCENT[500],
-    onFill: "#1a2022",
+    onFill: "#141514",
     text: LIGHT_ACCENT[700],
     surface: LIGHT_ACCENT[50],
   },
@@ -517,11 +523,12 @@ export const lightPalette: Palette = {
   brandBorder: LIGHT_BRAND[100],
   brandText: LIGHT_BRAND[700],
   brandHeading: LIGHT_BRAND[900],
-  brandFill: LIGHT_BRAND[600],
-  brandFillPressed: LIGHT_BRAND[800],
-  onBrandFill: "#ffffff",
-  brandSolid: LIGHT_BRAND[700],
-  brandSolidPressed: LIGHT_BRAND[800],
+  // Lime carries dark ink, never white: #141514 on #9be15a is 11.6:1.
+  brandFill: LIGHT_BRAND[400],
+  brandFillPressed: LIGHT_BRAND[500],
+  onBrandFill: "#141514",
+  brandSolid: LIGHT_BRAND[800],
+  brandSolidPressed: LIGHT_BRAND[900],
   onBrandSolid: "#ffffff",
   onBrandSolidMuted: LIGHT_BRAND[100],
 
@@ -553,6 +560,9 @@ export const lightPalette: Palette = {
 
   shadow: LIGHT_INK[900],
   shadowStrength: 1,
+  cardEdge: "rgba(20,21,20,0.07)",
+  cardHighlight: "rgba(255,255,255,0.9)",
+  cardWash: LIGHT_BRAND[400],
 
   statusBarStyle: "dark",
 };
@@ -568,7 +578,7 @@ export const darkPalette: Palette = {
     // The CTA rule survives the theme: amber fill, dark ink, never white.
     fill: LIGHT_ACCENT[400],
     fillStrong: LIGHT_ACCENT[500],
-    onFill: "#1a2022",
+    onFill: "#141514",
     text: DARK_ACCENT[700],
     surface: DARK_ACCENT[50],
   },
@@ -577,12 +587,13 @@ export const darkPalette: Palette = {
   // A sheet sits above the page, so it lifts one step rather than matching
   // the cards it covers — the same job the shadow does in Light, done with
   // lightness instead, because a shadow on a near-black page reads as nothing.
-  surfaceRaised: "#1d2729",
+  surfaceRaised: "#1c2620",
   surfaceSunken: DARK_PAPER[50],
   surfaceMuted: DARK_PAPER[100],
   surfaceStrong: DARK_PAPER[200],
 
-  textPrimary: DARK_INK[900],
+  // Slightly off-white: pure #f5f5f5 glares on a dark page.
+  textPrimary: "#ecefea",
   textSecondary: DARK_INK[700],
   textMuted: DARK_INK[500],
   textFaint: DARK_INK[400],
@@ -593,15 +604,15 @@ export const darkPalette: Palette = {
 
   brandSurface: DARK_BRAND[50],
   brandBorder: DARK_BRAND[100],
-  brandText: DARK_BRAND[700],
+  // One step down from 700 so lime figures read clearly without glowing.
+  brandText: "#a6e36b",
   brandHeading: DARK_BRAND[900],
-  // Fixed: white ink on #0d7f72 is 4.9:1, and the lighter ramp steps cannot
-  // carry white text at all.
-  brandFill: LIGHT_BRAND[600],
-  brandFillPressed: LIGHT_BRAND[700],
-  onBrandFill: "#ffffff",
-  brandSolid: LIGHT_BRAND[700],
-  brandSolidPressed: LIGHT_BRAND[800],
+  // Fixed lime with dark ink in both themes; white on lime fails contrast.
+  brandFill: LIGHT_BRAND[400],
+  brandFillPressed: LIGHT_BRAND[500],
+  onBrandFill: "#141514",
+  brandSolid: LIGHT_BRAND[800],
+  brandSolidPressed: LIGHT_BRAND[900],
   onBrandSolid: "#ffffff",
   onBrandSolidMuted: LIGHT_BRAND[100],
 
@@ -648,7 +659,10 @@ export const darkPalette: Palette = {
   // comes from pure black at roughly three times the opacity, plus the border
   // every card already carries.
   shadow: "#000000",
-  shadowStrength: 3,
+  shadowStrength: 2,
+  cardEdge: "rgba(255,255,255,0.06)",
+  cardHighlight: "rgba(255,255,255,0.06)",
+  cardWash: DARK_BRAND[400],
 
   statusBarStyle: "light",
 };

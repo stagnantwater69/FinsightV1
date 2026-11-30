@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ExpensePagination } from "../components/ExpensePagination";
 import { useCursorCollection } from "../lib/useCursorCollection";
 import { LargeExpenseFlags } from "../components/LargeExpenseFlags";
-import { AskFinSightFab, FAB_CLEARANCE } from "../components/AskFinSightFab";
+import { AskFinSightFab } from "../components/AskFinSightFab";
+import { useFabClearance } from "../components/floatingTabBarLayout";
 import { type ScrollViewInstance, Pressable, RefreshControl, useWindowDimensions, View } from "react-native";
 import * as haptics from "../lib/haptics";
 import { useFocusEffect } from "@react-navigation/native";
-import { Button, Callout, Card, ErrorNote, Screen, SegmentedControl, T } from "../components/ui";
+import { Button, Callout, Card, ErrorNote, FilterPills, Screen, T } from "../components/ui";
 import { CategoryBars, DailySpending, SpendHero, SpendingComparison } from "../components/ExpenseVisuals";
 import { ExpenseGlance, ExpenseSummaryCard } from "../components/ExpenseSummary";
 import { expenseSummaryFigures, expenseSummaryPoints, expenseSummaryQuestions } from "../lib/expenseSummary";
@@ -125,6 +126,7 @@ function ExpenseBehaviorGate(props: any) {
 
 function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"ExpenseBehavior">) {
   const t = useTheme();
+  const fabClearance = useFabClearance();
   const { fontScale } = useWindowDimensions();
   const { brand } = t;
   const { selected, categories } = useBusinessProfiles();
@@ -611,7 +613,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
     <Screen safeTop>
       <ContentScrollView
         ref={scrollRef}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + FAB_CLEARANCE }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + fabClearance }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -742,16 +744,19 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
                 recordCount={data.categoryTrends.every((trend) => trend.recordCount !== undefined) ? summaryFigures.recordCount : null}
                 categoryCount={summaryFigures.categoryCount}
                 changePercent={periodDelta}
-                changeAmount={data.totals.current - data.totals.previous}
+                changeAmount={summaryFigures.periodDelta}
                 comparedWith={comparedWith}
                 header={<PeriodPill showAllTime={false} />}
               />
-              <SpendingComparison
-                total={data.totals.current}
-                previousTotal={data.totals.previous}
-                period={periodLabel(selection)}
-                comparedWith={comparedWith}
-              />
+              {/* Nothing earlier to set beside it: the hero already says so. */}
+              {data.totals.previous > 0 ? (
+                <SpendingComparison
+                  total={data.totals.current}
+                  previousTotal={data.totals.previous}
+                  period={periodLabel(selection)}
+                  comparedWith={comparedWith}
+                />
+              ) : null}
               <ExpenseGlance
                 summary={summaryFigures}
                 availableFunds={recordedFunds}
@@ -819,7 +824,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
               and it should look like one rather than like a blank.
             */}
             {activeSection === "alerts" ? (
-              <SegmentedControl
+              <FilterPills
                 accessibilityLabel="Show"
                 options={[
                   { label: "All", value: "all" },

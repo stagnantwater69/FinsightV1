@@ -1,13 +1,13 @@
 import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Card, T } from "./ui";
+import { Button, Card, ListCardRow, T } from "./ui";
 import { CompactRecords } from "./DashboardVisuals";
-import { DateTile, SectionTitle } from "./CoachKit";
+import { SectionTitle } from "./CoachKit";
 import { formatMoney } from "../lib/money";
 import { SkeletonBox } from "./Skeleton";
 import { useTheme } from "../context/ThemeContext";
 import { useInsight } from "../lib/useInsight";
-import { recurringAvailability } from "../lib/recurringAgenda";
+import { formatDueDate, recurringAvailability } from "../lib/recurringAgenda";
 import { upcomingSchedules } from "../lib/dashboardFigures";
 import { font, space, typeScale } from "../theme/tokens";
 import { TAP_FLOOR } from "./touchTarget";
@@ -35,7 +35,7 @@ function SectionHead({
           accessibilityRole="link"
           onPress={onAction}
           hitSlop={8}
-          style={{ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: 2 }}
+          style={({ pressed }) => [{ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: 2 }, { opacity: pressed ? 0.7 : 1 }]}
         >
           <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.label, color: t.brandText }}>{actionLabel}</T>
           <Ionicons name="chevron-forward" size={14} color={t.brandText} />
@@ -50,38 +50,25 @@ function SectionHead({
 function UpcomingList({ schedules, onOpen }: { schedules: RecurringSchedule[]; onOpen: (s: RecurringSchedule) => void }) {
   const t = useTheme();
   return (
-    <Card>
-      {schedules.map((s, i) => {
+    <View style={{ gap: space.sm }}>
+      {schedules.map((s) => {
         const overdue = s.dueState === "OVERDUE";
         const soon = s.dueState === "DUE_SOON";
         const state = overdue ? "Overdue" : soon ? "Due soon" : "Scheduled";
         return (
-          <Pressable
+          <ListCardRow
             key={s.id}
-            accessibilityRole="button"
+            icon="repeat"
+            title={s.label}
+            // The state carries the colour; the date follows it quietly.
+            subtitle={<><T variant="caption" style={{ fontFamily: font.sansMedium, color: overdue ? t.statusText.critical : soon ? t.statusText.warning : t.textSecondary }}>{state}</T>{` · ${formatDueDate(s.nextDueDate)}`}</>}
+            amount={formatMoney(s.expectedAmount)}
             accessibilityLabel={`${s.label}, ${formatMoney(s.expectedAmount)}, ${state}, due ${s.nextDueDate.slice(0, 10)}`}
             onPress={() => onOpen(s)}
-            style={({ pressed }) => ({
-              flexDirection: "row",
-              alignItems: "center",
-              gap: space.md,
-              minHeight: TAP_FLOOR + 12,
-              paddingVertical: space.sm,
-              borderTopWidth: i === 0 ? 0 : 1,
-              borderTopColor: t.border,
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
-            <DateTile iso={s.nextDueDate} />
-            <View style={{ flex: 1 }}>
-              <T numberOfLines={1} style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodySm, color: t.textPrimary }}>{s.label}</T>
-              <T variant="caption" style={{ color: overdue ? t.statusText.critical : soon ? t.statusText.warning : t.textMuted }}>{state}</T>
-            </View>
-            <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.bodySm, color: t.textPrimary }}>{formatMoney(s.expectedAmount)}</T>
-          </Pressable>
+          />
         );
       })}
-    </Card>
+    </View>
   );
 }
 

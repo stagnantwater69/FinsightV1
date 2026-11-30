@@ -13,7 +13,7 @@ import { useTheme } from "../context/ThemeContext";
 import { describeLoadFailure, toLoadFailure } from "../lib/connectionState";
 import { useInsight } from "../lib/useInsight";
 import { font, radius, space, typeScale } from "../theme/tokens";
-import { formatMoney } from "../lib/money";
+import { formatMoney, roundMoneyToCentavos } from "../lib/money";
 import type { CashflowGranularity, DashboardCashflow } from "../lib/types";
 
 /**
@@ -50,7 +50,7 @@ export function MoneyFlowScreen() {
     subject: "money in and out",
   });
   const rangeText = granularity === "monthly" ? "Last 6 months" : "Last 7 days";
-  const net = points.reduce((sum, p) => sum + p.sales - p.expenses, 0);
+  const net = roundMoneyToCentavos(points.reduce((sum, p) => sum + p.sales - p.expenses, 0));
   const netFamily = net > 0 ? "good" : net < 0 ? "serious" : null;
 
   return (

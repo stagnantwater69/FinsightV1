@@ -23,7 +23,7 @@ import {
 } from "../components/RecoveryVisuals";
 import { SectionTitle } from "../components/CoachKit";
 import { Mascot } from "../components/MascotState";
-import { HERO } from "../theme/hero";
+import { useHero } from "../theme/hero";
 import { TAP_FLOOR } from "../components/touchTarget";
 import { RecoveryWhatIfCard } from "../components/RecoveryWhatIf";
 import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPeriodContext";
@@ -37,7 +37,8 @@ import {
   reportingPeriodOf,
 } from "../lib/recoveryPeriodView";
 import { AskFinSight } from "../components/AskFinSight";
-import { AskFinSightFab, FAB_CLEARANCE } from "../components/AskFinSightFab";
+import { AskFinSightFab } from "../components/AskFinSightFab";
+import { useFabClearance } from "../components/floatingTabBarLayout";
 import { ConnectionNotice, FreshnessStatus } from "../components/ConnectionNotice";
 import { InsightHeader } from "../components/InsightsShared";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
@@ -46,7 +47,7 @@ import { api, errorMessage } from "../lib/api";
 import { useImportOperation } from "../lib/useImportOperation";
 import { describeLoadFailure, toLoadFailure } from "../lib/connectionState";
 import { monthlyExpenseBasisProvenance } from "../lib/financialPosition";
-import { formatMoney } from "../lib/money";
+import { formatMoney, roundMoneyToCentavos } from "../lib/money";
 import { bufferPercentError, currentMonthKey, ownerTargetAmountError, parsePlanNumber } from "../lib/recoveryPlanForm";
 import { dayStatusTone } from "../lib/recoveryTone";
 import { font, radius, space, typeScale } from "../theme/tokens";
@@ -76,7 +77,9 @@ export function RecoveryTargetScreen(props: InsightsScreenProps<"RecoveryTarget"
 }
 
 function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarget">) {
+  const HERO = useHero();
   const t = useTheme();
+  const fabClearance = useFabClearance();
   const { selected } = useBusinessProfiles();
   const chat = useAiChat();
   /*
@@ -161,7 +164,7 @@ function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarg
         ref={scrollRef}
         // The FAB floats over this list, so the scroll has to end far enough
         // up that it can never cover the last card.
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + FAB_CLEARANCE }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + fabClearance }}
       >
         <InsightHeader
           navigation={navigation}
@@ -703,7 +706,7 @@ function CheckpointSummaryCard({
         overflow: "hidden",
       }}
     >
-      <View accessible accessibilityLabel={`${title}, ${badge}. ${stats.map((s) => `${s.label} ${formatMoney(s.value)}`).join(", ")}`}>
+      <View accessible accessibilityLabel={`${title}, ${badge}. ${stats.map((s) => `${s.label} ${formatMoney(s.value, { decimals: true })}`).join(", ")}`}>
       <View
         style={{
           flexDirection: "row",
@@ -720,15 +723,15 @@ function CheckpointSummaryCard({
       </View>
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.sm, paddingHorizontal: space.md, paddingTop: space.md }}>
         <T variant="caption">{figure.label}</T>
-        <Money value={figure.value} bare size={typeScale.title} weight="semibold" color={t.statusText[family]} />
+        <Money value={figure.value} decimals bare size={typeScale.title} weight="semibold" color={t.statusText[family]} />
       </View>
       </View>
       <View style={{ paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md }}>
         <ProgressBar
-          percent={goal > 0 ? (sold / goal) * 100 : 0}
+          percent={goal > 0 ? (roundMoneyToCentavos(sold) / roundMoneyToCentavos(goal)) * 100 : 0}
           color={t.statusSolid[family]}
           height={8}
-          label={`Sold ${formatMoney(sold)} of ${formatMoney(goal)} goal`}
+          label={`Sold ${formatMoney(sold, { decimals: true })} of ${formatMoney(goal, { decimals: true })} goal`}
           detail={{ key: title, label: title, values: [{ label: "Goal", value: goal }, { label: "Sold", value: sold }, { label: figure.label, value: figure.value }] }}
         />
       </View>
@@ -756,7 +759,7 @@ function LastCheckpointCard({ checkpoint }: { checkpoint: RecoveryCheckpoint }) 
 /** The next checkpoint still ahead: goal, sales so far this month, and what is still needed to reach it. */
 function NextCheckpointCard({ checkpoint, today, salesSoFar }: { checkpoint: RecoveryCheckpoint; today: string; salesSoFar: number }) {
   const days = daysUntil(today, checkpoint.endDate);
-  const stillNeeded = Math.max(0, checkpoint.cumulativeTarget - salesSoFar);
+  const stillNeeded = Math.max(0, roundMoneyToCentavos(checkpoint.cumulativeTarget - salesSoFar));
   const reached = stillNeeded === 0;
   return (
     <CheckpointSummaryCard
@@ -791,13 +794,13 @@ function CheckpointListRow({ checkpoint, first }: { checkpoint: RecoveryCheckpoi
         {formatCheckpointDate(checkpoint.endDate)}
       </T>
       <T variant="caption" style={{ flex: 1 }}>
-        Target {formatMoney(checkpoint.cumulativeTarget)}
+        Target {formatMoney(checkpoint.cumulativeTarget, { decimals: true })}
       </T>
       <View style={{ alignItems: "flex-end" }}>
         {checkpoint.recordedAmount === null ? (
           <T variant="caption">Not yet reached</T>
         ) : (
-          <Money value={checkpoint.recordedAmount} size={13} weight="medium" />
+          <Money value={checkpoint.recordedAmount} decimals size={13} weight="medium" />
         )}
         <T style={{ fontSize: typeScale.micro, color: tone }}>{checkpointStatusLabel[checkpoint.status]}</T>
       </View>

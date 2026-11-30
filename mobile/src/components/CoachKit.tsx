@@ -7,7 +7,8 @@ import { Mascot, type MascotState } from "./MascotState";
 import { TAP_FLOOR } from "./touchTarget";
 import * as haptics from "../lib/haptics";
 import { useTheme } from "../context/ThemeContext";
-import { HERO } from "../theme/hero";
+import { useHero } from "../theme/hero";
+import { cardSurface } from "../theme/card";
 import { font, radius, space, typeScale } from "../theme/tokens";
 
 /*
@@ -19,6 +20,16 @@ import { font, radius, space, typeScale } from "../theme/tokens";
 
 /** The fixed deep-teal panel. One per screen, at the top. */
 export function TealPanel({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  const HERO = useHero();
+  const t = useTheme();
+  // Dark mode: a plain card, no gradient. HERO's inks still pass on the dark card surface.
+  if (t.mode === "dark") {
+    return (
+      <View style={[{ ...cardSurface(t, 28), overflow: "hidden" }, style]}>
+        <View style={{ padding: space.lg, gap: space.md }}>{children}</View>
+      </View>
+    );
+  }
   return (
     <View style={[{ borderRadius: 28, overflow: "hidden", backgroundColor: HERO.mid }, style]}>
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
@@ -40,6 +51,7 @@ export type BubblePart = { text: string; tone?: "bad" | "good" | "accent" };
 
 /** Fin beside a white speech bubble. The message is built from figures the screen already has. */
 export function CoachBubble({ mascot, parts, size = 72 }: { mascot: MascotState; parts: BubblePart[]; size?: number }) {
+  const HERO = useHero();
   const t = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space.xs }}>
@@ -83,6 +95,7 @@ export function CoachBubble({ mascot, parts, size = 72 }: { mascot: MascotState;
 
 /** A small chip on the teal panel: a coloured dot and a status word. */
 export function PanelStatus({ tone, glyph, copy }: { tone: "good" | "warning" | "critical"; glyph: string; copy: string }) {
+  const HERO = useHero();
   const t = useTheme();
   return (
     <View

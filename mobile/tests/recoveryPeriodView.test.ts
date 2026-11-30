@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCumulativeSeries,
+  checkpointPercentText,
   formatOperatingDays,
   recoveryAskQuestion,
   recoveryHighlights,
@@ -89,6 +90,12 @@ describe("recovery period view", () => {
     );
   });
 
+  it("asks about being on pace when the variance is only floating-point residue", () => {
+    expect(recoveryAskQuestion({ ...week, paceVarianceAmount: -1e-12 })).toBe(
+      "Why are my recorded sales PHP 0 on pace this week, and what should I review?",
+    );
+  });
+
   it("names a month with no sales", () => {
     expect(recoveryPeriodStatusLabel({ ...week, kind: "month", month: "2026-08", status: "no_data" })).toBe(
       "No sales recorded in August 2026",
@@ -112,5 +119,14 @@ describe("recovery period view", () => {
     expect(todayPercent({ todaysSales: 50, todaysTarget: 200 })).toBe(25);
     expect(todayPercent({ todaysSales: 10, todaysTarget: 0 })).toBe(100);
     expect(todayPercent({ todaysSales: 0, todaysTarget: 0 })).toBe(0);
+  });
+});
+
+describe("checkpointPercentText", () => {
+  it.each([
+    [(2999.99 / 3000) * 100, "<100"], [(3000.01 / 3000) * 100, ">100"], [100, "100"],
+    [99.4, "99"], [100.6, "101"], [0, "0"],
+  ])("%s reads %s", (percent, expected) => {
+    expect(checkpointPercentText(percent)).toBe(expected);
   });
 });

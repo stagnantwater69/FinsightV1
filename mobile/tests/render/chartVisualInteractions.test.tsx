@@ -1,14 +1,16 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../../src/context/ThemeContext';
 import { CategoryBars, DailySpending, SpendingComparison } from '../../src/components/ExpenseVisuals';
 import { MoneyFlowPanel, SpendingSplitCard, TodayGoalSummary } from '../../src/components/HomeVisuals';
-import { CheckpointFlags, DailyTargetBreakdown, DayCalendar, RecoveryCoachCard, TodayGoalCard } from '../../src/components/RecoveryVisuals';
+import { CheckpointFlags, DailyTargetBreakdown, DayCalendar, ProgressBar, RecoveryCoachCard, TodayGoalCard } from '../../src/components/RecoveryVisuals';
 import { RecoveryMeter } from '../../src/components/RecoveryMeter';
 import { RecoveryPaceCard, RecoveryTodayCard, RecoveryTargetBreakdown } from '../../src/components/RecoveryPeriodCards';
 import { ExpenseGlance, ExpenseSummaryCard } from '../../src/components/ExpenseSummary';
 import { expenseSummaryFigures, expenseSummaryPoints } from '../../src/lib/expenseSummary';
+import { LIGHT_HERO } from '../../src/theme/hero';
 import { chartReadout, hoverChart, queryChartReadout, tapChart } from './support/chartInteractions';
 import { chartCategories, chartCheckpoints, chartCoverage, chartDays, chartPeriod, chartRecovery, chartTrends } from './support/chartFixtures';
 const mount = (node: React.ReactNode) => render(<ThemeProvider initialMode="light">{node}</ThemeProvider>);
@@ -71,7 +73,89 @@ describe('Expense chart exploration', () => {
   });
 });
 
+describe("Today's goal progress", () => {
+  it.each([
+    [2199.99, '<100', 99],
+    [2199.9999999, '100', 100],
+  ])('labels %s of PHP 2,200 as %s%%', async (todaysSales, text, now) => {
+    const q = await mount(<TodayGoalCard data={{ ...chartRecovery, todaysTarget: 2200, todaysSales }} />);
+    const bar = q.getByRole('progressbar', { name: `${text}% of today's target recorded` });
+    expect(bar.props.accessibilityValue.now).toBe(now);
+    expect(q.getByText(new RegExp(`sold · ${text}%$`))).toBeTruthy();
+  });
+});
+
+describe('Near-100 coverage never reads as 100', () => {
+  const nearPeriod = { ...chartPeriod, coveragePercent: 99.96 };
+  const nearToday = { ...chartRecovery, todaysTarget: 2200, todaysSales: 2199.99, todaysGap: -0.01, todaysStatus: 'below' as const, monthCoveragePercent: 99.96 };
+  it('Recovery hero', async () => {
+    const q = await mount(<RecoveryCoachCard data={chartRecovery} period={nearPeriod} isCurrentMonth />);
+    expect(q.getByText('<100% reached')).toBeTruthy();
+    expect(q.getByRole('progressbar').props.accessibilityValue.now).toBe(99);
+  });
+  it('period pace card', async () => {
+    const q = await mount(<RecoveryPaceCard period={nearPeriod} />);
+    expect(q.getByText('<100% covered')).toBeTruthy();
+    expect(q.getByRole('progressbar', { name: "<100% of this period's target covered" }).props.accessibilityValue.now).toBe(99);
+  });
+  it.each([
+    [2199.99, '<100', 99],
+    // Sub-centavo residue: the card shows PHP 2,200.00 sold, so it reads 100.
+    [2199.996, '100', 100],
+  ])('today card at %s of PHP 2,200 reads %s%%', async (todaysSales, text, now) => {
+    const q = await mount(<RecoveryTodayCard data={{ ...nearToday, todaysSales }} />);
+    expect(q.getByText(`${text}% of today's target recorded`)).toBeTruthy();
+    expect(q.getByRole('progressbar', { name: `${text}% of today's target recorded` }).props.accessibilityValue.now).toBe(now);
+  });
+  it('target breakdown', async () => {
+    const q = await mount(<RecoveryTargetBreakdown sales={2199.99} target={2200} />);
+    expect(q.getByRole('progressbar', { name: '<100% of the target covered by recorded sales' }).props.accessibilityValue.now).toBe(99);
+  });
+  it('recovery meter', async () => {
+    const q = await mount(<RecoveryMeter data={nearToday} />);
+    expect(q.getByText(/needed this month \(<100%\)$/)).toBeTruthy();
+    expect(q.getByRole('progressbar', { name: 'Costs paid by sales so far' }).props.accessibilityValue.now).toBe(99);
+  });
+  it.each([
+    ['hero', () => <RecoveryCoachCard data={chartRecovery} period={nearPeriod} isCurrentMonth />, 'Costs paid by sales', 'Costs paid by sales'],
+    ["today's goal", () => <TodayGoalCard data={nearToday} />, "Today's goal", "Today's goal"],
+    ['progress bar default', () => <ProgressBar percent={99.96} color="#000" label="Plain progress" />, 'Plain progress', 'Plain progress'],
+    ['pace card', () => <RecoveryPaceCard period={nearPeriod} />, 'Costs paid by sales this period', 'Costs paid by sales this period'],
+    ['today card', () => <RecoveryTodayCard data={nearToday} />, "Today's sales coverage", "Today's sales coverage"],
+    ['meter', () => <RecoveryMeter data={nearToday} />, 'Costs paid by sales so far', 'Costs paid by sales so far'],
+    ['home today', () => <TodayGoalSummary recovery={nearToday} statusLabel="Below target" tone="critical" basisNote={null} onOpenRecovery={vi.fn()} action={null} />, "Today's sales goal", 'Sales goals'],
+    ['home month', () => <TodayGoalSummary recovery={nearToday} statusLabel="Below target" tone="critical" basisNote={null} onOpenRecovery={vi.fn()} action={null} />, 'Monthly expenses covered by sales', 'Sales goals'],
+  ] as const)('%s readout says under 100, never 100.0', async (_name, node, plot, readout) => {
+    const q = await mount(node());
+    const explore = q.queryByRole('button', { name: `Explore ${plot} values` });
+    if (explore) await fireEvent.press(explore); else await tapChart(q, plot);
+    const name = chartReadout(q, readout).props.accessibilityLabel;
+    expect(name).toContain('<100%');
+    expect(name).not.toMatch(/(?<!<)100(\.0)?%/);
+  });
+  it('home goal summary', async () => {
+    const q = await mount(<TodayGoalSummary recovery={nearToday} statusLabel="Below target" tone="critical" basisNote={null} onOpenRecovery={vi.fn()} action={null} />);
+    expect(q.getByText('<100%')).toBeTruthy();
+    expect(q.getByRole('progressbar', { name: "Today's sales goal" }).props.accessibilityValue.now).toBe(99);
+    expect(q.getByRole('progressbar', { name: 'Monthly expenses covered by sales' }).props.accessibilityValue.now).toBe(99);
+  });
+});
+
 describe('Home chart exploration', () => {
+  it('does not announce a loss for a sub-centavo cancellation residue', async () => {
+    const q = await mount(<MoneyFlowPanel sales={0.3} expenses={0.1 + 0.2} funds={1000} periodPhrase="in October" provenance={null} salesDelta={null} expensesDelta={null} netDelta={null} against={null} />);
+    expect(q.getByLabelText('Net cash flow in October PHP 0')).toBeTruthy();
+    expect(q.getByText('+PHP 0')).toBeTruthy();
+    expect(StyleSheet.flatten(q.getByText('+PHP 0').props.style).color).toBe(LIGHT_HERO.goodInk);
+    expect(q.queryByLabelText(/Net cash flow.*minus/)).toBeNull();
+  });
+
+  it('keeps a one-centavo loss negative in text, colour and accessibility', async () => {
+    const q = await mount(<MoneyFlowPanel sales={100} expenses={100.01} funds={1000} periodPhrase="in October" provenance={null} salesDelta={null} expensesDelta={null} netDelta={null} against={null} />);
+    expect(q.getByLabelText('Net cash flow in October minus PHP 0.01')).toBeTruthy();
+    expect(StyleSheet.flatten(q.getByText('−PHP 0.01').props.style).color).toBe(LIGHT_HERO.badInk);
+  });
+
   it('explores both money-flow marks with exact cents and keeps provenance disclosure', async () => {
     const q = await mount(<MoneyFlowPanel sales={1000.25} expenses={250.75} funds={2000.50} periodPhrase="in October" provenance="Opening funds plus sales, less expenses" salesDelta={null} expensesDelta={null} netDelta={null} against={null} />);
     await fireEvent.press(q.getByRole('button', { name: /^Money in values,/ }));
@@ -155,6 +239,23 @@ describe('Recovery chart exploration', () => {
     expect(q.queryByRole('button', { name: 'Done' })).toBeNull();
     await fireEvent(cell, 'pointerLeave', { nativeEvent: { pointerType } });
     expect(queryChartReadout(q, "Each day's sales")).toBeNull();
+  });
+  it('keeps every calendar cell one fixed height, with or without a sale, so a week never stretches', async () => {
+    const q = await mount(<DayCalendar period={chartPeriod} rows={chartCoverage} />);
+    const cellOf = (name: RegExp) => {
+      let cell = q.getByRole('button', { name }).parent;
+      while (cell && !cell.props.onPointerEnter) cell = cell.parent;
+      return StyleSheet.flatten(cell!.props.style);
+    };
+    const heights = [/^Thu, Oct 1,/, /^Fri, Oct 2,/, /^Sat, Oct 3,/, /^Sun, Oct 4,/].map((name) => {
+      const style = cellOf(name);
+      expect(style.minHeight).toBeUndefined();
+      return style.height;
+    });
+    expect(new Set(heights).size).toBe(1);
+    // The day and the amount (Oct 3 sold PHP 150.75) fit inside that height.
+    const amount = StyleSheet.flatten(q.getByText('151').props.style);
+    expect(2 * amount.lineHeight + 3 * 2 + 2 + 3).toBeLessThanOrEqual(heights[0]);
   });
   it('ignores touch and pressed mouse movement over a future calendar cell', async () => {
     const q = await mount(<DayCalendar period={chartPeriod} rows={chartCoverage} />);

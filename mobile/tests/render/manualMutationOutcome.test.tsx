@@ -31,12 +31,14 @@ const AddExpenseScreen = testScreen(TypedAddExpenseScreen);
 const { AddSalesScreen: TypedAddSalesScreen } = await import("../../src/screens/records/AddSalesScreen");
 const AddSalesScreen = testScreen(TypedAddSalesScreen);
 const { prepareManualRecordIntent } = await import("../../src/lib/manualRecordRecovery");
+const { takeSavedRecord } = await import("../../src/lib/savedRecordHandoff");
 
 const cases = [["expense", AddExpenseScreen, "Save expense"], ["sales", AddSalesScreen, "Save sales record"]] as const;
 beforeEach(() => {
   selected = { ...fixtures.businessProfile, id: 1 }; ownerId = 17; focusSetters.clear();
   post.mockReset(); navigate.mockReset(); push.mockReset(); goBack.mockReset();
   (SecureStore as unknown as { __reset: () => void }).__reset();
+  takeSavedRecord(0); // drains a handoff left by an earlier test's save
 });
 afterEach(async () => { await cleanup(); vi.restoreAllMocks(); });
 const result = (kind: string) => ({ id: 91, businessProfileId: 1, type: kind });
@@ -94,6 +96,53 @@ describe.each(cases)("durable %s creation", (kind, Component, saveLabel) => {
     expect(alert).toHaveBeenCalledWith("Check records before saving again", expect.any(String), expect.any(Array), expect.objectContaining({ cancelable: true }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2)); expect(post.mock.calls[1]![1]).toEqual(first);
     await waitFor(() => expect(goBack).toHaveBeenCalledTimes(1));
+  });
+
+  it("names the retry control the owner can still press after an unconfirmed save", async () => {
+    post.mockRejectedValueOnce(Object.assign(new Error("Lost response"), { status: 0 }));
+    const { q } = await ready(kind, Component);
+    await fireEvent.press(q.getByRole("button", { name: saveLabel }));
+    await waitFor(() => expect(q.getByRole("button", { name: "Retry previous save" })).toBeEnabled());
+    expect(q.getByRole("button", { name: saveLabel })).toBeDisabled();
+    expect(q.getByText(/Check your records before choosing Retry previous save again to avoid a duplicate\./)).toBeTruthy();
+    expect(q.queryByText(new RegExp(`before choosing ${saveLabel} again`))).toBeNull();
+  });
+
+  it("does not name Retry previous save once reloading its recovery fails", async () => {
+    post.mockRejectedValueOnce(Object.assign(new Error("Lost response"), { status: 0 }));
+    const { q } = await ready(kind, Component);
+    await fireEvent.press(q.getByRole("button", { name: saveLabel }));
+    await waitFor(() => expect(q.getByRole("button", { name: "Retry previous save" })).toBeEnabled());
+    await act(() => { for (const focused of focusSetters) focused(false); });
+    vi.spyOn(SecureStore, "getItemAsync").mockRejectedValue(new Error("Synthetic recovery read failure"));
+    await act(() => { for (const focused of focusSetters) focused(true); });
+    await waitFor(() => expect(q.getByRole("button", { name: "Try loading recovery again" })).toBeEnabled());
+    expect(q.queryByRole("button", { name: "Retry previous save" })).toBeNull();
+    expect(q.queryByText(/Retry previous save/)).toBeNull();
+    expect(q.getByRole("button", { name: saveLabel })).toBeDisabled();
+    expect(post).toHaveBeenCalledTimes(1);
+    vi.mocked(SecureStore.getItemAsync).mockRestore();
+    await fireEvent.press(q.getByRole("button", { name: "Try loading recovery again" }));
+    await waitFor(() => expect(q.getByRole("button", { name: "Retry previous save" })).toBeEnabled());
+    expect(q.getByText(/Check your records before choosing Retry previous save again to avoid a duplicate\./)).toBeTruthy();
+  });
+
+  it("keeps other errors visible while reloading its recovery fails", async () => {
+    post.mockRejectedValueOnce(Object.assign(new Error("Lost response"), { status: 0 }));
+    const alert = vi.spyOn(Alert, "alert").mockImplementation(() => {});
+    const { q } = await ready(kind, Component);
+    await fireEvent.press(q.getByRole("button", { name: saveLabel }));
+    await waitFor(() => expect(q.getByRole("button", { name: "Retry previous save" })).toBeEnabled());
+    await act(() => { for (const focused of focusSetters) focused(false); });
+    vi.spyOn(SecureStore, "getItemAsync").mockRejectedValue(new Error("Synthetic recovery read failure"));
+    vi.spyOn(SecureStore, "deleteItemAsync").mockRejectedValue(new Error("Synthetic recovery delete failure"));
+    await act(() => { for (const focused of focusSetters) focused(true); });
+    await waitFor(() => expect(q.getByRole("button", { name: "Try loading recovery again" })).toBeEnabled());
+    await fireEvent.press(q.getByRole("button", { name: "Start a new record" }));
+    const choices = alert.mock.calls.at(-1)![2] as NonNullable<Parameters<typeof Alert.alert>[2]>;
+    await act(async () => choices.find((choice) => choice.text === "I checked; start new")!.onPress?.());
+    await waitFor(() => expect(q.getByText("The previous request could not be cleared. Check your records and try clearing it again.")).toBeTruthy());
+    expect(q.getByRole("button", { name: "Try loading recovery again" })).toBeEnabled();
   });
 
   it.each([400, 429])("allows a definite first %s rejection to be corrected using a new key", async (status) => {
@@ -210,6 +259,15 @@ describe.each(cases)("durable %s creation", (kind, Component, saveLabel) => {
     await fireEvent.press(q.getByRole("button", { name: saveLabel }));
     await waitFor(() => expect(q.getByRole("button", { name: "Retry previous save" })).toBeEnabled());
     expect(goBack).not.toHaveBeenCalled(); expect(q.getByLabelText("Amount (PHP)").props.value).toBe("250.50");
+    expect(takeSavedRecord(1)).toBeNull();
+  });
+
+  it("hands the Records list the server's record, not one built from the form", async () => {
+    const saved = { ...result(kind), amount: 999, description: "As the server stored it" };
+    post.mockResolvedValueOnce(saved); const { q } = await ready(kind, Component);
+    await fireEvent.press(q.getByRole("button", { name: saveLabel }));
+    await waitFor(() => expect(goBack).toHaveBeenCalled());
+    expect(takeSavedRecord(1)?.record).toEqual(saved);
   });
 });
 

@@ -21,9 +21,11 @@ import {
   ViewStyle,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { shadowStyle } from "../theme/shadow";
+import { cardSurface, listCard } from "../theme/card";
 import { TAP_FLOOR } from "./touchTarget";
 import type { Palette, ThemeMode } from "../theme/palette";
 import { useTheme } from "../context/ThemeContext";
@@ -133,8 +135,6 @@ const LINE_RATIO = 1.3;
  */
 export function Money({
   value,
-  // No screen passes these two yet. They are kept because they are the only
-  // route to formatMoney's decimal and bare forms, which money.test.ts covers.
   decimals = false,
   bare = false,
   size = typeScale.body,
@@ -143,7 +143,7 @@ export function Money({
   style,
 }: {
   value: number;
-  decimals?: boolean;
+  decimals?: boolean | "auto";
   bare?: boolean;
   size?: number;
   color?: string;
@@ -460,12 +460,12 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
             accessibilityLabel={showing ? "Hide password" : "Show password"}
             accessibilityState={{ selected: showing }}
             hitSlop={10}
-            style={{
+            style={({ pressed }) => [{
               position: "absolute",
               right: 4,
               paddingHorizontal: space.sm,
               paddingVertical: space.sm,
-            }}
+            }, { opacity: pressed ? 0.7 : 1 }]}
           >
             <Ionicons
               name={showing ? "eye-off-outline" : "eye-outline"}
@@ -481,24 +481,30 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
         owner has already moved past. The glyph is there because severity is
         never carried by colour alone — the same rule Alert and Callout follow.
       */}
-      {error ? (
-        <View
-          accessibilityLiveRegion="polite"
-          style={{ flexDirection: "row", gap: 5, marginTop: 5, alignItems: "flex-start" }}
-        >
-          <Ionicons
-            name="alert-circle-outline"
-            size={16}
-            color={t.statusText.critical}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          />
-          <T style={{ flex: 1, fontSize: typeScale.caption, lineHeight: 17, color: t.statusText.critical }}>{error}</T>
-        </View>
-      ) : null}
+      {error ? <FieldError>{error}</FieldError> : null}
     </View>
   );
 });
+
+/** What is wrong with a field, under it. Also used by controls that are not a `Field` (the category picker). */
+export function FieldError({ children }: { children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{ flexDirection: "row", gap: 5, marginTop: 5, alignItems: "flex-start" }}
+    >
+      <Ionicons
+        name="alert-circle-outline"
+        size={16}
+        color={t.statusText.critical}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      />
+      <T style={{ flex: 1, fontSize: typeScale.caption, lineHeight: 17, color: t.statusText.critical }}>{children}</T>
+    </View>
+  );
+}
 
 /**
  * A labelled checkbox.
@@ -530,7 +536,7 @@ export function Checkbox({
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       accessibilityLabel={hint ? `${label}. ${hint}` : label}
-      style={[
+      style={({ pressed }) => [[
         {
           flexDirection: "row",
           alignItems: "flex-start",
@@ -540,7 +546,7 @@ export function Checkbox({
           marginBottom: space.md,
         },
         style,
-      ]}
+      ], { opacity: pressed ? 0.7 : 1 }]}
     >
       <View
         style={{
@@ -751,8 +757,8 @@ export function SelectChip({
       style={({ pressed }) => [
         styles.chip,
         {
-          borderColor: selected ? t.brandFill : t.borderStrong,
-          backgroundColor: selected ? t.brandSurface : pressed ? t.surfaceMuted : t.surface,
+          borderColor: selected ? t.textPrimary : t.borderStrong,
+          backgroundColor: selected ? t.textPrimary : pressed ? t.surfaceMuted : t.surface,
           opacity: disabled ? 0.6 : 1,
         },
       ]}
@@ -761,7 +767,7 @@ export function SelectChip({
         style={{
           fontSize: typeScale.caption,
           fontFamily: selected ? font.sansSemibold : font.sansMedium,
-          color: selected ? t.brandText : t.textSecondary,
+          color: selected ? t.surface : t.textSecondary,
         }}
       >
         {label}
@@ -988,7 +994,7 @@ export function OptionSheet<Option extends { id: number | string; name: string; 
                 accessibilityRole="button"
                 accessibilityLabel="Close"
                 hitSlop={10}
-                style={{ padding: space.xs }}
+                style={({ pressed }) => [{ padding: space.xs }, { opacity: pressed ? 0.7 : 1 }]}
               >
                 <Ionicons name="close" size={20} color={t.textMuted} />
               </Pressable>
@@ -1259,16 +1265,151 @@ export function ConfirmSheet({
   );
 }
 
+// ---------------------------------------------------------------- FilterPills
+
+/**
+ * A single-choice filter drawn as separate pills, the chosen one filled with
+ * the ink colour (Records, Expense review). Radios, which is the right spoken
+ * role for one-of-many. Wraps rather than squeezing on a narrow phone.
+ * No hitSlop: the pills sit a gap apart, so slop would overlap a neighbour.
+ */
+export function FilterPills<Value extends string>({
+  options,
+  value,
+  onChange,
+  accessibilityLabel,
+}: {
+  options: readonly { label: string; value: Value }[];
+  value: Value;
+  onChange: (v: Value) => void;
+  /** What the group filters, prefixed onto each pill's spoken name. */
+  accessibilityLabel?: string;
+}) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
+      {options.map((option) => {
+        const checked = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityLabel={accessibilityLabel ? `${accessibilityLabel}, ${option.label}` : option.label}
+            accessibilityState={{ checked }}
+            onPress={() => {
+              haptics.tapped();
+              onChange(option.value);
+            }}
+            style={({ pressed }) => ({
+              minHeight: TAP_FLOOR,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: space.lg,
+              borderRadius: radius.full,
+              borderWidth: 1,
+              borderColor: checked ? t.textPrimary : t.border,
+              backgroundColor: checked ? t.textPrimary : t.surface,
+              opacity: pressed ? 0.85 : 1,
+            })}
+          >
+            <T style={{ fontSize: typeScale.bodySm, fontFamily: checked ? font.sansSemibold : font.sansMedium, color: checked ? t.surface : t.textPrimary }}>{option.label}</T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The glyph a list card leads with (records, review, repeating payments): bare and muted in every theme, no tile behind it. */
+export function RowIcon({ name, rotate }: { name: keyof typeof Ionicons.glyphMap; rotate?: string }) {
+  const t = useTheme();
+  return (
+    <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ width: 24, height: 40, alignItems: "center", justifyContent: "center", alignSelf: "center" }}>
+      <Ionicons name={name} size={20} color={t.textMuted} style={rotate ? { transform: [{ rotate }] } : undefined} />
+    </View>
+  );
+}
+
+/**
+ * One tappable item in a list of cards, laid out like a record: badge, a bold
+ * title over one quiet line, and the figure centred on the right.
+ */
+export function ListCardRow({ icon, rotate, title, titleColor, subtitle, subtitleLines = 1, amount, amountColor, trailing, onPress, accessibilityLabel }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  rotate?: string;
+  title: string;
+  titleColor?: string;
+  /** One line under the title; a node so a call-site can colour the part that says why. */
+  subtitle?: ReactNode;
+  /** Two for explanations that would lose their point cut at one line (More's destinations). */
+  subtitleLines?: number;
+  amount?: ReactNode;
+  amountColor?: string;
+  /** Something other than a figure on the right, such as a chevron or a switch. */
+  trailing?: ReactNode;
+  /** Absent means a plain card that is not a button. */
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) {
+  const t = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  // Narrow phone or large text: the figure drops under the title so the title keeps its width.
+  const stacked = width < 390 || fontScale > 1.2;
+  const figure = amount !== undefined && amount !== null ? <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.bodyLg, fontVariant: ["tabular-nums"], color: amountColor ?? t.textPrimary }}>{amount}</T> : null;
+  const body = (
+    <>
+      <RowIcon name={icon} rotate={rotate} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T numberOfLines={1} style={{ fontSize: typeScale.body, fontFamily: font.sansSemibold, color: titleColor ?? t.textPrimary }}>{title}</T>
+        {stacked ? figure : null}
+        {subtitle ? <T variant="caption" numberOfLines={subtitleLines}>{subtitle}</T> : null}
+      </View>
+      {stacked ? null : figure}
+      {trailing}
+      {/* Only a row that opens something says so. */}
+      {onPress ? <Ionicons name="chevron-forward" size={16} color={t.textMuted} /> : null}
+    </>
+  );
+  const row = { ...listCard(t), flexDirection: "row" as const, alignItems: "center" as const, gap: space.md };
+  if (!onPress) return <View accessible={!!accessibilityLabel} accessibilityLabel={accessibilityLabel} style={{ ...row, minHeight: TAP_FLOOR }}>{body}</View>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => ({ ...row, minHeight: TAP_FLOOR, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+      {body}
+    </Pressable>
+  );
+}
+
 // ---------------------------------------------------------------- Card
+
+/** A faint brand wash from the top corner, for key summary cards only. */
+export function CardWash({ cornerRadius = radius.xl }: { cornerRadius?: number }) {
+  const t = useTheme();
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="cardWash" x1="0" y1="0" x2="0.9" y2="1">
+            <Stop offset="0" stopColor={t.cardWash} stopOpacity={t.mode === "dark" ? 0.12 : 0.16} />
+            <Stop offset="0.7" stopColor={t.cardWash} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" rx={Math.max(cornerRadius - 1, 0)} fill="url(#cardWash)" />
+      </Svg>
+    </View>
+  );
+}
 
 export function Card({
   children,
   style,
   emphasis = false,
+  tint = false,
 }: {
   children: ReactNode;
   style?: ViewStyle;
   emphasis?: boolean;
+  /** The faint green wash; reserve it for a screen's key summary card. */
+  tint?: boolean;
 }) {
   const t = useTheme();
   const styles = useStyles();
@@ -1276,10 +1417,11 @@ export function Card({
     <View
       style={[
         styles.card,
-        emphasis && { backgroundColor: t.brandSurface, borderColor: t.brand[200] },
+        emphasis && { backgroundColor: t.brandSurface, borderColor: t.brand[200], borderTopColor: t.brand[200] },
         style,
       ]}
     >
+      {tint ? <CardWash cornerRadius={typeof style?.borderRadius === "number" ? style.borderRadius : radius.xl} /> : null}
       {children}
     </View>
   );
@@ -1304,8 +1446,8 @@ export function StatTile({
       <T variant="label" style={{ textTransform: "uppercase", letterSpacing: 0.4, color: emphasis ? t.brandText : t.textMuted }}>
         {label}
       </T>
-      <Money value={value} size={22} weight="semibold" color={emphasis ? t.brandHeading : t.textPrimary} style={{ marginTop: 4 }} />
-      {sublabel ? <T variant="caption" style={{ marginTop: 2 }}>{sublabel}</T> : null}
+      <Money value={value} size={typeScale.titleLg} weight="semibold" color={emphasis ? t.brandHeading : t.textPrimary} style={{ marginTop: space.xs }} />
+      {sublabel ? <T variant="caption" style={{ marginTop: space.xs, color: t.textMuted }}>{sublabel}</T> : null}
     </Card>
   );
 }
@@ -1666,7 +1808,39 @@ export function Screen({
         style,
       ]}
     >
+      <ScreenGlow mode={t.mode} />
       {children}
+    </View>
+  );
+}
+
+/** Soft lime and teal light behind every screen; stronger on Light, where the page is pale. */
+const GLOW: Record<ThemeMode, { lime: number; teal: number; tealLow: number }> = {
+  // A hint of colour, not a wash: it should only register at the top edge.
+  light: { lime: 0.3, teal: 0.12, tealLow: 0.06 },
+  dark: { lime: 0.08, teal: 0.06, tealLow: 0.04 },
+};
+
+export function ScreenGlow({ mode }: { mode: ThemeMode }) {
+  const g = GLOW[mode];
+  const spot = (id: string, cx: number, cy: number, rx: number, ry: number, color: string, opacity: number) => (
+    <RadialGradient id={id} cx={cx} cy={cy} rx={rx} ry={ry} gradientUnits="userSpaceOnUse">
+      <Stop offset="0" stopColor={color} stopOpacity={opacity} />
+      <Stop offset="1" stopColor={color} stopOpacity={0} />
+    </RadialGradient>
+  );
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <Defs>
+          {spot("glowLime", 100, 0, 85, 38, "#c6f36b", g.lime)}
+          {spot("glowTeal", 0, 22, 70, 32, "#28afa0", g.teal)}
+          {spot("glowTealLow", 100, 100, 65, 30, "#28afa0", g.tealLow)}
+        </Defs>
+        <Rect x={0} y={0} width={100} height={100} fill="url(#glowLime)" />
+        <Rect x={0} y={0} width={100} height={100} fill="url(#glowTeal)" />
+        <Rect x={0} y={0} width={100} height={100} fill="url(#glowTealLow)" />
+      </Svg>
     </View>
   );
 }
@@ -1759,10 +1933,10 @@ const createStyles = (t: Palette) => ({
   text: textVariants(t),
   ...StyleSheet.create({
   button: {
-    minHeight: TAP_FLOOR,
-    paddingVertical: space.sm,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
+    minHeight: TAP_FLOOR + 4,
+    paddingVertical: space.md,
+    paddingHorizontal: space.xl,
+    borderRadius: radius.full,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -1819,16 +1993,11 @@ const createStyles = (t: Palette) => ({
    * the sheet from the background — and lets colour mean something when it
    * does appear.
    *
-   * Native shadow and elevation values stay paired; web receives the same
-   * geometry and opacity through boxShadow.
+   * The surface itself lives in cardSurface() so screen-level cards match.
    */
   card: {
-    backgroundColor: t.surface,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: t.border,
-    padding: space.lg,
-    ...shadowStyle({ color: t.shadow, offsetY: 4, opacity: 0.06 * t.shadowStrength, blurRadius: 16, elevation: 2 }),
+    ...cardSurface(t),
+    padding: space.xl,
   },
   alert: { flexDirection: "row", borderRadius: radius.md, overflow: "hidden" },
   alertBody: { flex: 1, padding: space.md },

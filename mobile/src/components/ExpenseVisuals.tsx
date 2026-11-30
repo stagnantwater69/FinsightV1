@@ -3,13 +3,14 @@ import { Pressable, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Svg, { Circle, Line, Polyline, Rect } from "react-native-svg";
 import { T } from "./ui";
+import { cardSurface } from "../theme/card";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum } from "./ChartInteraction";
 import { SectionTitle as CoachSectionTitle, TealPanel } from "./CoachKit";
-import { HERO } from "../theme/hero";
+import { useHero } from "../theme/hero";
 import { lightPalette, type Palette } from "../theme/palette";
 import { useTheme } from "../context/ThemeContext";
-import { formatMoney } from "../lib/money";
+import { formatMoney, roundMoneyToCentavos } from "../lib/money";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import type { CategoryTrend, DailyExpenseTotal } from "../lib/types";
 import { GrowFill } from "./GrowFill";
@@ -27,7 +28,6 @@ function expenseColors(t: Palette) {
     hero: lightPalette.brandHeading,
     primary: t.mode === "dark" ? t.brandHeading : lightPalette.brandHeading,
     mint: lightPalette.brand[300],
-    amber: t.ACCENT.fill,
     other: t.chartOther,
   };
 }
@@ -38,6 +38,7 @@ export function SpendHero({ total, recordCount, categoryCount, changePercent, ch
   /** The card's first line: the period pill, as on Home and Recovery. */
   header?: ReactNode;
 }) {
+  const HERO = useHero();
   const up = changeAmount > 0;
   const changeLabel = changeAmount === 0 ? "No change" : `${Math.abs(changePercent ?? 0).toFixed(0)}% ${up ? "higher" : "lower"}`;
   return (
@@ -106,10 +107,10 @@ export function DailySpending({ days }: { days: DailyExpenseTotal[] }) {
   const axisAmount = (value: number) => value >= 1000 ? `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}k` : String(Math.round(value));
   const buttonStyle = { minHeight: TAP_FLOOR, minWidth: TAP_FLOOR, alignItems: "center" as const, justifyContent: "center" as const };
   return (
-    <View style={{ gap: space.sm, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface }}>
-      {!peak || peak.total <= 0 ? <View style={{ gap: space.sm }}><CoachSectionTitle eyebrow="Daily spending" question="When did I spend?" icon="bar-chart-outline" /><T variant="caption">No daily spending in this period.</T></View> : <>
+    <View style={{ ...cardSurface(t), gap: space.sm, padding: space.xl }}>
+      {!peak || peak.total <= 0 ? <View style={{ gap: space.sm }}><CoachSectionTitle question="When did I spend?" icon="bar-chart-outline" /><T variant="caption">No daily spending in this period.</T></View> : <>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.sm }}>
-          <CoachSectionTitle eyebrow="Daily spending" question="When did I spend?" icon="bar-chart-outline" />
+          <CoachSectionTitle question="When did I spend?" icon="bar-chart-outline" />
           <View style={{ flexDirection: "row", gap: space.xs }}>
           {[{ value: "daily" as const, label: "Daily" }, { value: "running" as const, label: "Running" }].map((option) => (
             <Pressable key={option.value} accessibilityRole="button" accessibilityLabel={option.value === "running" ? "Running total" : "Daily"} accessibilityState={{ selected: mode === option.value }} onPress={() => setMode(option.value)} style={({ pressed }) => ({ minHeight: TAP_FLOOR, paddingHorizontal: space.sm, justifyContent: "center", backgroundColor: mode === option.value ? t.brandSurface : t.surfaceMuted, borderRadius: radius.sm, opacity: pressed ? 0.7 : 1 })}>
@@ -149,7 +150,8 @@ export function CategoryBars({ trends, total, previousTotal, comparedWith, onOpe
 }) {
   const t = useTheme();
   const expense = expenseColors(t);
-  const categoryColors = [expense.primary, expense.mint, expense.amber];
+  // The same colour per rank as Home's "Where it went" bar, so a category keeps its colour across tabs.
+  const categoryColors = t.categorical.slice(0, PREVIEW);
   const [showAll, setShowAll] = useState(false);
   const ranked = [...trends].filter((c) => c.current > 0 || c.previous > 0).sort((a, b) => b.current - a.current);
   const rows = showAll ? ranked : [];
@@ -158,7 +160,7 @@ export function CategoryBars({ trends, total, previousTotal, comparedWith, onOpe
   const other = positive.slice(PREVIEW).reduce((sum, c) => sum + c.current, 0);
   if (other > 0) slices.push({ name: "Other", amount: other, categoryId: -1, color: expense.other });
   const { width, fontScale } = useWindowDimensions();
-  const stacked = width < 360 && fontScale > 1.15;
+  const stacked = width < 390 || fontScale > 1.2;
   const comparisonMax = Math.max(1, ...ranked.flatMap((c) => [c.current, c.previous]));
   const categoryData: ChartDatum[] = slices.map((slice) => {
     const trend = ranked.find((row) => row.categoryId === slice.categoryId);
@@ -170,10 +172,9 @@ export function CategoryBars({ trends, total, previousTotal, comparedWith, onOpe
   const circumference = 2 * Math.PI * 44;
   let offset = 0;
   return (
-    <View style={{ gap: space.sm, padding: space.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface }}>
+    <View style={{ ...cardSurface(t), gap: space.sm, padding: space.xl }}>
       <CoachSectionTitle
-        eyebrow="Categories"
-        question="Where does the money go?"
+        question="Where the money goes"
         icon="pie-chart-outline"
         right={<T style={{ fontSize: typeScale.bodySm, fontFamily: font.monoSemibold, color: t.textPrimary, fontVariant: ["tabular-nums"] }}>{formatMoney(total)}</T>}
       />
@@ -220,7 +221,7 @@ export function CategoryBars({ trends, total, previousTotal, comparedWith, onOpe
         </> : null}
         {rows.map((c, i) => {
           const share = total > 0 ? c.current / total * 100 : 0;
-          const change = c.change ?? c.current - c.previous;
+          const change = roundMoneyToCentavos(c.change ?? c.current - c.previous);
           const pct = c.percentChange;
           const changeText = pct === null ? "New this period" : change === 0 ? "No change" : `${exact(Math.abs(change))} ${change > 0 ? "more" : "less"} (${Math.abs(pct).toFixed(0)}%)`;
           return <Pressable key={c.categoryId} {...rankedSelection.bind(i)} accessibilityRole="button" accessibilityLabel={`${c.categoryName}, ${exact(c.current)}, ${share.toFixed(1)} percent of spending${c.recordCount === undefined ? "" : `, ${c.recordCount} expenses`}. Previous ${exact(c.previous)} in ${comparedWith ?? "the previous period"}. ${changeText}. View these records.`} onPress={() => onOpen(c.categoryId)} style={({ pressed }) => ({ minHeight: TAP_FLOOR, gap: space.sm, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: t.border, opacity: pressed ? 0.7 : 1 })}>
@@ -231,10 +232,10 @@ export function CategoryBars({ trends, total, previousTotal, comparedWith, onOpe
         })}
         {showAll ? <ChartValueReadout data={rankedData} selection={rankedSelection} chartLabel="Category comparison" explore={false} /> : null}
         {showAll ? (() => {
-          const change = total - previousTotal;
+          const change = roundMoneyToCentavos(total - previousTotal);
           const pct = previousTotal > 0 ? (change / previousTotal) * 100 : null;
           const count = ranked.every((c) => c.recordCount !== undefined) ? ranked.reduce((sum, c) => sum + (c.recordCount ?? 0), 0) : null;
-          return <View accessible accessibilityLabel={`Total ${exact(total)}${count === null ? "" : `, ${count} expenses`}. Previous ${exact(previousTotal)}.${pct === null ? "" : ` ${exact(Math.abs(change))} ${change > 0 ? "more" : "less"} (${Math.abs(pct).toFixed(0)}%).`}`} style={{ paddingVertical: space.md, gap: space.xs }}>
+          return <View accessible accessibilityLabel={`Total ${exact(total)}${count === null ? "" : `, ${count} expenses`}. Previous ${exact(previousTotal)}.${pct === null ? "" : change === 0 ? " No change." : ` ${exact(Math.abs(change))} ${change > 0 ? "more" : "less"} (${Math.abs(pct).toFixed(0)}%).`}`} style={{ paddingVertical: space.md, gap: space.xs }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}><T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.body, color: t.textPrimary }}>Total</T><T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.body, color: t.textPrimary }}>{exact(total)}</T></View>
             <T variant="caption">{`Previous ${exact(previousTotal)}${count === null ? "" : ` · ${count} expense${count === 1 ? "" : "s"}`}`}</T>
             {pct !== null ? <T style={{ fontSize: typeScale.bodySm, fontFamily: font.sansMedium, color: change === 0 ? t.textSecondary : change > 0 ? t.statusText.serious : t.statusText.good }}>{change === 0 ? "No change" : `${exact(Math.abs(change))} ${change > 0 ? "more" : "less"} (${Math.abs(pct).toFixed(0)}%)`}</T> : null}

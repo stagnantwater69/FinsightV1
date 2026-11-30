@@ -10,11 +10,11 @@ import { resolveMonthStatus } from "../lib/recoveryStatus";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum } from "./ChartInteraction";
 import * as haptics from "../lib/haptics";
-import { compactAmount, formatMoney } from "../lib/money";
-import { formatOperatingDays, recoveryPeriodLabel, recoveryPeriodStatusLabel } from "../lib/recoveryPeriodView";
+import { compactAmount, formatMoney, roundMoneyToCentavos } from "../lib/money";
+import { checkpointPercentText, formatOperatingDays, recoveryPeriodLabel, recoveryPeriodStatusLabel, todayPercent } from "../lib/recoveryPeriodView";
 import { useTheme } from "../context/ThemeContext";
 import { addDays } from "../lib/paymentCalendar";
-import { HERO } from "../theme/hero";
+import { useHero } from "../theme/hero";
 import { PanelStatus, TealPanel } from "./CoachKit";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import type {
@@ -37,9 +37,6 @@ import { GrowFill } from "./GrowFill";
  * web's RecoveryHero does: brand surfaces that flip with the theme stop reading
  * as the brand. Its text colours are therefore fixed too.
  */
-const HERO_INK = HERO.ink;
-const HERO_MUTED = HERO.muted;
-const HERO_AMBER = HERO.amber;
 
 type Tone = "good" | "warning" | "critical";
 
@@ -80,7 +77,7 @@ function periodCoverageDatum(period: RecoveryReportingPeriod): ChartDatum {
     values: [
       { label: "Sales recorded", value: period.sales },
       { label: "Sales coverage target", value: period.status === "needs_setup" ? null : period.target, unavailableLabel: "Needs setup" },
-      { label: "Share paid by sales", value: period.status === "needs_setup" ? null : period.coveragePercent, display: `${period.coveragePercent.toFixed(1)}%`, unavailableLabel: "Needs setup" },
+      { label: "Share paid by sales", value: period.status === "needs_setup" ? null : period.coveragePercent, display: `${checkpointPercentText(period.coveragePercent)}%`, unavailableLabel: "Needs setup" },
       { label: "Expected sales to date", value: period.expectedSalesToDate },
       { label: "Remaining target", value: period.remainingTarget },
     ],
@@ -89,8 +86,8 @@ function periodCoverageDatum(period: RecoveryReportingPeriod): ChartDatum {
 }
 
 function todayGoalDatum(data: RecoveryInsight): ChartDatum {
-  const percent = data.todaysTarget > 0 ? data.todaysSales / data.todaysTarget * 100 : data.todaysSales > 0 ? 100 : 0;
-  return { key: data.reportingPeriod?.asOfDate ?? data.asOfDate ?? data.today, label: "Today's goal", values: [{ label: "Sales recorded", value: data.todaysSales }, { label: "Today's target", value: data.todaysTarget }, { label: "Share paid by sales", value: percent, display: `${percent.toFixed(1)}%` }, { label: "Gap", value: data.todaysGap, display: formatMoney(data.todaysGap, { decimals: true, signed: true }) }], note: data.todaysStatus === "at" ? "Reached target" : `${data.todaysStatus === "below" ? "Below" : "Above"} target` };
+  const percent = todayPercent(data);
+  return { key: data.reportingPeriod?.asOfDate ?? data.asOfDate ?? data.today, label: "Today's goal", values: [{ label: "Sales recorded", value: data.todaysSales }, { label: "Today's target", value: data.todaysTarget }, { label: "Share paid by sales", value: percent, display: `${checkpointPercentText(percent)}%` }, { label: "Gap", value: data.todaysGap, display: formatMoney(data.todaysGap, { decimals: true, signed: true }) }], note: data.todaysStatus === "at" ? "Reached target" : `${data.todaysStatus === "below" ? "Below" : "Above"} target` };
 }
 
 /** Recorded sales and their coverage of the server's selected-period target. */
@@ -99,6 +96,10 @@ export function RecoveryCoachCard({ data, period, isCurrentMonth, header }: {
   /** The card's first line: the period pill and the as-of date. */
   header?: ReactNode;
 }) {
+  const HERO = useHero();
+  const HERO_INK = HERO.ink;
+  const HERO_MUTED = HERO.muted;
+  const HERO_AMBER = HERO.amber;
   const status = isCurrentMonth
     ? resolveMonthStatus(data)
     : { tone: periodTone(period), glyph: periodTone(period) === "critical" ? "!" : periodTone(period) === "good" ? "✓" : "i", copy: recoveryPeriodStatusLabel(period) };
@@ -130,13 +131,13 @@ export function RecoveryCoachCard({ data, period, isCurrentMonth, header }: {
         <>
           <View style={{ gap: space.sm }}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: space.sm }}>
-              <T style={{ color: HERO_INK, fontFamily: font.sansSemibold, fontSize: typeScale.bodySm }}>{`${Math.round(period.coveragePercent)}% reached`}</T>
+              <T style={{ color: HERO_INK, fontFamily: font.sansSemibold, fontSize: typeScale.bodySm }}>{`${checkpointPercentText(period.coveragePercent)}% reached`}</T>
               <T style={{ color: HERO_MUTED, fontSize: typeScale.bodySm }}>{formatMoney(period.target)}</T>
             </View>
             <ChartPlotPressArea selection={coverageSelection} count={1} chartLabel="Costs paid by sales">
-            <View accessible accessibilityRole="progressbar" accessibilityLabel={`Costs paid by sales: ${formatMoney(period.sales)} recorded against ${formatMoney(period.target)} target${expectedPercent === null ? "" : `. Today's pace: ${formatMoney(period.expectedSalesToDate)}`}`} accessibilityValue={{ min: 0, max: 100, now: Math.round(filled) }} style={{ gap: space.sm }}>
+            <View accessible accessibilityRole="progressbar" accessibilityLabel={`Costs paid by sales: ${formatMoney(period.sales)} recorded against ${formatMoney(period.target)} target${expectedPercent === null ? "" : `. Today's pace: ${formatMoney(period.expectedSalesToDate)}`}`} accessibilityValue={{ min: 0, max: 100, now: period.coveragePercent >= 100 ? 100 : Math.min(99, Math.round(filled)) }} style={{ gap: space.sm }}>
               <View style={{ height: 12, borderRadius: radius.sm, backgroundColor: HERO.washStrong }}>
-                <GrowFill percent={filled} style={{ height: 12, borderRadius: radius.sm, backgroundColor: HERO.goodInk }} />
+                <GrowFill percent={filled} style={{ height: 12, borderRadius: radius.sm, backgroundColor: HERO.inFill }} />
                 {expectedPercent !== null ? <View style={{ position: "absolute", left: `${expectedPercent}%`, top: -5, bottom: -5, width: 3, marginLeft: -1.5, borderRadius: 2, backgroundColor: HERO_AMBER }} /> : null}
               </View>
               {expectedPercent !== null ? <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}><View style={{ width: 3, height: 12, backgroundColor: HERO_AMBER }} /><T style={{ color: HERO_AMBER, fontSize: typeScale.caption }}>Today's pace · {formatMoney(period.expectedSalesToDate)}</T></View> : null}
@@ -168,7 +169,7 @@ export function RecoveryNextGoal({ period }: { period: RecoveryReportingPeriod }
   if (period.isComplete || period.status === "needs_setup" || period.target <= 0) return null;
   const reached = period.remainingTarget <= 0 || period.status === "covered";
   const dailyTarget = !reached && period.remainingOperatingDays > 0 ? period.adjustedDailyTarget : null;
-  const behind = period.isCurrent && !reached && period.status === "behind" && period.expectedSalesToDate > 0 && period.paceVarianceAmount < 0 && period.remainingOperatingDays > 0;
+  const behind = period.isCurrent && !reached && period.status === "behind" && period.expectedSalesToDate > 0 && roundMoneyToCentavos(period.paceVarianceAmount) < 0 && period.remainingOperatingDays > 0;
   return (
     <View style={{ gap: space.md }}>
       <T variant="heading" accessibilityRole="header">What to aim for next</T>
@@ -193,7 +194,7 @@ export function RecoveryNextGoal({ period }: { period: RecoveryReportingPeriod }
 export function ProgressBar({ percent, color, label, height = 16, detail }: { percent: number; color: string; label: string; height?: number; detail?: ChartDatum }) {
   const t = useTheme();
   const width = Math.max(0, Math.min(100, percent));
-  const progressData: ChartDatum[] = [detail ?? { key: label, label, values: [{ label: "Progress", value: percent, display: `${percent.toFixed(1)}%` }] }];
+  const progressData: ChartDatum[] = [detail ?? { key: label, label, values: [{ label: "Progress", value: percent, display: `${checkpointPercentText(percent)}%` }] }];
   const progressSelection = useChartSelection(progressData);
   return (
     <View>
@@ -202,7 +203,8 @@ export function ProgressBar({ percent, color, label, height = 16, detail }: { pe
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(width) }}
+      // A shortfall never announces as 100.
+      accessibilityValue={{ min: 0, max: 100, now: percent >= 100 ? 100 : Math.min(99, Math.round(width)) }}
       style={{ height, borderRadius: height / 2, backgroundColor: t.surfaceStrong, overflow: "hidden" }}
     >
       <GrowFill percent={width} style={{ height: "100%", borderRadius: height / 2, backgroundColor: color }} />
@@ -217,7 +219,7 @@ export function ProgressBar({ percent, color, label, height = 16, detail }: { pe
 export function TodayGoalCard({ data, children }: { data: RecoveryInsight; children?: ReactNode }) {
   const t = useTheme();
   const percent =
-    data.todaysTarget > 0 ? (data.todaysSales / data.todaysTarget) * 100 : data.todaysSales > 0 ? 100 : 0;
+    data.todaysTarget > 0 ? (roundMoneyToCentavos(data.todaysSales) / roundMoneyToCentavos(data.todaysTarget)) * 100 : data.todaysSales > 0 ? 100 : 0;
   const reached = data.todaysStatus !== "below";
   return (
     <View
@@ -237,13 +239,13 @@ export function TodayGoalCard({ data, children }: { data: RecoveryInsight; child
         <ProgressBar
           percent={percent}
           color={reached ? t.status.good : t.ACCENT.fill}
-          label={`${Math.round(percent)}% of today's target recorded`}
+          label={`${checkpointPercentText(percent)}% of today's target recorded`}
           detail={todayGoalDatum(data)}
         />
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, justifyContent: "space-between", marginTop: space.sm }}>
         <T variant="caption" style={{ color: t.textSecondary }}>
-          <Money value={data.todaysSales} size={typeScale.caption} weight="semibold" /> sold · {Math.round(percent)}%
+          <Money value={data.todaysSales} size={typeScale.caption} weight="semibold" /> sold · {checkpointPercentText(percent)}%
         </T>
         <T variant="caption" style={{ color: reached ? t.statusText.good : t.textSecondary }}>
           {data.todaysStatus === "at" ? (
@@ -269,6 +271,8 @@ export function TodayGoalCard({ data, children }: { data: RecoveryInsight; child
 // ---------------------------------------------------------------- calendar
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+/** Line height for the 11pt day and amount in a cell; without it they inherit body's 24 and outgrow the cell. */
+const CELL_LINE = 14;
 
 type CellKind = "hit" | "miss" | "closed" | "today" | "future" | "empty";
 
@@ -283,7 +287,9 @@ export function DayCalendar({
   const t = useTheme();
   const { fontScale } = useWindowDimensions();
   // Seven columns always share the card's width, so the month never scrolls sideways.
-  // Rows keep the full tap height, and grow with large text.
+  // Every cell is the same fixed height, with or without a sale on it, so a
+  // day's amount never stretches its week. It keeps the full tap height,
+  // scales with large text, and fits the day plus the amount (two CELL_LINE lines).
   const cellHeight = Math.max(TAP_FLOOR, TAP_FLOOR * fontScale);
   const byDate = new Map(rows.map((r) => [r.date.slice(0, 10), r]));
   const start = period.start.slice(0, 10);
@@ -348,7 +354,7 @@ export function DayCalendar({
               const statusWord =
                 kind === "hit" ? "reached target" : kind === "miss" ? "below target" : kind === "closed" ? "closed" : kind === "today" ? "today" : kind === "future" ? "not yet recorded" : "no record";
               return (
-                <View key={date} style={{ width: `${100 / 7}%`, minHeight: cellHeight, padding: 1.5 }}
+                <View key={date} style={{ width: `${100 / 7}%`, height: cellHeight, padding: 1.5 }}
                   onPointerEnter={(event) => {
                     if (kind === "future" && (event.nativeEvent.pointerType === "mouse" || event.nativeEvent.pointerType === "pen") && !event.nativeEvent.buttons) calendarSelection.hover(calendarIndex);
                   }}
@@ -378,9 +384,9 @@ export function DayCalendar({
                       ...(calendarSelection.selected?.key === date ? { borderWidth: 2, borderColor: t.textPrimary } : {}),
                     })}
                   >
-                    <T style={{ fontSize: typeScale.micro, fontFamily: font.sansSemibold, color: ink }}>{day}</T>
+                    <T style={{ fontSize: typeScale.micro, lineHeight: CELL_LINE, fontFamily: font.sansSemibold, color: ink }}>{day}</T>
                     {row && kind !== "closed" && kind !== "future" && row.sales > 0 ? (
-                      <T numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: typeScale.micro, fontFamily: font.monoMedium, color: ink }}>
+                      <T numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: typeScale.micro, lineHeight: CELL_LINE, fontFamily: font.monoMedium, color: ink }}>
                         {compactAmount(row.sales)}
                       </T>
                     ) : kind === "closed" ? (
@@ -591,7 +597,7 @@ export function CheckpointFlags({ checkpoints, today }: { checkpoints: readonly 
           const isLast = i === checkpoints.length - 1;
           const passed = c.status !== "pending";
           const missed = c.status === "behind";
-          const reachedPct = c.recordedAmount !== null && c.cumulativeTarget > 0 ? (c.recordedAmount / c.cumulativeTarget) * 100 : null;
+          const reachedPct = c.recordedAmount !== null && c.cumulativeTarget > 0 ? (roundMoneyToCentavos(c.recordedAmount) / roundMoneyToCentavos(c.cumulativeTarget)) * 100 : null;
           const bg = missed
             ? t.statusSurface.critical
             : passed
@@ -620,8 +626,8 @@ export function CheckpointFlags({ checkpoints, today }: { checkpoints: readonly 
               accessibilityRole="button"
               accessibilityLabel={`Checkpoint ${shortDate(c.endDate)}: ${
                 passed
-                  ? `${missed ? "missed" : "met"}, ${Math.round(reachedPct ?? 0)}% of ${formatMoney(c.cumulativeTarget)}`
-                  : `${isNext ? "next, " : ""}target ${formatMoney(c.cumulativeTarget)}`
+                  ? `${missed ? "missed" : "met"}, ${checkpointPercentText(reachedPct ?? 0)}% of ${formatMoney(c.cumulativeTarget, { decimals: true })}`
+                  : `${isNext ? "next, " : ""}target ${formatMoney(c.cumulativeTarget, { decimals: true })}`
               }`}
               style={({ pressed }) => ({ flex: 1, minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", opacity: pressed ? 0.75 : 1 })}
             >

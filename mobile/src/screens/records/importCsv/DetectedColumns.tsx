@@ -74,10 +74,10 @@ export function DetectedColumns({ mapping, recordType, mixedStrategy, check, pre
               </View>
               <Ionicons name="chevron-down" color={t.textMuted} size={16} accessible={false} />
             </Pressable>
-            {missing ? <T variant="caption" style={{ color: t.statusText.critical }}>Not found. Choose the column above.</T> : clash ? <T variant="caption" style={{ color: t.statusText.critical }}>This column is used twice. Choose a different column.</T> : null}
+            {missing ? <T variant="caption" style={{ color: t.statusText.critical }}>Not found · Pick a column</T> : clash ? <T variant="caption" style={{ color: t.statusText.critical }}>Used twice · Pick another column</T> : null}
           </View>
         );
-      }) : <T variant="caption">Columns matched automatically. Open to change a match.</T>}
+      }) : <T variant="caption">Matched automatically · Tap to change</T>}
       {notImported.length > 0 ? <T variant="caption">Not imported: {notImported.map((entry) => entry.field ? `${entry.header} (${EXTRA_LABELS[entry.field]})` : entry.header).join(", ")}.</T> : null}
     </View>
   );

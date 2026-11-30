@@ -1,21 +1,24 @@
 import { useState } from "react";
 import { Image, Pressable, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ContentScrollView } from "../components/ContentScrollView";
+import { barAreaHeight } from "../components/floatingTabBarLayout";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Card, Screen, T } from "../components/ui";
+import { Screen, T } from "../components/ui";
 import { SignOutSheet } from "../components/SignOutSheet";
 /*
  * The row and section primitives are shared with the Settings screen rather
  * than declared here, which is where they used to live — see
  * components/SettingsList.tsx.
  */
-import { Row, Section } from "../components/SettingsList";
+import { CardRows, Row, Section } from "../components/SettingsList";
 import { useAuth } from "../context/AuthContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { font, radius, space, typeScale } from "../theme/tokens";
-import { HERO } from "../theme/hero";
+import { useHero } from "../theme/hero";
 import { TealPanel } from "../components/CoachKit";
 import { useTheme } from "../context/ThemeContext";
+import { initials } from "../lib/text";
 import type { MoreScreenProps } from "../navigation/types";
 
 /**
@@ -34,17 +37,15 @@ import type { MoreScreenProps } from "../navigation/types";
  * and a medallion, which is what the eye actually returns to.
  */
 
-/** Initials, for an owner who has not set a photo. */
-function initialsOf(first: string, last: string): string {
-  return `${first.trim().charAt(0)}${last.trim().charAt(0)}`.toUpperCase() || "?";
-}
 
 export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
+  const HERO = useHero();
   const t = useTheme();
   const { profile } = useAuth();
-  const { selected, profiles } = useBusinessProfiles();
+  const { selected } = useBusinessProfiles();
   const [signOutOpen, setSignOutOpen] = useState(false);
   const { width, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const compact = width < 360 || fontScale >= 1.3;
 
   return (
@@ -55,7 +56,7 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
         valuable row on a word the owner just tapped. The profile card leads
         instead — it is the thing they came here to check or change.
       */}
-      <ContentScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.md, paddingBottom: space.xxl * 2, gap: space.lg }}>
+      <ContentScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.md, paddingBottom: space.xxl * 2 + barAreaHeight(insets.bottom, fontScale), gap: space.lg }}>
         {/*
           WHO IS SIGNED IN, as a card rather than a caption under the title.
           It was one grey line, which is not enough on the one screen where
@@ -86,7 +87,7 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
                   <Image source={{ uri: profile.avatarUrl }} style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors />
                 ) : (
                   <T style={{ color: t.ACCENT.onFill, fontSize: typeScale.title, fontFamily: font.displayBold }}>
-                    {initialsOf(profile.firstName, profile.lastName)}
+                    {initials(profile.firstName, profile.lastName)}
                   </T>
                 )}
               </View> : null}
@@ -133,22 +134,18 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
           </TealPanel>
         ) : null}
 
-        <Section title="Account & business">
+        <Section title="Account & business" cards>
           <Row
             first
             icon="person-circle-outline"
             label="My account"
-            detail={profile?.email}
+            detail="Name, email, password"
             onPress={() => navigation.navigate("Profile")}
           />
           <Row
             icon="storefront-outline"
             label="Businesses"
-            detail={
-              selected
-                ? `${selected.name}${profiles.length > 1 ? ` and ${profiles.length - 1} more` : ""}`
-                : "Set one up to get started"
-            }
+            detail={selected ? "Add or switch businesses" : "Set one up to get started"}
             onPress={() => navigation.navigate("BusinessProfiles")}
           />
           <Row
@@ -183,7 +180,7 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
           have a phone and no computer, so for them this is the only place
           these will ever be read.
         */}
-        <Section title="Help & support">
+        <Section title="Help & support" cards>
           <Row
             first
             icon="help-circle-outline"
@@ -205,7 +202,7 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
           />
         </Section>
 
-        <Section title="Legal">
+        <Section title="Legal" cards>
           <Row
             first
             icon="lock-closed-outline"
@@ -226,9 +223,9 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
           Legal card above it so a thumb reaching for "Terms of use" does not
           land on it.
         */}
-        <Card>
+        <CardRows>
           <Row first icon="log-out-outline" label="Sign out" detail="End your session on this phone" focusRingColor={t.brandText} onPress={() => setSignOutOpen(true)} />
-        </Card>
+        </CardRows>
 
         <T variant="caption" style={{ textAlign: "center" }}>
           FinSight — see smarter, spend wiser.

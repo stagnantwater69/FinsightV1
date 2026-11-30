@@ -81,7 +81,10 @@ function openingTagAt(source: string, from: number): string {
       if (char === quote && source[i - 1] !== "\\") quote = null;
       continue;
     }
-    if (char === '"' || char === "'" || char === "`") quote = char;
+    // A comment's apostrophe ("the tabs' cards") is not a string opening.
+    if (char === "/" && source[i + 1] === "/") i = source.indexOf("\n", i) - 1;
+    else if (char === "/" && source[i + 1] === "*") i = source.indexOf("*/", i) + 1;
+    else if (char === '"' || char === "'" || char === "`") quote = char;
     else if (char === "{") depth++;
     else if (char === "}") depth--;
     else if (char === ">" && depth === 0) break;
@@ -131,5 +134,14 @@ describe("Accessibility props land on elements the platform surfaces", () => {
     // The truncation bug this scanner would otherwise have: `>` inside `{}`.
     const source = `<Image source={x} label={n > 0 ? a : b} accessible />`;
     expect(openingTagAt(source, "<Image".length)).toContain("accessible");
+  });
+
+  it("ends the tag at its own > when a comment inside it has an apostrophe", () => {
+    const source = `<View style={{
+  // the tabs' cards
+  padding: 4,
+}}>
+<TextInput accessibilityLabel="Ask" />`;
+    expect(openingTagAt(source, "<View".length)).not.toContain("accessibilityLabel");
   });
 });

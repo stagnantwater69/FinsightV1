@@ -359,16 +359,16 @@ describe('Expense insight Review tab — large expense flags', () => {
     expect(queries.getByText('Duplicate rice')).toBeTruthy();
     expect(queries.getByText('Large oven')).toBeTruthy();
 
-    await fireEvent.press(queries.getByRole('button', { name: 'Show, Duplicates' }));
+    await fireEvent.press(queries.getByRole('radio', { name: 'Show, Duplicates' }));
     expect(queries.getByText('Duplicate rice')).toBeTruthy();
     expect(queries.queryByText('Large oven')).toBeNull();
     expect(queries.queryByText('Unusual gas spend')).toBeNull();
 
-    await fireEvent.press(queries.getByRole('button', { name: 'Show, Large' }));
+    await fireEvent.press(queries.getByRole('radio', { name: 'Show, Large' }));
     expect(queries.getByText('Large oven')).toBeTruthy();
     expect(queries.queryByText('Duplicate rice')).toBeNull();
 
-    await fireEvent.press(queries.getByRole('button', { name: 'Show, Unusual' }));
+    await fireEvent.press(queries.getByRole('radio', { name: 'Show, Unusual' }));
     expect(await queries.findByText('Unusual gas spend')).toBeTruthy();
     expect(queries.queryByText('Duplicate rice')).toBeNull();
     expect(queries.queryByText('Large oven')).toBeNull();
@@ -390,7 +390,7 @@ describe('Expense reporting periods', () => {
     mockApi({ reduction: reductionResponse(), months: ['2026-09', '2026-08'] });
     const queries = await renderScreen();
 
-    await queries.findByText('Reduction opportunities');
+    await queries.findByText('Where can I save?');
     expectPill(queries, 'September 2026');
     expect(apiGet).toHaveBeenCalledWith('/insights/expense-overview', {
       businessProfileId: currentBusinessProfile.id,
@@ -450,7 +450,7 @@ describe('Expense reporting periods', () => {
     expect(queries.getByRole('radio', { name: 'All time' }).props.accessibilityState.checked).toBe(true);
     await fireEvent.press(queries.getByRole('button', { name: 'Open Expenses' }));
 
-    await queries.findByText('Reduction opportunities');
+    await queries.findByText('Where can I save?');
     const expenseRequests = apiGet.mock.calls.filter(([path]) => path === '/insights/expense-overview');
     expect(expenseRequests.length).toBeGreaterThan(0);
     expect(expenseRequests.every(([, params]) => params.period === 'month' && params.month === '2026-08')).toBe(true);
@@ -481,7 +481,7 @@ describe('Expense reporting periods', () => {
       </ThemeProvider>
     );
     const queries = await render(retainedScreen());
-    await queries.findByText('Reduction opportunities');
+    await queries.findByText('Where can I save?');
 
     screenFocused = false;
     await queries.rerender(retainedScreen());
@@ -523,7 +523,7 @@ describe('Expense reporting periods', () => {
     mockApi({ reduction: reductionResponse(), schedules: [recurringSchedule()] });
     const queries = await renderScreen();
 
-    await queries.findByText('Reduction opportunities');
+    await queries.findByText('Where can I save?');
     await choosePeriod(queries, 'This week');
     await waitFor(() => expect(apiGet).toHaveBeenCalledWith(
       '/insights/expense-overview',
@@ -830,7 +830,7 @@ describe('Reduction opportunities — populated', () => {
     mockApi({ reduction: reductionResponse() });
     const queries = await renderScreen();
 
-    expect(await queries.findByText('Reduction opportunities')).toBeTruthy();
+    expect(await queries.findByText('Where can I save?')).toBeTruthy();
     expect(apiGet).toHaveBeenCalledWith(
       '/insights/expense-overview',
       expect.objectContaining({ businessProfileId: currentBusinessProfile.id, view: 'detail' }),
@@ -1628,7 +1628,7 @@ describe('Expense insight overview — repeating payments', () => {
     const queries = await renderScreen();
 
     // Overview has loaded, and shows neither the schedule nor the new-repeat prompt.
-    await queries.findByText('Where does the money go?');
+    await queries.findByText('Where the money goes');
     expect(queries.queryByText('Repeating payments')).toBeNull();
     expect(queries.queryByText('Shop rent')).toBeNull();
     expect(queries.queryByRole('button', { name: /FinSight found 1 possible repeating payment/ })).toBeNull();

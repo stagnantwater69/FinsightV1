@@ -14,6 +14,8 @@ vi.mock("../../src/lib/api", () => ({
 }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: document }));
 vi.mock("@react-navigation/native", () => ({
+  // The row editor page's header asks whether it is focused.
+  useIsFocused: () => true,
   useFocusEffect: (effect: () => (() => void)) => React.useEffect(effect, [effect]),
 }));
 vi.mock("../../src/context/BusinessProfileContext", () => ({
@@ -75,16 +77,16 @@ describe("CSV automatic review matches web", () => {
   it("opens the file picker from the file panel and keeps Choose file after cancelling before the footer action starts review", async () => {
     document.mockResolvedValueOnce({ canceled: true, assets: null });
     const q = await render(<ThemeProvider initialMode="light"><ImportCsvScreen navigation={navigation} /></ThemeProvider>);
-    expect(q.getByText("Step 1 of 3 · Choose file")).toBeTruthy();
+    expect(q.getByLabelText("Step 1 of 3 · Choose file")).toBeTruthy();
     await fireEvent.press(q.getByRole("button", { name: "Choose a CSV file from your phone or cloud storage" }));
     expect(document).toHaveBeenCalledTimes(1);
     expect(upload).not.toHaveBeenCalled();
     expect(post).not.toHaveBeenCalled();
-    expect(q.getByText("Step 1 of 3 · Choose file")).toBeTruthy();
+    expect(q.getByLabelText("Step 1 of 3 · Choose file")).toBeTruthy();
     await fireEvent.press(q.getByRole("button", { name: "Choose a CSV file" }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(q.getByRole("button", { name: "Check & continue" })).toBeEnabled());
-    expect(q.getByText("Step 2 of 3 · Review")).toBeTruthy();
+    expect(q.getByLabelText("Step 2 of 3 · Review")).toBeTruthy();
     expect(document).toHaveBeenCalledTimes(2);
     expect(upload).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledTimes(1);

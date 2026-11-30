@@ -1,8 +1,7 @@
 import { CONTENT_WIDTH, ContentScrollView } from "../../components/ContentScrollView";
 import { openReviewTab } from "../../lib/flaggedRecordsNavigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CommonActions, StackActions, useFocusEffect } from "@react-navigation/native";
 import { AccessibilityInfo, BackHandler, FlatList, Keyboard, Pressable, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { Alert as AlertBanner, Button, Callout, Card, ConfirmSheet, ErrorNote, Field, OptionSheet, Screen, SelectChip, T } from "../../components/ui";
@@ -39,14 +38,16 @@ import {
 } from "../../lib/csvImport";
 import { DATE_FORMAT_LABELS, parseCsvDate, type ChosenDateFormat, type CsvDateFormat } from "../../lib/csvDates";
 import { SkeletonList } from "../../components/Skeleton";
-import { font, radius, space, typeScale } from "../../theme/tokens";
+import { radius, space, typeScale } from "../../theme/tokens";
 import { useTheme } from "../../context/ThemeContext";
 import { FIELD_LIMITS } from "../../lib/fieldLimits";
 import { ImportSteps } from "./importCsv/ImportSteps";
+import { ImportSummaryCard } from "./importCsv/ImportSummaryCard";
 import { ChooseFileStage } from "./importCsv/ChooseFileStage";
 import { ConfirmImportStage } from "./importCsv/ConfirmImportStage";
 import { DetectedColumns, type UnmappedColumn } from "./importCsv/DetectedColumns";
 import { ReviewRowCard } from "./importCsv/ReviewRowCard";
+import { RowEditorPage } from "./importCsv/RowEditorPage";
 import { FIELD_LABELS, IMPORT_POLL_INTERVAL_MS, IMPORT_POLL_TIMEOUT_MS } from "./importCsv/constants";
 import { ResultDetails } from "../../components/ResultDetails";
 import { csvFileError } from "../../lib/importFiles";
@@ -57,6 +58,7 @@ import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from ".
 import { TAP_FLOOR } from "../../components/touchTarget";
 import { HeaderBackButton } from "../../components/HeaderBackButton";
 import { CsvKeyboardFrame } from "./importCsv/CsvKeyboardFrame";
+import { useCsvFooterPadding } from "./importCsv/useCsvFooterPadding";
 import type { RecordsScreenProps } from "../../navigation/types";
 import type { CsvImportStatus, CsvProcessingStatus } from "../../lib/types";
 import type { ImportResult } from "./importCsv/types";
@@ -144,14 +146,12 @@ function withoutBaselineOverrides(corrections: Corrections): Corrections {
   return changed ? next : corrections;
 }
 
-export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">) {
+export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"ImportCsv">) {
   const t = useTheme();
   const { brand, ink, paper, statusText } = t;
   const { selected, categories } = useBusinessProfiles();
-  const insets = useSafeAreaInsets();
+  const footerPadding = useCsvFooterPadding();
   const listRef = useRef<FlatList<AnalysedRow>>(null);
-  const alignedEditor = useRef<number | null>(null);
-  const alignmentFrame = useRef<number | null>(null);
   const reviewHeaderHeight = useRef(0);
   const reviewScrollOffset = useRef(0);
   const reviewScrollRestore = useRef<number | null>(null);
@@ -401,6 +401,27 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
   useEffect(() => navigation.addListener?.("beforeRemove", (event: { preventDefault: () => void }) => {
     if (backWithinReview()) event.preventDefault();
   }), [navigation, backWithinReview]);
+  // Leaving a finished import ends it. Left in the stack, a later Back or "Import a CSV" showed this
+  // old result in place of the owner's new session (D12).
+  useEffect(() => {
+    if (!result || !route) return;
+    return navigation.addListener?.("blur", () => {
+      const state = navigation.getState();
+      const index = state.routes.findIndex((entry) => entry.key === route.key);
+      if (index < 0) return;
+      // The Records tab pushes a fresh list over the result: drop this route and the list under it, if any,
+      // so Back does not show a second list.
+      if (state.routes[index + 1]?.name === "RecordsList" && (index === 0 || state.routes[index - 1].name === "RecordsList")) {
+        const routes = state.routes.filter((_, i) => i !== index && i !== index - 1);
+        const focused = routes.findIndex((entry) => entry.key === state.routes[state.index].key);
+        navigation.dispatch({ ...CommonActions.reset({ ...state, routes, index: Math.max(focused, 0) }), source: route.key, target: state.key });
+        return;
+      }
+      // Opened from "+" before Records was ever visited, the import is the stack's root and cannot be popped.
+      const leave = index === 0 ? StackActions.replace("RecordsList") : StackActions.pop();
+      navigation.dispatch({ ...leave, source: route.key, target: state.key });
+    });
+  }, [result, navigation, route]);
   useFocusEffect(useCallback(() => {
     const listener = BackHandler.addEventListener("hardwareBackPress", () => { goBack(); return true; });
     return () => listener.remove();
@@ -443,29 +464,6 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
     if (reviewFilter === "edited") return Object.keys(corrections[row.rowNumber] ?? {}).some((field) => field !== "exclude");
     return row.rowNumber < previewRows.length + 2;
   }), [reviewRows, reviewFilter, duplicateRows, previewRows.length, corrections]);
-  const shownRowsRef = useRef(shownRows);
-  shownRowsRef.current = shownRows;
-  const cancelEditorAlignment = useCallback(() => {
-    if (alignmentFrame.current !== null) cancelAnimationFrame(alignmentFrame.current);
-    alignmentFrame.current = null;
-  }, []);
-  useEffect(() => cancelEditorAlignment, [cancelEditorAlignment]);
-  const alignEditor = useCallback((number: number) => {
-    if (editorRef.current !== number || alignedEditor.current === number) return;
-    cancelEditorAlignment();
-    alignmentFrame.current = requestAnimationFrame(() => {
-      alignmentFrame.current = requestAnimationFrame(() => {
-        alignmentFrame.current = null;
-        if (editorRef.current !== number) return;
-        const index = shownRowsRef.current.findIndex((row) => row.rowNumber === number);
-        if (index < 0) return;
-        if (index === 0) {
-          listRef.current?.scrollToOffset({ offset: reviewHeaderHeight.current + space.lg + space.sm, animated: false });
-        } else listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
-        alignedEditor.current = number;
-      });
-    });
-  }, [cancelEditorAlignment]);
   const mappingCheck = checkMapping(mapping, recordType, mixedStrategy);
   const newCategories = newCategoryNames(analysed, categories.map((c) => c.name));
   const typeSplit =
@@ -837,13 +835,11 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
     const row = analysed.find((item) => item.rowNumber === number);
     if (!row || row.excluded) return;
     reviewScrollRestore.current = null;
-    cancelEditorAlignment();
-    alignedEditor.current = null;
     setEditingRow(number);
     setDraft({ ...(corrections[number] ?? {}) });
     setDraftError(null);
     setError(null);
-  }, [analysed, corrections, cancelEditorAlignment]);
+  }, [analysed, corrections]);
   const requestEditor = useCallback((number: number) => {
     if (recoveringRef.current) return;
     if (editorRef.current !== null && editorRef.current !== number) { setPendingEditor(number); return; }
@@ -867,14 +863,12 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
     });
   }, []);
   const closeEditor = useCallback(() => {
-    cancelEditorAlignment();
     editorRef.current = null;
-    alignedEditor.current = null;
     setEditingRow(null);
     setDraft({});
     setDraftError(null);
     Keyboard.dismiss();
-  }, [cancelEditorAlignment]);
+  }, []);
   const toggleSelection = useCallback((number: number) => {
     if (recoveringRef.current) return;
     setSelectedRows((current) => {
@@ -1023,7 +1017,7 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
   if (result) {
     return (
       <Screen>
-        <ContentScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 }}>
+        <ContentScrollView testID="csv-result-scroll" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 + footerPadding }}>
           <Card>
             <ImportSteps current={2} />
             <T variant="title" style={{ marginBottom: space.sm }}>Import complete</T>
@@ -1088,7 +1082,7 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
     const failed = batchStatus.processingStatus === "FAILED";
     return (
       <Screen>
-        <ContentScrollView contentContainerStyle={{ padding: space.lg }}>
+        <ContentScrollView testID="csv-batch-scroll" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 + footerPadding }}>
           <Card>
             <ImportSteps current={2} />
             <T variant="title" style={{ marginBottom: 4 }}>{failed ? "Import stopped" : "Importing your records"}</T>
@@ -1152,7 +1146,7 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
   if (!file) {
     return (
       <Screen>
-        <ChooseFileStage businessName={selected.name} bottomInset={insets.bottom} busy={busy} error={error} onChoose={() => void pick()} />
+        <ChooseFileStage businessName={selected.name} bottomPadding={footerPadding} busy={busy} error={error} onChoose={() => void pick()} />
       </Screen>
     );
   }
@@ -1160,7 +1154,7 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
   if (busy && headers.length === 0) {
     return (
       <Screen>
-        <ContentScrollView contentContainerStyle={{ padding: space.lg }}>
+        <ContentScrollView testID="csv-reading-scroll" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 + footerPadding }}>
           <Card>
             <ImportSteps current={0} />
             <T variant="caption" style={{ marginBottom: space.md }}>Reading {file.name}…</T>
@@ -1197,7 +1191,7 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
           excluded={excludedCount}
           duplicates={validation.possibleDuplicateRows ?? 0}
           newCategories={categorySummary?.newCategories.map((category) => category.name) ?? newCategories}
-          bottomInset={insets.bottom}
+          bottomPadding={footerPadding}
           busy={busy}
           onImport={() => void confirm()}
           onBack={() => setConfirmOpen(false)}
@@ -1237,37 +1231,26 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
             ListHeaderComponent={
               <View onLayout={(event) => { reviewHeaderHeight.current = event.nativeEvent.layout.height; }} style={{ gap: space.sm, marginBottom: space.sm }}>
                 <ImportSteps current={1} />
-                <T variant="title" accessibilityRole="header">Review your records</T>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <T variant="caption">{selected.name}</T>
-                    <T variant="caption" numberOfLines={2}>{file.name}</T>
-                  </View>
-                  <Button title="Change file" variant="ghost" disabled={busy || confirmRecovery} onPress={() => {
+                <T variant="title" accessibilityRole="header" style={{ marginTop: space.xs }}>Review your records</T>
+                <ImportSummaryCard
+                  fileName={file.name}
+                  action={<Button title="Change file" variant="ghost" disabled={busy || confirmRecovery} onPress={() => {
                     if (editingRow !== null) { setPendingEditor("file"); return; }
                     reset();
-                  }} />
-                </View>
-                {validation ? (
-                  <View style={{ gap: space.xs, paddingVertical: space.sm }}>
-                    <View style={{ flexDirection: "row", gap: space.md }}>
-                      {([[validation.validRows, "Ready to import", t.brandText], [validation.invalidRows, "Will be skipped", t.statusText.warning]] as const).map(([count, label, color]) => (
-                        <View key={label} accessible accessibilityLabel={`${label}: ${count.toLocaleString()}`} style={{ flex: 1, gap: space.xs }}>
-                          <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.title, color }}>{count.toLocaleString()}</T>
-                          <T variant="caption">{label}</T>
-                        </View>
-                      ))}
-                    </View>
-                    {excludedCount > 0 ? <T variant="caption" accessibilityLabel={`Left out by you: ${excludedCount.toLocaleString()}, included in will be skipped`}>Includes {excludedCount.toLocaleString()} left out by you.</T> : null}
-                  </View>
-                ) : <T variant="caption">{busy ? "Checking the whole file…" : "Check your saved changes before importing."}</T>}
-                {(validation?.possibleDuplicateRows ?? 0) > 0 ? <T variant="caption" style={{ color: statusText.warning }}>{validation!.possibleDuplicateRows!.toLocaleString()} possible duplicates · Included in ready, flagged if imported</T> : null}
-                {validation && categorySummary && categorySummary.newCategories.length > 0 ? <T variant="caption">New categories: {categorySummary.newCategories.map((category) => `${category.name} (${category.rows})`).join(", ")}. Created when you import.</T> : null}
-                {validation && categorySummary && categorySummary.uncategorised > 0 ? <T variant="caption" style={{ color: statusText.warning }}>{categorySummary.uncategorised.toLocaleString()} expense{categorySummary.uncategorised === 1 ? " has" : "s have"} no category. You can add one while reviewing.</T> : null}
-                {totalRows === 0 ? <Callout tone="warn">This file has column headings but no records. Choose a CSV with one transaction per row.</Callout> : null}
+                  }} />}
+                  counts={validation ? { ready: validation.validRows, skipped: validation.invalidRows } : undefined}
+                  notes={[
+                    ...(validation && excludedCount > 0 ? [{ icon: "remove-circle-outline", tone: "muted", text: `Includes ${excludedCount.toLocaleString()} you left out.`, accessibilityLabel: `Left out by you: ${excludedCount.toLocaleString()}, included in will be skipped` } as const] : []),
+                    ...((validation?.possibleDuplicateRows ?? 0) > 0 ? [{ icon: "copy-outline", tone: "warning", text: `${validation!.possibleDuplicateRows!.toLocaleString()} possible duplicates · Imported and flagged` } as const] : []),
+                    ...(validation && categorySummary && categorySummary.uncategorised > 0 ? [{ icon: "alert-circle-outline", tone: "warning", text: `${categorySummary.uncategorised.toLocaleString()} without a category · Tap a row to add` } as const] : []),
+                    ...(validation && categorySummary && categorySummary.newCategories.length > 0 ? [{ icon: "pricetag-outline", tone: "muted", text: `New categories: ${categorySummary.newCategories.map((category) => `${category.name} (${category.rows})`).join(", ")}` } as const] : []),
+                  ]}
+                />
+                {!validation ? <T variant="caption">{busy ? "Checking the whole file…" : "Tap Check & continue to recount."}</T> : null}
+                {totalRows === 0 ? <Callout tone="warn">No records in this file. Add one record per row.</Callout> : null}
                 {dateAmbiguous ? (
                   <View style={{ gap: space.sm }}>
-                    <Callout tone="warn">These dates can be read two ways. Choose the format your file uses before importing.</Callout>
+                    <Callout tone="warn">Dates can be read two ways. Pick your format.</Callout>
                     <Pressable
                       disabled={busy || editingRow !== null || selecting || confirmRecovery}
                       onPress={() => setDateSheetOpen(true)}
@@ -1302,19 +1285,17 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
                     }} />
                   ))}
                 </View>
-                <T variant="caption">{reviewFilter === "preview" ? `${previewRows.length} sample rows shown.` : `${shownRows.length} available rows shown.`} {validation ? `All ${totalRows.toLocaleString()} rows checked.` : "Check saved changes before importing."}</T>
                 {reviewRowsTruncated || validation?.duplicateRowsTruncated || validation?.skippedTruncated ? <T variant="caption" style={{ color: statusText.warning }}>Limited row details. Fix remaining issues in the CSV.</T> : null}
-                {counts.corrected > 0 ? <T variant="caption">{counts.corrected} edited row{counts.corrected === 1 ? "" : "s"} · {validation ? "Checked" : "Awaiting check"}</T> : null}
                 {lastExcluded.length > 0 ? (
                   <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-                    <T variant="caption">{lastExcluded.length} rows removed from this import.</T>
+                    <T variant="caption">{lastExcluded.length} removed</T>
                     <Button title="Undo" variant="ghost" onPress={undoRemoval} disabled={busy || editingRow !== null || confirmRecovery} />
                   </View>
                 ) : null}
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm }}>
                   <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
                     <T variant="heading" accessibilityRole="header">{selecting ? `${selectedRows.size} selected` : "Records"}</T>
-                    <T variant="caption">{selecting ? "Select rows to leave out." : "Tap a row to edit."}</T>
+                    <T variant="caption">{selecting ? "Tap rows to leave out" : "Tap a row to edit"}</T>
                   </View>
                   <Button title={selecting ? "Done" : "Select"} variant="ghost" disabled={busy || confirmRecovery} onPress={() => {
                     if (recoveringRef.current) return;
@@ -1324,58 +1305,55 @@ export function ImportCsvScreen({ navigation }: RecordsScreenProps<"ImportCsv">)
                 </View>
               </View>
             }
-            renderItem={({ item }) => <ReviewRowCard
+            renderItem={({ item }) => <View style={{ marginBottom: space.sm }}><ReviewRowCard
               row={item}
               categoryDecision={rowCategories.get(item.rowNumber)}
               corrected={corrections[item.rowNumber] ?? EMPTY_CORRECTION}
-              editing={editingRow === item.rowNumber}
-              draft={editingRow === item.rowNumber ? draft : undefined}
-              draftError={editingRow === item.rowNumber ? draftError : undefined}
               selecting={selecting}
               selected={selectedRows.has(item.rowNumber)}
               disabled={busy || confirmRecovery}
               duplicate={duplicateRows.has(item.rowNumber)}
               duplicateStale={validation === null}
               signedAmounts={recordType === "mixed" && mixedStrategy === "sign"}
-              sourceRow={sourceRows.get(item.rowNumber)!}
               onEdit={requestEditor}
-              onEditorLayout={alignEditor}
-              onDraftChange={updateDraft}
               onSelect={toggleSelection}
               onRestore={restoreRow}
-              baselineDate={availableFundsBaseline?.baselineDate}
-              baselineDecision={baselineChoice.decision}
-              rowDate={parseCsvDate(editingRow === item.rowNumber ? draft.date ?? item.values.date : item.values.date, dateRules.dateFormat)}
-              onDraftBaseline={updateDraftBaseline}
-            />}
+            /></View>}
             ListEmptyComponent={<Callout tone="info">{reviewFilter === "excluded" ? "No rows are excluded." : reviewFilter === "problems" ? "No shown rows need fixing." : reviewFilter === "duplicates" ? "No duplicate details are available in this list." : reviewFilter === "edited" ? "No included edited rows remain." : "No included sample rows remain. Check the file before continuing."}</Callout>}
             ListFooterComponent={reviewOptions}
           />
-          <View testID="csv-review-footer" style={{ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center", borderTopWidth: 1, borderTopColor: t.border, backgroundColor: t.surface, padding: space.md, paddingBottom: Math.max(insets.bottom, space.md), gap: space.sm }}>
+          <View testID="csv-review-footer" style={{ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center", borderTopWidth: 1, borderTopColor: t.border, backgroundColor: t.surface, padding: space.md, paddingBottom: footerPadding, gap: space.sm }}>
             {confirmRecovery ? <ErrorNote>The confirmation response was lost. Check the same import before making more changes.</ErrorNote> : error ? <ErrorNote>{error}</ErrorNote> : null}
             {stageExpired ? <Button title="Upload this file again" variant="secondary" loading={busy} onPress={() => void pick(true, true)} /> : null}
-            {confirmRecovery ? <Button title="Check the same import" variant="primary" loading={busy} onPress={() => void confirm()} /> : editingRow !== null ? (
-              <>
-                <View style={{ flexDirection: "row", gap: space.sm }}>
-                  <Button title="Cancel" variant="secondary" onPress={closeEditor} style={{ flex: 1 }} />
-                  <Button title="Save changes" variant="brand" onPress={saveDraft} style={{ flex: 1 }} />
-                </View>
-                <T variant="caption">Save or cancel this edit to continue.</T>
-              </>
-            ) : selecting ? (
+            {confirmRecovery ? <Button title="Check the same import" variant="primary" loading={busy} onPress={() => void confirm()} /> : editingRow !== null ? null /* The row's page owns Cancel and Save; nothing is rechecked mid-edit. */ : selecting ? (
               <>
                 <Button title={`Remove ${selectedRows.size} from import`} variant="danger" onPress={removeSelected} disabled={busy || selectedRows.size === 0} />
-                <T variant="caption">Only selected rows are excluded. They can be restored.</T>
+                <T variant="caption">You can restore them later.</T>
               </>
             ) : (
               <>
                 <Button title="Check & continue" variant="primary" onPress={() => void checkAllRows(true)} loading={busy} disabled={stageExpired || !mappingCheck.ready || needsDateAnswer || totalRows === 0 || !title.trim() || validation?.validRows === 0} />
                 {!mappingCheck.ready || needsDateAnswer ? <T variant="caption">{needsDateAnswer ? "Choose how to read these dates first." : mappingCheck.duplicated.length > 0 ? "Each field needs a different column." : `Choose the missing columns: ${mappingCheck.missing.map((field) => FIELD_LABELS[field]).join(", ")}.`}</T> : null}
-                <T variant="caption">Nothing is added until you confirm.</T>
               </>
             )}
           </View>
         </CsvKeyboardFrame>
+        <RowEditorPage
+          row={editingRow === null ? null : analysed.find((row) => row.rowNumber === editingRow) ?? null}
+          categoryDecision={editingRow === null ? undefined : rowCategories.get(editingRow)}
+          corrected={editingRow === null ? EMPTY_CORRECTION : corrections[editingRow] ?? EMPTY_CORRECTION}
+          draft={draft}
+          draftError={draftError}
+          signedAmounts={recordType === "mixed" && mixedStrategy === "sign"}
+          sourceRow={editingRow === null ? undefined : sourceRows.get(editingRow)}
+          baselineDate={availableFundsBaseline?.baselineDate}
+          baselineDecision={baselineChoice.decision}
+          rowDate={editingRow === null ? null : parseCsvDate(draft.date ?? analysed.find((row) => row.rowNumber === editingRow)?.values.date ?? "", dateRules.dateFormat)}
+          onDraftChange={updateDraft}
+          onDraftBaseline={updateDraftBaseline}
+          onCancel={closeEditor}
+          onSave={saveDraft}
+        />
         <ConfirmSheet visible={pendingEditor !== null} title="Discard this unsaved edit?" body="The row's saved changes are kept. Only the changes you have not saved will be discarded." confirmLabel="Discard edit" onConfirm={discardAndSwitch} onCancel={() => setPendingEditor(null)} />
         <OptionSheet
           visible={columnSheetField !== null}

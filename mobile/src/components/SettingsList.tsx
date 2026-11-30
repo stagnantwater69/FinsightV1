@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Platform, Pressable, Switch, View, type ViewStyle } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Card, T } from "./ui";
+import { Card, ListCardRow, T } from "./ui";
 import { useTheme } from "../context/ThemeContext";
 import { TAP, font, space, typeScale } from "../theme/tokens";
 
@@ -16,8 +16,19 @@ import { TAP, font, space, typeScale } from "../theme/tokens";
  * test in this project exists because of.
  */
 
+/** Rows inside this draw as separate cards (More) instead of lines in one card (Settings). */
+const AsCards = createContext(false);
+
+export function CardRows({ children }: { children: React.ReactNode }) {
+  return (
+    <AsCards.Provider value>
+      <View style={{ gap: space.sm }}>{children}</View>
+    </AsCards.Provider>
+  );
+}
+
 /** A group of rows, under a heading that says what they have in common. */
-export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, children, cards = false }: { title: string; children: React.ReactNode; cards?: boolean }) {
   const { textMuted } = useTheme();
   return (
     <View>
@@ -35,7 +46,7 @@ export function Section({ title, children }: { title: string; children: React.Re
       >
         {title}
       </T>
-      <Card style={{ paddingVertical: space.xs }}>{children}</Card>
+      {cards ? <CardRows>{children}</CardRows> : <Card style={{ paddingVertical: space.xs }}>{children}</Card>}
     </View>
   );
 }
@@ -84,11 +95,27 @@ export function Row({
   disabled?: boolean;
   focusRingColor?: string;
 }) {
+  const asCards = useContext(AsCards);
   const [focused, setFocused] = useState(false);
   const focusStyle: ViewStyle = Platform.OS === "web" && focusRingColor && focused
     ? { outlineColor: focusRingColor, outlineWidth: 2, outlineStyle: "solid", outlineOffset: -2 }
     : {};
   const { brand, ink, paper, statusText, textSecondary } = useTheme();
+
+  // A destination as its own card, the list language Records uses. Switches stay grouped rows.
+  if (asCards && !toggle) {
+    return (
+      <ListCardRow
+        icon={icon}
+        title={label}
+        titleColor={destructive ? statusText.critical : undefined}
+        subtitle={detail}
+        subtitleLines={2}
+        accessibilityLabel={detail ? `${label}. ${detail}` : label}
+        onPress={disabled ? undefined : onPress}
+      />
+    );
+  }
 
   return (
     <Pressable

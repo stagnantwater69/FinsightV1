@@ -2,7 +2,7 @@ import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Card, Disclosure, Screen, T } from "../components/ui";
 import { ContentScrollView } from "../components/ContentScrollView";
-import { FAB_CLEARANCE } from "../components/AskFinSightFab";
+import { useFabClearance } from "../components/floatingTabBarLayout";
 import { ImportDuplicateCards } from "../components/ImportDuplicateCards";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useTheme } from "../context/ThemeContext";
@@ -20,6 +20,7 @@ import { font, space, typeScale } from "../theme/tokens";
 export function ImportDuplicatesScreen({ navigation, route }: InsightsScreenProps<"ImportDuplicates">) {
   const { records, hasMore } = route.params;
   const t = useTheme();
+  const fabClearance = useFabClearance();
   const { selected, categories } = useBusinessProfiles();
   if (!selected) return null;
 
@@ -39,7 +40,7 @@ export function ImportDuplicatesScreen({ navigation, route }: InsightsScreenProp
 
   return (
     <Screen>
-      <ContentScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl + FAB_CLEARANCE }}>
+      <ContentScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl + fabClearance }}>
         <ImportDuplicateCards records={records} hasMore={hasMore} businessProfileId={selected.id} onChanged={() => navigation.goBack()} />
 
         <Card style={{ gap: space.md }}>

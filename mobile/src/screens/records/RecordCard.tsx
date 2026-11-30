@@ -1,9 +1,10 @@
-import { Pressable, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 // Gesture handler 3 removed the legacy `Swipeable`; this is its maintained
 // replacement (it runs on Reanimated). Same props for what this row uses.
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Card, Money, T } from "../../components/ui";
+import { Card, Money, RowIcon, T } from "../../components/ui";
 import { TAP_FLOOR } from "../../components/touchTarget";
 import { formatMoney } from "../../lib/money";
 import * as haptics from "../../lib/haptics";
@@ -11,6 +12,8 @@ import { font, radius, space, typeScale } from "../../theme/tokens";
 import { useTheme } from "../../context/ThemeContext";
 import { RECORD_SOURCE_LABELS, type RecordItem, type RecordSource } from "../../lib/types";
 import { badges } from "./shared";
+import { DURATION, nativeDriver, SETTLE } from "../../lib/motion";
+import { useReducedMotion } from "../../lib/useReducedMotion";
 
 /**
  * One glyph per way a record can have arrived.
@@ -88,6 +91,7 @@ export function RecordCard({
   onDelete,
   onResolve,
   position = "only",
+  highlight = false,
 }: {
   r: RecordItem;
   categoryName: string;
@@ -95,11 +99,14 @@ export function RecordCard({
   onDelete?: () => void;
   onResolve?: () => void;
   position?: RecordCardPosition;
+  /** The record just saved: its card starts in the brand wash and fades to normal, so the owner sees where it went. */
+  highlight?: boolean;
 }) {
   const t = useTheme();
+  const { ink, statusSolid, textOnFill } = t;
   const { width, fontScale } = useWindowDimensions();
+  // Narrow phone or large text: the amount drops under the title so the title keeps its width.
   const stacked = width < 390 || fontScale > 1.2;
-  const { brand, ink, statusText, statusSolid, statusSurface, textOnFill } = t;
   /*
    * Swipe reveals; it never acts on its own.
    *
@@ -125,7 +132,7 @@ export function RecordCard({
    */
   const spoken = [
     r.description,
-    formatMoney(r.amount, { decimals: true }),
+    formatMoney(r.amount, { decimals: "auto" }),
     `${r.date.slice(0, 10)}, ${r.type === "expense" ? `expense, ${categoryName}` : "sales"}`,
     r.duplicateStatus === "Flagged" ? "possible repeat" : null,
     r.reviewStatus === "Needs Review" ? "needs your check" : null,
@@ -135,30 +142,20 @@ export function RecordCard({
     .filter(Boolean)
     .join(", ");
 
+  const amount = (
+    <Money
+      value={r.amount}
+      size={typeScale.bodyLg}
+      weight="semibold"
+      decimals="auto"
+      color={r.type === "expense" ? t.textPrimary : t.brandText}
+    />
+  );
+
   const grouped = position !== "only";
-  const opensGroup = position === "only" || position === "solo" || position === "first";
-  const closesGroup = position === "only" || position === "solo" || position === "last";
-  const rowGap = closesGroup ? space.sm : 0;
-  /*
-   * A grouped row draws only its share of the group's outline: the sides, a
-   * top edge (the card's top on the first row, the divider on every other),
-   * and the bottom edge only on the last. No shadow inside a group: one per
-   * row would draw a seam at every divider.
-   */
-  const groupStyle = grouped
-    ? {
-        marginBottom: rowGap,
-        // Same breathing room as a standalone Card; 12pt read cramped between dividers.
-        paddingVertical: space.lg,
-        borderTopLeftRadius: opensGroup ? radius.lg : 0,
-        borderTopRightRadius: opensGroup ? radius.lg : 0,
-        borderBottomLeftRadius: closesGroup ? radius.lg : 0,
-        borderBottomRightRadius: closesGroup ? radius.lg : 0,
-        borderBottomWidth: closesGroup ? 1 : 0,
-        shadowOpacity: 0,
-        elevation: 0,
-      }
-    : { marginBottom: rowGap };
+  const rowGap = space.sm;
+  // Each record is its own card under the day header; `grouped` only drops the repeated date.
+  const groupStyle = { marginBottom: rowGap, paddingVertical: space.lg, paddingHorizontal: space.lg, borderRadius: radius.lg };
 
   const card = (
     <Pressable
@@ -169,47 +166,19 @@ export function RecordCard({
       // condition as `disabled` so the three cannot disagree.
       accessibilityRole={onPress ? "button" : undefined}
       accessibilityLabel={onPress ? spoken : undefined}
-      style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+      style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.98 : 1 }] })}
     >
       <Card style={groupStyle}>
-        <View style={{ flexDirection: "row", gap: space.md }}>
-          {/*
-            A medallion, coloured by what the row IS rather than by its
-            category. Sales rise and expenses leave, and that difference is
-            the one an owner scanning a mixed list needs first — the category
-            is written on the line below, where reading it is cheap.
-          */}
-          <View
-            style={{
-              width: 38,
-              height: 38,
-              borderRadius: 19,
-              backgroundColor: r.type === "expense" ? statusSurface.serious : brand[50],
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Ionicons
-              name={r.type === "expense" ? "bag-handle-outline" : "trending-up-outline"}
-              size={20}
-              color={r.type === "expense" ? statusText.serious : brand[700]}
-            />
-          </View>
+        {highlight ? <SavedWash /> : null}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+          {/* Money in points up-right, money out down-left; the arrow carries it, so the badge stays neutral. */}
+          <RowIcon name={r.type === "expense" ? "arrow-down" : "arrow-up"} rotate="45deg" />
 
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: stacked ? "column" : "row", gap: space.sm }}>
-              <T style={{ flex: stacked ? undefined : 1, fontFamily: font.sansMedium, color: ink[900] }} numberOfLines={stacked ? undefined : 2}>
-                {r.description}
-              </T>
-              <Money
-                value={r.amount}
-                size={15}
-                weight="semibold"
-                decimals
-                color={r.type === "expense" ? ink[900] : brand[700]}
-                style={{ maxWidth: "100%" }}
-              />
-            </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T style={{ fontFamily: font.sansSemibold, color: t.textPrimary }} numberOfLines={1}>
+              {r.description}
+            </T>
+            {stacked ? amount : null}
             {/*
               What it is, then how it got here, on one line. The source glyph
               still carries "was this scanned or typed?" at a glance — three
@@ -218,23 +187,26 @@ export function RecordCard({
               date is the group's header, so it is not repeated per row (it is
               still in the spoken label above).
             */}
-            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: space.xs, marginTop: space.xs }}>
-              <T variant="caption">
-                {grouped ? "" : `${r.date.slice(0, 10)} · `}
-                {r.type === "expense" ? `Expense · ${categoryName}` : "Sales"}
-                {" ·"}
-              </T>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Ionicons name={SOURCE_ICONS[r.source as RecordSource] ?? "ellipse-outline"} size={13} color={ink[400]} />
-                <T variant="caption">{RECORD_SOURCE_LABELS[r.source as RecordSource] ?? r.source}</T>
-              </View>
-            </View>
+            {/* One line each, so every card is the same height; the full text is in the spoken label and on the edit screen. */}
+            {/* One Text, so the line truncates once at its end instead of squeezing the category out of the middle. */}
+            <T variant="caption" numberOfLines={1} style={{ marginTop: 2 }}>
+              {grouped ? "" : `${r.date.slice(0, 10)} · `}
+              {r.type === "expense" ? `Expense · ${categoryName}` : "Sales"}
+              {/* Manual entry is the usual case, so only a scanned or imported record names its source; the spoken label always does. */}
+              {r.source !== "MANUAL_ENTRY" ? (
+                <>
+                  {" · "}
+                  <Ionicons name={SOURCE_ICONS[r.source as RecordSource] ?? "ellipse-outline"} size={12} color={ink[400]} />
+                  {` ${RECORD_SOURCE_LABELS[r.source as RecordSource] ?? r.source}`}
+                </>
+              ) : null}
+            </T>
             {badges(r)}
           </View>
 
-          {onPress ? (
-            <Ionicons name="chevron-forward" size={16} color={ink[300]} style={{ alignSelf: "center" }} />
-          ) : null}
+          {/* The figure sits centred on the right, level with the badge, so the eye runs straight down a column of amounts. */}
+          {stacked ? null : amount}
+          {onPress ? <Ionicons name="chevron-forward" size={16} color={t.textMuted} /> : null}
         </View>
       </Card>
     </Pressable>
@@ -289,5 +261,26 @@ export function RecordCard({
     >
       {card}
     </ReanimatedSwipeable>
+  );
+}
+
+/** Behind the card's content, over its surface; fades out once. Reduced motion skips it. */
+function SavedWash() {
+  const t = useTheme();
+  const reduceMotion = useReducedMotion();
+  const opacity = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (reduceMotion) return;
+    const fade = Animated.timing(opacity, { toValue: 0, duration: DURATION.sheet, delay: DURATION.sheet, easing: SETTLE, useNativeDriver: nativeDriver() });
+    fade.start();
+    return () => fade.stop();
+  }, [opacity, reduceMotion]);
+  if (reduceMotion) return null;
+  return (
+    <Animated.View
+      testID="saved-record-wash"
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { borderRadius: radius.lg - 1, backgroundColor: t.brandSurface, opacity }]}
+    />
   );
 }

@@ -19,6 +19,7 @@ import { radius, space } from "../../theme/tokens";
 import { shadowStyle } from "../../theme/shadow";
 import { TAP_FLOOR } from "../touchTarget";
 import { useTheme } from "../../context/ThemeContext";
+import { DURATION, SETTLE } from "../../lib/motion";
 import { useReducedMotion } from "../../lib/useReducedMotion";
 // From the context object rather than from the provider that renders this
 // component: importing the provider here would be a require cycle.
@@ -289,7 +290,7 @@ export function TourOverlay() {
       return;
     }
     fade.setValue(0);
-    const animation = Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: Platform.OS !== "web" });
+    const animation = Animated.timing(fade, { toValue: 1, duration: DURATION.quick, easing: SETTLE, useNativeDriver: Platform.OS !== "web" });
     animation.start();
     return () => animation.stop();
   }, [shownStepIndex, reduceMotion, fade]);
@@ -357,7 +358,7 @@ export function TourOverlay() {
       return;
     }
     lastTop.current = top;
-    const animation = Animated.timing(cardY, { toValue: top, duration: 180, useNativeDriver: Platform.OS !== "web" });
+    const animation = Animated.timing(cardY, { toValue: top, duration: DURATION.quick, easing: SETTLE, useNativeDriver: Platform.OS !== "web" });
     animation.start();
     return () => animation.stop();
   }, [top, ready, reduceMotion, cardY, size.height]);

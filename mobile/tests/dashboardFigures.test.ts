@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  comparableDelta,
   deltaPillText,
   deltaText,
   deltaTone,
@@ -57,6 +58,18 @@ describe("dashboard figures", () => {
     expect(deltaTone({ ...summaryDelta(comparison, "sales")!, amount: 0 })).toBe("flat");
   });
 
+  it("reads a sub-centavo change as flat, and keeps a one-centavo change", () => {
+    const residue = { ...comparison, expenses: { previous: 0.3, changeAmount: 0.3 - (0.1 + 0.2), changePercent: 0 } };
+    const flat = summaryDelta(residue, "expenses")!;
+    expect(flat.amount).toBe(0);
+    expect(deltaTone(flat)).toBe("flat");
+    expect(deltaPillText(flat)).toBe("0%");
+    expect(deltaText(flat)).toBe("No change vs Sep 1-7, 2026");
+    const cent = summaryDelta({ ...comparison, expenses: { previous: 100, changeAmount: 0.01, changePercent: 0.01 } }, "expenses")!;
+    expect(deltaTone(cent)).toBe("bad");
+    expect(deltaPillText(cent)).toBe("▲ 0%");
+  });
+
   it("states the change with an arrow, and says new when the previous period was zero", () => {
     expect(deltaText(summaryDelta(comparison, "sales")!)).toBe("▲ 20% vs Sep 1-7, 2026");
     expect(deltaText(summaryDelta(comparison, "net")!)).toBe("▲ new vs Sep 1-7, 2026");
@@ -87,6 +100,11 @@ describe("compact deltas", () => {
     expect(deltaPillText({ ...summaryDelta(comparison, "sales")!, amount: -30, percent: -3 })).toBe("▼ 3%");
     expect(deltaPillText(summaryDelta(comparison, "net")!)).toBe("New");
     expect(deltaPillText({ ...summaryDelta(comparison, "sales")!, amount: 0 })).toBe("0%");
+    // "New" has nothing to compare with, so Home shows no chip for it.
+    expect(comparableDelta(summaryDelta(comparison, "net"))).toBeNull();
+    expect(comparableDelta(summaryDelta(comparison, "sales"))).not.toBeNull();
+    expect(comparableDelta({ ...summaryDelta(comparison, "net")!, amount: 0 })).not.toBeNull();
+    expect(comparableDelta(null)).toBeNull();
   });
 
   it("names the previous window without the year", () => {

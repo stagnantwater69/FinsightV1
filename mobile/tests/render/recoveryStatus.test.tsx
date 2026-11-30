@@ -1,9 +1,11 @@
 import { testScreen } from './support/screen';
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 
 import * as fixtures from './support/fixtures';
+import { lightPalette } from '../../src/theme/palette';
 import type { RecoveryCheckpoint, RecoveryInsight, RecoveryTargets } from '../../src/lib/types';
 
 /**
@@ -510,7 +512,44 @@ describe('RecoveryTargetScreen — weekly checkpoints (Phase 4, §10.4)', () => 
     expect(queries.queryByText('Target PHP 5,000')).toBeNull();
 
     await fireEvent.press(toggle);
-    expect(await queries.findByText('Target PHP 5,000')).toBeTruthy();
+    expect(await queries.findByText('Target PHP 5,000.00')).toBeTruthy();
+  });
+
+  it('shows a one-centavo shortfall as a shortfall, never as equal amounts at 100%', async () => {
+    const nearMiss: RecoveryCheckpoint[] = [
+      { endDate: '2026-08-14', cumulativeTarget: 3000, recordedAmount: 2999.99, variance: -0.01, status: 'behind' },
+      { endDate: '2026-08-21', cumulativeTarget: 6000, recordedAmount: null, variance: null, status: 'pending' },
+    ];
+    const queries = await renderScreen({ ...baseInsight, status: 'behind', today: '2026-08-15', weeklyCheckpoints: nearMiss });
+    expect(await queries.findByLabelText('By Aug 14 · last checkpoint, Missed. Goal PHP 3,000.00, Sold PHP 2,999.99, Short by PHP 0.01')).toBeTruthy();
+    const bar = queries.getByRole('progressbar', { name: 'Sold PHP 2,999.99 of PHP 3,000.00 goal' });
+    expect(bar.props.accessibilityValue.now).toBe(99);
+    expect(queries.getByRole('button', { name: 'Checkpoint Aug 14: missed, <100% of PHP 3,000.00' })).toBeTruthy();
+    expect(queries.queryByRole('button', { name: /missed, 100%/ })).toBeNull();
+
+    await fireEvent.press(queries.getByRole('button', { name: /All checkpoints this month/ }));
+    expect(await queries.findByText('Target PHP 3,000.00')).toBeTruthy();
+    expect(queries.getByText('PHP 2,999.99')).toBeTruthy();
+  });
+
+  it('reads a sub-centavo residue under the target as 100%, matching the rounded amounts', async () => {
+    const residue: RecoveryCheckpoint[] = [
+      { endDate: '2026-08-14', cumulativeTarget: 3000, recordedAmount: 2999.9999999, variance: 0, status: 'on_pace' },
+      { endDate: '2026-08-21', cumulativeTarget: 6000, recordedAmount: null, variance: null, status: 'pending' },
+    ];
+    const queries = await renderScreen({ ...baseInsight, status: 'behind', today: '2026-08-15', weeklyCheckpoints: residue });
+    expect(await queries.findByRole('button', { name: 'Checkpoint Aug 14: met, 100% of PHP 3,000.00' })).toBeTruthy();
+    expect(queries.getByRole('progressbar', { name: 'Sold PHP 3,000.00 of PHP 3,000.00 goal' }).props.accessibilityValue.now).toBe(100);
+  });
+
+  it('treats a sub-centavo gap to the next checkpoint as reached', async () => {
+    const residue: RecoveryCheckpoint[] = [
+      { endDate: '2026-08-21', cumulativeTarget: 0.1 + 0.2, recordedAmount: null, variance: null, status: 'pending' },
+    ];
+    const queries = await renderScreen({ ...baseInsight, status: 'behind', today: '2026-08-15', salesThisMonth: 0.3, weeklyCheckpoints: residue });
+    expect(await queries.findByLabelText(/By Aug 21 · next checkpoint.*Still needed PHP 0\.00$/)).toBeTruthy();
+    const figure = queries.getByText('0.00');
+    expect(StyleSheet.flatten(figure.props.style).color).toBe(lightPalette.statusText.good);
   });
 });
 

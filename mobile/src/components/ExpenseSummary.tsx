@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
-import Svg, { Circle } from "react-native-svg";
+import { useState, type ReactNode } from "react";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { T } from "./ui";
+import { cardSurface } from "../theme/card";
 import { useTheme } from "../context/ThemeContext";
 import { formatMoney } from "../lib/money";
 import type {
@@ -12,124 +12,25 @@ import type {
   SummarySegment,
 } from "../lib/expenseSummary";
 import { font, radius, space, typeScale } from "../theme/tokens";
+import { GrowFill } from "./GrowFill";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum } from "./ChartInteraction";
 
 /** Above this share of recorded funds, spending is drawn as a warning. */
 export const FUNDS_SHARE_WARNING = 75;
 
-/** A ring with a figure in the middle: how much of the recorded funds this spending is. */
-function FundsRing({ percent, warn }: { percent: number; warn: boolean }) {
-  const t = useTheme();
-  const size = 56;
-  const stroke = 7;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const shown = Math.max(0, Math.min(100, percent));
-  return (
-    <View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel="Spending as a share of recorded available funds"
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(shown) }}
-      style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
-    >
-      <Svg width={size} height={size} style={{ position: "absolute" }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={t.surfaceStrong} strokeWidth={stroke} fill="none" />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={warn ? t.status.critical : t.brandFill}
-          strokeWidth={stroke}
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={`${(shown / 100) * c} ${c}`}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </Svg>
-      <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.label, color: warn ? t.statusText.critical : t.textPrimary }}>
-        {`${percent.toFixed(0)}%`}
-      </T>
-    </View>
-  );
+/** The headline over the funds bar: a share up to 100%, a multiple beyond it. */
+function fundsShareHeadline(share: number): string {
+  if (share <= 100) return `Spent ${share.toFixed(0)}% of your available funds`;
+  const times = (share / 100).toFixed(1);
+  return times === "1.0" ? "Spent more than your available funds" : `Spent ${times}× your available funds`;
 }
 
 /**
- * The one colour a tile surface may carry: a thin bar across its top edge in
- * the critical tone, for the tile that needs acting on. Matches web's
- * `.stat-tile[data-alert]`. It replaced a full status-coloured wash, which
- * made one tile in the grid shout over its neighbours; the tile's own text
- * and icon still say what is wrong.
- */
-function AlertBar() {
-  const t = useTheme();
-  return (
-    <View
-      aria-hidden
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, backgroundColor: t.statusSolid.critical }}
-    />
-  );
-}
-
-function GlanceTile({
-  children,
-  caption,
-  onPress,
-  accessibilityLabel,
-  tone = "plain",
-}: {
-  children: ReactNode;
-  caption: string;
-  onPress?: () => void;
-  accessibilityLabel?: string;
-  tone?: "plain" | "attention";
-}) {
-  const t = useTheme();
-  const style = {
-    flex: 1,
-    minHeight: 112,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: t.border,
-    backgroundColor: t.surface,
-    overflow: "hidden" as const,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    gap: space.sm,
-    padding: space.sm,
-  };
-  const body = (
-    <>
-      {tone === "attention" ? <AlertBar /> : null}
-      {children}
-      <T style={{ fontSize: typeScale.caption, fontFamily: font.sansMedium, color: t.textSecondary, textAlign: "center" }}>{caption}</T>
-    </>
-  );
-  if (!onPress) {
-    return (
-      <View style={style} accessible={!!accessibilityLabel} accessibilityLabel={accessibilityLabel}>
-        {body}
-      </View>
-    );
-  }
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? caption}
-      onPress={onPress}
-      style={({ pressed }) => ({ ...style, opacity: pressed ? 0.75 : 1 })}
-    >
-      {body}
-    </Pressable>
-  );
-}
-
-/**
- * Spending against recorded funds. The largest category's share lives in the
- * category donut's centre, so it is not repeated here.
+ * Spending against recorded funds, as one bar with the funds as 100%. The bar
+ * stops at full; past it, the headline gives the multiple and the chip says
+ * "Over". How the figure is worked out is one tap away. The largest category's
+ * share lives in the category donut's centre, so it is not repeated here.
  */
 export function ExpenseGlance({
   summary,
@@ -141,42 +42,68 @@ export function ExpenseGlance({
   fundsLoading: boolean;
 }) {
   const t = useTheme();
-  const fundsWarn = summary.fundsShare !== null && summary.fundsShare > FUNDS_SHARE_WARNING;
-  const fundsKnown = summary.fundsShare !== null && availableFunds !== null;
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 390 || fontScale > 1.2;
+  const [showHow, setShowHow] = useState(false);
+  const share = summary.fundsShare;
+  const fundsKnown = share !== null && availableFunds !== null;
+  const status = !fundsKnown ? null : share > 100 ? { label: "Over", tone: "critical" as const } : share > FUNDS_SHARE_WARNING ? { label: "High", tone: "warning" as const } : null;
   const fundsCaption = fundsKnown
-    ? "of your funds"
+    ? fundsShareHeadline(share)
     : fundsLoading
       ? "Loading funds…"
       : availableFunds === null
         ? "Funds unavailable"
         : "No balance";
   const glanceData: ChartDatum[] = [
-    { key: "funds", label: "Spending as a share of recorded funds", values: [{ label: "Spending", value: summary.total }, { label: "Recorded available funds", value: availableFunds, unavailableLabel: fundsLoading ? "Loading funds" : "Funds unavailable" }, { label: "Share of funds", value: summary.fundsShare, display: summary.fundsShare === null ? undefined : `${summary.fundsShare.toFixed(1)}%`, unavailableLabel: fundsCaption }], note: fundsWarn ? "Spending is above 75% of recorded funds" : undefined },
+    { key: "funds", label: "Spending as a share of recorded funds", values: [{ label: "Spending", value: summary.total }, { label: "Recorded available funds", value: availableFunds, unavailableLabel: fundsLoading ? "Loading funds" : "Funds unavailable" }, { label: "Share of funds", value: share, display: share === null ? undefined : `${share.toFixed(1)}%`, unavailableLabel: fundsCaption }], note: status ? `Spending is above ${status.tone === "critical" ? "100" : FUNDS_SHARE_WARNING}% of recorded funds` : undefined },
   ];
   const glanceSelection = useChartSelection(glanceData);
   return (
-    <View>
-    <View style={{ flexDirection: "row", gap: space.sm }}>
-      <GlanceTile
-        caption={fundsCaption}
-       
-        tone={fundsWarn ? "attention" : "plain"}
-        accessibilityLabel={
-          fundsKnown
-            ? `${formatMoney(summary.total, { decimals: true })} spent, ${summary.fundsShare!.toFixed(0)}% of ${formatMoney(availableFunds!, { decimals: true })} recorded available funds`
-            : fundsCaption
-        }
-      >
-        {fundsKnown ? (
-          <ChartPlotPressArea selection={glanceSelection} count={glanceData.length} chartLabel="Share of recorded funds" indexAtPoint={() => 0}>
-          <FundsRing percent={summary.fundsShare!} warn={fundsWarn} />
-          </ChartPlotPressArea>
-        ) : (
-          <View style={{ width: 56, height: 56, borderRadius: 28, borderWidth: 7, borderColor: t.surfaceStrong }} />
-        )}
-      </GlanceTile>
-    </View>
-    <ChartValueReadout data={glanceData} selection={glanceSelection} chartLabel="Spending at a glance" explore={false} />
+    <View style={{ ...cardSurface(t), padding: space.lg, gap: space.sm }}>
+      <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "center", gap: space.sm }}>
+        <T style={{ flex: stacked ? undefined : 1, fontSize: typeScale.bodySm, fontFamily: font.sansSemibold, color: t.textPrimary }}>{fundsCaption}</T>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+          {status ? (
+            <View style={{ paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.full, backgroundColor: t.statusSurface[status.tone] }}>
+              <T style={{ fontSize: typeScale.micro, fontFamily: font.sansSemibold, color: t.statusText[status.tone] }}>{status.label}</T>
+            </View>
+          ) : null}
+          {fundsKnown ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={showHow ? "Hide how this is worked out" : "How this is worked out"}
+              accessibilityState={{ expanded: showHow }}
+              onPress={() => setShowHow((v) => !v)}
+              hitSlop={8}
+              style={({ pressed }) => ({ minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
+            >
+              <Ionicons name={showHow ? "close-circle-outline" : "information-circle-outline"} size={18} color={t.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+      {fundsKnown ? (
+        <ChartPlotPressArea selection={glanceSelection} count={glanceData.length} chartLabel="Share of recorded funds" indexAtPoint={() => 0}>
+          <View
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={`${formatMoney(summary.total, { decimals: true })} spent, ${share.toFixed(0)}% of ${formatMoney(availableFunds, { decimals: true })} recorded available funds${status ? `, ${status.label}` : ""}`}
+            accessibilityValue={{ min: 0, max: 100, now: Math.min(100, Math.round(share)), text: `${share.toFixed(0)}%` }}
+            style={{ height: 10, borderRadius: radius.full, backgroundColor: t.surfaceStrong, overflow: "hidden" }}
+          >
+            <GrowFill percent={Math.max(0, Math.min(100, share))} style={{ borderRadius: radius.full, backgroundColor: status ? t.status[status.tone] : t.brandFill }} />
+          </View>
+        </ChartPlotPressArea>
+      ) : (
+        <View style={{ height: 10, borderRadius: radius.full, backgroundColor: t.surfaceStrong }} />
+      )}
+      {showHow && fundsKnown ? (
+        <T variant="caption" style={{ lineHeight: 18 }}>
+          {`${formatMoney(summary.total)} of recorded expenses against ${formatMoney(availableFunds)} in recorded available funds. Above ${FUNDS_SHARE_WARNING}% is marked High, above 100% Over.`}
+        </T>
+      ) : null}
+      <ChartValueReadout data={glanceData} selection={glanceSelection} chartLabel="Spending at a glance" explore={false} />
     </View>
   );
 }
@@ -207,17 +134,15 @@ function SummaryTile({
   children: ReactNode;
 }) {
   const t = useTheme();
+  const { width, fontScale } = useWindowDimensions();
   const style = {
     flexGrow: 1,
-    flexBasis: "46%" as const,
+    flexBasis: width < 390 || fontScale > 1.2 ? ("100%" as const) : ("46%" as const),
     minWidth: 140,
     minHeight: 124,
     gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: t.border,
-    backgroundColor: t.surface,
+    padding: space.lg,
+    ...cardSurface(t),
   };
   const header = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>

@@ -179,7 +179,7 @@ export function InsightHeader({
             }}
             style={({ pressed }) => ({ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: space.sm, opacity: pressed ? 0.7 : 1 })}
           >
-            <T style={{ fontFamily: font.display, fontSize: typeScale.titleLg, color: t.brandHeading, flexShrink: 1 }}>{title}</T>
+            <T style={{ fontFamily: font.display, fontSize: typeScale.subpageTitle, lineHeight: 29, color: t.brandHeading, flexShrink: 1 }}>{title}</T>
             <View style={{ width: 26, height: 26, alignItems: "center", justifyContent: "center" }}>
               <Ionicons name="chevron-down" size={15} color={t.textMuted} />
             </View>

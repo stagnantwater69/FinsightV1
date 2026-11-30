@@ -17,15 +17,13 @@ import { digitsOnly, isValid, MAX_NAME_LENGTH, MAX_PHONE_LENGTH, MIN_PASSWORD_LE
 import { setFlash, takeFlash } from "../lib/flash";
 import * as haptics from "../lib/haptics";
 import type { Profile } from "../lib/types";
+import { initials } from "../lib/text";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import type { MoreScreenProps } from "../navigation/types";
 
 type ProfileField = "firstName" | "lastName" | "phoneNumber";
 type ProfileDraft = Record<ProfileField, string>;
 
-function initialsOf(profile: Profile) {
-  return `${profile.firstName.trim().charAt(0)}${profile.lastName.trim().charAt(0)}`.toUpperCase() || "?";
-}
 
 type AccountNavigation = MoreScreenProps<"EditProfile">["navigation"];
 
@@ -125,7 +123,7 @@ export function ProfileScreen({ navigation }: MoreScreenProps<"Profile">) {
           <View style={{ width: avatarSize, height: avatarSize, flexShrink: 0, borderRadius: radius.full, backgroundColor: t.brandSolid, alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
             {profile.avatarUrl ? (
               <Image source={{ uri: profile.avatarUrl }} style={{ width: "100%", height: "100%" }} accessible accessibilityRole="image" accessibilityLabel="Profile photo" accessibilityIgnoresInvertColors />
-            ) : <T style={{ fontSize: typeScale.titleLg, fontFamily: font.displayBold, color: t.onBrandSolid }}>{initialsOf(profile)}</T>}
+            ) : <T style={{ fontSize: typeScale.titleLg, fontFamily: font.displayBold, color: t.onBrandSolid }}>{initials(profile.firstName, profile.lastName)}</T>}
           </View>
           <View style={{ flex: stacked ? undefined : 1, minWidth: 0, gap: space.xs }}>
             <T variant="title" style={{ color: t.textPrimary }}>{`${profile.firstName} ${profile.lastName}`.trim()}</T>
@@ -254,7 +252,7 @@ export function EditProfileScreen({ navigation }: MoreScreenProps<"EditProfile">
     <AccountForm title="Edit profile" onBack={() => returnToAccount(navigation)} busy={busy || photoBusy} cancel footer={<Button title="Save changes" variant="primary" loading={busy} disabled={photoBusy} onPress={() => void saveProfile()} />}>
       <T variant="titleLg" accessibilityRole="header" style={{ color: t.textPrimary, marginBottom: space.sm }}>Your profile details</T>
       <T style={{ marginBottom: space.xl }}>Update your name and phone number.</T>
-      <PhotoUpload url={profile.avatarUrl} endpoint="/auth/me/avatar" label="Profile photo" appearance="account" initials={initialsOf(profile)} disabled={busy}
+      <PhotoUpload url={profile.avatarUrl} endpoint="/auth/me/avatar" label="Profile photo" appearance="account" initials={initials(profile.firstName, profile.lastName)} disabled={busy}
         onBusyChange={(value) => { uploading.current = value; if (current()) setPhotoBusy(value); }}
         onUploaded={(updated) => {
           if (!current()) return;

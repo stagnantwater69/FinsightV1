@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
-import { AlertBadge, Button, CategorySelect, ErrorNote, T } from "../../components/ui";
+import { AlertBadge, Button, CategorySelect, ErrorNote, FieldError, T } from "../../components/ui";
 import { saveFailureMessage } from "../../lib/connectionState";
 import { FIELD_LIMITS } from "../../lib/fieldLimits";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
@@ -55,12 +55,15 @@ export function CategoryPicker({
   onChange,
   onCreated,
   disabled = false,
+  error: fieldError = null,
 }: {
   categories: ExpenseCategory[];
   value: number | null;
   onChange: (id: number) => void;
   onCreated: () => void;
   disabled?: boolean;
+  /** The form's validation message for this field, shown under the dropdown. */
+  error?: string | null;
 }) {
   const t = useTheme();
   const { brand, ink } = t;
@@ -118,6 +121,7 @@ export function CategoryPicker({
           No categories yet. Add your first one below (e.g. Inventory, Utilities, Rent).
         </T>
       )}
+      {fieldError ? <View style={{ marginBottom: space.sm }}><FieldError>{fieldError}</FieldError></View> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
         <TextInput
           editable={!disabled}

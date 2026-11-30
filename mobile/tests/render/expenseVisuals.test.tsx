@@ -74,6 +74,19 @@ describe('Expense figures', () => {
     expect(queries.getByRole('image', { name: 'Category distribution. Stock, PHP 300.00, 30.0 percent' })).toBeTruthy();
   });
 
+  it('reads summed-total residue as no change in the category totals and rows', async () => {
+    const queries = await render(withTheme(<CategoryBars trends={[{
+      categoryId: 7, categoryName: 'Stock', current: 0.1 + 0.2, previous: 0.3,
+      change: 0.1 + 0.2 - 0.3, direction: 'up', percentChange: 0, recordCount: 2,
+    }]} total={0.1 + 0.2} previousTotal={0.3} comparedWith="August 2026" onOpen={vi.fn()} />));
+    await fireEvent.press(queries.getByRole('button', { name: 'All 1 category' }));
+    expect(queries.getByLabelText('Total PHP 0.30, 2 expenses. Previous PHP 0.30. No change.')).toBeTruthy();
+    expect(queries.getByText('No change')).toBeTruthy();
+    expect(queries.getByRole('button', { name: /^Stock, .*No change\. View these records\.$/ })).toBeTruthy();
+    expect(queries.queryByText(/more \(/)).toBeNull();
+    expect(queries.queryByRole('button', { name: /PHP 0\.00 more/ })).toBeNull();
+  });
+
   it('shows recorded zeros without inventing a comparison or record count', async () => {
     const queries = await render(withTheme(
       <SpendHero
@@ -147,11 +160,27 @@ describe('Expense figures', () => {
     expect(queries.queryByRole('progressbar')).toBeNull();
 
     await queries.rerender(figures(1000));
-    expect(queries.getByText('0%')).toBeTruthy();
-    expect(queries.getByLabelText('PHP 0.00 spent, 0% of PHP 1,000.00 recorded available funds')).toBeTruthy();
+    expect(queries.getByText('Spent 0% of your available funds')).toBeTruthy();
     expect(queries.getByRole('progressbar', {
-      name: 'Spending as a share of recorded available funds',
+      name: 'PHP 0.00 spent, 0% of PHP 1,000.00 recorded available funds',
     }).props.accessibilityValue.now).toBe(0);
+  });
+
+  it('caps the funds bar at full and says "Over" with the multiple when spending passes the funds', async () => {
+    const queries = await render(withTheme(
+      <ExpenseGlance
+        summary={expenseSummaryFigures({ totals: { current: 1540, previous: 0 }, categoryTrends: [], dailyTotals: [] }, 1000)}
+        availableFunds={1000}
+        fundsLoading={false}
+      />,
+    ));
+    expect(queries.getByText('Spent 1.5× your available funds')).toBeTruthy();
+    expect(queries.getByText('Over')).toBeTruthy();
+    const bar = queries.getByRole('progressbar', { name: 'PHP 1,540.00 spent, 154% of PHP 1,000.00 recorded available funds, Over' });
+    expect(bar.props.accessibilityValue).toMatchObject({ now: 100, text: '154%' });
+    expect(queries.queryByText(/marked High/)).toBeNull();
+    await fireEvent.press(queries.getByRole('button', { name: 'How this is worked out' }));
+    expect(queries.getByText(/PHP 1,540 of recorded expenses against PHP 1,000/)).toBeTruthy();
   });
 
 });
