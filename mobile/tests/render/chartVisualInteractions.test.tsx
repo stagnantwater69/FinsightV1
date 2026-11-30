@@ -240,6 +240,23 @@ describe('Recovery chart exploration', () => {
     await fireEvent(cell, 'pointerLeave', { nativeEvent: { pointerType } });
     expect(queryChartReadout(q, "Each day's sales")).toBeNull();
   });
+  it('keeps every calendar cell one fixed height, with or without a sale, so a week never stretches', async () => {
+    const q = await mount(<DayCalendar period={chartPeriod} rows={chartCoverage} />);
+    const cellOf = (name: RegExp) => {
+      let cell = q.getByRole('button', { name }).parent;
+      while (cell && !cell.props.onPointerEnter) cell = cell.parent;
+      return StyleSheet.flatten(cell!.props.style);
+    };
+    const heights = [/^Thu, Oct 1,/, /^Fri, Oct 2,/, /^Sat, Oct 3,/, /^Sun, Oct 4,/].map((name) => {
+      const style = cellOf(name);
+      expect(style.minHeight).toBeUndefined();
+      return style.height;
+    });
+    expect(new Set(heights).size).toBe(1);
+    // The day and the amount (Oct 3 sold PHP 150.75) fit inside that height.
+    const amount = StyleSheet.flatten(q.getByText('151').props.style);
+    expect(2 * amount.lineHeight + 3 * 2 + 2 + 3).toBeLessThanOrEqual(heights[0]);
+  });
   it('ignores touch and pressed mouse movement over a future calendar cell', async () => {
     const q = await mount(<DayCalendar period={chartPeriod} rows={chartCoverage} />);
     const future = q.getByRole('button', { name: 'Sun, Oct 4, not yet recorded' });

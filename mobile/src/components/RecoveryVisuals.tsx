@@ -271,6 +271,8 @@ export function TodayGoalCard({ data, children }: { data: RecoveryInsight; child
 // ---------------------------------------------------------------- calendar
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+/** Line height for the 11pt day and amount in a cell; without it they inherit body's 24 and outgrow the cell. */
+const CELL_LINE = 14;
 
 type CellKind = "hit" | "miss" | "closed" | "today" | "future" | "empty";
 
@@ -285,7 +287,9 @@ export function DayCalendar({
   const t = useTheme();
   const { fontScale } = useWindowDimensions();
   // Seven columns always share the card's width, so the month never scrolls sideways.
-  // Rows keep the full tap height, and grow with large text.
+  // Every cell is the same fixed height, with or without a sale on it, so a
+  // day's amount never stretches its week. It keeps the full tap height,
+  // scales with large text, and fits the day plus the amount (two CELL_LINE lines).
   const cellHeight = Math.max(TAP_FLOOR, TAP_FLOOR * fontScale);
   const byDate = new Map(rows.map((r) => [r.date.slice(0, 10), r]));
   const start = period.start.slice(0, 10);
@@ -350,7 +354,7 @@ export function DayCalendar({
               const statusWord =
                 kind === "hit" ? "reached target" : kind === "miss" ? "below target" : kind === "closed" ? "closed" : kind === "today" ? "today" : kind === "future" ? "not yet recorded" : "no record";
               return (
-                <View key={date} style={{ width: `${100 / 7}%`, minHeight: cellHeight, padding: 1.5 }}
+                <View key={date} style={{ width: `${100 / 7}%`, height: cellHeight, padding: 1.5 }}
                   onPointerEnter={(event) => {
                     if (kind === "future" && (event.nativeEvent.pointerType === "mouse" || event.nativeEvent.pointerType === "pen") && !event.nativeEvent.buttons) calendarSelection.hover(calendarIndex);
                   }}
@@ -380,9 +384,9 @@ export function DayCalendar({
                       ...(calendarSelection.selected?.key === date ? { borderWidth: 2, borderColor: t.textPrimary } : {}),
                     })}
                   >
-                    <T style={{ fontSize: typeScale.micro, fontFamily: font.sansSemibold, color: ink }}>{day}</T>
+                    <T style={{ fontSize: typeScale.micro, lineHeight: CELL_LINE, fontFamily: font.sansSemibold, color: ink }}>{day}</T>
                     {row && kind !== "closed" && kind !== "future" && row.sales > 0 ? (
-                      <T numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: typeScale.micro, fontFamily: font.monoMedium, color: ink }}>
+                      <T numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: typeScale.micro, lineHeight: CELL_LINE, fontFamily: font.monoMedium, color: ink }}>
                         {compactAmount(row.sales)}
                       </T>
                     ) : kind === "closed" ? (
