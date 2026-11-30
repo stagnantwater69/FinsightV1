@@ -107,23 +107,6 @@ describe('Launch screen', () => {
     await act(async () => { vi.advanceTimersByTime(20_000); });
     expect(onFinished).not.toHaveBeenCalled();
   });
-
-  it('on a device that has seen it, lets the app in as soon as the fonts arrive, with no name or caret', async () => {
-    useLaunchTimers();
-    const loop = vi.spyOn(Animated, 'loop');
-    const onFinished = vi.fn();
-    const queries = await render(<LaunchScreen fontsReady={false} quick onFinished={onFinished} />);
-    expect(onFinished).not.toHaveBeenCalled();
-
-    await queries.rerender(<LaunchScreen fontsReady quick onFinished={onFinished} />);
-    expect(onFinished).toHaveBeenCalledTimes(1);
-    expect(queries.queryByRole('header', { name: 'FinSight' })).toBeNull();
-    // Still announced as loading while the session is restored.
-    expect(queries.getByRole('progressbar', { name: 'Opening FinSight' })).toBeTruthy();
-    expect(loop).not.toHaveBeenCalled();
-    await act(async () => { vi.advanceTimersByTime(20_000); });
-    expect(onFinished).toHaveBeenCalledTimes(1);
-  });
 });
 
 afterEach(() => {

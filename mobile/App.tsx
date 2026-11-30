@@ -24,8 +24,6 @@ import { Nunito_700Bold } from "@expo-google-fonts/nunito/700Bold";
 
 import { AuthProvider, useAuth } from "./src/context/AuthContext";
 import { LaunchScreen } from "./src/components/LaunchScreen";
-import { Reveal } from "./src/components/Reveal";
-import { markLaunchSeen, readLaunchSeen } from "./src/lib/launchStore";
 import { BusinessProfileProvider, useBusinessProfiles } from "./src/context/BusinessProfileContext";
 import { TourProvider, useTourOptional } from "./src/context/TourContext";
 import { AiChatProvider } from "./src/context/AiChatContext";
@@ -875,28 +873,16 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
   // Restoring the session from the device keystore is async, so the app waits
   // here rather than flashing Login at an already-signed-in user. A cold
   // email link must also resolve before choosing the destination screen.
-  // The full launch sequence plays on a device's first launch only; after
-  // that the app fades straight in. Null until the flag has been read.
-  const [launchSeen, setLaunchSeen] = useState<boolean | null>(null);
-  useEffect(() => {
-    let active = true;
-    void readLaunchSeen().then((seen) => { if (active) setLaunchSeen(seen); });
-    return () => { active = false; };
-  }, []);
-  const ready = fontsReady && !loading && initialLinkReady && launchSeen !== null;
+  const ready = fontsReady && !loading && initialLinkReady;
   /*
    * The launch animation gets to finish. It writes the name out beside the
    * logo, and replacing it the instant the session was restored cut it off
    * mid-word on every fast start. LaunchScreen reports when it is done: once
    * the sequence has played and its minimum time on screen (MIN_SHOW_MS, 3s
    * by product decision) has passed, never later than two seconds after that.
-   * That is the first launch only; later ones report as soon as the fonts are in.
    */
   const [launchDone, setLaunchDone] = useState(false);
   const onLaunchFinished = useCallback(() => setLaunchDone(true), []);
-  useEffect(() => {
-    if (launchDone && launchSeen === false) void markLaunchSeen();
-  }, [launchDone, launchSeen]);
 
   useEffect(() => {
     // Once typography and theme are ready, hand over from the native splash
@@ -905,8 +891,7 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
   }, [fontsReady]);
 
   if (!ready || !launchDone) {
-    // Logo only until the flag is read, so a full sequence never starts and then switches to quick.
-    return <LaunchScreen fontsReady={fontsReady && launchSeen !== null} onFinished={onLaunchFinished} quick={launchSeen === true} />;
+    return <LaunchScreen fontsReady={fontsReady} onFinished={onLaunchFinished} />;
   }
 
   /*
@@ -943,7 +928,7 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
     }
   }
 
-  const app = profile ? (
+  return profile ? (
     <BusinessProfileProvider>
       <MainOrOnboarding />
     </BusinessProfileProvider>
@@ -952,8 +937,6 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
       <AuthStack />
     </LightTheme>
   );
-  // `launchSeen` is fixed for the session, so the wrapper never remounts the app.
-  return launchSeen ? <Reveal style={{ flex: 1 }}>{app}</Reveal> : app;
 }
 
 /**
