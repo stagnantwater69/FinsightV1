@@ -39,7 +39,7 @@ function between(source: string, from: string, to: string): string {
 }
 
 const CONFIRM_BRANCH = () => between(APP, 'if (link.kind === "confirm-email")', 'if (link.kind === "session-handoff")');
-const HANDOFF_BRANCH = () => between(APP, 'if (link.kind === "session-handoff")', "return profile ?");
+const HANDOFF_BRANCH = () => between(APP, 'if (link.kind === "session-handoff")', "const app = profile ?");
 /** From "tell the backend the reset is done" to the end of that submit. */
 const RESET_COMPLETION = () => between(AUTH_SCREENS, '"/auth/reset-password/complete"', "setDone(true)");
 
