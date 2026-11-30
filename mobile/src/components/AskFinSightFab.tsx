@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Animated, Image, Platform, Pressable, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { barAreaHeight } from "./floatingTabBarLayout";
+import { FAB_SIZE, barAreaHeight } from "./floatingTabBarLayout";
 import { space } from "../theme/tokens";
 import { useTourTarget } from "./tour/targets";
 import { cropArtToBox, FAB_ART_BOUNDS } from "../lib/artCrop";
@@ -28,7 +28,7 @@ import * as haptics from "../lib/haptics";
  */
 
 /** Diameter of the touch target. 56 is the Material default; this is the mascot's own request to sit a little larger since it now floats free of a container. */
-const SIZE = 72;
+const SIZE = FAB_SIZE;
 
 /*
  * cropArtToBox still does the sizing — the art (owl + bubble + sparkle marks)
@@ -42,6 +42,8 @@ const CROP = cropArtToBox(FAB_ART_BOUNDS, SIZE);
 
 /** One half of the idle bob, in ms. Slow enough to read as breathing rather than as something demanding attention. */
 const BOB_DURATION = 1400;
+/** Bobs when Home mounts, then still: enough to be noticed, not a loop beside the figures all day. */
+const BOB_CYCLES = 3;
 const BOB_DISTANCE = 5;
 
 export function AskFinSightFab({ onPress }: { onPress: () => void }) {
@@ -70,7 +72,8 @@ export function AskFinSightFab({ onPress }: { onPress: () => void }) {
       Animated.sequence([
         Animated.timing(bob, { toValue: 1, duration: BOB_DURATION, useNativeDriver: Platform.OS !== "web" }),
         Animated.timing(bob, { toValue: 0, duration: BOB_DURATION, useNativeDriver: Platform.OS !== "web" }),
-      ])
+      ]),
+      { iterations: BOB_CYCLES },
     );
     animation.start();
     return () => animation.stop();
@@ -134,9 +137,4 @@ export function AskFinSightFab({ onPress }: { onPress: () => void }) {
   );
 }
 
-/**
- * How much room a screen must leave at the end of its scroll so the FAB
- * never covers the last card.
- */
-// shortcut: assumes a 24pt bottom inset and default font scale; make it a hook if last cards hide on tall-inset phones.
-export const FAB_CLEARANCE = SIZE + space.lg * 2 + barAreaHeight(24);
+// The room screens leave for this button is useFabClearance in floatingTabBarLayout.

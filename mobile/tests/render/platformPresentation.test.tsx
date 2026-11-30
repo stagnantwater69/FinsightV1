@@ -5,7 +5,7 @@ import { render } from '@testing-library/react-native';
 import { QuickActionMenu } from '../../src/components/QuickActionMenu';
 import { CaptureStatusPill } from '../../src/components/receipt-camera/CaptureChrome';
 import { ThemeProvider } from '../../src/context/ThemeContext';
-import { shadowStyle } from '../../src/theme/shadow';
+import { layeredShadowStyle, shadowStyle } from '../../src/theme/shadow';
 
 vi.mock('../../src/lib/useReducedMotion', () => ({ useReducedMotion: () => false }));
 
@@ -39,9 +39,16 @@ describe('Platform presentation', () => {
     }
   });
 
+  it.each(['web', 'ios', 'android'] as const)('draws the layered card shadow as one boxShadow on %s, scaled by strength', (platform) => {
+    setPlatform(platform);
+    expect(layeredShadowStyle('#000000', 3)).toEqual({
+      boxShadow: `0px 1px 2px rgba(0, 0, 0, ${0.04 * 3}), 0px 4px 12px -2px rgba(0, 0, 0, ${0.04 * 3}), 0px 18px 40px -12px rgba(0, 0, 0, ${0.08 * 3})`,
+    });
+  });
+
   it.each(['web', 'ios', 'android'] as const)('animates the menu using the available driver on %s and stops it on unmount', async (platform) => {
     setPlatform(platform);
-    const spring = vi.spyOn(Animated, 'spring');
+    const timing = vi.spyOn(Animated, 'timing');
     const stop = vi.fn();
     vi.spyOn(Animated, 'parallel').mockReturnValue({ start: vi.fn(), stop, reset: vi.fn() });
     const q = await render(
@@ -52,7 +59,7 @@ describe('Platform presentation', () => {
         }]} />
       </ThemeProvider>,
     );
-    expect(spring).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ useNativeDriver: platform !== 'web' }));
+    expect(timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ useNativeDriver: platform !== 'web' }));
     expect(q.getByRole('button', { name: 'Add expense' })).toBeTruthy();
     await q.unmount();
     expect(stop).toHaveBeenCalled();

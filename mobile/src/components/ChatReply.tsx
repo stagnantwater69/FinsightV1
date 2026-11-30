@@ -12,6 +12,7 @@ import { formatDueDate } from "../lib/recurringAgenda";
 import { useTheme } from "../context/ThemeContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { font, radius, space, typeScale } from "../theme/tokens";
+import { cardSurface } from "../theme/card";
 import type { ChatAction, ChatAnswerMetadata, ChatAnswerTable, RecordItem } from "../lib/types";
 import { navigateToTabScreen, type TabNavigation } from "../navigation/types";
 
@@ -159,7 +160,7 @@ export function ChatReplyExtras({
         <T variant="caption">Part of this answer was removed because it used a figure FinSight couldn't find in your records.</T>
       ) : null}
       {metadata.references.length > 0 ? (
-      <View style={{ borderWidth: 1, borderColor: t.border, borderRadius: radius.md, backgroundColor: t.surface }}>
+      <View style={cardSurface(t, radius.lg)}>
         <Pressable
           onPress={() => setSourcesOpen((open) => !open)}
           accessibilityRole="button"
@@ -271,7 +272,7 @@ function AnswerTableView({ table }: { table: ChatAnswerTable }) {
   const largest = Math.max(...table.rows.map((row) => row.amount), 0);
   return (
     <View
-      style={{ borderWidth: 1, borderColor: t.border, borderRadius: radius.md, backgroundColor: t.surface, padding: space.md, gap: space.sm }}
+      style={{ ...cardSurface(t, radius.lg), padding: space.md, gap: space.sm }}
     >
       <T variant="label" style={{ color: t.textSecondary }}>{table.title}</T>
       {table.rows.map((row) => (

@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Money, T } from "./ui";
+import { checkpointPercentText } from "../lib/recoveryPeriodView";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum } from "./ChartInteraction";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
@@ -86,11 +87,11 @@ export function RecoveryMeter({
         </T>
       ) : null}
 
-      <Bar ratio={monthRatio} color={monthFill} height={12} label="Costs paid by sales so far" detail={{ key: data.asOfDate ?? "month", label: "Costs paid by sales so far", values: [{ label: "Sales recorded", value: data.salesThisMonth }, { label: "Monthly costs", value: needsSetupNow ? null : data.expectedMonthlyExpenses, unavailableLabel: "Needs setup" }, { label: "Share paid by sales", value: needsSetupNow ? null : data.monthCoveragePercent, display: needsSetupNow ? undefined : `${data.monthCoveragePercent.toFixed(1)}%`, unavailableLabel: "Needs setup" }], note: monthStatus.copy }} />
+      <Bar ratio={monthRatio} color={monthFill} height={12} label="Costs paid by sales so far" detail={{ key: data.asOfDate ?? "month", label: "Costs paid by sales so far", values: [{ label: "Sales recorded", value: data.salesThisMonth }, { label: "Monthly costs", value: needsSetupNow ? null : data.expectedMonthlyExpenses, unavailableLabel: "Needs setup" }, { label: "Share paid by sales", value: needsSetupNow ? null : data.monthCoveragePercent, display: needsSetupNow ? undefined : `${checkpointPercentText(data.monthCoveragePercent)}%`, unavailableLabel: "Needs setup" }], note: monthStatus.copy }} />
       <T variant="caption" style={{ marginTop: 6 }}>
         <Money value={data.salesThisMonth} size={12} weight="regular" color={ink[500]} /> of{" "}
         <Money value={data.expectedMonthlyExpenses} size={12} weight="regular" color={ink[500]} /> needed this month (
-        {data.monthCoveragePercent.toFixed(0)}%)
+        {checkpointPercentText(data.monthCoveragePercent)}%)
       </T>
 
       <View style={{ flexDirection: "row", gap: space.md, marginTop: space.lg }}>
@@ -180,7 +181,7 @@ function Bar({ ratio, color, height, label, detail }: { ratio: number; color: st
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(ratio * 100) }}
+      accessibilityValue={{ min: 0, max: 100, now: ratio >= 1 ? 100 : Math.min(99, Math.round(ratio * 100)) }}
       style={{ height, backgroundColor: ink[100], borderRadius: height / 2, overflow: "hidden" }}
     >
       <GrowFill percent={ratio * 100} style={{ height: "100%", backgroundColor: color, borderRadius: height / 2 }} />

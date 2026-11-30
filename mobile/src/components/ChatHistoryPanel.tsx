@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert as RNAlert,
   Animated,
-  Easing,
   Platform,
   Pressable,
   SectionList,
@@ -18,6 +17,7 @@ import * as haptics from "../lib/haptics";
 import { CONVERSATION_TITLE_MAX } from "../lib/chatStore";
 import { groupConversations } from "../lib/conversationGroups";
 import { formatDueDate } from "../lib/recurringAgenda";
+import { DURATION, SETTLE } from "../lib/motion";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
@@ -100,8 +100,8 @@ export function ChatHistoryPanel({
     }
     Animated.timing(enter, {
       toValue: 1,
-      duration: 180,
-      easing: Easing.out(Easing.cubic),
+      duration: DURATION.quick,
+      easing: SETTLE,
       useNativeDriver: Platform.OS !== "web",
     }).start();
   }, [enter, reduceMotion]);

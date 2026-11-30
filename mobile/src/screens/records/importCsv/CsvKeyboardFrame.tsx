@@ -3,7 +3,7 @@ import { HeaderHeightContext } from "@react-navigation/elements";
 import { type ViewInstance, Keyboard, KeyboardAvoidingView, Platform, View } from "react-native";
 
 /** Apply only the Android keyboard overlap left after any system resize. */
-export function CsvKeyboardFrame({ children }: { children: ReactNode }) {
+export function CsvKeyboardFrame({ children, keyboardVerticalOffset }: { children: ReactNode; keyboardVerticalOffset?: number }) {
   const frame = useRef<ViewInstance>(null);
   const keyboardTop = useRef<number | null>(null);
   const mounted = useRef(true);
@@ -36,7 +36,7 @@ export function CsvKeyboardFrame({ children }: { children: ReactNode }) {
       <KeyboardAvoidingView
         style={{ flex: 1, paddingBottom: overlap }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={headerHeight}
+        keyboardVerticalOffset={keyboardVerticalOffset ?? headerHeight}
       >
         {children}
       </KeyboardAvoidingView>

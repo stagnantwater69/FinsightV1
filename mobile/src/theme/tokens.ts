@@ -24,19 +24,20 @@
  */
 
 /**
- * Plex Sans unifies mobile titles, controls and explanations. Plex Mono keeps
- * financial columns aligned on Android and iOS. App.tsx loads only these
- * named weights through individual @expo-google-fonts entrypoints.
+ * Nunito everywhere: a rounded sans that keeps titles, controls and figures in
+ * one friendly voice. The mono roles point at Nunito too, so money reads in the
+ * same face as its label; App.tsx loads only these named weights through
+ * individual @expo-google-fonts entrypoints.
  */
 export const font = {
-  sans: "IBMPlexSans_400Regular",
-  sansMedium: "IBMPlexSans_500Medium",
-  sansSemibold: "IBMPlexSans_600SemiBold",
-  display: "IBMPlexSans_600SemiBold",
-  displayBold: "IBMPlexSans_700Bold",
-  mono: "IBMPlexMono_400Regular",
-  monoMedium: "IBMPlexMono_500Medium",
-  monoSemibold: "IBMPlexMono_600SemiBold",
+  sans: "Nunito_400Regular",
+  sansMedium: "Nunito_500Medium",
+  sansSemibold: "Nunito_600SemiBold",
+  display: "Nunito_600SemiBold",
+  displayBold: "Nunito_700Bold",
+  mono: "Nunito_500Medium",
+  monoMedium: "Nunito_600SemiBold",
+  monoSemibold: "Nunito_700Bold",
 } as const;
 
 /**
@@ -73,7 +74,7 @@ export const typeScale = {
   display: 34, // the one hero figure on Home; nothing else is this size
 } as const;
 
-export const radius = { sm: 8, md: 12, lg: 16, xl: 20, full: 999 } as const;
+export const radius = { sm: 10, md: 14, lg: 20, xl: 24, full: 999 } as const;
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 } as const;
 
 /**

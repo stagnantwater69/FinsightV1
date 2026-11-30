@@ -18,6 +18,8 @@ vi.mock("../../src/lib/api", () => ({
 }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: document }));
 vi.mock("@react-navigation/native", () => ({
+  // The row editor page's header asks whether it is focused.
+  useIsFocused: () => true,
   useFocusEffect: (effect: () => (() => void)) => {
     const [focused, setFocused] = React.useState(true);
     React.useEffect(() => {
@@ -211,7 +213,7 @@ describe("CSV compact ledger review", () => {
     await waitFor(() => expect(q.getByRole("button", { name: /^Import [\d,]+ records?$/ })).toBeEnabled());
     expect(q.getByLabelText("Ready to import: 6")).toBeTruthy();
     expect(q.getByLabelText("Will be skipped: 0")).toBeTruthy();
-    expect(q.getByText(/3 possible duplicates will be flagged if imported\. They are included in the ready count\./)).toBeTruthy();
+    expect(q.getByText("3 possible duplicates · Imported and flagged")).toBeTruthy();
     expect(post.mock.calls.filter(([path]) => path.endsWith("confirm"))).toHaveLength(0);
     await fireEvent.press(q.getByRole("button", { name: /^Import [\d,]+ records?$/ }));
     await waitFor(() => expect(q.getByText("Import complete")).toBeTruthy());

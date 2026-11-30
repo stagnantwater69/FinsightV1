@@ -5,6 +5,7 @@ import { Button, Card, ErrorNote, Field, Screen, T } from "../../components/ui";
 import { FormScreen } from "../../components/FormScreen";
 import { useImportOperation } from "../../lib/useImportOperation";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
+import { useTheme } from "../../context/ThemeContext";
 import { api } from "../../lib/api";
 import { describeActionFailure, saveFailureMessage, toLoadFailure } from "../../lib/connectionState";
 import { DateField } from "../../components/DateField";
@@ -28,6 +29,7 @@ import type { RecordsScreenProps } from "../../navigation/types";
 
 export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"EditRecord">) {
   const { selected, categories, refreshCategories } = useBusinessProfiles();
+  const t = useTheme();
   const record: RecordItem = route.params.record;
   const selectedBusinessProfileId = selected?.id ?? null;
   const selectedBusinessProfileIdRef = useRef(selectedBusinessProfileId);
@@ -371,7 +373,9 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
         {needsResolving ? (
           <Button title="Looks right — mark reviewed" variant="ghost" onPress={resolve} disabled={busy} />
         ) : null}
-        <Button title="Delete record" variant="ghost" onPress={confirmDelete} disabled={busy} />
+        {/* Set apart and in the danger style, so it never reads as one more safe action. */}
+        <View style={{ height: 1, backgroundColor: t.border, marginTop: space.lg, marginBottom: space.md }} />
+        <Button title="Delete record" variant="danger" onPress={confirmDelete} disabled={busy} />
       </Card>
     </FormScreen>
   );

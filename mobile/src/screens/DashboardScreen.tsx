@@ -1,15 +1,16 @@
 import { ContentScrollView } from "../components/ContentScrollView";
 import { useCallback, useState } from "react";
 import { RefreshControl, View } from "react-native";
-import { Button, Callout, Card, EmptyState, ErrorNote, Screen, SetupProgress, T } from "../components/ui";
+import { Button, Callout, Card, EmptyState, ErrorNote, ListCardRow, Screen, SetupProgress, T } from "../components/ui";
 import { HomeHeader } from "../components/HomeHeader";
 import { RecentRecords, UpcomingExpenses } from "../components/DashboardFeeds";
 import { MoneyFlowPanel, SpendingSplitCard, TodayGoalSummary } from "../components/HomeVisuals";
-import { IconRow, SectionTitle } from "../components/CoachKit";
+import { SectionTitle } from "../components/CoachKit";
 import { FutureDatedNotice } from "../components/FutureDatedNotice";
 import { GreetingHero } from "../components/GreetingHero";
 import { openReviewTab } from "../lib/flaggedRecordsNavigation";
-import { AskFinSightFab, FAB_CLEARANCE } from "../components/AskFinSightFab";
+import { AskFinSightFab } from "../components/AskFinSightFab";
+import { useFabClearance } from "../components/floatingTabBarLayout";
 import { AskFinSight } from "../components/AskFinSight";
 import { SkeletonDashboard } from "../components/Skeleton";
 import { PeriodPill, PeriodStatus } from "../components/PeriodSelector";
@@ -26,7 +27,7 @@ import { previousRangeShort, summaryDelta } from "../lib/dashboardFigures";
 import { useInsight } from "../lib/useInsight";
 import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPeriodContext";
 import { availableFundsProvenance, monthlyExpenseBasisProvenance } from "../lib/financialPosition";
-import { font, space, typeScale } from "../theme/tokens";
+import { space } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
 import type { DashboardSummary } from "../lib/types";
 import type { DashboardScreenProps } from "../navigation/types";
@@ -43,6 +44,7 @@ export function DashboardScreen(props: DashboardScreenProps<"DashboardHome">) {
 
 function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">) {
   const t = useTheme();
+  const fabClearance = useFabClearance();
   const { brand } = t;
   const { preferences } = useAuth();
   const { selected, profiles, categories, error: profilesError, refresh: refreshProfiles, selectProfile } =
@@ -262,7 +264,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
         {...tourScroll}
         // The FAB floats over this list, so the scroll has to end far enough
         // up that it can never cover the last card.
-        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + FAB_CLEARANCE, gap: space.xl }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + fabClearance, gap: space.xl }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={brand[600]} />}
       >
         <HomeHeader
@@ -418,7 +420,8 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                     : null
                 }
                 onOpenRecovery={() => navigation.navigate("Insights", { screen: "RecoveryTarget" })}
-                action={<Button title={recoveryActionLabel} variant="primary" onPress={openRecoveryAction} />}
+                // "Review flagged records" is left out: the attention list below already has that row.
+                action={recoveryActionLabel === "Review flagged records" ? undefined : <Button title={recoveryActionLabel} variant="primary" onPress={openRecoveryAction} />}
               />
             )}
 
@@ -427,45 +430,43 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
               onOpen={(record) => navigation.navigate("Records", { screen: "EditRecord", params: { record } })}
             />
 
-            <Card>
+            {/* A heading and one card per item, the same list language as Records. */}
+            <View style={{ gap: space.sm }}>
               <SectionTitle question="What needs my attention?" icon="notifications-outline" />
-              <View style={{ marginTop: space.sm }}>
-                <IconRow
-                  first
-                  icon="flag-outline"
-                  title="Records to review"
-                  detail={summary.recordsNeedingReview > 0 ? null : "All clear"}
-                  right={<T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.bodyLg, color: t.textPrimary }}>{summary.recordsNeedingReview}</T>}
-                  onPress={summary.recordsNeedingReview > 0 ? () => openReviewTab(navigation) : undefined}
-                  accessibilityLabel={`${summary.recordsNeedingReview} to review`}
+              <ListCardRow
+                icon="flag-outline"
+                title="Records to review"
+                subtitle={summary.recordsNeedingReview > 0 ? undefined : "All clear"}
+                amount={summary.recordsNeedingReview}
+                onPress={summary.recordsNeedingReview > 0 ? () => openReviewTab(navigation) : undefined}
+                accessibilityLabel={`${summary.recordsNeedingReview} to review`}
+              />
+              {topOpportunity ? (
+                <ListCardRow
+                  icon="bulb-outline"
+                  title={topOpportunity.categoryName}
+                  subtitle="Possible saving"
+                  onPress={() => navigation.navigate("Insights", { screen: "ExpenseBehavior" })}
+                  accessibilityLabel={`Save on ${topOpportunity.categoryName}`}
                 />
-                {topOpportunity ? (
-                  <IconRow
-                    icon="bulb-outline"
-                    title={topOpportunity.categoryName}
-                    detail="Possible saving"
-                    onPress={() => navigation.navigate("Insights", { screen: "ExpenseBehavior" })}
-                    accessibilityLabel={`Save on ${topOpportunity.categoryName}`}
-                  />
-                ) : null}
-                {largestCategory ? (
-                  <IconRow
-                    icon="pie-chart-outline"
-                    title="Largest expense"
-                    detail={largestCategory.categoryName}
-                    right={<T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.bodyLg, color: t.textPrimary }}>{`${Math.round(largestCategory.percent)}%`}</T>}
-                    onPress={() => navigation.navigate("Insights", { screen: "ExpenseBehavior" })}
-                  />
-                ) : null}
-              </View>
+              ) : null}
+              {largestCategory ? (
+                <ListCardRow
+                  icon="pie-chart-outline"
+                  title="Largest expense"
+                  subtitle={largestCategory.categoryName}
+                  amount={`${Math.round(largestCategory.percent)}%`}
+                  onPress={() => navigation.navigate("Insights", { screen: "ExpenseBehavior" })}
+                  accessibilityLabel={`Largest expense, ${largestCategory.categoryName}, ${Math.round(largestCategory.percent)}%`}
+                />
+              ) : null}
               {/* Ask FinSight is the floating button on this screen; a second one here was a duplicate. */}
               <Button
                 title="Plan a purchase"
                 variant="secondary"
                 onPress={() => navigation.navigate("Insights", { screen: "SpendingImpact" })}
-                style={{ marginTop: space.md }}
               />
-            </Card>
+            </View>
 
             {/*
               One picture of where the money went, and the way to the trends.

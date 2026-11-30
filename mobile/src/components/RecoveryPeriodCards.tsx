@@ -5,6 +5,7 @@ import { Medallion } from "./InsightsShared";
 import { useTheme } from "../context/ThemeContext";
 import { formatMoney } from "../lib/money";
 import {
+  checkpointPercentText,
   formatOperatingDays,
   recoveryHighlights,
   recoveryPeriodLabel,
@@ -46,7 +47,7 @@ function Bar({ percent, color, label, detail }: { percent: number; color: string
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(width) }}
+      accessibilityValue={{ min: 0, max: 100, now: percent >= 100 ? 100 : Math.min(99, Math.round(width)) }}
       style={{ height: 10, borderRadius: radius.full, overflow: "hidden", backgroundColor: t.surfaceStrong }}
     >
       <GrowFill percent={width} style={{ height: "100%", borderRadius: radius.full, backgroundColor: color }} />
@@ -99,11 +100,11 @@ export function RecoveryPaceCard({ period }: { period: RecoveryReportingPeriod }
         <Bar
           percent={period.coveragePercent}
           color={tone === "critical" ? t.status.critical : t.status.good}
-          label={`${Math.round(period.coveragePercent)}% of this period's target covered`}
-          detail={{ key: `${period.start}:${period.end}`, label: "Costs paid by sales this period", values: [{ label: "Sales recorded", value: period.sales }, { label: "Target", value: period.status === "needs_setup" ? null : period.target, unavailableLabel: "Needs setup" }, { label: "Coverage", value: period.status === "needs_setup" ? null : period.coveragePercent, display: `${period.coveragePercent.toFixed(1)}%`, unavailableLabel: "Needs setup" }], note: recoveryPeriodStatusLabel(period) }}
+          label={`${checkpointPercentText(period.coveragePercent)}% of this period's target covered`}
+          detail={{ key: `${period.start}:${period.end}`, label: "Costs paid by sales this period", values: [{ label: "Sales recorded", value: period.sales }, { label: "Target", value: period.status === "needs_setup" ? null : period.target, unavailableLabel: "Needs setup" }, { label: "Coverage", value: period.status === "needs_setup" ? null : period.coveragePercent, display: `${checkpointPercentText(period.coveragePercent)}%`, unavailableLabel: "Needs setup" }], note: recoveryPeriodStatusLabel(period) }}
         />
       </View>
-      <T variant="caption" style={{ marginTop: space.xs }}>{`${Math.round(period.coveragePercent)}% covered`}</T>
+      <T variant="caption" style={{ marginTop: space.xs }}>{`${checkpointPercentText(period.coveragePercent)}% covered`}</T>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md, marginTop: space.md }}>
         <Figure label="Remaining target" value={period.remainingTarget} />
         <Figure
@@ -134,11 +135,11 @@ export function RecoveryTodayCard({ data }: { data: RecoveryInsight }) {
         <Bar
           percent={percent}
           color={below ? t.status.critical : t.status.good}
-          label={`${Math.round(percent)}% of today's target recorded`}
-          detail={{ key: data.asOfDate ?? data.today, label: "Today's sales coverage", values: [{ label: "Sales recorded", value: data.todaysSales }, { label: "Today's target", value: data.todaysTarget }, { label: "Gap", value: data.todaysGap }, { label: "Coverage", value: percent, display: `${percent.toFixed(1)}%` }], note: data.todaysStatus === "at" ? "Reached target" : `${data.todaysStatus === "below" ? "Below" : "Above"} target` }}
+          label={`${checkpointPercentText(percent)}% of today's target recorded`}
+          detail={{ key: data.asOfDate ?? data.today, label: "Today's sales coverage", values: [{ label: "Sales recorded", value: data.todaysSales }, { label: "Today's target", value: data.todaysTarget }, { label: "Gap", value: data.todaysGap }, { label: "Coverage", value: percent, display: `${checkpointPercentText(percent)}%` }], note: data.todaysStatus === "at" ? "Reached target" : `${data.todaysStatus === "below" ? "Below" : "Above"} target` }}
         />
       </View>
-      <T variant="caption" style={{ marginTop: space.xs }}>{`${Math.round(percent)}% of today's target recorded`}</T>
+      <T variant="caption" style={{ marginTop: space.xs }}>{`${checkpointPercentText(percent)}% of today's target recorded`}</T>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md, marginTop: space.md }}>
         <Figure label="Sales recorded today" value={data.todaysSales} />
         <Figure label="Today's target" value={data.todaysTarget} />
@@ -164,7 +165,7 @@ export function RecoveryTargetBreakdown({ sales, target }: { sales: number; targ
     <Card>
       <T variant="heading" accessibilityRole="header">Target breakdown</T>
       <View style={{ marginTop: space.md }}>
-        <Bar percent={share} color={t.brandFill} label={`${Math.round(share)}% of the target covered by recorded sales`} detail={{ key: "breakdown", label: "Target breakdown", values: [{ label: "Sales recorded", value: sales }, { label: "Target", value: target }, { label: "Covered by sales", value: covered }, { label: "Still to cover", value: remaining }, { label: "Above target", value: over }] }} />
+        <Bar percent={share} color={t.brandFill} label={`${checkpointPercentText(share)}% of the target covered by recorded sales`} detail={{ key: "breakdown", label: "Target breakdown", values: [{ label: "Sales recorded", value: sales }, { label: "Target", value: target }, { label: "Covered by sales", value: covered }, { label: "Still to cover", value: remaining }, { label: "Above target", value: over }] }} />
       </View>
       <View style={{ marginTop: space.md, gap: space.sm }}>
         <BreakdownRow color={t.brandFill} label="Covered by sales" value={covered} />

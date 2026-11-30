@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alertKindFromType, compactAmount, formatMoney, formatPercent } from "../src/lib/money";
+import { alertKindFromType, compactAmount, formatMoney, formatPercent, roundMoneyToCentavos } from "../src/lib/money";
 
 /**
  * The only genuinely reusable pure logic in the mobile app.
@@ -26,6 +26,14 @@ describe("formatMoney — must match web/src/components/Money.tsx", () => {
     expect(formatMoney(8.7, { decimals: true })).toBe("PHP 8.70");
   });
 
+  it("shows centavos only when they are not zero in auto mode", () => {
+    expect(formatMoney(3600, { decimals: "auto" })).toBe("PHP 3,600");
+    expect(formatMoney(3600.5, { decimals: "auto" })).toBe("PHP 3,600.50");
+    expect(formatMoney(0.09, { decimals: "auto" })).toBe("PHP 0.09");
+    expect(formatMoney(3600.004, { decimals: "auto" })).toBe("PHP 3,600");
+    expect(formatMoney(-12.3, { decimals: "auto", bare: true })).toBe("−12.30");
+  });
+
   it("drops the prefix in bare mode, for columns whose header carries it", () => {
     expect(formatMoney(5000, { bare: true })).toBe("5,000");
   });
@@ -39,6 +47,86 @@ describe("formatMoney — must match web/src/components/Money.tsx", () => {
     expect(formatMoney(500, { signed: true })).toBe("+PHP 500");
     expect(formatMoney(-500, { signed: true })).toBe("−PHP 500");
     expect(formatMoney(500)).toBe("PHP 500");
+  });
+
+  it("shows centavos for a nonzero amount that would round to PHP 0", () => {
+    expect(formatMoney(-0.01)).toBe("−PHP 0.01");
+    expect(formatMoney(0.01, { signed: true })).toBe("+PHP 0.01");
+    expect(formatMoney(0.49)).toBe("PHP 0.49");
+    expect(formatMoney(0.5)).toBe("PHP 1");
+    expect(formatMoney(0)).toBe("PHP 0");
+    expect(formatMoney(0, { signed: true })).toBe("+PHP 0");
+    expect(formatMoney(1234.4)).toBe("PHP 1,234");
+    // A sub-centavo residue is zero for both precision and sign.
+    expect(formatMoney(1e-12)).toBe("PHP 0");
+    expect(formatMoney(-1e-12)).toBe("PHP 0");
+  });
+
+  it.each([
+    [0.005, "PHP 0.01"], [-0.005, "−PHP 0.01"],
+    [0.499999999, "PHP 1"], [0.7 - 0.2, "PHP 1"],
+    [0.5, "PHP 1"], [-0.499999999, "−PHP 1"],
+  ])("normalizes %s to whole centavos before choosing precision", (value, expected) => {
+    expect(formatMoney(value)).toBe(expected);
+  });
+
+  it("normalizes residue signs without losing explicit decimals or bare mode", () => {
+    expect(formatMoney(-1e-12, { signed: true })).toBe("+PHP 0");
+    expect(formatMoney(-1e-12, { decimals: true })).toBe("PHP 0.00");
+    expect(formatMoney(-0, { decimals: true, bare: true, signed: true })).toBe("+0.00");
+    expect(formatMoney(1.005, { decimals: true })).toBe("PHP 1.01");
+    expect(formatMoney(-1.005, { decimals: true })).toBe("−PHP 1.01");
+    expect(formatMoney(-0.49)).toBe("−PHP 0.49");
+  });
+});
+
+describe("roundMoneyToCentavos — display-only centavo boundary, same as web/src/lib/money.ts", () => {
+  it.each([
+    [0, 0], [-0, 0], [1e-12, 0], [-1e-12, 0], [0.3 - (0.1 + 0.2), 0],
+    [0.7 - 0.2, 0.5], [0.495, 0.5], [0.4999, 0.5], [0.5, 0.5], [0.004, 0],
+    [0.01, 0.01], [-0.01, -0.01], [1.005, 1.01], [-1.005, -1.01],
+    [1234.4, 1234.4], [1234.5, 1234.5], [1e12 + 0.25, 1e12 + 0.25],
+  ])("%s -> %s", (value, expected) => {
+    const rounded = roundMoneyToCentavos(value);
+    expect(rounded).toBe(expected);
+    // A residue never becomes a signed zero that could render as a loss.
+    if (expected === 0) expect(Object.is(rounded, -0)).toBe(false);
+  });
+
+  it("passes through values too large for whole-centavo integers, and non-finite input, unchanged", () => {
+    expect(roundMoneyToCentavos(1e15)).toBe(1e15);
+    expect(roundMoneyToCentavos(Infinity)).toBe(Infinity);
+    expect(roundMoneyToCentavos(-Infinity)).toBe(-Infinity);
+    expect(roundMoneyToCentavos(NaN)).toBeNaN();
+  });
+});
+
+describe("formatMoney — centavo boundaries", () => {
+  it.each([
+    [0, "+PHP 0"], [-0, "+PHP 0"], [1e-12, "+PHP 0"], [-1e-12, "+PHP 0"],
+    [0.3 - (0.1 + 0.2), "+PHP 0"], [0.01, "+PHP 0.01"], [-0.01, "−PHP 0.01"],
+    [-0.004, "+PHP 0"], [-0.005, "−PHP 0.01"], [0.4999, "+PHP 1"], [-0.495, "−PHP 1"],
+  ])("signed %s reads %s", (value, expected) => {
+    expect(formatMoney(value, { signed: true })).toBe(expected);
+  });
+
+  it("keeps whole-peso rounding above the sub-peso band", () => {
+    expect(formatMoney(1234.5)).toBe("PHP 1,235");
+    expect(formatMoney(-1234.5, { signed: true })).toBe("−PHP 1,235");
+    expect(formatMoney(0.4999, { decimals: true })).toBe("PHP 0.50");
+    expect(formatMoney(0.495, { decimals: true })).toBe("PHP 0.50");
+  });
+
+  it("formats large values without losing grouping", () => {
+    expect(formatMoney(1e12 + 0.25, { decimals: true })).toBe("PHP 1,000,000,000,000.25");
+    expect(formatMoney(-9_876_543_210.5)).toBe("−PHP 9,876,543,211");
+  });
+
+  // Pinned as currently defined on both platforms; callers guard non-finite values before formatting.
+  it("renders non-finite input as currently defined", () => {
+    expect(formatMoney(NaN)).toBe("PHP NaN");
+    expect(formatMoney(Infinity)).toBe("PHP ∞");
+    expect(formatMoney(-Infinity)).toBe("−PHP ∞");
   });
 });
 

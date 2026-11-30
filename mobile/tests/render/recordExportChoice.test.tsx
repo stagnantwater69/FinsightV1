@@ -1,7 +1,7 @@
 import { testScreen } from './support/screen';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import * as fixtures from './support/fixtures';
 import * as SecureStore from 'expo-secure-store';
@@ -150,7 +150,10 @@ afterEach(async () => {
 async function openSheet() {
   exportCsv.mockResolvedValue(undefined);
   const q = await renderScreen();
+  // Export sits in the filter sheet, and opens once that sheet has faded out.
+  await fireEvent.press(await q.findByRole('button', { name: 'Filters' }));
   await fireEvent.press(await q.findByRole('button', { name: 'Export these records as a CSV file' }));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
   return q;
 }
 

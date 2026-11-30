@@ -54,6 +54,8 @@ export function RecordFilterSheet({
   onDates,
   onClear,
   activeCount,
+  onExport,
+  exporting = false,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -73,6 +75,9 @@ export function RecordFilterSheet({
   onDates: (from: string, to: string, label: string | null) => void;
   onClear: () => void;
   activeCount: number;
+  /** Absent when there is nothing to export. Exports the records as filtered here. */
+  onExport?: () => void;
+  exporting?: boolean;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -124,7 +129,7 @@ export function RecordFilterSheet({
                       setPicking(false);
                       setQuery("");
                     }}
-                    style={{ minHeight: TAP_FLOOR, minWidth: TAP_FLOOR, justifyContent: "center" }}
+                    style={({ pressed }) => [{ minHeight: TAP_FLOOR, minWidth: TAP_FLOOR, justifyContent: "center" }, { opacity: pressed ? 0.7 : 1 }]}
                   >
                     <Ionicons name="chevron-back" size={22} color={t.brandText} />
                   </Pressable>
@@ -188,7 +193,7 @@ export function RecordFilterSheet({
                       accessibilityRole="button"
                       accessibilityLabel="Clear all filters"
                       onPress={onClear}
-                      style={{ minHeight: TAP_FLOOR, justifyContent: "center", paddingHorizontal: space.xs }}
+                      style={({ pressed }) => [{ minHeight: TAP_FLOOR, justifyContent: "center", paddingHorizontal: space.xs }, { opacity: pressed ? 0.7 : 1 }]}
                     >
                       <T style={{ fontSize: typeScale.bodySm, fontFamily: font.sansSemibold, color: t.textSecondary }}>Clear</T>
                     </Pressable>
@@ -316,8 +321,17 @@ export function RecordFilterSheet({
                   </View>
                 </ScrollView>
 
-                <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>
+                <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>
                   <Button title="Show results" variant="brand" onPress={close} />
+                  {onExport ? (
+                    <Button
+                      title={exporting ? "Exporting…" : "Export CSV"}
+                      accessibilityLabel="Export these records as a CSV file"
+                      variant="secondary"
+                      disabled={exporting}
+                      onPress={() => { setPicking(false); setQuery(""); onExport(); }}
+                    />
+                  ) : null}
                 </View>
               </>
             )}

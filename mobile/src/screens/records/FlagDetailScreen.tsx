@@ -3,7 +3,7 @@ import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, ConfirmSheet, ErrorNote, Screen, T } from "../../components/ui";
 import { ContentScrollView } from "../../components/ContentScrollView";
-import { FAB_CLEARANCE } from "../../components/AskFinSightFab";
+import { useFabClearance } from "../../components/floatingTabBarLayout";
 import { RecordOriginPanel } from "../../components/RecordOrigin";
 import { SkeletonBox } from "../../components/Skeleton";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
@@ -34,6 +34,7 @@ type Loaded = { status: "loading" } | { status: "ready"; detail: RecordDetail } 
 export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"FlagDetail">) {
   const { record } = route.params;
   const t = useTheme();
+  const fabClearance = useFabClearance();
   const { selected, categories } = useBusinessProfiles();
   const duplicate = record.duplicateStatus === "Flagged";
   const [self, setSelf] = useState<Loaded>({ status: "loading" });
@@ -137,7 +138,7 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
 
   return (
     <Screen>
-      <ContentScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl + FAB_CLEARANCE }}>
+      <ContentScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl + fabClearance }}>
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
           <Ionicons name={duplicate ? "copy-outline" : "flag-outline"} size={20} color={t.statusText.warning} style={{ marginTop: 1 }} />
           <T style={{ flex: 1, fontSize: typeScale.bodySm, fontFamily: font.sansSemibold, color: t.statusText.warning }}>

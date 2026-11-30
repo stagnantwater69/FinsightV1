@@ -1,9 +1,10 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import * as fixtures from './support/fixtures';
+import { lightPalette } from '../../src/theme/palette';
 
 const apiGet = vi.fn();
 
@@ -52,6 +53,31 @@ function mount() {
 }
 
 describe('MoneyFlowScreen', () => {
+  it('uses neutral direction for a zero-centavo cancellation residue', async () => {
+    beginServerStateSession('money-flow-residue');
+    apiGet.mockImplementation(() => Promise.resolve({ granularity: 'monthly', points: [
+      { date: '2026-10-01', sales: 0.1 + 0.2, expenses: 0.3 },
+    ] }));
+    const queries = await mount();
+    expect(await queries.findByLabelText('Net, last 6 months: +PHP 0')).toBeTruthy();
+    expect(queries.getByText('Ionicons:remove')).toBeTruthy();
+    expect(queries.queryByText('Ionicons:arrow-up')).toBeNull();
+    expect(queries.queryByText('Ionicons:arrow-down')).toBeNull();
+    expect(StyleSheet.flatten(queries.getByText('+PHP 0').props.style).color).toBe(lightPalette.textSecondary);
+  });
+
+  it('keeps a one-centavo net loss negative in arrow, colour and accessibility', async () => {
+    beginServerStateSession('money-flow-centavo');
+    apiGet.mockImplementation(() => Promise.resolve({ granularity: 'monthly', points: [
+      { date: '2026-09-01', sales: 0.1, expenses: 0 },
+      { date: '2026-10-01', sales: 0.2, expenses: 0.31 },
+    ] }));
+    const queries = await mount();
+    expect(await queries.findByLabelText('Net, last 6 months: −PHP 0.01')).toBeTruthy();
+    expect(queries.getByText('Ionicons:arrow-down')).toBeTruthy();
+    expect(StyleSheet.flatten(queries.getByText('−PHP 0.01').props.style).color).toBe(lightPalette.statusText.serious);
+  });
+
   it('keeps the cached chart visible and names its failed refresh', async () => {
     beginServerStateSession('money-flow-refresh');
     let fail = false;

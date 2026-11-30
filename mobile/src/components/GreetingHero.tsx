@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Animated, AppState, Image, Platform, View } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
-import { Card, T } from "./ui";
+import { T } from "./ui";
 import { SkeletonBox } from "./Skeleton";
 import { useAuth } from "../context/AuthContext";
 import { GREETING_FRAMES } from "../lib/greetingFrames";
@@ -16,7 +16,6 @@ import { pickHeadline } from "../lib/homeInsight";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { useGreetingPaused } from "../lib/greetingMotion";
 import { font, radius, space, typeScale } from "../theme/tokens";
-import type { Palette } from "../theme/palette";
 import { useTheme } from "../context/ThemeContext";
 import type { DashboardSummary } from "../lib/types";
 
@@ -65,34 +64,8 @@ import type { DashboardSummary } from "../lib/types";
  * does not.
  */
 
-/** Visible size of the mascot in the card. */
-const MASCOT_BOX = 92;
-
-/**
- * How Fin's panel is coloured, by urgency.
- *
- * The warn pair is the app's existing treatment — the same `#fffbeb` surface on
- * `statusText.warning` ink that `ui.tsx` gives its warn chips and banners — so
- * an owner who has learned that amber-on-cream means "act on this" reads it the
- * same way here.
- *
- * FIN'S NAME IS TEAL, NOT AMBER, unlike the reference this layout was built
- * from. Amber is spoken for twice over: `tokens.ts` reserves the accent scale
- * for the Recovery Meter and primary CTAs and says so in as many words, and
- * amber-on-cream ALREADY means "urgent" in the row below. A mascot's name badge
- * sitting in that colour would be claiming an urgency it does not have, on
- * every ordinary day.
- */
-const messageTone = (t: Palette) =>
-  ({
-    plain: { surface: t.brandSurface, border: t.brandBorder, ink: t.ink[800], label: t.brandText },
-    warn: {
-      surface: t.statusSurface.warning,
-      border: t.statusBorder.warning,
-      ink: t.statusText.warning,
-      label: t.statusText.warning,
-    },
-  }) as const;
+/** Visible size of Fin beside the greeting: small enough that the figures lead. */
+const MASCOT_BOX = 56;
 
 /**
  * Fin's flipbook: the complete greeting wave, on repeat.
@@ -148,6 +121,10 @@ function FinFlipbook({ label }: { label: string }) {
     void Promise.all(GREETING_FRAMES.map(async (source) => {
       const uri = Platform.OS === "web" ? source.uri : Image.resolveAssetSource(source)?.uri;
       if (!uri) return false;
+      // A release APK bundles frames as drawables named with no scheme. They are
+      // already on the device, and Android's prefetch cannot parse that name, so
+      // asking it to always failed and froze Fin on the rest pose.
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(uri)) return true;
       try {
         return (await Image.prefetch(uri)) !== false;
       } catch {
@@ -270,19 +247,6 @@ function greetingFor(hour: number): string {
 }
 
 /**
- * Today, as an eyebrow over the greeting.
- *
- * `en-PH` to match DateField, and read off the device clock for the same reason
- * `greetingFor` is: it should agree with the calendar on the wall the owner is
- * standing next to. Uppercasing is left to `textTransform` rather than done to
- * the string, so a screen reader still announces "Thursday, August 6" rather
- * than spelling out capitals.
- */
-function dateLine(now: Date): string {
-  return now.toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric" });
-}
-
-/**
  * `summary` is nullable because this renders before the dashboard figures
  * arrive — the date, the greeting and Fin do not depend on them, so there is no
  * reason to make an owner wait on a network response before being welcomed. The
@@ -295,18 +259,19 @@ export function GreetingHero({ summary }: { summary: DashboardSummary | null }) 
   const greeting = greetingFor(now.getHours());
   const firstName = profile?.firstName?.trim();
   const headline = summary ? pickHeadline(summary) : null;
-  const tone = messageTone(t)[headline?.tone ?? "plain"];
+  // Amber ink only when Fin's line asks the owner to act; otherwise it stays quiet.
+  const ink = headline?.tone === "warn" ? t.statusText.warning : t.textSecondary;
 
+  /*
+    One compact row, so the money is the first thing on Home: a small Fin, the
+    greeting, and Fin's one line under it. The card, the speech bubble and the
+    date line made this the tallest thing above the figures.
+  */
   return (
-    <Card style={{ paddingVertical: space.md, gap: space.md }}>
-      <View>
-        <T
-          variant="label"
-          style={{ textTransform: "uppercase", letterSpacing: 0.6, color: t.textFaint }}
-        >
-          {dateLine(now)}
-        </T>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+      <FinFlipbook label="Fin, FinSight's mascot" />
 
+      <View style={{ flex: 1 }}>
         {/*
           The NAME is the bold word, not the whole line. "Good evening" is the
           same three words every day at this hour; the name is the only part
@@ -314,7 +279,7 @@ export function GreetingHero({ summary }: { summary: DashboardSummary | null }) 
           halves are the display face at title size — only the weight changes,
           which is what keeps it one sentence rather than two labels.
         */}
-        <T accessibilityRole="header" variant="title" style={{ marginTop: 2, fontFamily: font.display }}>
+        <T accessibilityRole="header" variant="title" style={{ fontFamily: font.display }}>
           {greeting}
           {firstName ? (
             <>
@@ -330,61 +295,13 @@ export function GreetingHero({ summary }: { summary: DashboardSummary | null }) 
           ) : null}
           !
         </T>
+        {headline ? (
+          <T style={{ fontSize: typeScale.label, lineHeight: 19, marginTop: 2, color: ink }}>{headline.text}</T>
+        ) : (
+          // Holds the line's height while the figures load, so the row does not jump.
+          <SkeletonBox width="70%" height={9} borderRadius={4} style={{ marginTop: 7, marginBottom: 3 }} />
+        )}
       </View>
-
-      {/*
-        Fin and its line share a row.
-
-        THE PANEL DOES NOT TUCK UNDER THE MASCOT, which the reference layout
-        this was built from does. Measured before trying it: the owl's alpha
-        bounding box spans the full 320px width of every frame in the sequence,
-        so there is no transparent margin for a panel to slide beneath. Any
-        overlap at all clips the mascot rather than nesting behind it. A plain
-        gap instead — the alternative was re-rendering 103 frames onto a wider
-        canvas to buy a few points of tuck, which is not what it is worth.
-      */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        {/*
-          No crop math needed here, unlike artCrop.ts's other assets: every
-          frame was already cropped to a centred square and background-removed
-          when the sequence was generated (see lib/greetingFrames.ts), so this
-          is just a plain image at box size.
-        */}
-        <FinFlipbook label="Fin, FinSight's mascot" />
-
-        <View
-          style={{
-            flex: 1,
-            paddingHorizontal: space.md,
-            paddingVertical: space.md,
-            minHeight: MASCOT_BOX - space.md,
-            justifyContent: "center",
-            backgroundColor: tone.surface,
-            borderWidth: 1,
-            borderColor: tone.border,
-            borderRadius: radius.xl,
-          }}
-        >
-          <T variant="label" style={{ color: tone.label, fontFamily: font.sansSemibold }}>
-            Fin
-          </T>
-          {headline ? (
-            <T style={{ fontSize: typeScale.label, lineHeight: 19, marginTop: 2, color: tone.ink }}>{headline.text}</T>
-          ) : (
-            /*
-              The panel keeps its shape while the figures load rather than
-              popping into existence a beat after the card — a greeting that
-              changes height on arrival reads as a glitch. Skeleton lines, not a
-              spinner: this is text arriving, and the pulse is already gated on
-              reduced motion.
-            */
-            <View style={{ gap: 6, marginTop: 6 }}>
-              <SkeletonBox width="92%" height={9} borderRadius={4} />
-              <SkeletonBox width="64%" height={9} borderRadius={4} />
-            </View>
-          )}
-        </View>
-      </View>
-    </Card>
+    </View>
   );
 }

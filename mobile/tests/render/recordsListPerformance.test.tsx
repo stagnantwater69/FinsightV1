@@ -2,7 +2,8 @@ import { testScreen } from './support/screen';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { Alert, Dimensions } from 'react-native';
+import { Alert, Dimensions, StyleSheet } from 'react-native';
+import { barAreaHeight } from '../../src/components/floatingTabBarLayout';
 
 import * as fixtures from './support/fixtures';
 import type { RecordItem } from '../../src/lib/types';
@@ -83,6 +84,7 @@ const { RecordsScreen: TypedRecordsScreen } = await import('../../src/screens/re
 const RecordsScreen = testScreen(TypedRecordsScreen);
 const { ThemeProvider } = await import('../../src/context/ThemeContext');
 const { beginServerStateSession, clearServerStateCache, invalidateServerState } = await import('../../src/lib/serverStateCache');
+const { handOffSavedRecord } = await import('../../src/lib/savedRecordHandoff');
 
 const navigation = {
   navigate,
@@ -150,7 +152,24 @@ afterEach(async () => {
   clearServerStateCache();
 });
 
+type Fiber = { memoizedProps?: Record<string, any>; return?: Fiber };
+
+/** The FlatList's own props, found from its host node. */
+function listProps(q: Awaited<ReturnType<typeof renderScreen>>, key: string) {
+  let fiber: Fiber | undefined = (q.getByTestId('records-list') as unknown as { unstable_fiber: Fiber }).unstable_fiber;
+  while (fiber && fiber.memoizedProps?.[key] === undefined) fiber = fiber.return;
+  return fiber!.memoizedProps!;
+}
+
 describe('RecordsScreen virtualized list behavior', () => {
+  it('ends the list above the floating tab bar so the last rows can scroll clear of it', async () => {
+    const q = await renderScreen();
+    await q.findByText('First page purchase');
+    // The safe-area stub's bottom inset is 34pt; 48 is the list's own space.xxl * 2.
+    expect(StyleSheet.flatten(listProps(q, 'contentContainerStyle').contentContainerStyle).paddingBottom)
+      .toBe(48 + barAreaHeight(34, Dimensions.get('window').fontScale));
+  });
+
   it('fetches the next cursor batch on its own at the end of the loaded rows, keeping them', async () => {
     const q = await renderScreen();
     expect(await q.findByText('Second page purchase')).toBeTruthy();
@@ -433,5 +452,33 @@ describe('Records loaded-batch pagination', () => {
     expect(await q.findByText('Refreshed purchase')).toBeTruthy();
     expect(q.queryByText('Purchase 200')).toBeNull();
     expect(q.queryByRole('button', { name: 'Go to page 20' })).toBeNull();
+  });
+});
+
+describe('a record just saved from an add form', () => {
+  const saved = { ...record(9, 'Just saved purchase'), date: '2026-08-21', reviewStatus: 'Reviewed', duplicateStatus: 'Not a Duplicate', largeExpenseFlag: false } as RecordItem;
+
+  it('shows at once, marked as new, then gives way to the server page', async () => {
+    let finish!: (page: unknown) => void;
+    apiGet.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    handOffSavedRecord(saved);
+    const q = await renderScreen();
+    await waitFor(() => expect(q.getByText('Just saved purchase')).toBeTruthy());
+    expect(q.getByTestId('saved-record-wash')).toBeTruthy();
+
+    await act(async () => finish({ items: [{ ...saved, description: 'As the server lists it' }, record(1, 'First page purchase')], nextCursor: null }));
+    await waitFor(() => expect(q.getByText('As the server lists it')).toBeTruthy());
+    expect(q.queryByText('Just saved purchase')).toBeNull();
+  });
+
+  it('is left to the server when a filter it may not match is on', async () => {
+    handOffSavedRecord(saved);
+    const q = await render(
+      <ThemeProvider initialMode="light">
+        <RecordsScreen navigation={navigation} route={{ params: { type: 'sales' } }} />
+      </ThemeProvider>,
+    );
+    await waitFor(() => expect(searchCalls().length).toBeGreaterThan(0));
+    expect(q.queryByText('Just saved purchase')).toBeNull();
   });
 });

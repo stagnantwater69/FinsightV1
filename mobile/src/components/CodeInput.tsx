@@ -3,6 +3,7 @@ import { type TextInputInstance, Animated, Platform, StyleSheet, TextInput, View
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTheme } from "../context/ThemeContext";
 import { MIN_RECOVERY_CODE_LENGTH, normaliseRecoveryCode } from "../lib/authValidation";
+import { DURATION, nativeDriver, SETTLE } from "../lib/motion";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { TAP_FLOOR } from "./touchTarget";
@@ -19,9 +20,9 @@ type CodeInputProps = Omit<TextInputProps, "value" | "onChangeText" | "style" | 
 
 /** A digit that pops into its box when typed. Still under Reduce Motion. */
 function PopDigit({ animate, children }: { animate: boolean; children: ReactNode }) {
-  const scale = useRef(new Animated.Value(animate ? 0.5 : 1)).current;
+  const scale = useRef(new Animated.Value(animate ? 0.85 : 1)).current;
   useEffect(() => {
-    if (animate) Animated.spring(scale, { toValue: 1, friction: 6, tension: 220, useNativeDriver: true }).start();
+    if (animate) Animated.timing(scale, { toValue: 1, duration: DURATION.quick, easing: SETTLE, useNativeDriver: nativeDriver() }).start();
   }, [animate, scale]);
   return <Animated.View style={{ transform: [{ scale }] }}>{children}</Animated.View>;
 }

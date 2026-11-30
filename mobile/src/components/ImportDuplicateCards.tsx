@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Card, ConfirmSheet, ErrorNote, T } from "./ui";
+import { Button, Card, ConfirmSheet, ErrorNote, ListCardRow, T } from "./ui";
 import { useTheme } from "../context/ThemeContext";
 import { api } from "../lib/api";
 import { describeActionFailure, toLoadFailure } from "../lib/connectionState";
@@ -82,38 +82,30 @@ export function ImportDuplicateCards({
     return (
       <View style={{ gap: space.md }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <T accessibilityRole="header" style={{ flex: 1, fontSize: typeScale.subpageTitle, fontFamily: font.sansSemibold, color: t.textPrimary }}>Duplicate imports</T>
+          <T accessibilityRole="header" style={{ flex: 1, fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>Duplicate imports</T>
           <View style={{ borderRadius: radius.full, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: t.statusSurface.warning }}>
             <T style={{ fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.statusText.warning }}>{`${total} records`}</T>
           </View>
         </View>
-        <Card style={{ paddingVertical: space.xs }}>
-          {groups.map((group, index) => {
+        <View style={{ gap: space.sm }}>
+          {groups.map((group) => {
             const count = group.records.length;
             const sum = group.records.reduce((acc, r) => acc + r.amount, 0);
             const title = group.batch?.title ?? "An imported file";
             const meta = `${count} possible duplicates${group.batch ? ` · Imported ${group.batch.uploadDate.slice(0, 10)}` : ""}`;
             return (
-              <Pressable
+              <ListCardRow
                 key={group.batchId}
-                accessibilityRole="button"
+                icon="document-text-outline"
+                title={title}
+                subtitle={<T variant="caption" style={{ fontFamily: font.sansMedium, color: t.statusText.warning }}>{meta}</T>}
+                amount={formatMoney(sum)}
                 accessibilityLabel={`${title}, ${meta}, ${formatMoney(sum)}. Review this import.`}
                 onPress={() => onOpen(group.records)}
-                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: t.border, opacity: pressed ? 0.7 : 1 })}
-              >
-                <Ionicons name="document-text-outline" size={22} color={t.statusText.warning} />
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
-                    <T numberOfLines={1} style={{ flex: 1, fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>{title}</T>
-                    <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.body, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(sum)}</T>
-                  </View>
-                  <T numberOfLines={1} style={{ fontSize: typeScale.bodySm, color: t.statusText.warning }}>{meta}</T>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={t.textMuted} />
-              </Pressable>
+              />
             );
           })}
-        </Card>
+        </View>
       </View>
     );
   }

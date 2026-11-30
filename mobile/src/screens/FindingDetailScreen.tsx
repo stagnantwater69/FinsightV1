@@ -4,7 +4,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Card, ErrorNote, OptionSheet, Screen, T } from "../components/ui";
 import { ContentScrollView } from "../components/ContentScrollView";
 import { AskFinSight } from "../components/AskFinSight";
-import { AskFinSightFab, FAB_CLEARANCE } from "../components/AskFinSightFab";
+import { AskFinSightFab } from "../components/AskFinSightFab";
+import { useFabClearance } from "../components/floatingTabBarLayout";
 import { FindingReview, UnusualComparison } from "../components/ExpenseAlertsSection";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useAiChat } from "../context/AiChatContext";
@@ -38,6 +39,7 @@ const CHOICES: Record<AnomalyFindingFeedback, { name: string; effect: string }> 
 export function FindingDetailScreen({ navigation, route }: InsightsScreenProps<"FindingDetail">) {
   const { finding, expense } = route.params;
   const t = useTheme();
+  const fabClearance = useFabClearance();
   const { selected } = useBusinessProfiles();
   const chat = useAiChat();
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +81,7 @@ export function FindingDetailScreen({ navigation, route }: InsightsScreenProps<"
 
   return (
     <Screen>
-      <ContentScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl + FAB_CLEARANCE }}>
+      <ContentScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl + fabClearance }}>
         {error ? <ErrorNote>{error}</ErrorNote> : null}
         {finding ? (
           <FindingReview

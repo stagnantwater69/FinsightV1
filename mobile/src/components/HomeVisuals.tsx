@@ -1,15 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { T } from "./ui";
+import { CardWash, T } from "./ui";
+import { cardSurface } from "../theme/card";
 import { GrowFill } from "./GrowFill";
 import { TealPanel } from "./CoachKit";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum, type ChartSelection } from "./ChartInteraction";
 import { useTheme } from "../context/ThemeContext";
-import { formatMoney } from "../lib/money";
-import { deltaPillText, deltaTone, type SummaryDelta } from "../lib/dashboardFigures";
-import { HERO } from "../theme/hero";
+import { formatMoney, roundMoneyToCentavos } from "../lib/money";
+import { checkpointPercentText, todayPercent } from "../lib/recoveryPeriodView";
+import { comparableDelta, deltaPillText, deltaTone, type SummaryDelta } from "../lib/dashboardFigures";
+import { useHero } from "../theme/hero";
+import { plural } from "../lib/text";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import type { RecoveryTargets } from "../lib/types";
 
@@ -19,6 +22,7 @@ import type { RecoveryTargets } from "../lib/types";
  */
 
 function PanelDelta({ delta }: { delta: SummaryDelta | null }) {
+  const HERO = useHero();
   if (!delta) return null;
   const tone = deltaTone(delta);
   const ink = tone === "good" ? HERO.goodInk : tone === "bad" ? HERO.badInk : HERO.muted;
@@ -30,6 +34,7 @@ function PanelDelta({ delta }: { delta: SummaryDelta | null }) {
 }
 
 function FlowRow({ label, value, max, color, delta, interaction }: { label: string; value: number; max: number; color: string; delta: SummaryDelta | null; interaction: ReturnType<ChartSelection["bind"]> }) {
+  const HERO = useHero();
   const width = max > 0 ? Math.max(value > 0 ? 3 : 0, Math.min(100, (value / max) * 100)) : 0;
   return (
     <Pressable
@@ -61,10 +66,10 @@ export function MoneyFlowPanel({
   funds,
   periodPhrase,
   provenance,
-  salesDelta,
-  expensesDelta,
-  netDelta,
-  against,
+  salesDelta: salesChange,
+  expensesDelta: expensesChange,
+  netDelta: netChange,
+  against: comparedWith,
   periodControl,
 }: {
   sales: number;
@@ -80,8 +85,14 @@ export function MoneyFlowPanel({
   /** The period picker, drawn as the panel's own label so the period is named once. */
   periodControl?: ReactNode;
 }) {
+  const HERO = useHero();
   const [showHow, setShowHow] = useState(false);
-  const net = sales - expenses;
+  const salesDelta = comparableDelta(salesChange);
+  const expensesDelta = comparableDelta(expensesChange);
+  const netDelta = comparableDelta(netChange);
+  // Only name the earlier window when at least one figure is compared against it.
+  const against = salesDelta || expensesDelta || netDelta ? comparedWith : null;
+  const net = roundMoneyToCentavos(sales - expenses);
   const max = Math.max(sales, expenses, 1);
   const flowData: ChartDatum[] = [
     { key: "in", label: "Money in", values: [{ label: "Recorded sales", value: sales, color: HERO.inFill }], note: salesDelta ? `${formatMoney(salesDelta.amount, { decimals: true, signed: true })} vs ${salesDelta.against}` : periodPhrase },
@@ -98,12 +109,12 @@ export function MoneyFlowPanel({
         <Ionicons name="wallet-outline" size={24} color={HERO.muted} />
         <View style={{ alignSelf: "stretch", width: 1, backgroundColor: HERO.hairline }} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T style={{ fontSize: typeScale.caption, color: HERO.muted }}>Available funds</T>
+          <T style={{ fontSize: typeScale.bodyLg, fontFamily: font.sansSemibold, color: HERO.muted }}>Available funds</T>
           <T
             accessibilityRole="header"
             adjustsFontSizeToFit
             numberOfLines={1}
-            style={{ fontFamily: font.monoSemibold, fontSize: typeScale.titleLg, color: HERO.ink, fontVariant: ["tabular-nums"] }}
+            style={{ fontFamily: font.monoSemibold, fontSize: typeScale.display, lineHeight: typeScale.display + space.sm, color: HERO.ink, fontVariant: ["tabular-nums"] }}
           >
             {formatMoney(funds)}
           </T>
@@ -156,6 +167,8 @@ export function MoneyFlowPanel({
 /**
  * Today's sales goal from the month's recovery target, with the month's
  * coverage under it. The same numbers as the Recovery screen's top, in brief.
+ * The chip beside today's target speaks for today only; `statusLabel` and
+ * `tone` are the month's status and sit on the month row.
  */
 export function TodayGoalSummary({
   recovery,
@@ -170,22 +183,25 @@ export function TodayGoalSummary({
   tone: "good" | "warning" | "critical";
   basisNote: string | null;
   onOpenRecovery: () => void;
-  action: ReactNode;
+  action?: ReactNode;
 }) {
   const t = useTheme();
   const { width, fontScale } = useWindowDimensions();
   const stacked = width < 390 || fontScale > 1.2;
   const [showBasis, setShowBasis] = useState(false);
-  const todayPct =
-    recovery.todaysTarget > 0 ? (recovery.todaysSales / recovery.todaysTarget) * 100 : recovery.todaysSales > 0 ? 100 : 0;
+  const todayPct = todayPercent(recovery);
+  const todayReached = recovery.todaysTarget <= 0 || todayPct >= 100;
+  const todayLabel = todayReached ? "Reached" : recovery.todaysSales > 0 ? "In progress" : "No sales yet";
+  const todayTone = todayReached ? "good" : "warning";
   const coverage = Math.max(0, Math.min(100, recovery.monthCoveragePercent));
   const goalData: ChartDatum[] = [
-    { key: "today", label: "Today's sales goal", values: [{ label: "Sales recorded", value: recovery.todaysSales }, { label: "Today's target", value: recovery.todaysTarget }, { label: "Coverage", value: todayPct, display: `${todayPct.toFixed(1)}%` }, { label: "Gap", value: recovery.todaysGap, display: formatMoney(recovery.todaysGap, { decimals: true, signed: true }) }], note: statusLabel },
-    { key: "month", label: "Monthly expenses covered by sales", values: [{ label: "Sales this month", value: recovery.salesThisMonth }, { label: "Monthly costs", value: recovery.expectedMonthlyExpenses }, { label: "Coverage", value: recovery.monthCoveragePercent, display: `${recovery.monthCoveragePercent.toFixed(1)}%` }], note: basisNote ?? "Based on recorded sales" },
+    { key: "today", label: "Today's sales goal", values: [{ label: "Sales recorded", value: recovery.todaysSales }, { label: "Today's target", value: recovery.todaysTarget }, { label: "Coverage", value: todayPct, display: `${checkpointPercentText(todayPct)}%` }, { label: "Gap", value: recovery.todaysGap, display: formatMoney(recovery.todaysGap, { decimals: true, signed: true }) }], note: todayLabel },
+    { key: "month", label: "Monthly expenses covered by sales", values: [{ label: "Sales this month", value: recovery.salesThisMonth }, { label: "Monthly costs", value: recovery.expectedMonthlyExpenses }, { label: "Coverage", value: recovery.monthCoveragePercent, display: `${checkpointPercentText(recovery.monthCoveragePercent)}%` }], note: basisNote ? `${statusLabel}. ${basisNote}` : statusLabel },
   ];
   const goalSelection = useChartSelection(goalData, recovery.asOfDate);
   return (
-    <View style={{ borderRadius: 24, borderWidth: 1, borderColor: t.accent[100], backgroundColor: t.ACCENT.surface, padding: space.lg }}>
+    <View style={{ ...cardSurface(t), padding: space.xl }}>
+      <CardWash />
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.sm }}>
         <T accessibilityRole="header" style={{ fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.ACCENT.text }}>
           Today's sales goal
@@ -196,16 +212,14 @@ export function TodayGoalSummary({
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md }}>
         <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.titleLg, color: t.textPrimary }}>{formatMoney(recovery.todaysTarget)}</T>
-        <View style={{ paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.full, backgroundColor: t.statusSurface[tone] }}>
-          <T style={{ fontSize: typeScale.micro, fontFamily: font.sansSemibold, color: t.statusText[tone] }}>{statusLabel}</T>
-        </View>
+        <StatusChip label={todayLabel} tone={todayTone} />
       </View>
       <ChartPlotPressArea selection={goalSelection} count={goalData.length} chartLabel="Today's sales goal" indexAtPoint={() => 0}>
       <View
         accessible
         accessibilityRole="progressbar"
         accessibilityLabel="Today's sales goal"
-        accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.min(100, todayPct)) }}
+        accessibilityValue={{ min: 0, max: 100, now: todayPct >= 100 ? 100 : Math.min(99, Math.round(todayPct)) }}
         style={{ height: 14, borderRadius: 7, backgroundColor: t.surfaceStrong, overflow: "hidden", marginTop: space.md }}
       >
         <GrowFill percent={todayPct} style={{ borderRadius: 7, backgroundColor: t.ACCENT.fill }} />
@@ -213,7 +227,7 @@ export function TodayGoalSummary({
       </ChartPlotPressArea>
       <View style={{ flexDirection: stacked ? "column" : "row", gap: space.xs, justifyContent: "space-between", marginTop: 6 }}>
         <T variant="caption" style={{ color: t.textSecondary }}>{`${formatMoney(recovery.todaysSales)} sold today`}</T>
-        <T variant="caption" style={{ color: t.textSecondary }}>{`${recovery.remainingOperatingDays} days left`}</T>
+        <T variant="caption" style={{ color: t.textSecondary }}>{`${plural(recovery.remainingOperatingDays, "day")} left`}</T>
       </View>
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: space.md }}>
@@ -222,14 +236,15 @@ export function TodayGoalSummary({
           accessible
           accessibilityRole="progressbar"
           accessibilityLabel="Monthly expenses covered by sales"
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(coverage) }}
+          accessibilityValue={{ min: 0, max: 100, now: recovery.monthCoveragePercent >= 100 ? 100 : Math.min(99, Math.round(coverage)) }}
           style={{ height: 6, borderRadius: 3, backgroundColor: t.surfaceStrong, overflow: "hidden" }}
         >
           <GrowFill percent={coverage} style={{ backgroundColor: t.status[tone] }} />
         </View>
         </ChartPlotPressArea>
-        <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.caption, color: t.textPrimary }}>{`${Math.round(coverage)}%`}</T>
+        <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.caption, color: t.textPrimary }}>{`${checkpointPercentText(recovery.monthCoveragePercent)}%`}</T>
         <T variant="caption">of the month</T>
+        <StatusChip label={statusLabel} tone={tone} />
         {basisNote ? (
           <Pressable
             accessibilityRole="button"
@@ -245,7 +260,17 @@ export function TodayGoalSummary({
       </View>
       <ChartValueReadout data={goalData} selection={goalSelection} chartLabel="Sales goals" explore={false} />
       {showBasis && basisNote ? <T variant="caption" style={{ marginTop: space.sm, lineHeight: 18 }}>{basisNote}</T> : null}
-      <View style={{ marginTop: space.md }}>{action}</View>
+      {action ? <View style={{ marginTop: space.md }}>{action}</View> : null}
+    </View>
+  );
+}
+
+/** A status word on its tone's wash: the word is the signal, the colour backs it up. */
+function StatusChip({ label, tone }: { label: string; tone: "good" | "warning" | "critical" }) {
+  const t = useTheme();
+  return (
+    <View style={{ paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.full, backgroundColor: t.statusSurface[tone] }}>
+      <T style={{ fontSize: typeScale.micro, fontFamily: font.sansSemibold, color: t.statusText[tone] }}>{label}</T>
     </View>
   );
 }
@@ -308,7 +333,7 @@ export function SpendingSplitCard({
   );
 
   return (
-    <View style={{ gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface }}>
+    <View style={{ ...cardSurface(t), gap: space.md, padding: space.xl }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.sm }}>
         <T variant="heading" accessibilityRole="header">Where it went</T>
         <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.label, color: t.textPrimary }}>{formatMoney(total)}</T>

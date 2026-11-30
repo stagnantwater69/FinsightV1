@@ -1,3 +1,5 @@
+import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { space } from "../theme/tokens";
 
 /*
@@ -36,4 +38,18 @@ export function barAreaHeight(bottomInset: number, fontScale = 1): number {
 /** Distance from the bottom of the screen to the centre of the "+". */
 export function addCentreFromBottom(bottomInset: number, fontScale = 1): number {
   return Math.max(bottomInset, space.sm) + BAR_LIFT + barHeightForScale(fontScale) / 2;
+}
+
+/** Touch target of the Ask FinSight button that floats above the bar. */
+export const FAB_SIZE = 72;
+
+/**
+ * Room a scrolling screen leaves at its end so the last row clears the bar,
+ * the "+" and the Ask FinSight button stacked above them, at this phone's
+ * bottom inset and font scale.
+ */
+export function useFabClearance(): number {
+  const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  return FAB_SIZE + space.lg * 2 + barAreaHeight(insets.bottom, fontScale);
 }

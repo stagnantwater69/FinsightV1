@@ -19,6 +19,8 @@ import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from ".
 import { useImportOperation } from "../../lib/useImportOperation";
 import { useManualRecordRecovery } from "../../lib/useManualRecordRecovery";
 import { isDefiniteManualRecordRejection, verifiedManualRecordResult, type ManualRecordIntent } from "../../lib/manualRecordRecovery";
+import { handOffSavedRecord } from "../../lib/savedRecordHandoff";
+import type { RecordItem } from "../../lib/types";
 import { ManualRecordRecoveryNotice } from "../../components/ManualRecordRecoveryNotice";
 import type { RecordsScreenProps } from "../../navigation/types";
 
@@ -31,6 +33,9 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
   const [description, setDescription] = useState("Daily sales");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Validation messages, each shown on its own field; `error` is for request and recovery problems.
+  const [fieldErrors, setFieldErrors] = useState<{ amount?: string; description?: string }>({});
+  const retryHint = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const operation = useImportOperation(selected?.id);
   const retryPrompt = useRef<string | null>(null);
@@ -52,6 +57,7 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
     setDescription("Daily sales");
     setAmount("");
     setError(null);
+    setFieldErrors({});
     setBusy(false);
     clearBaselineDecision(null);
     return () => { retryPrompt.current = null; };
@@ -66,8 +72,9 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
     setAmount(String(prefill.amount));
     navigation.setParams({ prefill: undefined });
   }, [prefill, formLocked, navigation]);
-  // The date field is a pressable, so the chain is Description → Amount.
+  // The date field is a pressable, so the chain is Amount → Description.
   const amountRef = useRef<TextInputInstance>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
 
   if (!selected) return null;
 
@@ -97,9 +104,13 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
     }
     const value = parseAmountInput(amount) ?? 0;
     if (!retryApproval) {
-      if (!description.trim()) return setError("Give this sales record a description.");
-      const amountProblem = amountInputError(amount);
-      if (amountProblem) return setError(amountProblem);
+      const problems = {
+        amount: amountInputError(amount) ?? undefined,
+        description: description.trim() ? undefined : "Give this sales record a description.",
+      };
+      setFieldErrors(problems);
+      if (problems.amount) return amountRef.current?.focus();
+      if (problems.description) return descriptionRef.current?.focus();
       if (!baselineChoice.check()) return;
     }
     const task = operation.begin();
@@ -124,6 +135,8 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
       const recordId = verifiedManualRecordResult(result, intent.scope);
       if (!operation.current(task) || !recovery.current(intent)) return;
       if (!await recovery.confirm(intent, recordId) || !operation.current(task)) return;
+      // Verified above as this business's record; the list shows it before its refetch lands.
+      handOffSavedRecord(result as RecordItem);
       haptics.succeeded();
       leaving.current = true;
       setFlash("Sales record saved.");
@@ -136,7 +149,8 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
       // See the same catch in AddExpenseScreen: the typed figures survive, and
       // the wording says that without implying a later sync.
       if (operation.current(task) && (retryApproval || !(await baselineChoice.absorb(err))) && operation.current(task)) {
-        setError(saveFailureMessage(err, "Save sales record"));
+        retryHint.current = saveFailureMessage(err, "Retry previous save");
+        setError(retryHint.current);
       }
     } finally {
       if (operation.current(task)) setBusy(false);
@@ -161,44 +175,50 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
   }
 
   return (
-    <FormScreen>
+    <FormScreen
+      footer={<Button title="Save sales record" variant="primary" onPress={() => void submit()} loading={busy} disabled={recovery.frozen} />}
+    >
       <ScreenHeader
         eyebrow="Money in"
         title="Add sale"
-        subtitle="Log a sales total so FinSight can measure recovery progress."
       />
       <Card>
         <ManualRecordRecoveryNotice recovery={recovery} busy={busy} onRetry={() => void submit()} onCheckRecords={() => navigation.push("RecordsList")} onResolve={resolvePrevious} />
         <T variant="caption" style={{ marginBottom: space.md }}>
           A sales figure you record for monitoring — not a receipt for a customer.
         </T>
-        <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) setDate(value); }} disabled={busy || recovery.frozen} />
-        {!recovery.intent ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy || recovery.frozen} /> : null}
-        <Field
-          label="Description"
-          editable={!busy && !recovery.frozen}
-          value={description}
-          maxLength={FIELD_LIMITS.recordDescription}
-          onChangeText={(value) => { if (!frozen.current && currentFormScope.current === formScope) setDescription(value); }}
-          returnKeyType="next"
-          submitBehavior="submit"
-          onSubmitEditing={() => amountRef.current?.focus()}
-        />
-        {/* Decimal keypad: the return key exists on Android only. */}
+        {/* Decimal keypad: the return key exists on Android only; on iOS the pinned Save button sends the form. */}
         <Field
           ref={amountRef}
           label="Amount (PHP)"
           editable={!busy && !recovery.frozen}
           value={amount}
-          onChangeText={(value) => { if (!frozen.current && currentFormScope.current === formScope) setAmount(value); }}
+          error={fieldErrors.amount}
+          onChangeText={(value) => { if (!frozen.current && currentFormScope.current === formScope) { setAmount(value); setFieldErrors((e) => ({ ...e, amount: undefined })); } }}
           keyboardType="decimal-pad"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => descriptionRef.current?.focus()}
+        />
+        <Field
+          ref={descriptionRef}
+          label="Description"
+          editable={!busy && !recovery.frozen}
+          value={description}
+          error={fieldErrors.description}
+          maxLength={FIELD_LIMITS.recordDescription}
+          onChangeText={(value) => { if (!frozen.current && currentFormScope.current === formScope) { setDescription(value); setFieldErrors((e) => ({ ...e, description: undefined })); } }}
           returnKeyType="done"
+          // Mirrors the button's own `loading` guard, so a return key
+          // pressed twice cannot post the record twice.
           onSubmitEditing={() => {
             if (!busy) submit();
           }}
         />
-        {error ? <ErrorNote>{error}</ErrorNote> : null}
-        <Button title="Save sales record" variant="primary" onPress={() => void submit()} loading={busy} disabled={recovery.frozen} style={{ marginTop: space.md }} />
+        <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) setDate(value); }} disabled={busy || recovery.frozen} />
+        {!recovery.intent ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy || recovery.frozen} /> : null}
+        {/* The notice hides Retry previous save while recovery.error is set, so a stale hint naming it would point at nothing. */}
+        {error && !(recovery.error && error === retryHint.current) ? <ErrorNote>{error}</ErrorNote> : null}
       </Card>
     </FormScreen>
   );

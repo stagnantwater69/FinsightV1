@@ -138,7 +138,7 @@ describe('Review tab flag list', () => {
       />,
     );
     expect(q.getByText('Flagged records')).toBeTruthy();
-    expect(q.getByText(/^Sale · /)).toBeTruthy();
+    expect(q.getByText(/ · Sale · /)).toBeTruthy();
     await fireEvent.press(q.getByRole('button', { name: /^Lunch sales,/ }));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 91, type: 'sales' }));
   });

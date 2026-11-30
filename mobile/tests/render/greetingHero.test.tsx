@@ -99,6 +99,20 @@ describe('dashboard greeting playback', () => {
     expect(source(q)).toEqual(frames[GREETING_REST_FRAME + 1]);
   });
 
+  it('plays frames bundled into an Android release build, which prefetch cannot load', async () => {
+    // A release APK resolves bundled images to a bare drawable name with no
+    // scheme; Android's prefetchImage hands that to Uri.parse and always fails.
+    Object.defineProperty(Image, 'resolveAssetSource', {
+      configurable: true, writable: true,
+      value: vi.fn((asset: { uri: string }) => ({ uri: asset.uri.replace('file:///', 'assets_').replace('.png', '') })),
+    });
+    Object.defineProperty(Image, 'prefetch', { configurable: true, writable: true, value: vi.fn(() => Promise.reject(new Error('Cannot prefetch'))) });
+    const q = await mount();
+    await act(async () => {});
+    await tick();
+    expect(source(q)).toEqual(frames[GREETING_REST_FRAME + 1]);
+  });
+
   it.each(['rejects', 'returns false'])('keeps the static mascot when prefetch %s', async (failure) => {
     const q = await mount();
     await act(async () => {

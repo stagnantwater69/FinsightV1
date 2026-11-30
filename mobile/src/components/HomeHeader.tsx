@@ -7,10 +7,11 @@ import { TAP, font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
 import type { BusinessProfile } from "../lib/types";
 import * as haptics from "../lib/haptics";
+import { initials } from "../lib/text";
 
 /**
  * A business's identity: its logo if one was uploaded, otherwise a circle in
- * the brand colour carrying the name's first letter. Never a blank space —
+ * the brand colour carrying the name's initials. Never a blank space —
  * this is the thing a switcher's rows are told apart by.
  */
 function Avatar({ profile, size = 40 }: { profile: BusinessProfile; size?: number }) {
@@ -35,7 +36,7 @@ function Avatar({ profile, size = 40 }: { profile: BusinessProfile; size?: numbe
       }}
     >
       <T style={{ color: t.onBrandFill, fontFamily: font.displayBold, fontSize: size * 0.42 }}>
-        {profile.name.trim().charAt(0).toUpperCase() || "?"}
+        {initials(profile.name)}
       </T>
     </View>
   );

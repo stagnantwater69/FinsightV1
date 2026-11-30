@@ -1,11 +1,12 @@
 import { testScreen } from './support/screen';
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Dimensions, StyleSheet } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react-native';
 import type { Profile } from '../../src/lib/types';
 import { ThemeProvider } from '../../src/context/ThemeContext';
 import { takeFlash } from '../../src/lib/flash';
+import { barAreaHeight } from '../../src/components/floatingTabBarLayout';
 
 const updateProfile = vi.fn();
 const changePassword = vi.fn();
@@ -119,6 +120,16 @@ describe('My account overview', () => {
 });
 
 describe('More account session actions', () => {
+  it('ends the list above the floating tab bar so Sign out can scroll clear of it', async () => {
+    const screen = await render(tree(MoreScreen));
+    type Fiber = { memoizedProps?: Record<string, any>; return?: Fiber };
+    let fiber: Fiber | undefined = (screen.getByRole('button', { name: /^Sign out\./ }) as unknown as { unstable_fiber: Fiber }).unstable_fiber;
+    while (fiber && !fiber.memoizedProps?.contentContainerStyle) fiber = fiber.return;
+    // The safe-area stub's bottom inset is 34pt; 48 is the screen's own space.xxl * 2.
+    expect(StyleSheet.flatten(fiber!.memoizedProps!.contentContainerStyle).paddingBottom)
+      .toBe(48 + barAreaHeight(34, Dimensions.get('window').fontScale));
+  });
+
   it('confirms a local sign-out without revoking every device', async () => {
     const screen = await render(tree(MoreScreen));
     await fireEvent.press(screen.getByRole('button', { name: /^Sign out\./ }));

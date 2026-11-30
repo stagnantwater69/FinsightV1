@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Animated, Pressable, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { OptionSheet, T } from "./ui";
 import { ConnectionNotice } from "./ConnectionNotice";
+import { useSegmentHighlight } from "./SegmentHighlight";
+import * as haptics from "../lib/haptics";
 import { useReportingPeriod } from "../context/ReportingPeriodContext";
 import { describeLoadFailure } from "../lib/connectionState";
 import { ALL_TIME, THIS_WEEK, monthLabel, periodLabel, type PeriodSelection } from "../lib/reportingPeriod";
 import { font, radius, space, typeScale } from "../theme/tokens";
-import { HERO } from "../theme/hero";
+import { useHero } from "../theme/hero";
 import { TAP_FLOOR } from "./touchTarget";
 import { useTheme } from "../context/ThemeContext";
 
@@ -33,6 +35,9 @@ export function PeriodSelector({ showAllTime = true }: { showAllTime?: boolean }
     refreshMonths,
   } = useReportingPeriod();
   const [picking, setPicking] = useState(false);
+  // Same stacking rule as SegmentedControl: side by side, "November 2026" wraps at large text.
+  const { width, fontScale } = useWindowDimensions();
+  const stacks = width < 360 || fontScale > 1.2;
 
   const monthActive = selection.kind === "month";
   const options = monthActive && !months.includes(selection.month) ? [selection.month, ...months] : months;
@@ -50,38 +55,51 @@ export function PeriodSelector({ showAllTime = true }: { showAllTime?: boolean }
         ? "Months couldn't be loaded. Use Try again below"
         : "No months with records yet";
 
+  const keys = showAllTime ? ["week", "month", "all"] : ["week", "month"];
+  const selectedKey = selection.kind === "all" && !showAllTime ? -1 : keys.indexOf(selection.kind);
+  // One pill glides to the chosen period, as the tab bar's does.
+  const highlight = useSegmentHighlight(selectedKey);
+
   const segment = (key: string, label: string, checked: boolean, onPress: () => void, extra?: { hint?: string; disabled?: boolean; chevron?: boolean }) => (
     <Pressable
       key={key}
+      onLayout={highlight.onLayoutFor(keys.indexOf(key))}
       accessibilityRole="radio"
       accessibilityLabel={label}
       accessibilityHint={extra?.hint}
       accessibilityState={{ checked, disabled: extra?.disabled }}
       disabled={extra?.disabled}
-      onPress={onPress}
+      onPress={() => {
+        haptics.tapped();
+        onPress();
+      }}
       style={({ pressed }) => ({
-        flex: 1,
+        // Sized by label, so "November 2026" is not cut to fit a third of the row.
+        flexGrow: stacks ? 0 : 1,
+        flexShrink: stacks ? 0 : 1,
+        flexBasis: "auto",
         minHeight: TAP_FLOOR,
         flexDirection: "row",
         gap: 4,
         alignItems: "center",
         justifyContent: "center",
-        borderRadius: radius.sm,
+        paddingHorizontal: space.sm,
+        borderRadius: radius.full,
         opacity: extra?.disabled ? 0.55 : 1,
-        backgroundColor: checked ? t.surface : pressed ? t.surfaceStrong : "transparent",
+        backgroundColor: checked && !highlight.ready ? t.brandSurface : pressed && !checked ? t.surfaceStrong : "transparent",
       })}
     >
       <T
-        variant="caption"
         numberOfLines={1}
         style={{
-          color: checked ? t.brandHeading : t.textMuted,
-          fontFamily: checked ? font.sansSemibold : font.sans,
+          fontSize: typeScale.label,
+          color: checked ? t.brandText : t.textSecondary,
+          fontFamily: checked ? font.sansSemibold : font.sansMedium,
         }}
       >
         {label}
       </T>
-      {extra?.chevron ? <Ionicons name="chevron-down" size={14} color={checked ? t.brandHeading : t.textMuted} /> : null}
+      {extra?.chevron ? <Ionicons name="chevron-down" size={14} color={checked ? t.brandText : t.textMuted} /> : null}
     </Pressable>
   );
 
@@ -95,14 +113,15 @@ export function PeriodSelector({ showAllTime = true }: { showAllTime?: boolean }
       */}
       <View
         style={{
-          flexDirection: "row",
-          padding: 4,
-          borderRadius: radius.md,
+          flexDirection: stacks ? "column" : "row",
+          padding: 3,
+          borderRadius: stacks ? radius.lg : radius.full,
           backgroundColor: t.surfaceMuted,
-          borderWidth: 1,
-          borderColor: t.border,
         }}
       >
+        {highlight.ready && selectedKey >= 0 ? (
+          <Animated.View style={[highlight.style, { pointerEvents: "none", borderRadius: radius.full, backgroundColor: t.brandSurface }]} />
+        ) : null}
         {segment("week", "This week", selection.kind === "week", () => setSelection(THIS_WEEK))}
         {segment("month", monthText, monthActive, () => setPicking(true), {
           hint: monthHint,
@@ -156,6 +175,7 @@ function isPastPeriod(selection: PeriodSelection, today: Date = new Date()): boo
  * insights and Spending impact still follow it; the hint says so.
  */
 export function PeriodPill({ showAllTime = true }: { showAllTime?: boolean } = {}) {
+  const HERO = useHero();
   const { selection, setSelection, months, monthsState } = useReportingPeriod();
   const [picking, setPicking] = useState(false);
   const now = currentMonth();

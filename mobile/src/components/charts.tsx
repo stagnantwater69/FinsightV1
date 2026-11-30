@@ -786,7 +786,7 @@ export function CategoryChange({
                 {/* Centre line is zero; bars grow left for down, right for up. */}
                 <View style={{ flex: 1, alignItems: "flex-end" }}>
                   {!up && !flat ? (
-                    <GrowFill percent={share * 100} style={{ height: 6, borderRadius: 3, backgroundColor: fill }} />
+                    <GrowFill anchor="end" percent={share * 100} style={{ height: 6, borderRadius: 3, backgroundColor: fill }} />
                   ) : null}
                 </View>
                 <View style={{ width: 1, height: 10, backgroundColor: ink[200] }} />

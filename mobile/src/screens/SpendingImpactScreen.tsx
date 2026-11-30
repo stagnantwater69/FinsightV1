@@ -15,7 +15,8 @@ import {
   T,
 } from "../components/ui";
 import { AskFinSight } from "../components/AskFinSight";
-import { AskFinSightFab, FAB_CLEARANCE } from "../components/AskFinSightFab";
+import { AskFinSightFab } from "../components/AskFinSightFab";
+import { useFabClearance } from "../components/floatingTabBarLayout";
 import { InsightHeader } from "../components/InsightsShared";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useAiChat } from "../context/AiChatContext";
@@ -74,6 +75,7 @@ export function SpendingImpactScreen(props: InsightsScreenProps<"SpendingImpact"
 
 function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"SpendingImpact">) {
   const t = useTheme();
+  const fabClearance = useFabClearance();
   const { ACCENT, ink, paper, statusText } = t;
   const { selected, categories } = useBusinessProfiles();
 
@@ -494,7 +496,7 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
         <ContentScrollView
           // The FAB floats over this list, so the scroll has to end far enough
           // up that it can never cover the last card.
-          contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + FAB_CLEARANCE }}
+          contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + fabClearance }}
         >
           <InsightHeader navigation={navigation} active="SpendingImpact" title="Spending impact" />
 
@@ -639,7 +641,7 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
 
             {/* Shared with Home and Expense Insights; changing it re-asks the question. */}
             <View style={{ marginTop: space.lg }}>
-              <T variant="label" style={{ marginBottom: 6 }}>Compare against</T>
+              <T variant="label" style={{ marginBottom: space.sm }}>Compare against</T>
               <PeriodSelector />
             </View>
 

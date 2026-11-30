@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Keyboard, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { Animated, Keyboard, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { T } from "./ui";
+import { useSegmentHighlight } from "./SegmentHighlight";
 import { useTheme } from "../context/ThemeContext";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { shadowStyle } from "../theme/shadow";
@@ -19,7 +20,7 @@ import { BAR_GAP, BAR_LIFT, BAR_MAX_WIDTH, BAR_SIDE, barHeightForScale } from ".
  *
  * OVER THE CONTENT. The bar has no strip of its own: the pill floats over
  * the bottom of the screen, which scrolls under it. Scroll views end with
- * FAB_CLEARANCE padding so their last card can scroll clear of the pill.
+ * useFabClearance() padding so their last card can scroll clear of the pill.
  *
  * Tab presses go through `navigation.emit("tabPress")` exactly as the stock
  * bar does, so the Records tab's own listener (recordsTabPressAction) still
@@ -47,6 +48,9 @@ export function FloatingTabBar({
   const compactLabels = width / fontScale < 300;
   const currentRoute = state.routes[state.index];
   const hasFocusedTab = currentRoute !== undefined && currentRoute.name !== mutedRoute && !hiddenRoutes.includes(currentRoute.name);
+  // One pill glides to the new tab, so a switch shows where the owner went.
+  const highlight = useSegmentHighlight(hasFocusedTab ? state.index : -1);
+  const glide = highlight.ready && hasFocusedTab;
   const keyboardOpen = useKeyboardOpen();
   // The stock bar hides itself over the Android keyboard; this one has to as well.
   if (keyboardOpen) return null;
@@ -81,6 +85,9 @@ export function FloatingTabBar({
           ...shadowStyle({ color: t.shadow, offsetY: 8, opacity: 0.14 * t.shadowStrength, blurRadius: 18, elevation: 8 }),
         }}
       >
+        {glide ? (
+          <Animated.View style={[highlight.style, { pointerEvents: "none", borderRadius: radius.full, backgroundColor: t.brandSurface }]} />
+        ) : null}
         {state.routes.map((route, index) => {
           if (hiddenRoutes.includes(route.name)) return null;
           const { options } = descriptors[route.key]!;
@@ -98,6 +105,7 @@ export function FloatingTabBar({
               accessibilityLabel={label}
               accessibilityState={{ selected: focused }}
               onPress={onPress}
+              onLayout={highlight.onLayoutFor(index)}
               onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
               style={({ pressed }) => ({
                 flex: compactLabels && hasFocusedTab && !focused ? 0 : 1,
@@ -109,7 +117,7 @@ export function FloatingTabBar({
                 justifyContent: "center",
                 gap: 2,
                 borderRadius: radius.full,
-                backgroundColor: focused ? t.brandSurface : pressed ? t.surfaceMuted : "transparent",
+                backgroundColor: focused && !glide ? t.brandSurface : pressed && !focused ? t.surfaceMuted : "transparent",
               })}
             >
               {options.tabBarIcon?.({ focused, color, size: 22 })}

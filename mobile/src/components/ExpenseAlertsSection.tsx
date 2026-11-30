@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Card, ErrorNote, T } from "./ui";
+import { Card, ErrorNote, ListCardRow, T } from "./ui";
+import { cardSurface } from "../theme/card";
 import { SIGNAL_COPY, findingSignalStrength } from "../lib/confidenceBands";
 import { findingCategory, quickActions, type FeedbackAction } from "../lib/findingFeedback";
 import { font, radius, space, typeScale } from "../theme/tokens";
@@ -36,7 +37,7 @@ export function FindingReview({ finding, expense, reviewFinding, onOtherAnswers,
   const link = { fontSize: typeScale.bodySm, fontFamily: font.sansMedium, color: t.brandText };
   return (
     // White card, amber only on the type label: a page of all-amber cards reads as one alarm, not a list.
-    <View style={{ padding: space.md, gap: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface }}>
+    <View style={{ ...cardSurface(t), padding: space.xl, gap: space.md }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
         <Ionicons name={category === "duplicate" ? "copy-outline" : "alert-circle-outline"} size={16} color={t.statusText.warning} />
         <T style={{ flex: 1, fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.statusText.warning }}>{category === "duplicate" ? "Possible duplicate" : "Unusual spending"}</T>
@@ -59,15 +60,15 @@ export function FindingReview({ finding, expense, reviewFinding, onOtherAnswers,
           accessibilityLabel={`Evidence for ${finding.title}`}
           accessibilityState={{ expanded }}
           onPress={() => setExpanded(!expanded)}
-          style={{ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: 4 }}
+          style={({ pressed }) => [{ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: 4 }, { opacity: pressed ? 0.7 : 1 }]}
         >
           <T style={link}>{expanded ? "Hide evidence" : "View evidence"}</T>
           <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color={t.brandText} />
         </Pressable> : null}
-        <Pressable onPress={() => onOtherAnswers(finding)} accessibilityRole="button" accessibilityLabel={`Other answers for ${finding.title}`} style={{ minHeight: TAP_FLOOR, justifyContent: "center" }}>
+        <Pressable onPress={() => onOtherAnswers(finding)} accessibilityRole="button" accessibilityLabel={`Other answers for ${finding.title}`} style={({ pressed }) => [{ minHeight: TAP_FLOOR, justifyContent: "center" }, { opacity: pressed ? 0.7 : 1 }]}>
           <T style={link}>Other answers</T>
         </Pressable>
-        {onExplain ? <Pressable onPress={() => onExplain(finding)} accessibilityRole="button" accessibilityLabel={`Explain why FinSight flagged ${finding.title}`} style={{ minHeight: TAP_FLOOR, justifyContent: "center" }}>
+        {onExplain ? <Pressable onPress={() => onExplain(finding)} accessibilityRole="button" accessibilityLabel={`Explain why FinSight flagged ${finding.title}`} style={({ pressed }) => [{ minHeight: TAP_FLOOR, justifyContent: "center" }, { opacity: pressed ? 0.7 : 1 }]}>
           <T style={link}>Explain this flag</T>
         </Pressable> : null}
       </View>
@@ -90,7 +91,7 @@ export function UnusualComparison({ expense, integrated = false }: { expense: Ex
   const comparisonData: ChartDatum[] = [{ key: String(expense.id), label: expense.description, values: [{ label: "This expense", value: expense.amount, color: t.statusSolid.critical }, { label: "Category average", value: expense.categoryMean, color: t.brandFill }], note: `${expense.categoryName}. ${formatDueDate(expense.date)}.${multiple === null ? " No positive category average to compare." : ` ${multiple.toFixed(1)} times the category average.`}` }];
   const comparisonSelection = useChartSelection(comparisonData);
   return (
-    <View style={{ gap: space.sm, ...(integrated ? {} : { padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface }) }}>
+    <View style={{ gap: space.sm, ...(integrated ? {} : { ...cardSurface(t), padding: space.xl }) }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
         <T numberOfLines={2} style={{ flex: 1, fontFamily: font.sansSemibold, fontSize: typeScale.body, color: t.textPrimary }}>{expense.description}</T>
         <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.body, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(expense.amount, { decimals: true })}</T>
@@ -190,36 +191,26 @@ export function ExpenseAlertsSection({ unusualExpenses, openFindings, findingSta
       {rows.length > 0 ? (
         <View style={{ gap: space.md }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-            <T accessibilityRole="header" style={{ flex: 1, fontSize: typeScale.subpageTitle, fontFamily: font.sansSemibold, color: t.textPrimary }}>{allUnusual ? "Unusual spending" : "Spending flags"}</T>
+            <T accessibilityRole="header" style={{ flex: 1, fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>{allUnusual ? "Unusual spending" : "Spending flags"}</T>
             {toReview > 0 ? (
               <View style={{ borderRadius: radius.full, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: t.statusSurface.warning }}>
                 <T style={{ fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.statusText.warning }}>{`${toReview}${findingsComplete ? "" : "+"} to review`}</T>
               </View>
             ) : null}
           </View>
-          <Card style={{ paddingVertical: space.xs }}>
-            {rows.map((row, index) => (
-              <Pressable
+          <View style={{ gap: space.sm }}>
+            {rows.map((row) => (
+              <ListCardRow
                 key={row.key}
-                accessibilityRole="button"
+                icon={row.icon}
+                title={row.title}
+                subtitle={<><T variant="caption" style={{ fontFamily: font.sansMedium, color: t.statusText.warning }}>{row.note}</T>{` · ${row.meta}`}</>}
+                amount={row.amount !== null ? formatMoney(row.amount) : undefined}
                 accessibilityLabel={`${row.title}${row.amount !== null ? `, ${formatMoney(row.amount)}` : ""}, ${row.meta}, ${row.note}. Check this.`}
                 onPress={row.open}
-                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: t.border, opacity: pressed ? 0.7 : 1 })}
-              >
-                {/* Coloured because it says why the row is here. */}
-                <Ionicons name={row.icon} size={22} color={t.statusText.warning} />
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
-                    <T numberOfLines={1} style={{ flex: 1, fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>{row.title}</T>
-                    {row.amount !== null ? <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.body, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(row.amount)}</T> : null}
-                  </View>
-                  <T numberOfLines={1} style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>{row.meta}</T>
-                  <T numberOfLines={1} style={{ fontSize: typeScale.bodySm, color: t.statusText.warning }}>{row.note}</T>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={t.textMuted} />
-              </Pressable>
+              />
             ))}
-          </Card>
+          </View>
         </View>
       ) : null}
       {pagination}

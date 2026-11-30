@@ -2,19 +2,33 @@
  * Peso formatting — the single place an amount becomes a string.
  *
  * Identical output rules to web/src/components/Money.tsx so the same record
- * reads the same on both platforms. Pure and dependency-free, which is also
- * what makes it the one piece of mobile logic worth unit-testing.
+ * reads the same on both platforms. Display signs and precision use whole
+ * centavos so floating-point residue cannot appear as a loss.
+ */
+export function roundMoneyToCentavos(value: number): number {
+  const centavos = Math.round((Math.abs(value) + Number.EPSILON) * 100);
+  if (!Number.isSafeInteger(centavos)) return value;
+  if (centavos === 0) return 0;
+  return (value < 0 ? -centavos : centavos) / 100;
+}
+
+/**
+ * `decimals`: false rounds to whole pesos (web's default), true always shows
+ * centavos, "auto" shows them only when they are not zero ("PHP 3,600",
+ * "PHP 3,600.50"), which is how a single record's amount is listed.
  */
 export function formatMoney(
   value: number,
-  { decimals = false, bare = false, signed = false }: { decimals?: boolean; bare?: boolean; signed?: boolean } = {}
+  { decimals = false, bare = false, signed = false }: { decimals?: boolean | "auto"; bare?: boolean; signed?: boolean } = {}
 ): string {
-  const digits = decimals ? 2 : 0;
-  const abs = Math.abs(value).toLocaleString("en-PH", {
+  const rounded = roundMoneyToCentavos(value);
+  const subPeso = Math.abs(rounded) > 0 && Math.abs(rounded) < 0.5;
+  const digits = decimals === true || subPeso || (decimals === "auto" && !Number.isInteger(rounded)) ? 2 : 0;
+  const abs = Math.abs(rounded).toLocaleString("en-PH", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
-  const sign = signed ? (value < 0 ? "−" : "+") : value < 0 ? "−" : "";
+  const sign = signed ? (rounded < 0 ? "−" : "+") : rounded < 0 ? "−" : "";
   return `${sign}${bare ? "" : "PHP "}${abs}`;
 }
 
