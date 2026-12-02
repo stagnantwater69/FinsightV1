@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { checkWorkerPrerequisites, readinessAddress, startOwnedWorker, validateWorkerVersions, withinWorkerStartupBudget, workerEnvironment } from "../support/mlWorkerHarness";
+import { checkWorkerPrerequisites, checkWorkerVersions, readinessAddress, startOwnedWorker, validateWorkerVersions, withinWorkerStartupBudget, workerEnvironment } from "../support/mlWorkerHarness";
 
 const root = mkdtempSync(path.join(tmpdir(), "finsight-ml-harness-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -42,15 +42,33 @@ describe("ML contract prerequisites", () => {
     expect(() => validateWorkerVersions("numpy>=2.5\nscikit-learn==1.9.0", good)).toThrow();
     expect(() => validateWorkerVersions(`${pins}numpy==2.5.2\n`, good)).toThrow();
   });
-  it("does not silently ignore an explicit unusable interpreter", () => {
+  it("does not silently ignore an explicit unusable interpreter", async () => {
     const fake = path.join(root, "not-python");
     mkdirSync(path.join(root, "ml/worker"), { recursive: true });
     writeFileSync(fake, "not executable");
     writeFileSync(path.join(root, "ml/worker/server.py"), "");
     writeFileSync(path.join(root, "ml/requirements.txt"), pins);
-    expect(() => checkWorkerPrerequisites(workerEnvironment(root, { FINSIGHT_ML_CONTRACT_PYTHON: fake })))
-      .toThrow("could not import");
+    const config = workerEnvironment(root, { FINSIGHT_ML_CONTRACT_PYTHON: fake });
+    expect(config.python).toBe(fake);
+    await expect(startOwnedWorker(config.python, () => [], 1_000)).rejects.toThrow("exited before");
   });
+  const pinnedConfig = () => {
+    mkdirSync(path.join(root, "ml"), { recursive: true });
+    writeFileSync(path.join(root, "ml/requirements.txt"), pins);
+    return workerEnvironment(root, {});
+  };
+  it("validates the versions the worker interpreter announced against the pins", () => {
+    const config = pinnedConfig();
+    expect(checkWorkerVersions(config, { nonce: "n", ...good })).toEqual(good);
+    expect(() => checkWorkerVersions(config, { ...good, sklearn: "1.8.0" })).toThrow(/requires/);
+  });
+  it.each([undefined, null, {}, { ...good, python: "3.14" }, { ...good, numpy: 2 }, { ...good, sklearn: undefined }])(
+    "rejects missing or malformed announced version metadata %#",
+    (announced) => {
+      const config = pinnedConfig();
+      expect(() => checkWorkerVersions(config, announced)).toThrow("invalid version metadata");
+    },
+  );
 });
 
 describe("owned worker process", () => {

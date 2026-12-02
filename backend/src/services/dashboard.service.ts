@@ -1,5 +1,5 @@
 import { prisma } from "../config/prisma";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { countUnreadNotifications, listNotifications } from "./notification.service";
 import { loadRecoveryTargets } from "./insights.service";
 import { resolveBusinessToday, utcAddDays, utcDateKey, utcEndOfDay, utcMonthKey } from "../lib/dates";
@@ -68,14 +68,16 @@ async function activitySpan(businessProfileId: number, today: Date) {
   };
 }
 
-function periodChange(current: number, previous: number) {
-  const changeAmount = current - previous;
+// Decimal in, numbers out: centavo sums and differences stay exact
+// (0.10 + 0.20 as JS numbers is 0.30000000000000004).
+function periodChange(current: Prisma.Decimal, previous: Prisma.Decimal) {
+  const changeAmount = current.sub(previous);
   return {
-    previous,
-    changeAmount,
+    previous: previous.toNumber(),
+    changeAmount: changeAmount.toNumber(),
     // Only Net can go negative; a percentage across a sign change ("134.6%
     // decrease" of a loss) means nothing, so clients show the peso change.
-    changePercent: previous > 0 && current >= 0 ? (changeAmount / previous) * 100 : null,
+    changePercent: previous.gt(0) && current.gte(0) ? changeAmount.div(previous).mul(100).toNumber() : null,
   };
 }
 
@@ -190,18 +192,21 @@ export async function getDashboardSummary(
       : null,
   ]);
 
-  const totalExpenses = expenseTotals.reduce((sum, g) => sum + Number(g._sum.amount ?? 0), 0);
-  const totalSalesReference = Number(salesAgg._sum.amount ?? 0);
+  const zero = new Prisma.Decimal(0);
+  const expenseSum = expenseTotals.reduce((sum, g) => sum.add(g._sum.amount ?? zero), zero);
+  const salesSum = salesAgg._sum.amount ?? zero;
+  const totalExpenses = expenseSum.toNumber();
+  const totalSalesReference = salesSum.toNumber();
   const recordsNeedingReview = reviewCounts[0] + reviewCounts[1];
-  const previousExpenses = Number(previousTotals?.[0]._sum.amount ?? 0);
-  const previousSales = Number(previousTotals?.[1]._sum.amount ?? 0);
+  const previousExpenses = previousTotals?.[0]._sum.amount ?? zero;
+  const previousSales = previousTotals?.[1]._sum.amount ?? zero;
   const periodComparison = previousWindow
     ? {
         previousStart: utcDateKey(previousWindow.start),
         previousEnd: utcDateKey(previousWindow.end),
-        sales: periodChange(totalSalesReference, previousSales),
-        expenses: periodChange(totalExpenses, previousExpenses),
-        net: periodChange(totalSalesReference - totalExpenses, previousSales - previousExpenses),
+        sales: periodChange(salesSum, previousSales),
+        expenses: periodChange(expenseSum, previousExpenses),
+        net: periodChange(salesSum.sub(expenseSum), previousSales.sub(previousExpenses)),
       }
     : null;
 

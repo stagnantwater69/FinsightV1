@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -41,19 +41,17 @@ export function checkWorkerPrerequisites(config: ReturnType<typeof workerEnviron
   if (!config.available) {
     throw new Error("ML contract prerequisites unavailable: create the pinned ml/.venv or set FINSIGHT_ML_CONTRACT_PYTHON");
   }
-  const probe = spawnSync(config.python, ["-c", [
-    "import json,sys,numpy,sklearn",
-    "print(json.dumps(dict(python=list(sys.version_info[:2]),numpy=numpy.__version__,sklearn=sklearn.__version__)))",
-  ].join(";")], { encoding: "utf8", timeout: 10_000, windowsHide: true });
-  if (probe.error || probe.status !== 0) {
-    throw new Error("ML contract interpreter could not import the pinned numpy/scikit-learn dependencies");
-  }
-  let versions: Parameters<typeof validateWorkerVersions>[1];
-  try {
-    versions = JSON.parse(probe.stdout.trim());
-  } catch {
+}
+
+// Versions come from the worker's own interpreter (WORKER_BOOTSTRAP), not a separate probe:
+// importing numpy/scikit-learn costs ~1-1.7 s CPU and stretched past 10 s per interpreter under load.
+export function checkWorkerVersions(config: ReturnType<typeof workerEnvironment>, announced: unknown) {
+  const value = announced as { python?: unknown; numpy?: unknown; sklearn?: unknown } | null | undefined;
+  if (!Array.isArray(value?.python) || !value.python.every(Number.isInteger)
+    || typeof value.numpy !== "string" || typeof value.sklearn !== "string") {
     throw new Error("ML contract interpreter returned invalid version metadata");
   }
+  const versions = { python: value.python as number[], numpy: value.numpy, sklearn: value.sklearn };
   validateWorkerVersions(readFileSync(config.requirements, "utf8"), versions);
   return versions;
 }
@@ -70,7 +68,8 @@ export async function withinWorkerStartupBudget<T>(
   return start(remaining);
 }
 
-// The real worker main binds port zero; its owned constructor announces the assigned port.
+// The real worker main binds port zero; its owned constructor announces the assigned port and
+// the versions of the numpy/scikit-learn modules the worker itself imported.
 export const WORKER_BOOTSTRAP = [
   "import http.server,json,runpy,sys",
   "server_path,nonce=sys.argv[1:3]",
@@ -78,7 +77,7 @@ export const WORKER_BOOTSTRAP = [
   "class OwnedServer(OriginalServer):",
   "    def __init__(self,*args,**kwargs):",
   "        super().__init__(*args,**kwargs)",
-  "        print(json.dumps(dict(nonce=nonce,host=self.server_address[0],port=self.server_address[1])),flush=True)",
+  "        print(json.dumps(dict(nonce=nonce,host=self.server_address[0],port=self.server_address[1],python=list(sys.version_info[:2]),numpy=sys.modules['numpy'].__version__,sklearn=sys.modules['sklearn'].__version__)),flush=True)",
   "http.server.ThreadingHTTPServer=OwnedServer",
   "sys.argv=[server_path,'--host','127.0.0.1','--port','0']",
   "runpy.run_path(server_path,run_name='__main__')",
@@ -124,11 +123,16 @@ export async function startOwnedWorker(
   };
   let pending = "";
   let address: string | null = null;
+  let announced: unknown;
   child.stdout.on("data", (chunk: Buffer) => {
     pending = (pending + chunk.toString("utf8")).slice(-16_384);
     const lines = pending.split(/\r?\n/);
     pending = lines.pop() ?? "";
-    for (const line of lines) address ??= readinessAddress(line, nonce);
+    for (const line of lines) {
+      if (address) break;
+      address = readinessAddress(line, nonce);
+      if (address) announced = JSON.parse(line);
+    }
   });
   child.stderr.resume();
   const deadline = Date.now() + timeoutMs;
@@ -141,7 +145,7 @@ export async function startOwnedWorker(
     if (ended) throw new Error("Owned ML contract worker exited after announcing its listener");
     const response = await fetch(`${address}/health`, { signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
     if (!response.ok || ended) throw new Error("Owned ML contract worker is not healthy");
-    return { base: address, stop, pid: child.pid };
+    return { base: address, stop, pid: child.pid, announced };
   } catch (error) {
     await stop();
     throw error;

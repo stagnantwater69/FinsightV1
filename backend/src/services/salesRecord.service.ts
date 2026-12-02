@@ -7,7 +7,7 @@ import { assertNotFutureDate } from "../lib/transactionDate";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { DEFAULT_RECORD_SORT, recordCursorWhere, recordOrderBy, type RecordCursor, type RecordSort } from "../lib/recordSort";
 import { lockSalesDuplicateWriteGate } from "../lib/recordLock";
-import { findManualRecordReplay, manualRecordBaselineInstant, manualRecordRequestIdentity, persistManualRecordRequest } from "../lib/manualRecordCreate";
+import { MANUAL_RECORD_CREATE_TRANSACTION_OPTIONS, findManualRecordReplay, manualRecordBaselineInstant, manualRecordRequestIdentity, persistManualRecordRequest } from "../lib/manualRecordCreate";
 import { createNotification, NOTIFICATION_TYPES } from "./notification.service";
 import { duplicateKeyOf, type BulkDbClient, type FlaggedListOptions } from "./expenseRecord.service";
 import { enqueueCsvSourcePurgesIfOrphaned } from "./csvSourcePurge.service";
@@ -256,7 +256,7 @@ export async function createSalesRecord(userId: number, input: CreateInput) {
 
     if (identity) await persistManualRecordRequest(tx, identity, created.id);
     return { record: created, duplicate: existing };
-  });
+  }, MANUAL_RECORD_CREATE_TRANSACTION_OPTIONS);
 
   if (duplicate) {
     await runPostCommitNotification(

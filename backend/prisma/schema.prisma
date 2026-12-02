@@ -1552,26 +1552,43 @@ model Conversation {
 }
 
 model ChatMessage {
-  id             Int       @id @default(autoincrement()) @map("Message_ID")
-  conversationId Int       @map("Conversation_ID")
-  role           String    @map("Message_Role") @db.VarChar(10)
+  id              Int       @id @default(autoincrement()) @map("Message_ID")
+  conversationId  Int       @map("Conversation_ID")
+  role            String    @map("Message_Role") @db.VarChar(10)
   // 2000 rather than AIInteraction's 1000: the same truncation guard now has
   // to hold both halves of an exchange in one column.
-  content        String    @map("Message_Content") @db.VarChar(2000)
+  content         String    @map("Message_Content") @db.VarChar(2000)
   // [ADDED] Assistant messages only: the server-resolved record references,
   // page links, one-tap actions and follow-up questions shown under the reply
   // (aiAnswer.service AnswerMetadata). Stored so a reopened conversation shows
   // the same buttons it showed when the answer arrived.
-  metadata       Json?     @map("Message_Metadata")
+  metadata        Json?     @map("Message_Metadata")
   // [ADDED] The owner's thumbs up/down on an assistant reply: "up", "down" or null.
-  feedback       String?   @map("Message_Feedback") @db.VarChar(10)
-  feedbackAt     DateTime? @map("Message_FeedbackAt")
-  createdAt      DateTime  @default(now()) @map("Message_Timestamp")
+  feedback        String?   @map("Message_Feedback") @db.VarChar(10)
+  feedbackAt      DateTime? @map("Message_FeedbackAt")
+  createdAt       DateTime  @default(now()) @map("Message_Timestamp")
+  // [ADDED] Assistant messages only: the user message this answer replies to.
+  // Regenerating adds another assistant row with the same replyToId, so each
+  // row is one version of the answer. Null on user messages and on legacy
+  // assistant rows the backfill could not pair.
+  replyToId       Int?      @map("Message_ReplyTo_ID")
+  // [ADDED] The version the conversation continued from. Thread reads and
+  // the AI's history use active rows only. At most one active version per
+  // replyToId is enforced by the migration-only partial unique index
+  // "ChatMessage_active_version_key", which Prisma cannot express.
+  isActiveVersion Boolean   @default(true) @map("Message_IsActiveVersion")
 
   // Cascade is what makes deleting a conversation a single statement.
-  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  // The FK includes conversationId, so an answer can only point at a question
+  // in its own conversation. Deleting a question removes its answers.
+  replyTo      ChatMessage?  @relation("ChatMessageVersions", fields: [replyToId, conversationId], references: [id, conversationId], onDelete: Cascade, map: "ChatMessage_reply_to_fkey")
+  versions     ChatMessage[] @relation("ChatMessageVersions")
 
+  // Referenced by ChatMessage_reply_to_fkey.
+  @@unique([id, conversationId], map: "ChatMessage_ID_Conversation_ID_key")
   @@index([conversationId, createdAt, id], map: "ChatMessage_conversation_created_id_idx")
+  @@index([conversationId, replyToId], map: "ChatMessage_conversation_reply_to_idx")
   @@map("ChatMessage")
 }
 

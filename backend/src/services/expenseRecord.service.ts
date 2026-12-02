@@ -7,7 +7,7 @@ import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { DEFAULT_RECORD_SORT, recordCursorWhere, recordOrderBy, type RecordCursor, type RecordSort } from "../lib/recordSort";
 import { expenseDuplicateKeysOf, sameExpenseDuplicateIdentity } from "../lib/expenseDuplicateIdentity";
 import { lockDuplicateKey, lockExpenseDuplicateWriteGate } from "../lib/recordLock";
-import { findManualRecordReplay, manualRecordBaselineInstant, manualRecordRequestIdentity, persistManualRecordRequest } from "../lib/manualRecordCreate";
+import { MANUAL_RECORD_CREATE_TRANSACTION_OPTIONS, findManualRecordReplay, manualRecordBaselineInstant, manualRecordRequestIdentity, persistManualRecordRequest } from "../lib/manualRecordCreate";
 import { createNotification, NOTIFICATION_TYPES } from "./notification.service";
 import { signedReceiptImageUrl, signedCsvFileUrl } from "./storage.service";
 import { logger } from "../config/logger";
@@ -374,7 +374,7 @@ export async function createExpenseRecord(userId: number, input: CreateInput) {
     });
     if (identity) await persistManualRecordRequest(tx, identity, created.record.id);
     return created;
-  });
+  }, MANUAL_RECORD_CREATE_TRANSACTION_OPTIONS);
   if (runSideEffects) await runSideEffects();
   return record;
 }

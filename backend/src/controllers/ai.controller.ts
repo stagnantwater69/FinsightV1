@@ -298,6 +298,29 @@ export async function setMessageFeedback(req: Request, res: Response) {
   res.status(200).json(result);
 }
 
+export const regenerateAnswerSchema = z.object({
+  idempotencyKey: chatSendIdempotencyKeySchema,
+  businessProfileId: z.number().int().positive().max(2147483647),
+});
+
+export const activeVersionSchema = z.object({
+  businessProfileId: z.number().int().positive().max(2147483647),
+});
+
+export async function regenerateAnswer(req: Request, res: Response) {
+  const { id, messageId } = messageIdParamsSchema.parse(req.params);
+  const input = regenerateAnswerSchema.parse(req.body);
+  const result = await conversationService.regenerateAnswer(req.user!.id, id, messageId, input.businessProfileId, input.idempotencyKey);
+  res.status(201).json(result);
+}
+
+export async function setActiveVersion(req: Request, res: Response) {
+  const { id, messageId } = messageIdParamsSchema.parse(req.params);
+  const input = activeVersionSchema.parse(req.body);
+  const result = await conversationService.setActiveVersion(req.user!.id, id, messageId, input.businessProfileId);
+  res.status(200).json(result);
+}
+
 export async function renameConversation(req: Request, res: Response) {
   const { id } = conversationIdSchema.parse(req.params);
   const input = renameConversationSchema.parse(req.body);

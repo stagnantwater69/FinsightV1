@@ -121,6 +121,8 @@ export interface AskInput {
   revisionNote?: string;
   /** What the question was read as (e.g. "breakdown:month"), for error reports. Never sent to a model. */
   intents?: string[];
+  /** Set when the owner asked for another answer to the same question; the answers they already saw, oldest first. */
+  regenerate?: { previousAnswers: string[] };
 }
 
 export interface AskResult {
@@ -128,9 +130,27 @@ export interface AskResult {
   provider: "gemini" | "openrouter" | "unavailable";
 }
 
+// Five answers of up to 2,000 chars would crowd out CONTEXT; the opening is what the owner compares.
+const REGENERATE_MAX_PREVIOUS = 5;
+const REGENERATE_PREVIOUS_CHARS = 800;
+
+function regenerateNote(previousAnswers: string[]): string {
+  const shown = previousAnswers.slice(-REGENERATE_MAX_PREVIOUS).map((answer, i) => {
+    const text = answer.length > REGENERATE_PREVIOUS_CHARS ? `${answer.slice(0, REGENERATE_PREVIOUS_CHARS)}…` : answer;
+    return `Answer ${i + 1}:\n${text}`;
+  });
+  return (
+    "The owner asked for another answer to the same question. Write a differently worded and differently structured answer " +
+    "(for example a different opening sentence, order or format) instead of repeating the earlier answers below. " +
+    "Every rule above still applies: take every figure and tag only from CONTEXT, never from these earlier answers." +
+    (shown.length ? `\n\n${shown.join("\n\n")}` : "")
+  );
+}
+
 function buildUserContent(input: AskInput): string {
-  const base = `CONTEXT:\n${input.context}\n\nQUESTION:\n${input.question}`;
-  return input.revisionNote ? `${base}\n\nREVISION NOTE:\n${input.revisionNote}` : base;
+  let content = `CONTEXT:\n${input.context}\n\nQUESTION:\n${input.question}`;
+  if (input.regenerate) content += `\n\nANOTHER ANSWER:\n${regenerateNote(input.regenerate.previousAnswers)}`;
+  return input.revisionNote ? `${content}\n\nREVISION NOTE:\n${input.revisionNote}` : content;
 }
 
 /**
@@ -140,6 +160,8 @@ function buildUserContent(input: AskInput): string {
  * line of defence before that existed.
  */
 const CHAT_TEMPERATURE = 0.5;
+// Regenerate only: at 0.5 a repeat often came back near-identical; 0.8 varies wording while staying well short of 1.0+ drift, and the figure check still runs.
+const REGENERATE_TEMPERATURE = 0.8;
 /** Room for the answer, its record tags and the FOLLOW-UPS line. */
 const CHAT_MAX_OUTPUT_TOKENS = 600;
 
@@ -168,7 +190,7 @@ async function callGemini(input: AskInput): Promise<string> {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents,
-      generationConfig: { temperature: CHAT_TEMPERATURE, maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS },
+      generationConfig: { temperature: input.regenerate ? REGENERATE_TEMPERATURE : CHAT_TEMPERATURE, maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS },
     }),
     signal: AbortSignal.timeout(AI_TIMEOUT_MS),
   });
@@ -210,7 +232,7 @@ async function callOpenRouter(input: AskInput): Promise<string> {
         ]),
         { role: "user", content: buildUserContent(input) },
       ],
-      temperature: CHAT_TEMPERATURE,
+      temperature: input.regenerate ? REGENERATE_TEMPERATURE : CHAT_TEMPERATURE,
       max_tokens: CHAT_MAX_OUTPUT_TOKENS,
     }),
     signal: AbortSignal.timeout(AI_TIMEOUT_MS),

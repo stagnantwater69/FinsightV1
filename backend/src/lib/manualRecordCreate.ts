@@ -11,6 +11,9 @@ export const manualRecordIdempotencyKeySchema = z.string().min(8).max(100).regex
 export const MANUAL_CREATE_KEY_CONFLICT = "MANUAL_CREATE_KEY_CONFLICT";
 export const MANUAL_CREATE_RECORD_DELETED = "MANUAL_CREATE_RECORD_DELETED";
 
+// The keyed create makes ~10 round trips inside one transaction; on a slow link that passes Prisma's 5 s default and rolls back with P2028.
+export const MANUAL_RECORD_CREATE_TRANSACTION_OPTIONS: { timeout: number } = { timeout: 15_000 };
+
 export interface ManualRecordRequestIdentity {
   userId: number;
   businessProfileId: number;
