@@ -1,3 +1,5 @@
+import { roundMoneyToCentavos } from "../lib/money";
+
 /**
  * The single way a peso amount is rendered anywhere in FinSight.
  *
@@ -27,12 +29,14 @@ interface Props {
 }
 
 export function formatMoney(value: number, { decimals = false, bare = false, signed = false } = {}): string {
-  const digits = decimals ? 2 : 0;
-  const abs = Math.abs(value).toLocaleString("en-PH", {
+  const rounded = roundMoneyToCentavos(value);
+  const subPeso = Math.abs(rounded) > 0 && Math.abs(rounded) < 0.5;
+  const digits = decimals || subPeso ? 2 : 0;
+  const abs = Math.abs(rounded).toLocaleString("en-PH", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
-  const sign = signed ? (value < 0 ? "−" : "+") : value < 0 ? "−" : "";
+  const sign = signed ? (rounded < 0 ? "−" : "+") : rounded < 0 ? "−" : "";
   return `${sign}${bare ? "" : "PHP "}${abs}`;
 }
 

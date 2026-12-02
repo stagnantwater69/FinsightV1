@@ -80,7 +80,16 @@ export function AskFinSightDrawer() {
     rename,
     remove,
     rate,
+    regeneratingId,
+    answerNotice,
+    regenerate,
+    checkRegenerate,
+    switchVersion,
+    freshAnswerId,
+    finishReveal,
   } = chat;
+  /** An answer is being written, either a new one or another version of the latest. */
+  const busy = sending || regeneratingId !== null;
 
   /**
    * Purely a view flag, and deliberately the ONLY state this component owns.
@@ -158,7 +167,8 @@ export function AskFinSightDrawer() {
   const latestReply = messages.at(-1)?.role === "assistant" ? messages.at(-1) : undefined;
   const followUps = latestReply?.metadata?.followUps ?? [];
   const suggestions = followUps.length > 0 ? followUps : copy.starters;
-  const showSuggestions = messages.length > 0 && !sending && pendingQuestion === null && !historyOpen;
+  // Held back while an answer reveals, so follow-ups arrive with the rest of its extras.
+  const showSuggestions = messages.length > 0 && !busy && freshAnswerId === null && pendingQuestion === null && !historyOpen;
 
   return createPortal(
     <>
@@ -261,6 +271,14 @@ export function AskFinSightDrawer() {
             loadingOlder={messagesLoadingOlder}
             onLoadOlder={loadOlderMessages}
             onReload={activeId !== null ? reloadMessages : undefined}
+            regeneratingId={regeneratingId}
+            regenerateBlocked={pendingQuestion !== null}
+            onRegenerate={regenerate}
+            onSwitchVersion={switchVersion}
+            answerNotice={answerNotice}
+            onCheckRegenerate={checkRegenerate}
+            freshAnswerId={freshAnswerId}
+            onRevealDone={finishReveal}
           />
 
           {historyOpen ? (
@@ -380,7 +398,7 @@ export function AskFinSightDrawer() {
             */}
             <button
               type="submit"
-              disabled={sending || pendingQuestion !== null || !input.trim()}
+              disabled={busy || pendingQuestion !== null || !input.trim()}
               className="tap shrink-0 rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700 active:bg-brand-800 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-400 disabled:hover:bg-ink-200"
               aria-label="Send"
             >

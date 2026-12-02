@@ -23,6 +23,7 @@ import type {
 } from "../../lib/types";
 import { Card, Panel } from "../../components/ui";
 import { formatMoney } from "../../components/Money";
+import { progressPercentText, roundMoneyToCentavos } from "../../lib/money";
 import {
   statusColor,
   recoveryPeriodLabel,
@@ -368,6 +369,7 @@ export function RecoveryHero({
           className="h-2.5 w-full overflow-hidden rounded-full bg-white/15"
           role="progressbar"
           aria-valuenow={Math.round(coverage)}
+          aria-valuetext={`${progressPercentText(period.coveragePercent)}%`}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-label={
@@ -392,7 +394,7 @@ export function RecoveryHero({
             of <span className="figure">{formatMoney(period.target)}</span> recorded
           </span>
           <span className="figure font-semibold text-white">
-            {period.coveragePercent.toFixed(0)}%
+            {progressPercentText(period.coveragePercent)}%
           </span>
         </div>
       </div>
@@ -453,9 +455,9 @@ export function RecoveryPaceCard({
   period: RecoveryReportingPeriod;
   action: ReactNode;
 }) {
-  const variance = period.isComplete
+  const variance = roundMoneyToCentavos(period.isComplete
     ? period.sales - period.target
-    : period.paceVarianceAmount;
+    : period.paceVarianceAmount);
   return (
     // The grid stretches this card to the hero's height. The two figures share
     // the space above the action and are centred in it, so they don't sit at
@@ -677,7 +679,7 @@ export function TileProgress({ percent, tone }: { percent: number; tone: "danger
 export function TodayProgressCard({ data }: { data: RecoveryInsight }) {
   const percent =
     data.todaysTarget > 0
-      ? (data.todaysSales / data.todaysTarget) * 100
+      ? (roundMoneyToCentavos(data.todaysSales) / roundMoneyToCentavos(data.todaysTarget)) * 100
       : data.todaysSales > 0
         ? 100
         : 0;
@@ -691,7 +693,7 @@ export function TodayProgressCard({ data }: { data: RecoveryInsight }) {
         <ProgressRing
           percent={percent}
           color={ringColor}
-          label={`${Math.round(percent)}% of today's target recorded`}
+          label={`${progressPercentText(percent)}% of today's target recorded`}
         />
         <dl className="grid w-full min-w-0 max-w-md gap-2.5 text-sm">
           <div className="flex items-baseline justify-between gap-3">

@@ -13,6 +13,7 @@ import { TourInvite } from "../components/tour/TourInvite";
 import { Button, ButtonLink } from "../components/Button";
 import { useAddRecordPopups } from "../components/useAddRecordPopups";
 import { formatMoney } from "../components/Money";
+import { roundMoneyToCentavos } from "../lib/money";
 import { DonutChart } from "../components/DonutChart";
 import { PeriodFilter } from "../components/PeriodFilter";
 import { Callout, Panel, PageHead, Pill } from "../components/ui";
@@ -95,13 +96,14 @@ function KpiCell({
   valueTone?: "danger" | "brand";
   className?: string;
 }) {
-  const up = (delta?.amount ?? 0) > 0;
+  const amount = roundMoneyToCentavos(delta?.amount ?? 0);
+  const up = amount > 0;
   const bad = delta ? (up ? delta.upIsBad : !delta.upIsBad) : false;
   const Trend = up ? TrendingUp : TrendingDown;
   let changeLabel = "No change";
-  if (delta && delta.amount !== 0) {
+  if (delta && amount !== 0) {
     const magnitude = delta.percent === null
-      ? formatMoney(Math.abs(delta.amount))
+      ? formatMoney(Math.abs(amount))
       : `${Math.abs(delta.percent).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
     changeLabel = `${magnitude} ${up ? "increase" : "decrease"}`;
   }
@@ -120,8 +122,8 @@ function KpiCell({
       </p>
       <div className={KPI_FOOTER}>
         {delta ? <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <span className={`figure inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ring-1 ring-inset ${delta.amount === 0 ? "bg-tint-neutral text-tone-neutral ring-edge-neutral" : bad ? "bg-tint-danger text-tone-danger ring-edge-danger" : "bg-tint-brand text-tone-brand ring-edge-brand"}`}>
-            {delta.amount === 0 ? <Minus aria-hidden className="h-3 w-3" /> : <Trend aria-hidden className="h-3 w-3" />}
+          <span className={`figure inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ring-1 ring-inset ${amount === 0 ? "bg-tint-neutral text-tone-neutral ring-edge-neutral" : bad ? "bg-tint-danger text-tone-danger ring-edge-danger" : "bg-tint-brand text-tone-brand ring-edge-brand"}`}>
+            {amount === 0 ? <Minus aria-hidden className="h-3 w-3" /> : <Trend aria-hidden className="h-3 w-3" />}
             {changeLabel}
           </span><span className="whitespace-nowrap">vs {delta.against}</span>
         </p> : null}
@@ -240,7 +242,7 @@ function DashboardPage() {
         : { to: "/insights/recovery", label: "View recovery plan" };
 
   const comparisonTrends = comparison?.categoryTrends.filter((t) => t.current > 0 || t.previous > 0) ?? [];
-  const net = summary ? summary.overview.totalSalesReference - summary.overview.totalExpenses : 0;
+  const net = summary ? roundMoneyToCentavos(summary.overview.totalSalesReference - summary.overview.totalExpenses) : 0;
   const comparedWith = previousLabel(comparison?.period);
   const changePercent =
     comparison && comparison.totals.previous > 0
@@ -512,7 +514,7 @@ function DashboardPage() {
               label="Net"
               icon={Scale}
               tone={net < 0 ? "danger" : "brand"}
-              value={`${net >= 0 ? "+" : "−"}${formatMoney(Math.abs(net))}`}
+              value={formatMoney(net, { signed: true })}
               valueTone={net < 0 ? "danger" : net > 0 ? "brand" : undefined}
               delta={summaryDelta("net")}
               caption={

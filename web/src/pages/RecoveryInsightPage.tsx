@@ -28,6 +28,7 @@ import { buildCumulativeSeries } from "./recovery/recoverySeries";
 import type { RecoveryInsight, RecoveryPlan } from "../lib/types";
 import { AiCard, Callout, Card, Kw, PageHead, Panel } from "../components/ui";
 import { formatMoney } from "../components/Money";
+import { progressPercentText, roundMoneyToCentavos } from "../lib/money";
 import { EmptyState } from "../components/EmptyState";
 import { SkeletonPanel, SkeletonRows, SkeletonStatTile } from "../components/Skeleton";
 import { THIS_WEEK, periodKey, type PeriodSelection } from "../lib/reportingPeriod";
@@ -369,11 +370,15 @@ function RecoveryInsightContent() {
 
   // Names the exact gap and target the card below just described, rather
   // than a generic "how much more sales do I need?".
+  const paceVariance = roundMoneyToCentavos(reportingPeriod?.paceVarianceAmount ?? 0);
+  const todaysPercent = data && data.todaysTarget > 0
+    ? (roundMoneyToCentavos(data.todaysSales) / roundMoneyToCentavos(data.todaysTarget)) * 100
+    : 0;
   const expandQuestion = reportingPeriod
-    ? `Why are my recorded sales ${formatMoney(Math.abs(reportingPeriod.paceVarianceAmount))} ${
-        reportingPeriod.paceVarianceAmount < 0
+    ? `Why are my recorded sales ${formatMoney(Math.abs(paceVariance))} ${
+        paceVariance < 0
           ? "behind"
-          : reportingPeriod.paceVarianceAmount > 0
+          : paceVariance > 0
             ? "ahead of"
             : "on"
       } pace ${recoveryPeriodPhrase(reportingPeriod)}, and what should I review?`
@@ -666,7 +671,7 @@ function RecoveryInsightContent() {
                   visual={
                     data.todaysTarget > 0 ? (
                       <TileProgress
-                        percent={(data.todaysSales / data.todaysTarget) * 100}
+                        percent={todaysPercent}
                         tone={data.todaysStatus === "below" ? "danger" : "brand"}
                       />
                     ) : undefined
@@ -674,7 +679,7 @@ function RecoveryInsightContent() {
                   value={statusLabel(data.todaysStatus)}
                   sublabel={
                     data.todaysTarget > 0
-                      ? `${((data.todaysSales / data.todaysTarget) * 100).toFixed(0)}% of today's target reached`
+                      ? `${progressPercentText(todaysPercent)}% of today's target reached`
                       : undefined
                   }
                 />

@@ -1,4 +1,5 @@
 import { formatMoney } from "./Money";
+import { progressPercentText } from "../lib/money";
 
 /**
  * Small, text-free charts shared by the insight pages and the dashboard. Each
@@ -106,7 +107,7 @@ export function ProgressRing({
         aria-hidden
         className="figure absolute inset-0 flex items-center justify-center text-lg font-semibold text-ink-900"
       >
-        {Math.round(percent)}%
+        {progressPercentText(percent)}%
       </span>
     </div>
   );

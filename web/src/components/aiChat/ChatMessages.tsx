@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "../Money";
-import { ChatMarkdown } from "./ChatMarkdown";
+import { ChatMarkdown, RevealingAnswer } from "./ChatMarkdown";
 import { Button } from "../Button";
 import { AnswerExtras } from "./AnswerExtras";
 import { FinAvatar } from "./FinAvatar";
+import { ThinkingBubble } from "./ThinkingBubble";
+import { AnswerVersionControls, VERSION_CAP } from "./AnswerVersions";
 import { IconArrowUp, IconChevronDown, IconEdit } from "../icons";
 import type { ChatMessage, InteractionModule } from "../../lib/types";
 
@@ -98,6 +100,18 @@ interface Props {
   loadingOlder?: boolean;
   onLoadOlder?: () => void;
   onReload?: () => void;
+  /** The answer being rewritten in place. */
+  regeneratingId?: number | null;
+  /** Another question is waiting on recovery, so no new answer may start. */
+  regenerateBlocked?: boolean;
+  onRegenerate?: (messageId: number) => void;
+  onSwitchVersion?: (versionId: number) => void;
+  /** An inline problem with the latest answer's regenerate or switch. */
+  answerNotice?: { text: string; canCheck: boolean } | null;
+  onCheckRegenerate?: () => void;
+  /** The answer that just arrived; only it reveals word by word. */
+  freshAnswerId?: number | null;
+  onRevealDone?: () => void;
 }
 
 export function ChatMessages({
@@ -116,6 +130,14 @@ export function ChatMessages({
   loadingOlder = false,
   onLoadOlder,
   onReload,
+  regeneratingId = null,
+  regenerateBlocked = false,
+  onRegenerate,
+  onSwitchVersion,
+  answerNotice = null,
+  onCheckRegenerate,
+  freshAnswerId = null,
+  onRevealDone = () => undefined,
 }: Props) {
   const copy = MODULE_COPY[originModule];
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -124,17 +146,19 @@ export function ChatMessages({
   const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
 
   /*
-   * The reply that arrived while this view was watching. Only it gets the
-   * reveal: replaying the entrance on every reply of a reopened conversation
-   * would animate history, which is not news.
+   * Only the reply that arrived while the drawer was watching reveals (the
+   * context's `freshAnswerId`); a reopened conversation is history, not news.
+   * `settledId` lets that reply's extras fade in once its text is done, and
+   * `swapId` crossfades a version the owner switched to.
    */
-  const [revealId, setRevealId] = useState<number | null>(null);
-  const wasSending = useRef(sending);
+  const [settledId, setSettledId] = useState<number | null>(null);
+  const [swapId, setSwapId] = useState<number | null>(null);
+  const [announced, setAnnounced] = useState("");
   useEffect(() => {
-    const last = messages.at(-1);
-    if (wasSending.current && !sending && last?.role === "assistant") setRevealId(last.id);
-    wasSending.current = sending;
-  }, [sending, messages]);
+    const fresh = freshAnswerId === null ? undefined : messages.find((m) => m.id === freshAnswerId);
+    // The whole answer, once, for screen readers; the visible text is still revealing.
+    if (fresh) setAnnounced(`Fin answered: ${fresh.content}`);
+  }, [freshAnswerId, messages]);
 
   useEffect(() => {
     const node = bodyRef.current;
@@ -144,7 +168,7 @@ export function ChatMessages({
       node.scrollTo({ top: node.scrollHeight - previous.height + previous.top });
       olderScrollRef.current = null;
     } else node.scrollTo({ top: node.scrollHeight });
-  }, [messages, sending]);
+  }, [messages, sending, regeneratingId]);
   useEffect(() => { if (!loadingOlder) olderScrollRef.current = null; }, [loadingOlder]);
 
   const welcome = messages.length === 0 && !loading;
@@ -265,23 +289,67 @@ export function ChatMessages({
             // The newest reply, while nothing newer is being written, is the
             // one whose actions are still current.
             const latest = index === messages.length - 1 && !sending;
+            const rewriting = m.id === regeneratingId;
+            const revealing = m.id === freshAnswerId && !rewriting;
+            const current = latest && regeneratingId === null;
+            const versionCount = m.versions && m.versions.length > 1 ? m.versions.length : 1;
+            const controls = current && onRegenerate && onSwitchVersion ? (
+              <AnswerVersionControls
+                message={m}
+                canRegenerate={!regenerateBlocked}
+                onRegenerate={() => onRegenerate(m.id)}
+                onSwitch={(versionId) => {
+                  setSwapId(versionId);
+                  onSwitchVersion(versionId);
+                }}
+              />
+            ) : null;
             return (
-              <div key={m.id} className="flex items-start gap-3">
-                <FinAvatar />
+              // Keyed by the question it answers, so a new version replaces the answer in place.
+              <div key={`answer-${m.replyToId ?? m.id}`} className="flex items-start gap-3">
+                <FinAvatar thinking={rewriting} />
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                   <p className="text-sm font-semibold leading-8 text-ink-900">Fin</p>
-                  <div className={`-mt-2 text-[15px] leading-7 text-ink-700 ${m.id === revealId ? "chat-reveal" : ""}`}>
-                    <ChatMarkdown text={m.content} />
-                  </div>
-                  {m.metadata ? (
-                    <AnswerExtras
-                      metadata={m.metadata}
-                      content={m.content}
-                      latest={latest}
-                      feedback={m.feedback ?? null}
-                      onRate={(value) => onRate(m.id, value)}
-                      onNavigate={onNavigate}
-                    />
+                  {rewriting ? (
+                    <div className="-mt-2 flex"><ThinkingBubble /></div>
+                  ) : (
+                    <div key={m.id} className={`-mt-2 text-[15px] leading-7 text-ink-700 ${m.id === swapId ? "motion-safe:animate-fade-in" : ""}`}>
+                      {revealing ? (
+                        <RevealingAnswer text={m.content} onDone={() => { setSettledId(m.id); onRevealDone(); }} />
+                      ) : (
+                        <ChatMarkdown text={m.content} />
+                      )}
+                    </div>
+                  )}
+                  {rewriting || revealing ? null : (
+                    <div className={`flex flex-col gap-2 ${m.id === settledId ? "motion-safe:animate-fade-up" : ""}`}>
+                      {m.metadata ? (
+                        <AnswerExtras
+                          metadata={m.metadata}
+                          content={m.content}
+                          latest={latest}
+                          feedback={m.feedback ?? null}
+                          onRate={(value) => onRate(m.id, value)}
+                          onNavigate={onNavigate}
+                          controls={controls}
+                        />
+                      ) : controls ? (
+                        <div className="flex items-center gap-1">{controls}</div>
+                      ) : null}
+                      {current && versionCount >= VERSION_CAP ? (
+                        <p className="text-xs text-ink-500">Up to {VERSION_CAP} answers per question</p>
+                      ) : null}
+                    </div>
+                  )}
+                  {latest && answerNotice ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p role="alert" className="text-xs text-tone-danger">{answerNotice.text}</p>
+                      {answerNotice.canCheck && onCheckRegenerate && !rewriting ? (
+                        <button type="button" onClick={onCheckRegenerate} className="tap rounded-lg px-2 text-xs font-semibold text-tone-brand hover:bg-tint-brand">
+                          Check again
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
               </div>
@@ -291,17 +359,12 @@ export function ChatMessages({
           {sending ? (
             <div aria-hidden className="flex animate-fade-up items-center gap-3">
               <FinAvatar thinking />
-              <div className="flex items-center gap-2.5 rounded-2xl rounded-tl-md border border-paper-200 bg-paper px-4 py-2.5 text-sm text-ink-600 shadow-sm">
-                <span className="flex gap-1">
-                  {[0, 150, 300].map((delay) => (
-                    <span key={delay} className="h-1.5 w-1.5 rounded-full bg-brand-600 motion-safe:animate-pulse" style={{ animationDelay: `${delay}ms` }} />
-                  ))}
-                </span>
-                Working from your records…
-              </div>
+              <ThinkingBubble />
             </div>
           ) : null}
-          <p role="status" aria-live="polite" className="sr-only">{sending ? "FinSight is preparing an answer." : messages.length > 0 ? "Conversation updated." : ""}</p>
+          <p role="status" aria-live="polite" className="sr-only">
+            {sending ? "FinSight is preparing an answer." : regeneratingId !== null ? "Fin is writing another answer." : announced}
+          </p>
 
           {/*
             Both providers failed. The backend still returns a placeholder answer

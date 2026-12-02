@@ -1325,6 +1325,22 @@ export interface ChatMessage {
   metadata?: ChatAnswerMetadata | null;
   /** The owner's rating of an assistant reply. */
   feedback?: "up" | "down" | null;
+  /** Assistant replies: the user message answered. Missing on older payloads. */
+  replyToId?: number | null;
+  /** 1-based position among this question's answers; missing means 1 of 1. */
+  versionIndex?: number;
+  versionCount?: number;
+  /** Every answer to this question, oldest first, when there is more than one. */
+  versions?: ChatMessageVersion[];
+}
+
+/** One stored answer to a question; the shown one carries its own feedback. */
+export interface ChatMessageVersion {
+  id: number;
+  content: string;
+  createdAt: string;
+  metadata?: ChatAnswerMetadata | null;
+  feedback?: "up" | "down" | null;
 }
 
 /** A record an answer mentioned, as the SERVER read it (never the model's wording). */
@@ -1447,9 +1463,27 @@ export interface ChatSendResponse {
   detectedAmount: number | null;
 }
 
+/** `POST /ai/conversations/:id/messages/:messageId/regenerate`: a new answer to the same question. */
+export interface ChatRegenerateResponse {
+  kind: "regenerate";
+  conversation: Conversation;
+  replyToId: number;
+  assistantMessage: ChatMessage;
+  provider: "gemini" | "openrouter" | "unavailable";
+  detectedAmount: number | null;
+}
+
+/** `PATCH /ai/conversations/:id/messages/:messageId/active`. */
+export interface ChatVersionSwitchResponse {
+  replyToId: number;
+  activeMessageId: number;
+  versionIndex: number;
+  versionCount: number;
+}
+
 export interface ChatSendStatus {
   status: "PROCESSING" | "COMPLETE" | "FAILED" | "DELETED";
-  result: ChatSendResponse | null;
+  result: ChatSendResponse | ChatRegenerateResponse | null;
   error: { status: number; code: string; message: string } | null;
   createdAt: string;
   completedAt: string | null;

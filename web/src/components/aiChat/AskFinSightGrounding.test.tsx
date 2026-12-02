@@ -9,6 +9,7 @@ import { useAskFinSight } from "../AskFinSightButton";
 import { ToastProvider } from "../Toast";
 import { ChatMarkdown } from "./ChatMarkdown";
 import type { ChatAnswerMetadata, ChatMessage } from "../../lib/types";
+import { stubReducedMotion } from "../../test/reducedMotion";
 
 /**
  * What a grounded reply looks like on the web: Markdown rendered as elements
@@ -56,6 +57,8 @@ function reply(content: string, metadata: ChatAnswerMetadata | null = replyMetad
 }
 
 beforeEach(() => {
+  // These tests read settled answers; the word-by-word reveal has its own tests in AskFinSightVersions.test.tsx.
+  stubReducedMotion(true);
   replyMetadata = METADATA;
   get.mockReset();
   post.mockReset();

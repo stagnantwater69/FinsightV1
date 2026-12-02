@@ -1,6 +1,7 @@
 import { AlertTriangle, CalendarDays, CheckCircle2, Clock, Gauge, Target } from "lucide-react";
 import { ButtonLink } from "../../components/Button";
 import { formatMoney } from "../../components/Money";
+import { progressPercentText, roundMoneyToCentavos } from "../../lib/money";
 import { ProgressRing } from "../../components/MiniCharts";
 import { Pill } from "../../components/ui";
 import { ArrowLink, IconTile } from "./DashboardBits";
@@ -42,7 +43,7 @@ export function RecoveryFocus({ summary, needsSetup, action }: {
   const monthTarget = recovery.salesThisMonth + Math.max(0, recovery.remainingTarget);
   const showMonthPace =
     !needsSetup && !incomplete && !covered && recovery.expectedSalesToDate !== undefined && monthTarget > 0;
-  const variance = recovery.paceVarianceAmount ?? recovery.salesThisMonth - (recovery.expectedSalesToDate ?? 0);
+  const variance = roundMoneyToCentavos(recovery.paceVarianceAmount ?? recovery.salesThisMonth - (recovery.expectedSalesToDate ?? 0));
   const share = (value: number) => `${Math.min(Math.max((value / monthTarget) * 100, 0), 100)}%`;
   const todayPercent = hasTodayTarget ? Math.min((recovery.todaysSales / recovery.todaysTarget) * 100, 100) : 0;
 
@@ -112,7 +113,7 @@ export function RecoveryFocus({ summary, needsSetup, action }: {
               </div>
             </div>
             {!incomplete ? <div className="hidden shrink-0 sm:block">
-              <ProgressRing percent={recovery.monthCoveragePercent} size={96} stroke={9} color="rgb(var(--chart-emphasis))" label={`${Math.round(recovery.monthCoveragePercent)}% of this month's target covered`} />
+              <ProgressRing percent={recovery.monthCoveragePercent} size={96} stroke={9} color="rgb(var(--chart-emphasis))" label={`${progressPercentText(recovery.monthCoveragePercent)}% of this month's target covered`} />
               <p className="mt-1 text-center text-xs text-ink-500">of the month</p>
             </div> : null}
           </div>
@@ -147,7 +148,7 @@ export function RecoveryFocus({ summary, needsSetup, action }: {
             <div className="mt-5 border-t border-paper-200 pt-4">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h3 className="text-sm font-semibold text-ink-900">Month so far</h3>
-                <p className={`figure text-sm font-semibold ${variance < 0 ? "text-tone-danger" : "text-tone-brand"}`}>
+                <p className={`figure text-sm font-semibold ${variance <= -1 ? "text-tone-danger" : "text-tone-brand"}`}>
                   {Math.abs(variance) < 1
                     ? "On pace"
                     : `${variance < 0 ? "Behind" : "Ahead"} by ${formatMoney(Math.abs(variance))}`}

@@ -26,6 +26,7 @@ import { SectionNav, type SectionNavItem } from "../components/SectionNav";
 import { Button, ButtonLink } from "../components/Button";
 import { useAddRecordPopups } from "../components/useAddRecordPopups";
 import { formatMoney } from "../components/Money";
+import { roundMoneyToCentavos } from "../lib/money";
 import { CATEGORICAL_PALETTE } from "../lib/chartPalette";
 import { RecurringAgenda } from "../components/RecurringAgenda";
 import { ScheduleFormModal } from "./RecurringScheduleForm";
@@ -860,10 +861,10 @@ function ExpenseInsightPage() {
     // Biggest increase by PESO movement, not by percentage — a 300% rise on a
     // PHP 200 category is noise, and percentage ranking puts it first.
     const risen = [...data.categoryTrends]
-      .filter((t) => t.change > 0)
+      .filter((t) => roundMoneyToCentavos(t.change) > 0)
       .sort((a, b) => b.change - a.change);
 
-    const periodDelta = total - data.totals.previous;
+    const periodDelta = roundMoneyToCentavos(total - data.totals.previous);
     // All time has no earlier period; its fourth figure is the monthly average.
     const monthsCovered = data.dailyBucket === "month" ? data.dailyTotals.length : 0;
     const periodPercent =

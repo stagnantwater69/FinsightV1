@@ -1,5 +1,6 @@
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { formatMoney } from "../../components/Money";
+import { roundMoneyToCentavos } from "../../lib/money";
 import { STATUS_INK } from "../../lib/chartPalette";
 import { Panel } from "../../components/ui";
 import { formatDayRange } from "../../lib/reportingPeriod";
@@ -12,12 +13,13 @@ import {
 
 /** "▲ PHP 7,000" in the right status colour, or an em-dash for no movement. */
 export function ChangeFigure({
-  change,
+  change: rawChange,
   percent,
 }: {
   change: number;
   percent: number | null;
 }) {
+  const change = roundMoneyToCentavos(rawChange);
   if (change === 0) {
     return <span className="figure text-ink-500">{formatMoney(0)}</span>;
   }
