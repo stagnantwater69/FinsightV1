@@ -992,8 +992,6 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         {visibleRecords.length > 0 ? (
           <FreshnessStatus
             // No "Updated …" line on Records; only "Refreshing…" while a reload runs.
-            at={null}
-            now={clock}
             refreshing={refreshing || revalidating}
             style={{ marginBottom: space.sm }}
           />
@@ -1029,9 +1027,6 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         ListFooterComponent={
           visibleRecords.length > 0 ? (
             <View style={{ marginTop: space.md, gap: space.sm }}>
-              <T variant="caption" accessibilityLiveRegion="polite" style={{ textAlign: "center", color: t.textMuted }}>
-                Page {visiblePageIndex + 1} of {loadedPageCount} · {listedRecords.length} records loaded{loadingMore ? " · Loading more…" : ""}
-              </T>
               <NumberedPagination page={visiblePageIndex} totalPages={loadedPageCount} reachablePages={loadedPageCount} busy={loadingMore || refreshing || revalidating} available={!switchingQuery} hasNext={visiblePageIndex + 1 < loadedPageCount} onPage={changePage} onNext={() => changePage(visiblePageIndex + 1)} />
               {visibleNextCursor && failedCursor === visibleNextCursor ? <Button title="Try again" accessibilityLabel="Try loading more records again" variant="secondary" loading={loadingMore} disabled={readInFlight} onPress={() => void load(false, visibleNextCursor, true)} style={{ marginTop: space.md }} /> : null}
             </View>

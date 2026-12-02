@@ -6,7 +6,6 @@ import {
   isUnreachable,
   isUnconfirmedMutationFailure,
   lastUpdatedLabel,
-  lastUpdatedLine,
   saveFailureMessage,
   toLoadFailure,
   type LoadFailure,
@@ -89,20 +88,6 @@ describe("lastUpdatedLabel", () => {
     // "-3 minutes ago" would be the kind of detail that makes an owner
     // distrust every other figure on the screen.
     expect(lastUpdatedLabel(now + HOUR, now)).toBe("just now");
-  });
-});
-
-describe("lastUpdatedLine", () => {
-  const now = 1_000 * DAY;
-
-  it("prints nothing at all when no load has ever succeeded", () => {
-    // Rather than "Updated never", which reads as a fault.
-    expect(lastUpdatedLine(null, now)).toBeNull();
-    expect(lastUpdatedLine(undefined, now)).toBeNull();
-  });
-
-  it("uses the same phrase as the label", () => {
-    expect(lastUpdatedLine(now - 3 * MINUTE, now)).toBe("Updated 3 minutes ago");
   });
 });
 

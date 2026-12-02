@@ -89,7 +89,7 @@ describe('Review tab navigation', () => {
     j.tapDashboard();
     openReviewTab(j.navigation);
     expect(j.tab()).toBe('Insights');
-    expect(j.navigation.navigate).toHaveBeenLastCalledWith('Insights', { screen: 'ExpenseBehavior', params: { section: 'alerts' } });
+    expect(j.navigation.navigate).toHaveBeenLastCalledWith('Insights', { initial: false, screen: 'ExpenseBehavior', params: { section: 'alerts' } });
   });
 
   it('restores a root RecordsList when a record was the only screen in the stack', () => {

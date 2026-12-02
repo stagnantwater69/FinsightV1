@@ -64,6 +64,10 @@ export default defineConfig({
               replacement: here('tests/harness/stubs/safe-area-context.js'),
             },
             {
+              find: /^expo-clipboard$/,
+              replacement: here('tests/harness/stubs/expo-clipboard.js'),
+            },
+            {
               find: /^expo-haptics$/,
               replacement: here('tests/harness/stubs/expo-haptics.js'),
             },

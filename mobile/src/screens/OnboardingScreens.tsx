@@ -62,6 +62,7 @@ import {
   saveOnboardingDraft,
 } from "../lib/onboardingDraft";
 import type { DashboardScreenProps } from "../navigation/types";
+import { openInTab } from "../navigation/openInTab";
 
 /**
  * The steps, named.
@@ -208,7 +209,7 @@ export function OnboardingResumeScreen({ navigation }: DashboardScreenProps<"Onb
         navigation.goBack();
         // Resolved up the tree to the Records tab — all four destinations are
         // siblings of this stack, not children of it.
-        if (next) navigation.navigate("Records", { screen: ONBOARDING_NEXT_SCREENS[next] });
+        if (next) openInTab(navigation, "Records", ONBOARDING_NEXT_SCREENS[next]);
       }}
     />
   );

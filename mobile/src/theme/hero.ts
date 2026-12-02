@@ -46,17 +46,18 @@ export const HERO: HeroPalette = {
  * The same panel in Light: a lime wash with dark ink, so the top of Home,
  * Recovery, Expenses and More sits with the light page instead of as a
  * near-black block on it. Dark mode keeps HERO, drawn on its plain dark card.
- * Inks hold AA on the deepest stop (#cdeb98): ink 15:1, muted 6.1:1,
- * amber 4.9:1, bad 5.2:1, good 6.3:1.
+ * The wash is a step lighter than the + button's lime (#9be15a), so the two
+ * read as related without matching. Inks hold AA on the deepest stop
+ * (#aee46f): ink 12.3:1, muted 5.6:1, amber 4.8:1, bad 5.3:1, good 5.2:1.
  */
 export const LIGHT_HERO: HeroPalette = {
-  from: "#cdeb98",
-  mid: "#e3f4c6",
-  to: "#f3fae6",
+  from: "#aee46f",
+  mid: "#c3ec8c",
+  to: "#dcf4b8",
   ink: "#141514",
   muted: "#4a504a",
   soft: "#3a3f3a",
-  amber: "#8a5a00",
+  amber: "#7a4f00",
   bubble: "#ffffff",
   bubbleInk: "#141514",
   bubbleAccent: "#3f7a0e",
@@ -64,12 +65,12 @@ export const LIGHT_HERO: HeroPalette = {
   washStrong: "rgba(35,71,7,0.12)",
   hairline: "rgba(35,71,7,0.14)",
   // Lime would vanish on a lime wash, so the bars and good figures go a step deeper.
-  inFill: "#5a9a1f",
-  outFill: "#e0574f",
+  inFill: "#4a8a16",
+  outFill: "#d04a42",
   goodInk: "#2f5e08",
-  badInk: "#b42318",
+  badInk: "#9f1f15",
   amberWash: "rgba(245,165,36,0.2)",
-  series: ["#5a9a1f", "#d98a0b", "#4f6fd1", "#c45d95", "#8a949a"],
+  series: ["#4a8a16", "#d98a0b", "#4f6fd1", "#c45d95", "#8a949a"],
 };
 
 /** The panel's inks for the painted theme. */

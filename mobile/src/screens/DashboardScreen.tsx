@@ -32,6 +32,7 @@ import { useTheme } from "../context/ThemeContext";
 import type { DashboardSummary } from "../lib/types";
 import type { DashboardScreenProps } from "../navigation/types";
 import { Reveal } from "../components/Reveal";
+import { openInTab } from "../navigation/openInTab";
 
 
 export function DashboardScreen(props: DashboardScreenProps<"DashboardHome">) {
@@ -213,16 +214,13 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
   const openRecoveryAction = () => {
     if (!summary) return;
     if (recoveryNeedsSetup) {
-      navigation.navigate("More", {
-        screen: "BusinessProfileForm",
-        params: { profile: selected },
-      });
+      openInTab(navigation, "More", "BusinessProfileForm", { profile: selected });
     } else if (summary.recoveryStatus.status === "data_incomplete" || summary.recordsNeedingReview > 0) {
       openReviewTab(navigation);
     } else if (summary.recoveryStatus.status === "no_current_month_data") {
-      navigation.navigate("Records", { screen: "AddSales" });
+      openInTab(navigation, "Records", "AddSales");
     } else {
-      navigation.navigate("Insights", { screen: "RecoveryTarget" });
+      openInTab(navigation, "Insights", "RecoveryTarget");
     }
   };
   const recoveryActionLabel =
@@ -365,8 +363,6 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
         */}
         {summary ? (
           <FreshnessStatus
-            at={summaryState.lastUpdatedAt}
-            now={clock}
             refreshing={refreshing || summaryState.refreshing}
           />
         ) : null}
@@ -419,7 +415,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                     ? monthlyExpenseBasisProvenance(summary.recoveryStatus.monthlyExpenseBasis)
                     : null
                 }
-                onOpenRecovery={() => navigation.navigate("Insights", { screen: "RecoveryTarget" })}
+                onOpenRecovery={() => openInTab(navigation, "Insights", "RecoveryTarget")}
                 // "Review flagged records" is left out: the attention list below already has that row.
                 action={recoveryActionLabel === "Review flagged records" ? undefined : <Button title={recoveryActionLabel} variant="primary" onPress={openRecoveryAction} />}
               />
@@ -427,7 +423,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
 
             <FutureDatedNotice
               businessProfileId={selected.id}
-              onOpen={(record) => navigation.navigate("Records", { screen: "EditRecord", params: { record } })}
+              onOpen={(record) => openInTab(navigation, "Records", "EditRecord", { record })}
             />
 
             {/* A heading and one card per item, the same list language as Records. */}
@@ -446,7 +442,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                   icon="bulb-outline"
                   title={topOpportunity.categoryName}
                   subtitle="Possible saving"
-                  onPress={() => navigation.navigate("Insights", { screen: "ExpenseBehavior" })}
+                  onPress={() => openInTab(navigation, "Insights", "ExpenseBehavior")}
                   accessibilityLabel={`Save on ${topOpportunity.categoryName}`}
                 />
               ) : null}
@@ -456,7 +452,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                   title="Largest expense"
                   subtitle={largestCategory.categoryName}
                   amount={`${Math.round(largestCategory.percent)}%`}
-                  onPress={() => navigation.navigate("Insights", { screen: "ExpenseBehavior" })}
+                  onPress={() => openInTab(navigation, "Insights", "ExpenseBehavior")}
                   accessibilityLabel={`Largest expense, ${largestCategory.categoryName}, ${Math.round(largestCategory.percent)}%`}
                 />
               ) : null}
@@ -464,7 +460,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
               <Button
                 title="Plan a purchase"
                 variant="secondary"
-                onPress={() => navigation.navigate("Insights", { screen: "SpendingImpact" })}
+                onPress={() => openInTab(navigation, "Insights", "SpendingImpact")}
               />
             </View>
 
@@ -476,7 +472,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
             {hasRecords ? (
               <SpendingSplitCard
                 rows={summary.expenseCategoryBreakdown}
-                onTrends={() => navigation.navigate("Insights", { screen: "ExpenseBehavior" })}
+                onTrends={() => openInTab(navigation, "Insights", "ExpenseBehavior")}
                 onMoneyFlow={() => navigation.navigate("MoneyFlow")}
               />
             ) : null}
@@ -484,9 +480,9 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
             <UpcomingExpenses
               businessProfileId={selected.id}
               onOpen={(schedule) =>
-                navigation.navigate("Insights", { screen: "RecurringSchedule", params: { scheduleId: schedule.id } })}
-              onManage={() => navigation.navigate("Insights", { screen: "ExpenseBehavior" })}
-              onAdd={() => navigation.navigate("Insights", { screen: "RecurringSchedule", params: {} })}
+                openInTab(navigation, "Insights", "RecurringSchedule", { scheduleId: schedule.id })}
+              onManage={() => openInTab(navigation, "Insights", "ExpenseBehavior")}
+              onAdd={() => openInTab(navigation, "Insights", "RecurringSchedule", {})}
             />
 
             {hasRecords ? (
@@ -495,8 +491,8 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                 range={recentRange}
                 periodText={periodPhrase(selection)}
                 categories={categories}
-                onOpen={(record) => navigation.navigate("Records", { screen: "EditRecord", params: { record } })}
-                onViewAll={() => navigation.navigate("Records", { screen: "RecordsList" })}
+                onOpen={(record) => openInTab(navigation, "Records", "EditRecord", { record })}
+                onViewAll={() => openInTab(navigation, "Records", "RecordsList")}
               />
             ) : null}
 
@@ -509,7 +505,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                   <Button
                     title="Add your first expense"
                     variant="primary"
-                    onPress={() => navigation.navigate("Records", { screen: "AddExpense" })}
+                    onPress={() => openInTab(navigation, "Records", "AddExpense")}
                   />
                 }
               />

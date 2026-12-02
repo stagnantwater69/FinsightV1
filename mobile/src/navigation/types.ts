@@ -2,6 +2,7 @@ import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { CompositeScreenProps, NavigationProp, NavigatorScreenParams, ParamListBase } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AnomalyFinding, BusinessProfile, RecordItem, UnusualExpense } from "../lib/types";
+import { openInTab } from "./openInTab";
 
 /**
  * Every route the signed-in app registers in App.tsx, with the params it is
@@ -95,7 +96,7 @@ export type RootTabParamList = {
   More: NavigatorScreenParams<MoreStackParamList> | undefined;
 };
 
-type TabStacks = {
+export type TabStacks = {
   Dashboard: DashboardStackParamList;
   Records: RecordsStackParamList;
   Insights: InsightsStackParamList;
@@ -116,8 +117,8 @@ export type TabNavigation = NavigationProp<RootTabParamList>;
  * still checked: `target` can only be a screen that exists in its tab.
  */
 export function navigateToTabScreen(navigation: TabNavigation, target: TabScreenTarget, params?: object): void {
-  const navigate = navigation.navigate as (tab: string, nested: { screen: string; params?: object }) => void;
-  navigate(target.tab, { screen: target.screen, ...(params ? { params } : {}) });
+  // Widened through openInTab so the screen still lands on top of its tab's root.
+  (openInTab as (navigation: TabNavigation, tab: string, screen: string, params?: object) => void)(navigation, target.tab, target.screen, params);
 }
 
 type InTab<Stack extends ParamListBase, Route extends keyof Stack & string> = CompositeScreenProps<

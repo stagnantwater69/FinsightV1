@@ -5,7 +5,6 @@ import { ActivityIndicator, Linking, Pressable, StatusBar, View } from "react-na
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   NavigationContainer,
-  CommonActions,
   DefaultTheme,
   createNavigationContainerRef,
   getFocusedRouteNameFromRoute,
@@ -100,6 +99,7 @@ import { MoneyFlowScreen } from "./src/screens/MoneyFlowScreen";
 import { BAR_HEIGHT } from "./src/components/floatingTabBarLayout";
 import { BusinessNavigationBoundary } from "./src/components/BusinessNavigationBoundary";
 import { AppErrorBoundary } from "./src/components/AppErrorBoundary";
+import { openInTab } from "./src/navigation/openInTab";
 
 /**
  * Used to reach the navigator from the tab bar's camera modal, which sits
@@ -242,11 +242,11 @@ function RecordsStack() {
       */}
       <RecordsNav.Screen name="EditRecord" component={EditRecordScreen} options={{ title: "Edit record" }} />
       {/*
-        Quick-add opens this as the FIRST route on the Records stack when the
-        owner hasn't visited Records yet, and the native header only draws a
-        back arrow when there is a route under it — so the screen had no way
-        out but the hardware button. Always draw one; with nothing to pop it
-        lands on the Records list.
+        Quick-add used to open this as the FIRST route on the Records stack
+        when the owner hadn't visited Records yet, and the native header only
+        draws a back arrow when there is a route under it. openInTab now keeps
+        the list underneath; this arrow stays as the fallback, landing on the
+        Records list when there is nothing to pop.
       */}
       <RecordsNav.Screen
         name="ScanReceipt"
@@ -598,9 +598,9 @@ function MainTabs() {
    * bottom-tabs replays on every later press — is handled once in
    * `recordsTabPressAction` rather than here.
    */
-  const openInRecords = (screen: string) => {
+  const openInRecords = (screen: "AddExpense" | "AddSales" | "ScanReceipt" | "ImportCsv" | "Categories") => {
     if (!navigationRef.isReady()) return;
-    navigationRef.dispatch(CommonActions.navigate("Records", { screen }));
+    openInTab(navigationRef, "Records", screen);
   };
 
   const quickActions: RadialAction[] = [
@@ -724,7 +724,7 @@ function MainTabs() {
             // preventDefault stops the stale-params navigate; this replaces it
             // with the one thing pressing "Records" should always mean.
             e.preventDefault();
-            navigation.navigate("Records", { screen: RECORDS_LIST_SCREEN });
+            openInTab(navigation, "Records", RECORDS_LIST_SCREEN);
           },
         })}
       />
@@ -1001,9 +1001,7 @@ function MainOrOnboarding() {
     if (!pendingStart) return;
     setPendingStart(null);
     if (navigationRef.isReady()) {
-      navigationRef.dispatch(
-        CommonActions.navigate("Records", { screen: ONBOARDING_NEXT_SCREENS[pendingStart] }),
-      );
+      openInTab(navigationRef, "Records", ONBOARDING_NEXT_SCREENS[pendingStart]);
     }
   }, [pendingStart]);
 

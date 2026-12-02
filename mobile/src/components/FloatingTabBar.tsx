@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Animated, Keyboard, Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { Keyboard, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { T } from "./ui";
-import { useSegmentHighlight } from "./SegmentHighlight";
 import { useTheme } from "../context/ThemeContext";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { shadowStyle } from "../theme/shadow";
@@ -48,9 +47,6 @@ export function FloatingTabBar({
   const compactLabels = width / fontScale < 300;
   const currentRoute = state.routes[state.index];
   const hasFocusedTab = currentRoute !== undefined && currentRoute.name !== mutedRoute && !hiddenRoutes.includes(currentRoute.name);
-  // One pill glides to the new tab, so a switch shows where the owner went.
-  const highlight = useSegmentHighlight(hasFocusedTab ? state.index : -1);
-  const glide = highlight.ready && hasFocusedTab;
   const keyboardOpen = useKeyboardOpen();
   // The stock bar hides itself over the Android keyboard; this one has to as well.
   if (keyboardOpen) return null;
@@ -85,9 +81,6 @@ export function FloatingTabBar({
           ...shadowStyle({ color: t.shadow, offsetY: 8, opacity: 0.14 * t.shadowStrength, blurRadius: 18, elevation: 8 }),
         }}
       >
-        {glide ? (
-          <Animated.View style={[highlight.style, { pointerEvents: "none", borderRadius: radius.full, backgroundColor: t.brandSurface }]} />
-        ) : null}
         {state.routes.map((route, index) => {
           if (hiddenRoutes.includes(route.name)) return null;
           const { options } = descriptors[route.key]!;
@@ -105,7 +98,6 @@ export function FloatingTabBar({
               accessibilityLabel={label}
               accessibilityState={{ selected: focused }}
               onPress={onPress}
-              onLayout={highlight.onLayoutFor(index)}
               onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
               style={({ pressed }) => ({
                 flex: compactLabels && hasFocusedTab && !focused ? 0 : 1,
@@ -117,7 +109,8 @@ export function FloatingTabBar({
                 justifyContent: "center",
                 gap: 2,
                 borderRadius: radius.full,
-                backgroundColor: focused && !glide ? t.brandSurface : pressed && !focused ? t.surfaceMuted : "transparent",
+                // No fill behind the tab: the selected one shows by its colour and filled icon.
+                opacity: pressed && !focused ? 0.6 : 1,
               })}
             >
               {options.tabBarIcon?.({ focused, color, size: 22 })}

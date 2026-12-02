@@ -35,6 +35,7 @@ import type {
 import type { Palette } from "../theme/palette";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import type { DashboardScreenProps } from "../navigation/types";
+import { openInTab } from "../navigation/openInTab";
 
 /*
  * The payment calendar, the phone version of web's /calendar.
@@ -269,11 +270,7 @@ export function PaymentCalendarScreen({ navigation, route }: DashboardScreenProp
   }
 
   function openExpenseForm(prefill: { description: string; vendor: string; categoryId: number | null; amount: number }) {
-    navigation.navigate("Records", {
-      screen: "AddExpense",
-      initial: false,
-      params: { prefill, from: "PaymentCalendar" },
-    });
+    openInTab(navigation, "Records", "AddExpense", { prefill, from: "PaymentCalendar" });
   }
 
   function recordSchedulePayment(schedule: RecurringSchedule) {

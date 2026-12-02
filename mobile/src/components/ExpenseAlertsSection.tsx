@@ -12,7 +12,7 @@ import { formatMoney } from "../lib/money";
 import { ExpenseActionButton } from "./ExpenseActionButton";
 import { formatDueDate } from "../lib/recurringAgenda";
 import type { AnomalyFinding, AnomalyFindingPage, ExpenseBehavior } from "../lib/types";
-import { ConnectionNotice, FreshnessStatus } from "./ConnectionNotice";
+import { ConnectionNotice } from "./ConnectionNotice";
 import type { LoadNotice } from "../lib/connectionState";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum } from "./ChartInteraction";
 import { GrowFill } from "./GrowFill";
@@ -121,7 +121,7 @@ export function UnusualComparison({ expense, integrated = false }: { expense: Ex
 type UnusualExpenseRow = ExpenseBehavior["unusualExpenses"][number];
 
 /** The finding and unmatched unusual-expense rows of the Review tab. Each row opens FindingDetailScreen. */
-export function ExpenseAlertsSection({ unusualExpenses, openFindings, findingState, findingNotice, refreshFindings, findingsRefreshing, findingsUpdatedAt, onOpen, visibleFindingIds, visibleUnusualIds, hasOtherReviewItems = false, findingsComplete = true, pagination }: {
+export function ExpenseAlertsSection({ unusualExpenses, openFindings, findingState, findingNotice, refreshFindings, findingsRefreshing, onOpen, visibleFindingIds, visibleUnusualIds, hasOtherReviewItems = false, findingsComplete = true, pagination }: {
   pagination?: ReactNode;
   visibleFindingIds?: number[];
   visibleUnusualIds?: number[];
@@ -133,7 +133,6 @@ export function ExpenseAlertsSection({ unusualExpenses, openFindings, findingSta
   findingNotice: LoadNotice | null;
   refreshFindings: () => void | Promise<void>;
   findingsRefreshing: boolean;
-  findingsUpdatedAt: number | null;
   onOpen: (target: { finding?: AnomalyFinding; expense?: UnusualExpenseRow }) => void;
 }) {
   const t = useTheme();
@@ -176,7 +175,6 @@ export function ExpenseAlertsSection({ unusualExpenses, openFindings, findingSta
   return (
     <>
       <ConnectionNotice notice={findingNotice} onRetry={() => void refreshFindings()} busy={findingsRefreshing} />
-      {findingState.data ? <FreshnessStatus at={findingsUpdatedAt} now={Date.now()} refreshing={findingsRefreshing} /> : null}
       {findingState.error && !findingNotice ? <ErrorNote>{findingState.error}</ErrorNote> : null}
       {findingState.loading ? <ActivityIndicator accessibilityLabel="Loading findings" color={t.brand[600]} /> : null}
       {clean ? (

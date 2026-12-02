@@ -116,7 +116,7 @@ describe('FlagDetailScreen', () => {
     await waitFor(() => expect(apiPost).toHaveBeenCalledExactlyOnceWith('/records/duplicates/resolve', {
       businessProfileId: fixtures.businessProfile.id, action: 'keep', expenseIds: [201], salesIds: [],
     }));
-    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('Insights', { screen: 'ExpenseBehavior', params: { section: 'alerts' } }));
+    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'ExpenseBehavior', params: { section: 'alerts' } }));
   });
 
   it('sends nothing on Discard until the owner confirms', async () => {

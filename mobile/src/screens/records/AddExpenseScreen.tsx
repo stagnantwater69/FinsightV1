@@ -24,6 +24,7 @@ import { handOffSavedRecord } from "../../lib/savedRecordHandoff";
 import type { RecordItem } from "../../lib/types";
 import { ManualRecordRecoveryNotice } from "../../components/ManualRecordRecoveryNotice";
 import type { RecordsScreenProps } from "../../navigation/types";
+import { openInTab } from "../../navigation/openInTab";
 
 type FieldErrors = { amount?: string; description?: string; category?: string };
 
@@ -89,7 +90,7 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
       // The calendar shows its own "Payment recorded" status, so no flash here.
       navigation.setParams({ from: undefined });
       navigation.goBack();
-      navigation.navigate("Dashboard", { screen: "PaymentCalendar", params: { recorded: true } });
+      openInTab(navigation, "Dashboard", "PaymentCalendar", { recorded: true });
       return;
     }
     setFlash("Expense saved.");

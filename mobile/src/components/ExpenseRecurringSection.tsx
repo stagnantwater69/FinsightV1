@@ -4,7 +4,7 @@ import { ConnectionNotice } from "./ConnectionNotice";
 import { ExpenseActionButton } from "./ExpenseActionButton";
 import { Button, Card, ErrorNote, ListCardRow, RowIcon, T } from "./ui";
 import { listCard } from "../theme/card";
-import { formatDueDate, groupSchedules } from "../lib/recurringAgenda";
+import { formatDueDate, groupSchedules, overdueScheduleCount } from "../lib/recurringAgenda";
 import { formatMoney } from "../lib/money";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
@@ -30,6 +30,7 @@ export function ExpenseRecurringSection({ patternActionError, scheduleState, sch
   const { width, fontScale } = useWindowDimensions();
   const compact = width >= 360 && fontScale <= 1.1;
   const visibleCandidates = visibleCandidateIds ? candidates.filter((pattern) => visibleCandidateIds.includes(pattern.id)) : candidates;
+  const overdue = overdueScheduleCount(schedules ?? []);
   const groups = groupSchedules(schedules ?? []).map((group) => ({ ...group, total: group.items.length, items: visibleScheduleIds ? group.items.filter((schedule) => visibleScheduleIds.includes(schedule.id)) : group.items })).filter((group) => group.items.length > 0);
   const empty = schedules !== null && schedules.length === 0 && candidates.length === 0 && !scheduleState.loading;
   return (
@@ -49,10 +50,17 @@ export function ExpenseRecurringSection({ patternActionError, scheduleState, sch
       {scheduleState.loading && scheduleState.data === null && schedules !== null ? <ActivityIndicator accessibilityLabel="Loading repeating payments" color={t.brand[600]} /> : null}
       {schedules !== null && schedules.length > 0 ? (
         <View style={{ gap: space.md }}>
-          {groups.length > 0 ? <View style={{ gap: space.xs }}>
-            <T accessibilityRole="header" style={{ fontSize: typeScale.body, lineHeight: 22, fontFamily: font.sansSemibold, color: t.textPrimary }}>Repeating payments</T>
-            <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>Stay on top of your regular expenses.</T>
-          </View> : null}
+          {groups.length > 0 ? (
+            // Same header as Duplicate imports on Review: title left, count chip right.
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+              <T accessibilityRole="header" style={{ flex: 1, fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>Repeating payments</T>
+              {overdue > 0 ? (
+                <View style={{ borderRadius: radius.full, paddingHorizontal: space.md, paddingVertical: space.xs, backgroundColor: t.statusSurface.warning }}>
+                  <T style={{ fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.statusText.warning }}>{`${overdue} overdue`}</T>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           {groups.map((group) => {
             const warning = group.key === "OVERDUE";
             const paused = group.key === "PAUSED";
@@ -119,9 +127,6 @@ export function ExpenseRecurringSection({ patternActionError, scheduleState, sch
             </View>
           ))}
         </View>
-      ) : null}
-      {schedules !== null && (schedules.length > 0 || candidates.length > 0) ? (
-        <T variant="caption">FinSight notifies you when a watched payment is due or overdue. Changed amounts and extra early payments appear in expense review.</T>
       ) : null}
     </>
   );

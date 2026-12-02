@@ -15,6 +15,7 @@ import { font, radius, space, typeScale } from "../theme/tokens";
 import { GrowFill } from "./GrowFill";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum } from "./ChartInteraction";
+import { InfoSheet } from "./InfoSheet";
 
 /** Above this share of recorded funds, spending is drawn as a warning. */
 export const FUNDS_SHARE_WARNING = 75;
@@ -72,13 +73,12 @@ export function ExpenseGlance({
           {fundsKnown ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={showHow ? "Hide how this is worked out" : "How this is worked out"}
-              accessibilityState={{ expanded: showHow }}
-              onPress={() => setShowHow((v) => !v)}
+              accessibilityLabel="How this is worked out"
+              onPress={() => setShowHow(true)}
               hitSlop={8}
               style={({ pressed }) => ({ minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
             >
-              <Ionicons name={showHow ? "close-circle-outline" : "information-circle-outline"} size={18} color={t.textMuted} />
+              <Ionicons name="information-circle-outline" size={18} color={t.textMuted} />
             </Pressable>
           ) : null}
         </View>
@@ -98,10 +98,12 @@ export function ExpenseGlance({
       ) : (
         <View style={{ height: 10, borderRadius: radius.full, backgroundColor: t.surfaceStrong }} />
       )}
-      {showHow && fundsKnown ? (
-        <T variant="caption" style={{ lineHeight: 18 }}>
-          {`${formatMoney(summary.total)} of recorded expenses against ${formatMoney(availableFunds)} in recorded available funds. Above ${FUNDS_SHARE_WARNING}% is marked High, above 100% Over.`}
-        </T>
+      {fundsKnown ? (
+        <InfoSheet visible={showHow} onClose={() => setShowHow(false)} title="Spending vs funds">
+          <T variant="body">
+            {`${formatMoney(summary.total)} of recorded expenses against ${formatMoney(availableFunds)} in recorded available funds. Above ${FUNDS_SHARE_WARNING}% is marked High, above 100% Over.`}
+          </T>
+        </InfoSheet>
       ) : null}
       <ChartValueReadout data={glanceData} selection={glanceSelection} chartLabel="Spending at a glance" explore={false} />
     </View>

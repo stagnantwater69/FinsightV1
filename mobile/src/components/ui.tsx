@@ -308,6 +308,8 @@ export function Button({
 
 type FieldProps = {
   label: string;
+  /** Marks the label with a "*"; on forms that use it, a field without one is optional. */
+  required?: boolean;
   value: string;
   onChangeText: (v: string) => void;
   /** Optional leading symbol from the app's Ionicons family. */
@@ -341,7 +343,7 @@ type FieldProps = {
  * needs to, compose it as an array here rather than at the call site.
  */
 export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
-  { label, value, onChangeText, onFocus, onBlur, secureTextEntry, error, icon, ...rest },
+  { label, required, value, onChangeText, onFocus, onBlur, secureTextEntry, error, icon, ...rest },
   ref,
 ) {
   const t = useTheme();
@@ -385,6 +387,7 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
     <View style={{ marginBottom: space.md }}>
       <T variant="label" style={{ marginBottom: 4, color: t.textSecondary }}>
         {label}
+        {required ? <T accessibilityElementsHidden importantForAccessibility="no" style={{ color: t.statusText.critical }}> *</T> : null}
       </T>
       <View style={{ justifyContent: "center" }}>
         {icon ? (

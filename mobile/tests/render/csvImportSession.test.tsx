@@ -43,7 +43,7 @@ const Stack = createNavigatorFactory(routeNavigator(StackRouter, "records"))();
 const Tabs = createNavigatorFactory(routeNavigator(TabRouter, "tab"))();
 const RecordsList = () => <Text>Records list</Text>;
 const Home = () => <Text>Home screen</Text>;
-// No initialRouteName, as in App.tsx: a cold "+" > Import builds the stack as [ImportCsv].
+// No initialRouteName, as in App.tsx; openInTab's initial: false keeps the list under a cold "+" > Import.
 const Records = () => <Stack.Navigator>
   <Stack.Screen name="RecordsList" component={RecordsList} />
   <Stack.Screen name="ImportCsv" component={ImportCsvScreen} />
@@ -75,9 +75,9 @@ async function app(start: Start) {
   if (start === "Records visited first") { await go(CommonActions.navigate("Records")); await go(CommonActions.navigate("Home")); }
   return {
     q, nav, shown,
-    openImport: () => go(CommonActions.navigate("Records", { screen: "ImportCsv" })),
+    openImport: () => go(CommonActions.navigate("Records", { screen: "ImportCsv", initial: false })),
     openHome: () => go(CommonActions.navigate("Home")),
-    openRecordsList: () => go(CommonActions.navigate("Records", { screen: "RecordsList" })),
+    openRecordsList: () => go(CommonActions.navigate("Records", { screen: "RecordsList", initial: false })),
   };
 }
 
@@ -189,8 +189,8 @@ describe.each<Start>(["cold start", "Records visited first"])("CSV import sessio
     expect(shown().getByText(/Imported 3 of 3 rows/)).toBeTruthy();
     expect(remove).not.toHaveBeenCalled();
     await fireEvent.press(shown().getByRole("button", { name: "Done" }));
-    // Done goes back: to the list when one is underneath, otherwise out of Records to Home.
-    expect(shown().getByText(start === "cold start" ? "Home screen" : "Records list")).toBeTruthy();
+    // Done goes back to the list, which openInTab keeps underneath even on a cold start.
+    expect(shown().getByText("Records list")).toBeTruthy();
     expect(q.queryAllByText("Import complete").length, "mounted anywhere: Import complete").toBe(0);
     expect(routeNames(nav)).toEqual(["RecordsList"]);
   });
@@ -216,7 +216,7 @@ describe.each<Start>(["cold start", "Records visited first"])("CSV import sessio
     await stageFile(shown);
     await openRecordsList();
     expect(shown().getByText("Records list")).toBeTruthy();
-    expect(routeNames(nav)).toEqual(start === "cold start" ? ["ImportCsv", "RecordsList"] : ["RecordsList", "ImportCsv", "RecordsList"]);
+    expect(routeNames(nav)).toEqual(["RecordsList", "ImportCsv", "RecordsList"]);
     expect(remove).not.toHaveBeenCalled();
   });
 });

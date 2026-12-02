@@ -1,9 +1,7 @@
-import { CONTENT_WIDTH, ContentScrollView } from "../components/ContentScrollView";
-import { RisingSheet } from "../components/RisingSheet";
+import { ContentScrollView } from "../components/ContentScrollView";
+import { InfoSheet } from "../components/InfoSheet";
 import { useEffect, useRef, useState } from "react";
-import { type ScrollViewInstance, Alert as RNAlert, Modal, Pressable, StyleSheet, View } from "react-native";
-import { useReducedMotion } from "../lib/useReducedMotion";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { type ScrollViewInstance, Alert as RNAlert, Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Disclosure, ErrorNote, Field, Money, Screen, T } from "../components/ui";
 import { DateField } from "../components/DateField";
@@ -65,6 +63,7 @@ import type {
 } from "../lib/types";
 import type { InsightsScreenProps } from "../navigation/types";
 import { Reveal } from "../components/Reveal";
+import { openInTab } from "../navigation/openInTab";
 
 // ---------------------------------------------------------------- Recovery target
 
@@ -157,6 +156,9 @@ function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarg
   const daysApproximated = isCurrentMonthView
     ? data?.remainingOperatingDaysIsApproximated
     : period?.operatingDaysIsApproximated;
+  const asOf = data?.asOfDate
+    ? `As of ${new Date(data.asOfDate).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}${data.timezone ? ` · ${data.timezone} time` : ""}`
+    : null;
 
   return (
     <Screen safeTop>
@@ -343,7 +345,7 @@ function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarg
               <>
                 {planState.loading && planState.data === null ? <SkeletonCard style={{ height: 96 }} /> : null}
                 <ConnectionNotice notice={planNotice} onRetry={() => void planState.load()} busy={planState.refreshing} />
-                {plan ? <FreshnessStatus at={planState.lastUpdatedAt} now={Date.now()} refreshing={planState.refreshing} /> : null}
+                {plan ? <FreshnessStatus refreshing={planState.refreshing} /> : null}
                 {plan ? (
                   <SavedPlanCard
                     businessProfileId={selected.id}
@@ -403,19 +405,23 @@ function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarg
       {/* Outside the ScrollView so it stays put while the page moves under it. */}
       <AskFinSightFab onPress={() => setAskOpen(true)} />
 
-      {/*
-        "Sales Coverage Target" is the explanatory name; "Recovery target"
-        stays as the nav label. The definition used to sit, cut to two lines,
-        above the first status; it is one tap away now, whole, so the figures
-        are still never more than a tap from "this is a planning guide".
-      */}
-      <RecoveryAboutSheet
-        visible={showDefinition}
-        onClose={() => setShowDefinition(false)}
-        asOf={data?.asOfDate
-          ? `As of ${new Date(data.asOfDate).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })}${data.timezone ? ` · ${data.timezone} time` : ""}`
-          : null}
-      />
+      {/* The required definition, one tap from the title and so before the first status. */}
+      <InfoSheet visible={showDefinition} onClose={() => setShowDefinition(false)} title="About this target">
+        {ABOUT_POINTS.map((point) => (
+          <View key={point.title} style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start" }}>
+            <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+              <Ionicons name={point.icon} size={18} color={t.textMuted} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodySm, color: t.textPrimary }}>{point.title}</T>
+              <T style={{ fontSize: typeScale.label, lineHeight: 19, color: t.textSecondary }}>{point.body}</T>
+            </View>
+          </View>
+        ))}
+        {asOf ? (
+          <T variant="caption" style={{ paddingTop: space.sm, borderTopWidth: 1, borderTopColor: t.border }}>{asOf}</T>
+        ) : null}
+      </InfoSheet>
 
       <AskFinSight visible={askOpen} onClose={() => setAskOpen(false)} module="Recovery Target" />
 
@@ -498,7 +504,7 @@ function RecoveryPrimaryAction({
 }) {
   if (!status) return null;
 
-  const goToRecords = () => navigation.navigate("Records", { screen: "RecordsList", params: { type: "sales" } });
+  const goToRecords = () => openInTab(navigation, "Records", "RecordsList", { type: "sales" });
 
   switch (status) {
     case "needs_setup":
@@ -507,7 +513,7 @@ function RecoveryPrimaryAction({
           title="Complete setup"
           variant="primary"
           onPress={() =>
-            navigation.navigate("More", { screen: "BusinessProfileForm", params: { profile: businessProfile ?? undefined } })
+            openInTab(navigation, "More", "BusinessProfileForm", { profile: businessProfile ?? undefined })
           }
         />
       );
@@ -521,7 +527,7 @@ function RecoveryPrimaryAction({
         <Button
           title="Record today's sales"
           variant="primary"
-          onPress={() => navigation.navigate("Records", { screen: "AddSales" })}
+          onPress={() => openInTab(navigation, "Records", "AddSales")}
         />
       );
     case "behind":
@@ -1014,48 +1020,3 @@ const ABOUT_POINTS: { icon: keyof typeof Ionicons.glyphMap; title: string; body:
   },
 ];
 
-/** The Sales Coverage Target explained in three short parts, with the as-of date and time zone. */
-function RecoveryAboutSheet({ visible, onClose, asOf }: { visible: boolean; onClose: () => void; asOf: string | null }) {
-  const t = useTheme();
-  const insets = useSafeAreaInsets();
-  const reducedMotion = useReducedMotion();
-  return (
-    <Modal visible={visible} transparent animationType={reducedMotion ? "none" : "fade"} statusBarTranslucent onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: t.scrim, justifyContent: "flex-end", paddingTop: insets.top + space.md }}>
-        <RisingSheet>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} />
-          <ContentScrollView
-            accessibilityViewIsModal
-            onStartShouldSetResponder={() => true}
-            style={{ maxHeight: "90%", flexGrow: 0, width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center", backgroundColor: t.surfaceRaised, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl }}
-            contentContainerStyle={{
-              backgroundColor: t.surfaceRaised,
-              paddingTop: space.md,
-              paddingHorizontal: space.lg,
-              paddingBottom: insets.bottom + space.lg,
-              gap: space.md,
-            }}
-          >
-            <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: t.borderStrong }} />
-            <T variant="title" accessibilityRole="header">About this target</T>
-            {ABOUT_POINTS.map((point) => (
-              <View key={point.title} style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start" }}>
-                <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
-                  <Ionicons name={point.icon} size={18} color={t.textMuted} />
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodySm, color: t.textPrimary }}>{point.title}</T>
-                  <T style={{ fontSize: typeScale.label, lineHeight: 19, color: t.textSecondary }}>{point.body}</T>
-                </View>
-              </View>
-            ))}
-            {asOf ? (
-              <T variant="caption" style={{ paddingTop: space.sm, borderTopWidth: 1, borderTopColor: t.border }}>{asOf}</T>
-            ) : null}
-            <Button title="Got it" variant="brand" onPress={onClose} />
-          </ContentScrollView>
-        </RisingSheet>
-      </View>
-    </Modal>
-  );
-}

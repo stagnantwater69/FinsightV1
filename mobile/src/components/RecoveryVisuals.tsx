@@ -115,7 +115,7 @@ export function RecoveryCoachCard({ data, period, isCurrentMonth, header }: {
   const coverageData = [periodCoverageDatum(period)];
   const coverageSelection = useChartSelection(coverageData);
   return (
-    <TealPanel style={{ borderRadius: radius.xl }}>
+    <TealPanel>
       {header}
       <View style={{ gap: space.xs }}>
         {/* The label and the status share a line; they wrap only when large text needs it. */}
@@ -129,36 +129,34 @@ export function RecoveryCoachCard({ data, period, isCurrentMonth, header }: {
       {noSales ? <T style={{ color: HERO_MUTED, fontSize: typeScale.bodySm }}>{`Add a sale to start tracking.${latestSale ? ` Your latest sale was ${latestSale}.` : ""}`}</T> : null}
       {targetReady ? (
         <>
-          <View style={{ gap: space.sm }}>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: space.sm }}>
-              <T style={{ color: HERO_INK, fontFamily: font.sansSemibold, fontSize: typeScale.bodySm }}>{`${checkpointPercentText(period.coveragePercent)}% reached`}</T>
-              <T style={{ color: HERO_MUTED, fontSize: typeScale.bodySm }}>{formatMoney(period.target)}</T>
-            </View>
+          <View style={{ gap: space.xs }}>
+            {/* The target figure is already in the line above, so the bar only says how far along it is. */}
+            <T style={{ color: HERO_INK, fontFamily: font.sansSemibold, fontSize: typeScale.bodySm }}>{`${checkpointPercentText(period.coveragePercent)}% reached`}</T>
             <ChartPlotPressArea selection={coverageSelection} count={1} chartLabel="Costs paid by sales">
-            <View accessible accessibilityRole="progressbar" accessibilityLabel={`Costs paid by sales: ${formatMoney(period.sales)} recorded against ${formatMoney(period.target)} target${expectedPercent === null ? "" : `. Today's pace: ${formatMoney(period.expectedSalesToDate)}`}`} accessibilityValue={{ min: 0, max: 100, now: period.coveragePercent >= 100 ? 100 : Math.min(99, Math.round(filled)) }} style={{ gap: space.sm }}>
-              <View style={{ height: 12, borderRadius: radius.sm, backgroundColor: HERO.washStrong }}>
-                <GrowFill percent={filled} style={{ height: 12, borderRadius: radius.sm, backgroundColor: HERO.inFill }} />
-                {expectedPercent !== null ? <View style={{ position: "absolute", left: `${expectedPercent}%`, top: -5, bottom: -5, width: 3, marginLeft: -1.5, borderRadius: 2, backgroundColor: HERO_AMBER }} /> : null}
+            <View accessible accessibilityRole="progressbar" accessibilityLabel={`Costs paid by sales: ${formatMoney(period.sales)} recorded against ${formatMoney(period.target)} target${expectedPercent === null ? "" : `. Today's pace: ${formatMoney(period.expectedSalesToDate)}`}`} accessibilityValue={{ min: 0, max: 100, now: period.coveragePercent >= 100 ? 100 : Math.min(99, Math.round(filled)) }} style={{ gap: space.xs }}>
+              <View style={{ height: 8, borderRadius: radius.full, backgroundColor: HERO.washStrong }}>
+                <GrowFill percent={filled} style={{ height: 8, borderRadius: radius.full, backgroundColor: HERO.inFill }} />
+                {expectedPercent !== null ? <View style={{ position: "absolute", left: `${expectedPercent}%`, top: -4, bottom: -4, width: 3, marginLeft: -1.5, borderRadius: 2, backgroundColor: HERO_AMBER }} /> : null}
               </View>
               {expectedPercent !== null ? <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}><View style={{ width: 3, height: 12, backgroundColor: HERO_AMBER }} /><T style={{ color: HERO_AMBER, fontSize: typeScale.caption }}>Today's pace · {formatMoney(period.expectedSalesToDate)}</T></View> : null}
             </View>
             </ChartPlotPressArea>
           </View>
           <ChartValueReadout data={coverageData} selection={coverageSelection} chartLabel="Costs paid by sales" explore={false} />
-          <View style={{ borderTopWidth: 1, borderTopColor: HERO.hairline, paddingTop: space.md, flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
-            <View style={{ flex: 1, minWidth: 120, gap: space.xs }}>
+          <View style={{ height: 1, backgroundColor: HERO.hairline }} />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
+            <View style={{ flex: 1, minWidth: 120, gap: 2 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}><Ionicons name="arrow-up" size={18} color={HERO_AMBER} /><T style={{ color: HERO_MUTED, fontSize: typeScale.caption }}>{period.isComplete ? "Period result" : "Still to sell"}</T></View>
               <T style={{ color: HERO_INK, fontFamily: font.monoSemibold, fontSize: typeScale.title, fontVariant: ["tabular-nums"] }}>{formatMoney(period.isComplete ? Math.abs(period.sales - period.target) : Math.max(0, period.remainingTarget))}</T>
               {period.isComplete ? <T style={{ color: HERO_MUTED, fontSize: typeScale.caption }}>{period.sales >= period.target ? "above target" : "short of target"}</T> : null}
             </View>
-            <View style={{ flex: 1, minWidth: 120, gap: space.xs }}>
+            <View style={{ flex: 1, minWidth: 120, gap: 2 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}><Ionicons name="calendar-outline" size={18} color={HERO_INK} /><T style={{ color: HERO_MUTED, fontSize: typeScale.caption }}>{period.isComplete ? "Selected period" : "Time remaining"}</T></View>
               <T style={{ color: HERO_INK, fontFamily: font.sansSemibold, fontSize: typeScale.bodyLg }}>{period.isComplete ? recoveryPeriodLabel(period) : `${formatOperatingDays(period.remainingOperatingDays, period.operatingDaysIsApproximated)} operating days`}</T>
             </View>
           </View>
         </>
       ) : null}
-      <T style={{ color: HERO_MUTED, fontSize: typeScale.caption }}>Based on your recorded sales</T>
     </TealPanel>
   );
 }

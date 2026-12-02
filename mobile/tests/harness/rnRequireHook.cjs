@@ -99,6 +99,7 @@ const MODULE_REDIRECTS = new Map(
 
     // Expo + third-party native modules the screens under test import.
     'expo-haptics': harnessStub('expo-haptics.js'),
+    'expo-clipboard': harnessStub('expo-clipboard.js'),
     'expo-secure-store': harnessStub('expo-secure-store.js'),
     'expo-constants': harnessStub('expo-constants.js'),
     'expo-linking': harnessStub('expo-linking.js'),

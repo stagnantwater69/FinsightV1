@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, ErrorNote, Money, T } from "./ui";
@@ -8,6 +8,7 @@ import { api } from "../lib/api";
 import * as haptics from "../lib/haptics";
 import { basisSentence, CHAT_PAGE_TARGETS, inlineRuns, parseChatBlocks, recordPath } from "../lib/chatLinks";
 import { formatMoney } from "../lib/money";
+import { copyText, plainReply } from "../lib/clipboard";
 import { formatDueDate } from "../lib/recurringAgenda";
 import { useTheme } from "../context/ThemeContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
@@ -15,6 +16,7 @@ import { font, radius, space, typeScale } from "../theme/tokens";
 import { cardSurface } from "../theme/card";
 import type { ChatAction, ChatAnswerMetadata, ChatAnswerTable, RecordItem } from "../lib/types";
 import { navigateToTabScreen, type TabNavigation } from "../navigation/types";
+import { openInTab } from "../navigation/openInTab";
 
 /**
  * Fin's reply text, in the small Markdown slice it writes. Rendered as nested
@@ -22,23 +24,43 @@ import { navigateToTabScreen, type TabNavigation } from "../navigation/types";
  * anything but text. Selectable, so a long press copies an answer with the
  * platform's own menu.
  */
-export function ChatMarkdown({ text, color }: { text: string; color: string }) {
+export function ChatMarkdown({ text, color, selectable = true, fadeChars = 0 }: {
+  text: string;
+  color: string;
+  selectable?: boolean;
+  /** While an answer reveals: the newest characters, drawn lighter until the next words arrive. */
+  fadeChars?: number;
+}) {
   const t = useTheme();
-  const base = { color, fontSize: typeScale.body, lineHeight: 24 } as const;
+  const base = { color, fontSize: typeScale.bodySm, lineHeight: 21 } as const;
+  const blocks = parseChatBlocks(text);
+  const total = fadeChars > 0
+    ? blocks.flatMap((block) => (block.kind === "p" ? block.lines : block.items)).reduce((sum, line) => sum + inlineRuns(line).reduce((n, run) => n + run.text.length, 0), 0)
+    : 0;
+  const fadeFrom = fadeChars > 0 ? total - fadeChars : Infinity;
+  // Characters are counted in render order, so the lighter tail lands on the last words drawn.
+  let offset = 0;
+  const edge = (part: string, key: number) => {
+    const start = offset;
+    offset += part.length;
+    if (start + part.length <= fadeFrom) return part;
+    const cut = Math.max(0, fadeFrom - start);
+    return <Text key={key}>{part.slice(0, cut)}<Text style={{ color: t.textMuted }}>{part.slice(cut)}</Text></Text>;
+  };
   const runs = (line: string) =>
     inlineRuns(line).map((run, i) => (
       <Text key={i} style={run.bold ? { fontFamily: font.sansSemibold, color: t.textPrimary } : undefined}>
         {run.text.split(/((?:₱|PHP\s*)[+-]?\d[\d,]*(?:\.\d+)?)/g).map((part, j) =>
-          /^(?:₱|PHP)/.test(part) ? <Text key={j} style={{ fontFamily: font.monoMedium, color: t.textPrimary }}>{part}</Text> : part,
+          /^(?:₱|PHP)/.test(part) ? <Text key={j} style={{ fontFamily: font.monoMedium, color: t.textPrimary }}>{edge(part, j)}</Text> : edge(part, j),
         )}
       </Text>
     ));
 
   return (
-    <View style={{ gap: space.lg }}>
-      {parseChatBlocks(text).map((block, i) =>
+    <View style={{ gap: space.md }}>
+      {blocks.map((block, i) =>
         block.kind === "p" ? (
-          <T key={i} selectable style={i === 0 && block.lines.length === 1 && inlineRuns(block.lines[0]!).every((run) => run.bold) ? [base, { fontSize: typeScale.title, lineHeight: 25, color: t.textPrimary }] : base}>
+          <T key={i} selectable={selectable} style={i === 0 && block.lines.length === 1 && inlineRuns(block.lines[0]!).every((run) => run.bold) ? [base, { fontSize: typeScale.body, lineHeight: 22, color: t.textPrimary }] : base}>
             {block.lines.map((line, j) => (
               <Text key={j}>
                 {j > 0 ? "\n" : null}
@@ -51,7 +73,7 @@ export function ChatMarkdown({ text, color }: { text: string; color: string }) {
             {block.items.map((item, j) => (
               <View key={j} style={{ flexDirection: "row", gap: space.sm }}>
                 <T style={base}>{block.kind === "ul" ? "•" : `${j + 1}.`}</T>
-                <T selectable style={[base, { flex: 1 }]}>{runs(item)}</T>
+                <T selectable={selectable} style={[base, { flex: 1 }]}>{runs(item)}</T>
               </View>
             ))}
           </View>
@@ -74,15 +96,11 @@ export function ChatMarkdown({ text, color }: { text: string; color: string }) {
 export function ChatReplyExtras({
   metadata,
   latest,
-  feedback,
-  onRate,
   onLeave,
   scopeKey = "",
 }: {
   metadata: ChatAnswerMetadata;
   latest: boolean;
-  feedback: "up" | "down" | null;
-  onRate: (feedback: "up" | "down" | null) => void;
   /** Closes the sheet before the app moves to another screen under it. */
   onLeave: () => void;
   scopeKey?: string;
@@ -123,7 +141,7 @@ export function ChatReplyExtras({
       const record = await api.get<RecordItem>(recordPath(recordType, id));
       if (!mounted.current || currentScope.current.generation !== forScope) return;
       onLeave();
-      navigation.navigate("Records", { screen: "EditRecord", params: { record } });
+      openInTab(navigation, "Records", "EditRecord", { record });
     } catch {
       if (mounted.current && currentScope.current.generation === forScope) setLinkError("That record couldn't be opened. It may have been deleted.");
     } finally {
@@ -211,15 +229,12 @@ export function ChatReplyExtras({
           onOpenRecords={(action) => {
             haptics.tapped();
             onLeave();
-            navigation.navigate("Records", {
-              screen: "RecordsList",
-              params: {
-                type: action.recordType,
-                dateFrom: action.dateFrom,
-                dateTo: action.dateTo,
-                ...(action.categoryId !== undefined ? { categoryId: action.categoryId } : {}),
-                ...(action.keyword ? { keyword: action.keyword } : {}),
-              },
+            openInTab(navigation, "Records", "RecordsList", {
+              type: action.recordType,
+              dateFrom: action.dateFrom,
+              dateTo: action.dateTo,
+              ...(action.categoryId !== undefined ? { categoryId: action.categoryId } : {}),
+              ...(action.keyword ? { keyword: action.keyword } : {}),
             });
           }}
           onPrefill={(recordType, description, amount) =>
@@ -230,41 +245,76 @@ export function ChatReplyExtras({
         />
       ) : null}
 
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
-        <T variant="caption" style={{ flex: 1 }}>Was this helpful?</T>
-        {(["up", "down"] as const).map((value) => {
-          const active = feedback === value;
-          return (
-            <Pressable
-              key={value}
-              onPress={() => {
-                haptics.tapped();
-                onRate(active ? null : value);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={value === "up" ? "Helpful" : "Not helpful"}
-              accessibilityState={{ selected: active }}
-              style={({ pressed }) => ({
-                minWidth: TAP_FLOOR,
-                minHeight: TAP_FLOOR,
-                alignItems: "center",
-                justifyContent: "center",
-                transform: [{ scale: pressed ? 0.88 : 1 }],
-              })}
-            >
-              <Ionicons
-                name={value === "up" ? (active ? "thumbs-up" : "thumbs-up-outline") : active ? "thumbs-down" : "thumbs-down-outline"}
-                size={18}
-                color={active ? t.brandText : ink[600]}
-              />
-            </Pressable>
-          );
-        })}
-      </View>
     </View>
   );
 }
 
+
+/**
+ * The row under every reply: copy, rate, try another answer, and the
+ * `‹ 2 / 3 ›` switcher when the latest question has more than one answer.
+ * Icons only, like the chat apps owners already use; each one is named for a
+ * screen reader.
+ */
+export function ReplyActions({ text, feedback, onRate, onRegenerate, atCap = false, version }: {
+  text: string;
+  feedback: "up" | "down" | null;
+  onRate: (feedback: "up" | "down" | null) => void;
+  /** Only on the newest reply, while nothing is being written. */
+  onRegenerate?: () => void;
+  /** This question already has the most answers the server keeps. */
+  atCap?: boolean;
+  /** Present only when the shown answer has siblings to switch between. */
+  version?: { index: number; count: number; onPrevious: () => void; onNext: () => void };
+}) {
+  const t = useTheme();
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (copy === "idle") return;
+    const timer = setTimeout(() => setCopy("idle"), 1600);
+    return () => clearTimeout(timer);
+  }, [copy]);
+  const icon = (name: React.ComponentProps<typeof Ionicons>["name"], label: string, onPress: () => void, selected?: boolean, disabled = false, feel = haptics.tapped) => (
+    <Pressable
+      key={label}
+      onPress={() => {
+        feel();
+        onPress();
+      }}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={selected === undefined ? { disabled } : { selected, disabled }}
+      style={({ pressed }) => ({ minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.35 : pressed ? 0.6 : 1 })}
+    >
+      <Ionicons name={name} size={18} color={selected ? t.brandText : t.textMuted} />
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", marginLeft: -space.md }}>
+      {version ? (
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          {icon("chevron-back", "Previous answer", version.onPrevious, undefined, version.index <= 1)}
+          <T variant="label" accessibilityLabel={`Answer ${version.index} of ${version.count}`} style={{ color: t.textSecondary, fontFamily: font.sansMedium, minWidth: space.xxl, textAlign: "center" }}>
+            {version.index} / {version.count}
+          </T>
+          {icon("chevron-forward", "Next answer", version.onNext, undefined, version.index >= version.count)}
+        </View>
+      ) : null}
+      {icon(copy === "copied" ? "checkmark" : "copy-outline", copy === "copied" ? "Copied" : "Copy answer", () => {
+        void copyText(plainReply(text)).then((ok) => {
+          setCopy(ok ? "copied" : "failed");
+          AccessibilityInfo.announceForAccessibility(ok ? "Answer copied" : "Couldn't copy the answer");
+        });
+      })}
+      {icon(feedback === "up" ? "thumbs-up" : "thumbs-up-outline", "Helpful", () => onRate(feedback === "up" ? null : "up"), feedback === "up")}
+      {icon(feedback === "down" ? "thumbs-down" : "thumbs-down-outline", "Not helpful", () => onRate(feedback === "down" ? null : "down"), feedback === "down")}
+      {onRegenerate && !atCap ? icon("refresh", "Try another answer", onRegenerate, undefined, false, haptics.pressed) : null}
+      {atCap ? <T variant="caption" style={{ marginLeft: space.xs }}>Up to 5 answers per question</T> : null}
+      {copy === "failed" ? <T variant="caption" style={{ marginLeft: space.xs }}>Couldn't copy</T> : null}
+    </View>
+  );
+}
 
 /** The server's ranked list: one row per month/week/category, a bar each, and the total. */
 function AnswerTableView({ table }: { table: ChatAnswerTable }) {

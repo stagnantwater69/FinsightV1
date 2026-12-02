@@ -12,6 +12,7 @@ import { useTourOptional } from "../context/TourContext";
 import { setGreetingPaused, useGreetingPaused } from "../lib/greetingMotion";
 import { space, typeScale } from "../theme/tokens";
 import type { MoreScreenProps } from "../navigation/types";
+import { openInTab } from "../navigation/openInTab";
 
 /** Appearance is device-local; account switches save immediately. */
 export function SettingsScreen({ navigation }: MoreScreenProps<"Settings">) {
@@ -129,7 +130,7 @@ export function SettingsScreen({ navigation }: MoreScreenProps<"Settings">) {
                 onPress={() => {
                   // The tour targets Home and the tab bar; focus Home after re-arming it.
                   tour.restart();
-                  navigation.navigate("Dashboard", { screen: "DashboardHome" });
+                  openInTab(navigation, "Dashboard", "DashboardHome");
                 }}
               />
             </>

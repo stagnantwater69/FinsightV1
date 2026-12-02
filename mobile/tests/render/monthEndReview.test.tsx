@@ -234,7 +234,7 @@ describe('MonthEndReviewScreen — reviewable', () => {
 
     const queries = await renderScreen();
     expect(await queries.findByText('Costs paid by sales')).toBeTruthy();
-    expect(queries.getByText('Updated just now')).toBeTruthy();
+    expect(queries.queryByText(/^Updated /)).toBeNull();
 
     failRefresh = true;
     invalidateServerState({ pathPrefixes: ['/insights/recovery/month-end-review'] });
@@ -354,6 +354,7 @@ describe('MonthEndReviewScreen — reviewable', () => {
     const editLink = await queries.findByText('Edit business profile');
     fireEvent.press(editLink);
     expect(navigate).toHaveBeenCalledWith('More', {
+      initial: false,
       screen: 'BusinessProfileForm',
       params: { profile: fixtures.businessProfile },
     });
