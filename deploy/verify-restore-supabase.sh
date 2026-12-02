@@ -52,7 +52,8 @@ done
 echo "  pass: 13 URLs"
 
 docker run -d --name "$DB" -e POSTGRES_PASSWORD=bootstrap "$PG_IMAGE" >/dev/null
-for _ in $(seq 1 60); do psql_db postgres -c 'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
+# Over TCP: the image's setup server listens only on the socket and then shuts down.
+for _ in $(seq 1 60); do docker exec "$DB" pg_isready -q -h 127.0.0.1 -U postgres 2> /dev/null && break; sleep 1; done
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$DB")
 psql_db postgres <<SQL
 ALTER ROLE postgres PASSWORD '$SECRET';

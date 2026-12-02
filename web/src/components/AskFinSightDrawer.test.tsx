@@ -8,6 +8,7 @@ import { AskFinSightDrawer } from "./AskFinSightDrawer";
 import { useAskFinSight } from "./AskFinSightButton";
 import { ToastProvider } from "./Toast";
 import type { ChatMessage, Conversation, InteractionModule, ReductionOpportunity } from "../lib/types";
+import { stubReducedMotion } from "../test/reducedMotion";
 
 /**
  * WHAT THIS FILE GUARDS.
@@ -95,6 +96,8 @@ const DETAIL: Record<number, ChatMessage[]> = {
 };
 
 beforeEach(() => {
+  // These tests read settled answers; the word-by-word reveal has its own tests in AskFinSightVersions.test.tsx.
+  stubReducedMotion(true);
   get.mockReset();
   post.mockReset();
   patch.mockReset();

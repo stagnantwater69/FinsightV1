@@ -23,15 +23,15 @@ vi.mock('../../src/lib/api', () => ({
 }));
 vi.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate }) }));
 vi.mock('../../src/context/BusinessProfileContext', () => ({ useBusinessProfiles: () => ({ selected }) }));
-const { ChatReplyExtras, ChatMarkdown } = await import('../../src/components/ChatReply');
+const { ChatReplyExtras, ChatMarkdown, ReplyActions } = await import('../../src/components/ChatReply');
 
 const reviewAction: ChatAction = {
   kind: 'review-finding', findingId: 51, label: 'Mark expected', status: 'DISMISSED', feedback: 'EXPECTED_TRANSACTION',
 };
 const record = { id: 41, type: 'expense', businessProfileId: 1, amount: 6800.25, date: '2026-10-12' } as RecordItem;
 function tree(metadata: ChatAnswerMetadata = chatMetadata, latest = true, feedback: 'up' | 'down' | null = null) {
-  return <ThemeProvider initialMode="light"><ChatReplyExtras metadata={metadata} latest={latest} feedback={feedback}
-    scopeKey={`${selected?.id ?? 'none'}:17`} onRate={onRate} onLeave={onLeave} /></ThemeProvider>;
+  return <ThemeProvider initialMode="light"><ChatReplyExtras metadata={metadata} latest={latest}
+    scopeKey={`${selected?.id ?? 'none'}:17`} onLeave={onLeave} /><ReplyActions text="Answer" feedback={feedback} onRate={onRate} /></ThemeProvider>;
 }
 
 function pressHandler(node: ReturnType<Awaited<ReturnType<typeof render>>['getByRole']>): () => void {
@@ -80,7 +80,7 @@ describe('chat reply record references and actions', () => {
     expect(onLeave).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
     await act(async () => { pending.resolve(record); await pending.promise; });
-    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('Records', { screen: 'EditRecord', params: { record } }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('Records', { initial: false, screen: 'EditRecord', params: { record } }));
     expect(onLeave).toHaveBeenCalledTimes(1);
   });
 
@@ -91,7 +91,7 @@ describe('chat reply record references and actions', () => {
     expect(apiPatch).not.toHaveBeenCalled();
     await fireEvent.press(queries.getByRole('link', { name: /Open Expense Insights/ }));
     expect(onLeave).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('Insights', { screen: 'ExpenseBehavior' });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('Insights', { initial: false, screen: 'ExpenseBehavior' });
   });
 
   it('withholds actions from old replies while keeping their evidence and feedback', async () => {
@@ -130,7 +130,7 @@ describe('chat reply record references and actions', () => {
     const queries = await render(tree({ ...chatMetadata, actions: [action] }));
     await fireEvent.press(queries.getByRole('button', { name: 'Add this' }));
     expect(onLeave).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('Records', { screen, params: { prefill } });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('Records', { initial: false, screen, params: { prefill } });
     expect(apiPatch).not.toHaveBeenCalled();
     expect(apiPost).not.toHaveBeenCalled();
   });
@@ -208,7 +208,7 @@ describe('chat reply record references and actions', () => {
     expect(onLeave).not.toHaveBeenCalled();
     const newRecord = { ...record, id: 43, businessProfileId: 2 };
     await act(async () => { newRequest.resolve(newRecord); await newRequest.promise; });
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('Records', { screen: 'EditRecord', params: { record: newRecord } });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('Records', { initial: false, screen: 'EditRecord', params: { record: newRecord } });
   });
 
   it('ignores malformed record, page and action identities without issuing requests', async () => {
@@ -275,6 +275,7 @@ describe('chat reply ranked table, basis and records button', () => {
     pressHandler(queries.getByRole('button', { name: 'Open March 2025 expenses' }))();
     expect(onLeave).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith('Records', {
+      initial: false,
       screen: 'RecordsList',
       params: { type: 'expense', dateFrom: '2025-03-01', dateTo: '2025-03-31' },
     });

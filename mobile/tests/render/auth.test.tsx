@@ -306,8 +306,8 @@ describe('Register — the success panel', () => {
   it('includes trimmed optional contact details in registration, phone as digits only', async () => {
     const queries = await renderRegister();
     await fill(queries);
-    await fireEvent.changeText(queries.getByLabelText('Middle name (optional)'), '  Santos  ');
-    await fireEvent.changeText(queries.getByLabelText('Phone number (optional)'), '  +639171234567  ');
+    await fireEvent.changeText(queries.getByLabelText('Middle name'), '  Santos  ');
+    await fireEvent.changeText(queries.getByLabelText('Phone number'), '  +639171234567  ');
     registerUser.mockResolvedValueOnce({ message: 'We sent a confirmation link.' });
     await fireEvent.press(queries.getByRole('button', { name: 'Create account' }));
     expect(registerUser).toHaveBeenCalledWith(expect.objectContaining({
@@ -318,8 +318,8 @@ describe('Register — the success panel', () => {
   it.each(['', '   '])('leaves optional details unset for blank input %j', async (blank) => {
     const queries = await renderRegister();
     await fill(queries);
-    await fireEvent.changeText(queries.getByLabelText('Middle name (optional)'), blank);
-    await fireEvent.changeText(queries.getByLabelText('Phone number (optional)'), blank);
+    await fireEvent.changeText(queries.getByLabelText('Middle name'), blank);
+    await fireEvent.changeText(queries.getByLabelText('Phone number'), blank);
     registerUser.mockResolvedValueOnce({ message: 'We sent a confirmation link.' });
     await fireEvent.press(queries.getByRole('button', { name: 'Create account' }));
     expect(registerUser).toHaveBeenCalledTimes(1);
@@ -335,13 +335,13 @@ describe('Register — the success panel', () => {
     }));
     await fireEvent.press(queries.getByRole('button', { name: 'Create account' }));
     await fireEvent.changeText(
-      queries.getByLabelText('Middle name (optional), Check your middle name.'), 'Santos',
+      queries.getByLabelText('Middle name, Check your middle name.'), 'Santos',
     );
     await fireEvent.changeText(
-      queries.getByLabelText('Phone number (optional), Check your phone number.'), '+639171234567',
+      queries.getByLabelText('Phone number, Check your phone number.'), '+639171234567',
     );
-    expect(queries.getByLabelText('Middle name (optional)')).toBeTruthy();
-    expect(queries.getByLabelText('Phone number (optional)')).toBeTruthy();
+    expect(queries.getByLabelText('Middle name')).toBeTruthy();
+    expect(queries.getByLabelText('Phone number')).toBeTruthy();
     expect(queries.queryByText('Check your middle name.')).toBeNull();
     expect(queries.queryByText('Check your phone number.')).toBeNull();
   });
@@ -349,11 +349,11 @@ describe('Register — the success panel', () => {
   it('rejects optional details beyond the existing length limits before registration', async () => {
     const queries = await renderRegister();
     await fill(queries);
-    await fireEvent.changeText(queries.getByLabelText('Middle name (optional)'), 'a'.repeat(MAX_NAME_LENGTH + 1));
-    await fireEvent.changeText(queries.getByLabelText('Phone number (optional)'), '1'.repeat(MAX_PHONE_LENGTH + 1));
+    await fireEvent.changeText(queries.getByLabelText('Middle name'), 'a'.repeat(MAX_NAME_LENGTH + 1));
+    await fireEvent.changeText(queries.getByLabelText('Phone number'), '1'.repeat(MAX_PHONE_LENGTH + 1));
     await fireEvent.press(queries.getByRole('button', { name: 'Create account' }));
-    expect(queries.getByLabelText(`Middle name (optional), Keep this under ${MAX_NAME_LENGTH} characters.`)).toBeTruthy();
-    expect(queries.getByLabelText(`Phone number (optional), Keep this under ${MAX_PHONE_LENGTH} characters.`)).toBeTruthy();
+    expect(queries.getByLabelText(`Middle name, Keep this under ${MAX_NAME_LENGTH} characters.`)).toBeTruthy();
+    expect(queries.getByLabelText(`Phone number, Keep this under ${MAX_PHONE_LENGTH} characters.`)).toBeTruthy();
     expect(registerUser).not.toHaveBeenCalled();
   });
 

@@ -263,6 +263,9 @@ describe('OperatingScheduleScreen — holiday and closure overrides', () => {
   });
 
   it('saves a special opening with a trimmed reason and resets the successful form', async () => {
+    // The saved date only lists while it sits inside the default current-and-next-month range.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-15T04:00:00.000Z'));
     const queries = await renderScreen();
     await fireEvent.press(await queries.findByRole('button', { name: 'Add special date' }));
     expect(queries.getByRole('button', { name: 'This date is, Closed' }).props.accessibilityState.selected).toBe(true);

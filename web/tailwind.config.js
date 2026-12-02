@@ -372,6 +372,17 @@ export default {
           "0%, 100%": { transform: "scale(1)", opacity: "1" },
           "50%": { transform: "scale(1.12)", opacity: "0.85" },
         },
+        // Ask FinSight's thinking dots: each rises and brightens in turn
+        // (staggered by animation-delay), mirroring mobile's ledger dots.
+        "dot-rise": {
+          "0%, 60%, 100%": { transform: "translateY(0)", opacity: "0.45" },
+          "30%": { transform: "translateY(-4px)", opacity: "1" },
+        },
+        // A plain crossfade, for swapping one chat answer version for another.
+        "fade-in": {
+          from: { opacity: "0" },
+          to: { opacity: "1" },
+        },
       },
       animation: {
         "pop-in": "pop-in 380ms cubic-bezier(.2,.9,.3,1) both",
@@ -391,6 +402,8 @@ export default {
         rise: "rise 620ms cubic-bezier(.16,1,.3,1) both",
         "trail-draw": "trail-draw 900ms cubic-bezier(.16,1,.3,1) both",
         "soft-pulse": "soft-pulse 1.6s ease-in-out 3 both",
+        "dot-rise": "dot-rise 900ms ease-in-out infinite",
+        "fade-in": "fade-in 160ms cubic-bezier(.16,1,.3,1) both",
       },
     },
   },

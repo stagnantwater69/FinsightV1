@@ -576,6 +576,7 @@ describe('Expense category disclosure', () => {
     expect(queries.getByRole('button', { name: 'Show fewer' }).props.accessibilityState.expanded).toBe(true);
     await fireEvent.press(queries.getByRole('button', { name: /Category 8,.*View these records/ }));
     expect(navigation.navigate).toHaveBeenLastCalledWith('Records', {
+      initial: false,
       screen: 'RecordsList',
       params: { categoryId: 8, type: 'expense' },
     });
@@ -729,7 +730,6 @@ describe('Expense insight cached refresh failures', () => {
 
     expect(await queries.findByText("Couldn't refresh")).toBeTruthy();
     expect(queries.getByText(/Could not refresh findings\./)).toBeTruthy();
-    expect(queries.getByText('Updated just now')).toBeTruthy();
     expect(queries.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(queries.queryByText('Nothing needs review')).toBeNull();
     expect(queries.queryByText('No findings need review.')).toBeNull();
@@ -1000,6 +1000,7 @@ describe('Reduction opportunities — populated', () => {
     await fireEvent.press(action);
 
     expect(navigation.navigate).toHaveBeenCalledWith('Records', {
+      initial: false,
       screen: 'RecordsList',
       params: { categoryId: 10, type: 'expense' },
     });
@@ -1661,6 +1662,13 @@ function paginationApi({ flags = [], findings = [], unusual = [], schedules = []
   });
 }
 
+/** The pager is the only page indicator: the current page is selected, and a known last page has its own button. */
+const expectPage = (q: Queries, page: number, of?: number) => {
+  expect(q.getByRole('button', { name: `Go to page ${page}` }).props.accessibilityState.selected).toBe(true);
+  if (of === undefined) return;
+  expect(q.getByRole('button', { name: `Go to page ${of}` })).toBeTruthy();
+  expect(q.queryByRole('button', { name: `Go to page ${of + 1}` })).toBeNull();
+};
 const visibleReviewNames = (q: Queries) => q.queryAllByText(/^(Review flag \d+|Review finding \d+|Unmatched expense \d+)$/).map((row) => row.props.children);
 const unusualRow = (id: number): ExpenseBehavior['unusualExpenses'][number] => ({ id, description: `Unmatched expense ${id}`, amount: 3500, date: '2026-08-20', categoryId: 10, categoryName: 'Stock', zScore: 3, categoryMean: 1000, categoryStdDev: 500 });
 
@@ -1714,9 +1722,9 @@ describe('Expense insight combined pagination', () => {
     paginationApi({});
     const q = await renderScreen();
     await fireEvent.press(await q.findByRole('tab', { name: tab }));
-    await q.findByText('No items to show');
-    expect(q.queryByText(/^Page \d+( of \d+)?$/)).toBeNull();
+    await q.findByText('No repeating payments yet');
     expect(q.getByRole('button', { name: 'Next page' }).props.accessibilityState.disabled).toBe(true);
+    expect(q.getByRole('button', { name: 'Last page' }).props.accessibilityState.disabled).toBe(true);
   });
 
   it.each([20, 23])('shows actual page totals for %i combined Recurring items', async (total) => {
@@ -1728,18 +1736,18 @@ describe('Expense insight combined pagination', () => {
     expect(q.queryByRole('button', { name: /page size:/ })).toBeNull();
     const pages = Math.ceil(total / 5);
     for (let page = 0; page < pages - 1; page += 1) {
-      expect(q.getByText(`Page ${page + 1} of ${pages}`)).toBeTruthy();
+      expectPage(q, page + 1, pages);
       expect(visible()).toHaveLength(5);
       expect(q.getAllByRole('button', { name: 'Next page' })).toHaveLength(1);
       expect(q.getByRole('tab', { name: 'Recurring, 4 needing review' })).toBeTruthy();
       await fireEvent.press(q.getByRole('button', { name: 'Next page' }));
     }
     expect(visible()).toHaveLength(total % 5 || 5);
-    expect(q.getByText(`Page ${pages} of ${pages}`)).toBeTruthy();
+    expectPage(q, pages, pages);
     expect(q.getByRole('button', { name: 'Next page' }).props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(q.getByRole('button', { name: 'Previous page' }));
     expect(visible()).toHaveLength(5);
-    expect(q.getByText(`Page ${pages - 1} of ${pages}`)).toBeTruthy();
+    expectPage(q, pages - 1, pages);
   });
 
   it('limits Review to five total rows across flags, findings and unmatched unusual expenses', async () => {
@@ -1749,7 +1757,7 @@ describe('Expense insight combined pagination', () => {
     await q.findByText('Review flag 1');
     expect(visibleReviewNames(q)).toEqual(['Review flag 1', 'Review flag 2', 'Unmatched expense 301', 'Review finding 12', 'Unmatched expense 302']);
     expect(q.queryByText('Unmatched expense 303')).toBeNull();
-    expect(q.getByText('Page 1 of 2')).toBeTruthy();
+    expectPage(q, 1, 2);
     expect(q.getAllByText('Unmatched expense 301')).toHaveLength(1);
     expect(q.getAllByRole('button', { name: 'Next page' })).toHaveLength(1);
     expect(q.getByRole('button', { name: 'Previous page' }).props.accessibilityState.disabled).toBe(true);
@@ -1757,7 +1765,7 @@ describe('Expense insight combined pagination', () => {
     await fireEvent.press(q.getByRole('button', { name: 'Next page' }));
     expect(await q.findByText('Unmatched expense 303')).toBeTruthy();
     expect(visibleReviewNames(q)).toEqual(['Unmatched expense 303']);
-    expect(q.getByText('Page 2 of 2')).toBeTruthy();
+    expectPage(q, 2, 2);
     expect(q.getByRole('button', { name: 'Next page' }).props.accessibilityState.disabled).toBe(true);
     expect(q.getByRole('tab', { name: 'Review, 2 needing review' })).toBeTruthy();
     await fireEvent.press(q.getByRole('button', { name: 'Previous page' }));
@@ -1771,13 +1779,13 @@ describe('Expense insight combined pagination', () => {
     await q.findByText('Review flag 1');
     expect(q.queryByRole('button', { name: /page size:/ })).toBeNull();
     for (let page = 0; page < 4; page += 1) {
-      expect(q.getByText(`Page ${page + 1} of 5`)).toBeTruthy();
+      expectPage(q, page + 1, 5);
       expect(visibleReviewNames(q)).toHaveLength(5);
       expect(q.getAllByRole('button', { name: 'Next page' })).toHaveLength(1);
       await fireEvent.press(q.getByRole('button', { name: 'Next page' }));
     }
     expect(visibleReviewNames(q)).toEqual(['Unmatched expense 35', 'Unmatched expense 36', 'Unmatched expense 37']);
-    expect(q.getByText('Page 5 of 5')).toBeTruthy();
+    expectPage(q, 5, 5);
     expect(q.getByRole('button', { name: 'Next page' }).props.accessibilityState.disabled).toBe(true);
   });
 
@@ -1843,7 +1851,7 @@ describe('Expense insight Review cursor pagination', () => {
     const q = await renderScreen();
     await fireEvent.press(await q.findByRole('tab', { name: /^Review/ }));
     await q.findByText('Review flag 1');
-    expect(q.getByText('Page 1 of 16')).toBeTruthy();
+    expectPage(q, 1, 16);
     expect(q.getByRole('button', { name: 'Last page' }).props.accessibilityState.disabled).toBe(false);
     await fireEvent.press(q.getByRole('button', { name: 'Go to page 16' }));
     expect(await q.findByText('Review flag 77')).toBeTruthy();
@@ -1873,15 +1881,14 @@ describe('Expense insight Review cursor pagination', () => {
     const q = await renderScreen();
     await fireEvent.press(await q.findByRole('tab', { name: /^Review/ }));
     await q.findByText('Review flag 1');
-    expect(q.getByText('Page 1 of 8')).toBeTruthy();
-    expect(q.getByText(/^Showing 1–5 of 40/)).toBeTruthy();
+    expectPage(q, 1, 8);
     expect(apiGet.mock.calls.filter((call) => call[0] === '/records/flagged')).toHaveLength(1);
     for (let page = 0; page < 7; page += 1) {
       expect(visibleReviewNames(q)).toHaveLength(5);
       await fireEvent.press(q.getByRole('button', { name: 'Next page' }));
     }
     expect(visibleReviewNames(q)).toEqual(Array.from({ length: 5 }, (_, index) => `Review flag ${116 + index}`));
-    expect(q.getByText('Page 8 of 8')).toBeTruthy();
+    expectPage(q, 8, 8);
     expect(q.getByRole('button', { name: 'Next page' }).props.accessibilityState.disabled).toBe(true);
     expect(apiGet).toHaveBeenCalledWith('/records/flagged', expect.objectContaining({ businessProfileId: 1, limit: 20, cursor: 'mixed-next' }));
   });
@@ -1897,8 +1904,7 @@ describe('Expense insight Review cursor pagination', () => {
     const q = await renderScreen();
     await fireEvent.press(await q.findByRole('tab', { name: /^Review/ }));
     await q.findByText('Review flag 1');
-    expect(q.getByText('Page 1 of 5')).toBeTruthy();
-    expect(q.getByText(/^Showing 1–5 of 23/)).toBeTruthy();
+    expectPage(q, 1, 5);
     expect(visibleReviewNames(q)).toHaveLength(5);
     expect(apiGet.mock.calls.filter((call) => call[0] === '/records/flagged')).toHaveLength(1);
   });
@@ -1916,22 +1922,20 @@ describe('Expense insight Review cursor pagination', () => {
     const q = await renderScreen();
     await fireEvent.press(await q.findByRole('tab', { name: /^Review/ }));
     await q.findByText('Review flag 1');
-    expect(q.getByText('Showing 1–5 · More available')).toBeTruthy();
     expect(q.queryByText('More history needed')).toBeNull();
     expect(q.queryByText(/of 20 loaded/)).toBeNull();
-    expect(q.getByText('Page 1')).toBeTruthy();
+    expectPage(q, 1);
     expect(q.getByRole('button', { name: 'Last page' }).props.accessibilityState.disabled).toBe(true);
-    expect(q.queryByText(/^Page \d+ of \d+$/)).toBeNull();
+    expect(q.getByRole('button', { name: 'Last page' }).props.accessibilityState.disabled).toBe(true);
     expect(q.getAllByRole('button', { name: 'Next page' })).toHaveLength(1);
     for (let page = 0; page < 4; page += 1) {
-      expect(q.getByText(`Page ${page + 1}`)).toBeTruthy();
-      expect(q.queryByText(/^Page \d+ of \d+$/)).toBeNull();
+      expectPage(q, page + 1);
+      expect(q.getByRole('button', { name: 'Last page' }).props.accessibilityState.disabled).toBe(true);
       await fireEvent.press(q.getByRole('button', { name: 'Next page' }));
     }
     expect(await q.findByText('Review flag 23')).toBeTruthy();
     expect(visibleReviewNames(q)).toEqual(['Review flag 21', 'Review flag 22', 'Review flag 23']);
-    expect(q.getByText('Showing 21–23 of 23')).toBeTruthy();
-    expect(q.getByText('Page 5 of 5')).toBeTruthy();
+    expectPage(q, 5, 5);
     expect(q.getByRole('button', { name: 'Next page' }).props.accessibilityState.disabled).toBe(true);
     expect(apiGet).toHaveBeenCalledWith('/records/flagged', expect.objectContaining({ businessProfileId: 1, limit: 20, cursor: 'more-flags' }));
   });
@@ -1953,8 +1957,8 @@ describe('Expense insight Review cursor pagination', () => {
     await fireEvent.press(await q.findByRole('tab', { name: /^Review/ }));
     expect(await q.findByText('Review flag 1')).toBeTruthy();
     expect(visibleReviewNames(q)).toEqual(['Review flag 1', 'Review flag 2', 'Review flag 3', 'Review flag 4', 'Review flag 5']);
-    expect(q.getByText('Page 1')).toBeTruthy();
-    expect(q.queryByText(/^Page \d+ of \d+$/)).toBeNull();
+    expectPage(q, 1);
+    expect(q.getByRole('button', { name: 'Last page' }).props.accessibilityState.disabled).toBe(true);
     for (let page = 0; page < 9; page += 1) {
       expect(visibleReviewNames(q)).toHaveLength(5);
       await fireEvent.press(q.getByRole('button', { name: 'Next page' }));
@@ -1964,7 +1968,7 @@ describe('Expense insight Review cursor pagination', () => {
     expect(visibleReviewNames(q)).toEqual(['Review finding 20', 'Review finding 21']);
     expect(apiGet).toHaveBeenCalledWith('/insights/findings', expect.objectContaining({ businessProfileId: 1, status: 'OPEN', take: 20, cursorId: 20 }));
     expect(q.getAllByText('Review finding 20')).toHaveLength(1);
-    expect(q.getByText('Page 10 of 10')).toBeTruthy();
+    expectPage(q, 10, 10);
   });
 
   it('keeps the current page on a failed cursor fetch and advances only after a successful retry', async () => {

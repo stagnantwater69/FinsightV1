@@ -37,12 +37,14 @@ interface Props {
   onRate: (feedback: "up" | "down" | null) => void;
   /** Leaving the drawer for a page closes it, so the page is not under a dialog. */
   onNavigate: () => void;
+  /** The latest answer's version switcher and "Try another answer", beside Copy. */
+  controls?: ReactNode;
 }
 
 const linkCardClass =
   "flex min-h-tap items-center gap-3 rounded-xl border border-paper-200 bg-paper px-3 py-2 text-left text-sm transition hover:border-brand-200 hover:bg-tint-brand";
 
-export function AnswerExtras({ metadata, content, latest, feedback, onRate, onNavigate }: Props) {
+export function AnswerExtras({ metadata, content, latest, feedback, onRate, onNavigate, controls }: Props) {
   const { references, pages, actions, period, amountCheck, table, basis } = metadata;
   const toast = useToast();
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -128,6 +130,7 @@ export function AnswerExtras({ metadata, content, latest, feedback, onRate, onNa
           <Copy aria-hidden size={14} />
           Copy answer
         </button>
+        {controls}
         <span className="flex-1" />
         <RateButton label="Helpful" active={feedback === "up"} onClick={() => onRate(feedback === "up" ? null : "up")}>
           <ThumbsUp aria-hidden size={16} fill={feedback === "up" ? "currentColor" : "none"} />

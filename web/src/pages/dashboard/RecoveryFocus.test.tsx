@@ -57,6 +57,13 @@ describe("dashboard today's target", () => {
     expect(within(target).getByText("PHP 40,000")).toBeVisible();
   });
 
+  it.each([-0.5, -1e-9])("does not paint On pace in the danger colour for a sub-peso shortfall of %s", (paceVarianceAmount) => {
+    renderRecovery({ expectedSalesToDate: 10_000, paceVarianceAmount, remainingTarget: 30_000 });
+    const pace = within(screen.getByRole("region", { name: "Today’s recovery target" })).getByText("On pace");
+    expect(pace.className).toContain("text-tone-brand");
+    expect(pace.className).not.toContain("text-tone-danger");
+  });
+
   it("leaves the month block out when the server sends no pace", () => {
     renderRecovery();
     expect(screen.queryByText("Month so far")).not.toBeInTheDocument();

@@ -1,7 +1,9 @@
 import type {
   ChatFocus,
   ChatMessage,
+  ChatRegenerateResponse,
   ChatSendResponse,
+  ChatVersionSwitchResponse,
   Conversation,
   ConversationDetail,
   ConversationPage,
@@ -99,6 +101,10 @@ export interface ChatTransport {
     send?: { businessProfileId: number; idempotencyKey: string },
   ): Promise<ChatSendResponse>;
   getSendStatus?(key: string, businessProfileId: number): Promise<ChatSendStatus>;
+  /** Another answer to the latest question, stored as a new version of it. */
+  regenerate?(conversationId: number, messageId: number, send: { businessProfileId: number; idempotencyKey: string }): Promise<ChatRegenerateResponse>;
+  /** Makes one stored answer the one the conversation continues from. */
+  setActiveVersion?(conversationId: number, messageId: number, businessProfileId: number): Promise<ChatVersionSwitchResponse>;
   /** Thumbs up/down on one assistant reply; null clears it. */
   rateMessage(conversationId: number, messageId: number, feedback: "up" | "down" | null): Promise<void>;
   renameConversation(conversationId: number, title: string): Promise<void>;
@@ -151,6 +157,12 @@ export interface ChatState {
   recoveryError: string | null;
   checkingSend: boolean;
   canRetrySend: boolean;
+  /** The answer being replaced by another one, while that request runs. */
+  regenerating: number | null;
+  /** The answer that just arrived while this conversation was open; the sheet reveals it once. */
+  lastArrivedId: number | null;
+  /** The owner stopped waiting; the server may still finish and store the answer. */
+  stopped: boolean;
 }
 
 const EMPTY: ChatState = {
@@ -179,7 +191,13 @@ const EMPTY: ChatState = {
   recoveryError: null,
   checkingSend: false,
   canRetrySend: false,
+  regenerating: null,
+  lastArrivedId: null,
+  stopped: false,
 };
+
+/** Answers kept per question; the server refuses a sixth with CHAT_VERSION_LIMIT. */
+export const CHAT_VERSION_CAP = 5;
 
 /**
  * `Conversation_Title` is VARCHAR(120) and PATCH /ai/conversations/:id rejects
@@ -230,6 +248,12 @@ export interface ChatStore {
   remove(id: number): Promise<void>;
   /** Thumbs on one reply of the open conversation. Optimistic; rolled back on failure. */
   rate(messageId: number, feedback: "up" | "down" | null): Promise<void>;
+  /** Another answer to the latest question, replacing it in place. */
+  regenerate(messageId: number): Promise<void>;
+  /** Shows another stored answer to the latest question at once, then saves the choice. */
+  switchVersion(versionId: number): Promise<void>;
+  /** Stops waiting for the answer in flight. The server is not told and may still finish. */
+  stop(): void;
 }
 
 export function createChatStore(transport: ChatTransport, persistence?: ChatSendPersistence): ChatStore {
@@ -249,6 +273,10 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
   const mutationVersions = new Map<string, number>();
   const messageVersions = new Map<number, number>();
   const attemptedSends = new Set<string>();
+  const abandoned = new Set<string>();
+  const confirmedActive = new Map<string, number>();
+  /** Unsent composer text per conversation other than the open one. */
+  const drafts = new Map<number, string>();
   const sendContexts = new Map<string, { selection: number; draft: number; messages: ChatMessage[]; nextCursor: string | null }>();
   const listeners = new Set<() => void>();
 
@@ -267,8 +295,21 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
   }
 
   function clearExchangeState(): Partial<ChatState> {
-    return { error: null, unavailable: false, detectedAmount: null, pendingReductionOpportunity: null, pendingFocus: null };
+    return { error: null, unavailable: false, detectedAmount: null, pendingReductionOpportunity: null, pendingFocus: null, lastArrivedId: null, stopped: false };
   }
+
+  function saveDraft() {
+    if (state.activeId === null) return;
+    if (state.input) drafts.set(state.activeId, state.input); else drafts.delete(state.activeId);
+  }
+
+  /** The shown answer swapped for one of its stored versions; other messages untouched. */
+  const withVersion = (list: ChatMessage[], versionId: number) => list.map((message) => {
+    const versions = message.role === "assistant" ? message.versions : undefined;
+    const version = versions?.find((row) => row.id === versionId);
+    if (!versions || !version || message.id === versionId) return message;
+    return { ...message, id: version.id, content: version.content, createdAt: version.createdAt, metadata: version.metadata ?? null, feedback: version.feedback ?? null, versionIndex: versions.indexOf(version) + 1, versionCount: versions.length };
+  });
 
   const mergeMessages = (...lists: ChatMessage[][]) => [...new Map(lists.flat().map((message) => [message.id, message])).values()]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id);
@@ -412,14 +453,66 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
       ? { ...result.conversation, title: current.title } : result.conversation;
     const conversations = [conversation, ...state.conversations.filter((row) => row.id !== id)];
     const sameSelection = selection !== null && selection === selectionVersion && state.activeId === intent.conversationId;
-    set({ conversations, ...((sameSelection || state.activeId === id) ? { ...(sameSelection ? { activeId: id } : {}), messages, messagesCursor: nextCursor, messagesLoading: false, unavailable: result.provider === "unavailable", detectedAmount: result.detectedAmount } : {}) });
+    set({ conversations, ...((sameSelection || state.activeId === id) ? { ...(sameSelection ? { activeId: id } : {}), messages, messagesCursor: nextCursor, messagesLoading: false, unavailable: result.provider === "unavailable", detectedAmount: result.detectedAmount, lastArrivedId: result.assistantMessage.id } : {}) });
     if (sameSelection) wanted = id;
+  }
+
+  function publishRegenerate(intent: PendingChatSend, result: ChatRegenerateResponse, generation: number) {
+    if (generation !== businessGeneration || deleted.has(result.conversation.id)) return;
+    const answer = result.assistantMessage;
+    if (result.conversation.id !== intent.conversationId || answer?.role !== "assistant" || !Number.isSafeInteger(result.replyToId)) {
+      throw new Error("FinSight returned a different question's result. Check the previous request before sending again.");
+    }
+    const id = result.conversation.id;
+    const target = intent.regenerate!.messageId;
+    const replaced = (message: ChatMessage) => message.role === "assistant" && (message.id === target || message.replyToId === result.replyToId);
+    // Same question, same spot: the old answer leaves and the new version takes its place.
+    const replace = (list: ChatMessage[]) => {
+      const ratings = new Map((list.find(replaced)?.versions ?? []).map((version) => [version.id, version.feedback]));
+      const versions = answer.versions?.map((version) => ratings.get(version.id) !== undefined ? { ...version, feedback: ratings.get(version.id) } : version);
+      return mergeMessages(list.filter((message) => !replaced(message)), [versions ? { ...answer, versions } : answer]);
+    };
+    for (const key of [...confirmedActive.keys()]) if (key.startsWith(`active:${id}:`)) confirmedActive.delete(key);
+    messageVersions.set(id, (messageVersions.get(id) ?? 0) + 1);
+    const entry = cache.get(id);
+    const messages = state.activeId === id ? replace(state.messages) : null;
+    if (messages) cacheMessages(id, messages, state.messagesCursor);
+    else if (entry) cacheMessages(id, replace(entry.messages), entry.nextCursor);
+    const current = state.conversations.find((row) => row.id === id);
+    const conversation = current && mutationVersions.has(`rename:${id}`) ? { ...result.conversation, title: current.title } : result.conversation;
+    set({
+      conversations: [conversation, ...state.conversations.filter((row) => row.id !== id)],
+      ...(messages ? { messages, unavailable: result.provider === "unavailable", detectedAmount: result.detectedAmount, lastArrivedId: answer.id } : {}),
+    });
+  }
+
+  function publishAny(intent: PendingChatSend, result: ChatSendResponse | ChatRegenerateResponse, generation: number, selection: number | null) {
+    const isRegenerate = "kind" in result && result.kind === "regenerate";
+    if (Boolean(intent.regenerate) !== isRegenerate) throw new Error("FinSight returned a different question's result. Check the previous request before sending again.");
+    if ("kind" in result) publishRegenerate(intent, result, generation);
+    else publish(intent, result, generation, selection);
+  }
+
+  /*
+   * Stop only stops the waiting. The request has already gone and the API has
+   * no cancel, so the server may still store the answer. It stays out of the
+   * open thread (the owner asked to stop) and shows when the conversation is
+   * next opened or reloaded.
+   */
+  function settleAbandoned(result: ChatSendResponse | ChatRegenerateResponse) {
+    const id = result.conversation?.id;
+    if (typeof id !== "number" || deleted.has(id)) return;
+    cache.delete(id);
+    messageVersions.set(id, (messageVersions.get(id) ?? 0) + 1);
+    set({ conversations: [result.conversation, ...state.conversations.filter((row) => row.id !== id)] });
   }
 
   async function postIntent(intent: PendingChatSend, generation: number, selection: number | null, draft: number) {
     const previouslyAttempted = attemptedSends.has(intent.body.idempotencyKey);
+    const regen = intent.regenerate;
+    const key = intent.body.idempotencyKey;
     sendFlight = intent;
-    set({ sending: true, pendingSend: intent, canRetrySend: false, error: null, recoveryError: null });
+    set({ ...(regen ? { regenerating: regen.messageId } : { sending: true }), pendingSend: intent, canRetrySend: false, error: null, recoveryError: null, stopped: false, lastArrivedId: null });
     let posted = false;
     try {
       if (persistence) {
@@ -427,29 +520,38 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
         await persistence.store(intent);
       }
       if (generation !== businessGeneration) return;
-      if (selection === selectionVersion && draft === draftVersion) { set({ input: "", pendingReductionOpportunity: null, pendingFocus: null }); draftVersion += 1; draft = draftVersion; }
+      // Stopped before anything left the phone: nothing was sent.
+      if (abandoned.delete(key)) return;
+      if (!regen && selection === selectionVersion && draft === draftVersion) { set({ input: "", pendingReductionOpportunity: null, pendingFocus: null }); draftVersion += 1; draft = draftVersion; }
       const origin = sendContexts.get(intent.body.idempotencyKey);
       if (origin && selection === selectionVersion) origin.draft = draft;
       const { body, conversationId } = intent;
       posted = true;
       attemptedSends.add(body.idempotencyKey);
-      const result = conversationId === null ? await transport.createConversation({ ...body, originModule: body.originModule! })
-        : await transport.sendMessage(conversationId, body.question, body.reductionOpportunity, body.focus, { businessProfileId: body.businessProfileId, idempotencyKey: body.idempotencyKey });
+      const send = { businessProfileId: body.businessProfileId, idempotencyKey: body.idempotencyKey };
+      const result = regen ? await transport.regenerate!(conversationId!, regen.messageId, send)
+        : conversationId === null ? await transport.createConversation({ ...body, originModule: body.originModule! })
+        : await transport.sendMessage(conversationId, body.question, body.reductionOpportunity, body.focus, send);
       if (generation !== businessGeneration) return;
-      publish(intent, result, generation, selection);
+      if (abandoned.delete(key)) { settleAbandoned(result); return; }
+      publishAny(intent, result, generation, selection);
       await finishIntent(intent, generation);
     } catch (err) {
-      if (generation !== businessGeneration) return;
+      if (generation !== businessGeneration || abandoned.delete(key)) return;
       const status = (err as { status?: number } | null)?.status;
       const code = (err as { code?: string } | null)?.code;
       const unknown = previouslyAttempted || (posted && (status === undefined || status === 0 || status === 408 || status >= 500 || code === "CHAT_SEND_IN_PROGRESS"));
       if (posted && !unknown) await finishIntent(intent, generation);
-      const message = unknown ? "FinSight did not confirm whether this question finished. Check its status before retrying; your original question is kept."
-        : !posted ? `Question recovery could not be saved. Nothing was sent. ${messageOf(err)}` : messageOf(err);
-      const restore = selection === selectionVersion && draft === draftVersion && !state.input;
+      const message = unknown
+        ? regen ? "FinSight did not confirm whether another answer was made. Check before trying again."
+          : "FinSight did not confirm whether this question finished. Check its status before retrying; your original question is kept."
+        : !posted ? `Question recovery could not be saved. Nothing was sent. ${messageOf(err)}`
+        : code === "CHAT_REGENERATE_NOT_LATEST" ? "This chat has a newer answer. Reload it to see the latest."
+        : messageOf(err);
+      const restore = !regen && selection === selectionVersion && draft === draftVersion && !state.input;
       set({ error: message, ...(!posted ? { recoveryError: message } : {}), ...(restore ? { input: intent.body.question, pendingReductionOpportunity: intent.body.reductionOpportunity ?? null, pendingFocus: intent.body.focus ?? null } : {}) });
     } finally {
-      if (sendFlight === intent) { sendFlight = null; if (generation === businessGeneration) set({ sending: false }); }
+      if (sendFlight === intent) { sendFlight = null; if (generation === businessGeneration) set({ sending: false, regenerating: null }); }
     }
   }
 
@@ -465,7 +567,7 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
       const status = await transport.getSendStatus(intent.body.idempotencyKey, intent.body.businessProfileId);
       if (generation !== businessGeneration) return;
       if (status.status === "COMPLETE" && status.result) {
-        publish(intent, status.result, generation, selection);
+        publishAny(intent, status.result, generation, selection);
         await finishIntent(intent, generation);
       } else if (status.status === "FAILED" || status.status === "DELETED") {
         await finishIntent(intent, generation);
@@ -506,6 +608,9 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
       listVersion += 1;
       listLoadedAt = 0;
       sendFlight = null;
+      abandoned.clear();
+      confirmedActive.clear();
+      drafts.clear();
       seenListCursors.clear();
       seenMessageCursors.clear();
       deleted.clear();
@@ -540,6 +645,7 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
         // A question about one specific flag gets a thread of its own:
         // continuing whatever was open would answer it with that thread's
         // history and focus.
+        saveDraft();
         wanted = null;
         selectionVersion += 1;
         set({
@@ -575,6 +681,7 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
 
     newChat() {
       if (businessProfileId === null) return;
+      saveDraft();
       wanted = null;
       selectionVersion += 1;
       draftVersion += 1;
@@ -591,6 +698,14 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
     },
 
     async selectConversation(id) {
+      if (businessProfileId !== null && id !== state.activeId && !deleted.has(id)) {
+        // Each conversation keeps its own unsent text.
+        saveDraft();
+        draftVersion += 1;
+        const draft = drafts.get(id) ?? "";
+        drafts.delete(id);
+        if (draft !== state.input) set({ input: draft });
+      }
       await openConversation(id);
     },
     async reloadConversation() { if (state.activeId !== null) await openConversation(state.activeId, true); },
@@ -598,7 +713,7 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
 
     async send(text) {
       const question = text.trim();
-      if (!question || sendFlight || state.sending || businessProfileId === null || state.recoveryLoading || state.recoveryError) return;
+      if (!question || sendFlight || state.sending || state.regenerating !== null || businessProfileId === null || state.recoveryLoading || state.recoveryError) return;
       if (state.pendingSend) { set({ error: "Check the earlier question before sending different details." }); return; }
       try {
         const intent = createPendingChatSend(ownerId, state.activeId, {
@@ -650,6 +765,7 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
       }
       if (businessProfileId !== forProfile || businessGeneration !== generation) return;
       deleted.add(id);
+      drafts.delete(id);
       messageVersions.set(id, (messageVersions.get(id) ?? 0) + 1);
       cache.delete(id);
       if (wanted === id) wanted = null;
@@ -669,14 +785,21 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
       const forProfile = businessProfileId;
       const generation = businessGeneration;
       const conversationId = state.activeId;
+      // A rating belongs to one version: the shown answer and its copy in `versions` move together.
       const apply = (list: ChatMessage[], value: "up" | "down" | null) =>
-        list.map((m) => (m.id === messageId ? { ...m, feedback: value } : m));
+        list.map((m) => {
+          const rated = m.id === messageId ? { ...m, feedback: value } : m;
+          return m.versions?.some((v) => v.id === messageId)
+            ? { ...rated, versions: m.versions.map((v) => (v.id === messageId ? { ...v, feedback: value } : v)) } : rated;
+        });
       await serializeMutation(`feedback:${conversationId}:${messageId}`, async () => {
         if (businessProfileId !== forProfile || businessGeneration !== generation || deleted.has(conversationId)) return;
         const entry = cache.get(conversationId);
         const messages = state.activeId === conversationId ? state.messages : entry?.messages ?? [];
-        if (!messages.some((message) => message.id === messageId)) return;
-        const before = messages.find((message) => message.id === messageId)?.feedback ?? null;
+        const rated = messages.find((message) => message.id === messageId)
+          ?? messages.flatMap((message) => message.versions ?? []).find((version) => version.id === messageId);
+        if (!rated) return;
+        const before = rated.feedback ?? null;
         const key = `feedback:${conversationId}:${messageId}`;
         const version = (mutationVersions.get(key) ?? 0) + 1;
         mutationVersions.set(key, version);
@@ -693,6 +816,75 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
           set({ ...(state.activeId === conversationId ? { messages: restored } : {}), error: messageOf(err) });
         }
       });
+    },
+
+    async regenerate(messageId) {
+      if (sendFlight || state.sending || state.regenerating !== null || businessProfileId === null || state.activeId === null
+        || state.recoveryLoading || state.recoveryError || !transport.regenerate) return;
+      if (state.pendingSend) { set({ error: "Check the earlier question before asking for another answer." }); return; }
+      const shown = state.messages.at(-1);
+      // Only the latest answer: another answer further up would branch the thread.
+      if (!shown || shown.role !== "assistant" || shown.id !== messageId) return;
+      if ((shown.versionCount ?? 1) >= CHAT_VERSION_CAP) { set({ error: "Up to 5 answers per question." }); return; }
+      const question = (shown.replyToId != null ? state.messages.find((message) => message.id === shown.replyToId) : undefined)
+        ?? state.messages.findLast((message) => message.role === "user");
+      if (!question) return;
+      try {
+        const intent = createPendingChatSend(ownerId, state.activeId, { businessProfileId, question: question.content }, { messageId });
+        sendContexts.set(intent.body.idempotencyKey, { selection: selectionVersion, draft: draftVersion, messages: state.messages, nextCursor: state.messagesCursor });
+        await postIntent(intent, businessGeneration, selectionVersion, draftVersion);
+      } catch (err) { set({ error: messageOf(err) }); }
+    },
+
+    async switchVersion(versionId) {
+      if (businessProfileId === null || state.activeId === null || sendFlight || state.regenerating !== null || !transport.setActiveVersion) return;
+      const conversationId = state.activeId;
+      const forProfile = businessProfileId;
+      const generation = businessGeneration;
+      const shown = state.messages.at(-1);
+      const versions = shown?.role === "assistant" ? shown.versions : undefined;
+      if (!shown || !versions?.some((version) => version.id === versionId) || shown.id === versionId) return;
+      const key = `active:${conversationId}:${versions[0]!.id}`;
+      if (!confirmedActive.has(key)) confirmedActive.set(key, shown.id);
+      const version = (mutationVersions.get(key) ?? 0) + 1;
+      mutationVersions.set(key, version);
+      const show = (id: number) => {
+        const entry = cache.get(conversationId);
+        const here = state.activeId === conversationId;
+        const list = here ? state.messages : entry?.messages;
+        if (!list) return;
+        const next = withVersion(list, id);
+        messageVersions.set(conversationId, (messageVersions.get(conversationId) ?? 0) + 1);
+        cacheMessages(conversationId, next, here ? state.messagesCursor : entry?.nextCursor ?? null, entry?.at);
+        if (here) set({ messages: next, error: null });
+      };
+      const current = () => businessProfileId === forProfile && businessGeneration === generation && !deleted.has(conversationId) && mutationVersions.get(key) === version;
+      show(versionId);
+      await serializeMutation(key, async () => {
+        // A later tap supersedes this one, so only the last choice is saved.
+        if (!current()) return;
+        try {
+          const saved = await transport.setActiveVersion!(conversationId, versionId, forProfile);
+          if (businessGeneration === generation) confirmedActive.set(key, saved.activeMessageId);
+        } catch (err) {
+          if (!current()) return;
+          show(confirmedActive.get(key) ?? shown.id);
+          const code = (err as { code?: string } | null)?.code;
+          set({ error: code === "CHAT_SWITCH_NOT_LATEST" ? "This chat has a newer answer. Reload it to see the latest." : `Couldn't switch answers. ${messageOf(err)}` });
+        }
+      });
+    },
+
+    stop() {
+      const intent = sendFlight;
+      if (!intent) return;
+      const key = intent.body.idempotencyKey;
+      abandoned.add(key);
+      sendFlight = null;
+      sendContexts.delete(key);
+      attemptedSends.delete(key);
+      set({ sending: false, regenerating: null, pendingSend: null, canRetrySend: false, error: null, stopped: true });
+      if (persistence) void persistence.remove(intent).catch(() => undefined);
     },
   };
   return store;

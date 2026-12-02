@@ -59,6 +59,7 @@ import type {
 } from "../lib/types";
 import type { InsightsScreenProps } from "../navigation/types";
 import { Reveal } from "../components/Reveal";
+import { openInTab } from "../navigation/openInTab";
 
 const EMPTY_EXPENSE_BEHAVIOR: ExpenseBehavior = {
   periodDays: 0,
@@ -409,10 +410,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
    */
   function openCategoryRecords(categoryId: number) {
     haptics.tapped();
-    navigation.navigate("Records", {
-      screen: "RecordsList",
-      params: { categoryId, type: "expense" },
-    });
+    openInTab(navigation, "Records", "RecordsList", { categoryId, type: "expense" });
   }
 
   /**
@@ -806,7 +804,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
 
               {/* Repeating payments live on the Recurring tab only; its badge carries any overdue count. */}
 
-              <FreshnessStatus at={overviewState.lastUpdatedAt} now={Date.now()} refreshing={refreshing || overviewState.refreshing} />
+              <FreshnessStatus refreshing={refreshing || overviewState.refreshing} />
               </>
             ) : null}
 
@@ -881,7 +879,6 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
                 findingNotice={findingNotice}
                 refreshFindings={findingState.load}
                 findingsRefreshing={findingState.refreshing}
-                findingsUpdatedAt={findingState.lastUpdatedAt}
                 onOpen={(target) => navigation.navigate("FindingDetail", target)}
                 pagination={reviewComplete && reviewRows.length === 0 ? null : (
                   <ExpensePagination label="Review" page={reviewPage} size={reviewSize} count={reviewRows.length} totalCount={reviewTotalCount} complete={reviewComplete} available={flagSnapshot.ready} busy={reviewPaging || flaggedState.refreshing || findingState.refreshing} hasNext={(reviewPage + 1) * reviewSize < reviewRows.length || !flagsFinished || (findingsWanted && !findingsFinished)} error={reviewPageError} onPage={(page) => void ensureReviewPage(page, reviewSize)} onNext={() => void ensureReviewPage(reviewPage + 1, reviewSize)} onRetry={() => {

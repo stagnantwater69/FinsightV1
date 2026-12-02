@@ -44,7 +44,6 @@ export function LargeExpenseFlags({
   // A later Review page can hold only findings.
   if (!loading && !error && visible.length === 0) return null;
 
-  const allDuplicates = visible.length > 0 && visible.every((r) => r.duplicateStatus === "Flagged" && !r.largeExpenseFlag);
   const reason = (r: RecordItem) => {
     const text = flagReasonText(r, profile);
     return text.charAt(0).toUpperCase() + text.slice(1);
@@ -61,9 +60,6 @@ export function LargeExpenseFlags({
             </View>
           ) : null}
         </View>
-        <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>
-          {allDuplicates ? "Check these records for possible duplicates." : "Check these large or repeated records."}
-        </T>
       </View>
 
       {error && items.length === 0 ? (

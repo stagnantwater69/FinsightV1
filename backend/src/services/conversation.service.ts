@@ -59,7 +59,44 @@ export interface ChatMessageDTO {
   /** Assistant replies only; null on user messages and on replies stored before it existed. */
   metadata: AnswerMetadata | null;
   feedback: "up" | "down" | null;
+  /** Assistant rows only: the user message this answers. Null on user messages and unpaired legacy answers. */
+  replyToId: number | null;
+  /** 1-based position among this question's answers, oldest first. 1 on user messages. */
+  versionIndex: number;
+  versionCount: number;
+  /** Every answer to the same question, oldest first, including this one. Only when versionCount > 1. */
+  versions?: ChatMessageVersionDTO[];
 }
+
+export interface ChatMessageVersionDTO {
+  id: number;
+  content: string;
+  createdAt: Date;
+  metadata: AnswerMetadata | null;
+  feedback: "up" | "down" | null;
+}
+
+/** Answers per question, counting the first. */
+export const VERSION_CAP = 5;
+
+export interface ChatRegenerateResult {
+  kind: "regenerate";
+  conversation: ConversationSummaryDTO;
+  replyToId: number;
+  /** The new active version, with versionIndex = versionCount and versions inline. */
+  assistantMessage: ChatMessageDTO;
+  provider: "gemini" | "openrouter" | "unavailable";
+  detectedAmount: number | null;
+}
+
+export interface ChatVersionSwitchResult {
+  replyToId: number;
+  activeMessageId: number;
+  versionIndex: number;
+  versionCount: number;
+}
+
+type StoredChatResult = ChatSendResult | ChatRegenerateResult;
 
 export interface ChatSendResult {
   conversation: ConversationSummaryDTO;
@@ -71,37 +108,46 @@ export interface ChatSendResult {
 
 export interface ChatSendStatusDTO {
   status: "PROCESSING" | "COMPLETE" | "FAILED" | "DELETED";
-  result: ChatSendResult | null;
+  result: StoredChatResult | null;
   error: ChatSendError | null;
   createdAt: Date;
   completedAt: Date | null;
 }
 
-function restoredChatSendResult(request: ChatSendRequest): ChatSendResult {
-  const stored = request.response as unknown as ChatSendResult;
+function restoredMessage(message: ChatMessageDTO): ChatMessageDTO {
   return {
-    ...stored,
-    conversation: {
-      ...stored.conversation,
-      createdAt: new Date(String(stored.conversation.createdAt)),
-      lastMessageAt: new Date(String(stored.conversation.lastMessageAt)),
-    },
-    userMessage: { ...stored.userMessage, createdAt: new Date(String(stored.userMessage.createdAt)) },
-    assistantMessage: { ...stored.assistantMessage, createdAt: new Date(String(stored.assistantMessage.createdAt)) },
+    ...message,
+    createdAt: new Date(String(message.createdAt)),
+    ...(message.versions
+      ? { versions: message.versions.map((version) => ({ ...version, createdAt: new Date(String(version.createdAt)) })) }
+      : {}),
   };
 }
 
-function replayChatSend(request: ChatSendRequest, identity: ChatSendIdentity): ChatSendResult {
-  checkChatSendReplay(request, identity);
-  return restoredChatSendResult(request);
+function restoredChatSendResult(request: ChatSendRequest): StoredChatResult {
+  const stored = request.response as unknown as StoredChatResult;
+  const conversation = {
+    ...stored.conversation,
+    createdAt: new Date(String(stored.conversation.createdAt)),
+    lastMessageAt: new Date(String(stored.conversation.lastMessageAt)),
+  };
+  const assistantMessage = restoredMessage(stored.assistantMessage);
+  if ("kind" in stored) return { ...stored, conversation, assistantMessage };
+  return { ...stored, conversation, userMessage: restoredMessage(stored.userMessage), assistantMessage };
 }
 
-async function runChatSendOutcome(identity: ChatSendIdentity | undefined, run: () => Promise<ChatSendResult>): Promise<ChatSendResult> {
+// The kind is part of the input hash, so a key only ever replays the result type it was stored with.
+function replayChatSend<T extends StoredChatResult>(request: ChatSendRequest, identity: ChatSendIdentity): T {
+  checkChatSendReplay(request, identity);
+  return restoredChatSendResult(request) as T;
+}
+
+async function runChatSendOutcome<T extends StoredChatResult>(identity: ChatSendIdentity | undefined, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
     if (!identity) throw error;
-    return replayChatSend(await resolveChatSendFailure(identity, error), identity);
+    return replayChatSend<T>(await resolveChatSendFailure(identity, error), identity);
   }
 }
 
@@ -139,7 +185,20 @@ function toConversationDTO(conversation: Conversation): ConversationSummaryDTO {
   };
 }
 
-function toMessageDTO(message: ChatMessage): ChatMessageDTO {
+function toVersionDTO(message: ChatMessage): ChatMessageVersionDTO {
+  return {
+    id: message.id,
+    content: message.content,
+    createdAt: message.createdAt,
+    metadata: (message.metadata as AnswerMetadata | null) ?? null,
+    feedback: message.feedback === "up" || message.feedback === "down" ? message.feedback : null,
+  };
+}
+
+/** `versions`: every answer to this message's question, oldest first. Omitted means a single version. */
+function toMessageDTO(message: ChatMessage, versions: ChatMessage[] = [message]): ChatMessageDTO {
+  const position = versions.findIndex((version) => version.id === message.id);
+  const versionCount = position === -1 ? 1 : versions.length;
   return {
     id: message.id,
     role: message.role,
@@ -147,7 +206,63 @@ function toMessageDTO(message: ChatMessage): ChatMessageDTO {
     createdAt: message.createdAt,
     metadata: (message.metadata as AnswerMetadata | null) ?? null,
     feedback: message.feedback === "up" || message.feedback === "down" ? message.feedback : null,
+    replyToId: message.replyToId,
+    versionIndex: position === -1 ? 1 : position + 1,
+    versionCount,
+    ...(versionCount > 1 ? { versions: versions.map(toVersionDTO) } : {}),
   };
+}
+
+const VERSION_ORDER = [{ createdAt: "asc" }, { id: "asc" }] satisfies Prisma.ChatMessageOrderByWithRelationInput[];
+
+/** DTOs for a page of messages, with each answer's versions inlined in one extra query. */
+async function toMessageDTOs(conversationId: number, messages: ChatMessage[]): Promise<ChatMessageDTO[]> {
+  const replyToIds = messages.flatMap((message) => (message.role === "assistant" && message.replyToId !== null ? [message.replyToId] : []));
+  const versions = replyToIds.length === 0 ? [] : await prisma.chatMessage.findMany({
+    where: { conversationId, role: "assistant", replyToId: { in: replyToIds } },
+    orderBy: VERSION_ORDER,
+  });
+  return messages.map((message) => message.replyToId === null
+    ? toMessageDTO(message)
+    : toMessageDTO(message, versions.filter((version) => version.replyToId === message.replyToId)));
+}
+
+type ChatDb = typeof prisma | Prisma.TransactionClient;
+
+async function latestQuestionId(db: ChatDb, conversationId: number): Promise<number | null> {
+  const latest = await db.chatMessage.findFirst({
+    where: { conversationId, role: "user" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true },
+  });
+  return latest?.id ?? null;
+}
+
+/** Locks an owned conversation row for the rest of the transaction; false when it is gone. */
+async function lockConversation(tx: Prisma.TransactionClient, conversation: Conversation, userId: number): Promise<boolean> {
+  const existing = await tx.$queryRaw<Array<{ id: number }>>`
+    SELECT "Conversation_ID" AS id FROM "Conversation"
+    WHERE "Conversation_ID" = ${conversation.id}
+      AND "User_ID" = ${userId}
+      AND "BusinessProfile_ID" = ${conversation.businessProfileId}
+    FOR UPDATE
+  `;
+  return existing.length === 1;
+}
+
+/** The versions of `target`'s question when another may be added; otherwise the 409s. */
+async function regeneratableVersions(db: ChatDb, conversationId: number, target: ChatMessage): Promise<ChatMessage[]> {
+  if (target.replyToId === null || (await latestQuestionId(db, conversationId)) !== target.replyToId) {
+    throw new ApiError(409, "Only the latest answer can be regenerated.", { code: "CHAT_REGENERATE_NOT_LATEST" });
+  }
+  const versions = await db.chatMessage.findMany({
+    where: { conversationId, role: "assistant", replyToId: target.replyToId },
+    orderBy: VERSION_ORDER,
+  });
+  if (versions.length >= VERSION_CAP) {
+    throw new ApiError(409, `Up to ${VERSION_CAP} answers per question.`, { code: "CHAT_VERSION_LIMIT" });
+  }
+  return versions;
 }
 
 /** A stored focus, read back defensively — it is JSON, so its shape is re-checked. */
@@ -264,6 +379,7 @@ export async function getConversation(userId: number, id: number, input: DatePag
   const messages = await prisma.chatMessage.findMany({
     where: {
       conversationId: id,
+      isActiveVersion: true,
       ...(cursor ? { OR: [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }] } : {}),
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -273,7 +389,7 @@ export async function getConversation(userId: number, id: number, input: DatePag
   return {
     ...toConversationDTO(conversation),
     businessProfileId: conversation.businessProfileId,
-    messages: page.items.reverse().map(toMessageDTO),
+    messages: await toMessageDTOs(id, page.items.reverse()),
     nextCursor: page.nextCursor,
   };
 }
@@ -302,6 +418,7 @@ async function askInConversation(
   priorTurns: ConversationTurn[],
   reductionOpportunity?: ReductionOpportunity,
   focus?: { value: ChatFocus; strict: boolean } | null,
+  regenerate?: { previousAnswers: string[] },
 ) {
   const profile = await requireOwnedBusinessProfile(userId, businessProfileId);
 
@@ -333,6 +450,7 @@ async function askInConversation(
     table: built.table,
     basis: built.basis,
     intents: built.intents,
+    ...(regenerate ? { regenerate } : {}),
   });
   return { answer, provider, metadata, detectedAmount: built.scenario?.amount ?? null };
 }
@@ -367,9 +485,9 @@ export async function createConversationWithFirstMessage(
   if (identity) {
     await requireOwnedBusinessProfile(userId, businessProfileId);
     const previous = await findChatSendRequest(identity);
-    if (previous) return replayChatSend(previous, identity);
+    if (previous) return replayChatSend<ChatSendResult>(previous, identity);
     const concurrent = await claimChatSendRequest(identity);
-    if (concurrent) return replayChatSend(concurrent, identity);
+    if (concurrent) return replayChatSend<ChatSendResult>(concurrent, identity);
   }
   return runChatSendOutcome(identity, async () => {
     // Strict on creation: a focus that is not this owner's 404s before a
@@ -401,7 +519,7 @@ export async function createConversationWithFirstMessage(
         data: { conversationId: conversation.id, role: "user", content: question },
       });
       const assistantMessage = await tx.chatMessage.create({
-        data: { conversationId: conversation.id, role: "assistant", content: storedAnswer, metadata: metadataJson(metadata) },
+        data: { conversationId: conversation.id, role: "assistant", content: storedAnswer, metadata: metadataJson(metadata), replyToId: userMessage.id },
       });
       const result: ChatSendResult = {
         conversation: toConversationDTO(conversation),
@@ -440,7 +558,7 @@ export async function appendMessage(
       "append", businessProfileId, conversationId, question, null, reductionOpportunity ?? null, focus ?? null,
     ]);
     const previous = await findChatSendRequest(identity);
-    if (previous) return replayChatSend(previous, identity);
+    if (previous) return replayChatSend<ChatSendResult>(previous, identity);
   }
   const conversation = await requireOwnedConversation(userId, conversationId);
   if (businessProfileId !== undefined && conversation.businessProfileId !== businessProfileId) {
@@ -451,7 +569,7 @@ export async function appendMessage(
       "append", conversation.businessProfileId, conversationId, question, null, reductionOpportunity ?? null, focus ?? null,
     ]);
     const concurrent = await claimChatSendRequest(identity, conversationId);
-    if (concurrent) return replayChatSend(concurrent, identity);
+    if (concurrent) return replayChatSend<ChatSendResult>(concurrent, identity);
   }
   return runChatSendOutcome(identity, async () => {
     // A new focus (the owner pressed "Explain this flag" on a different card
@@ -466,9 +584,10 @@ export async function appendMessage(
         })();
 
     // Newest first, then reversed: the tail of a long thread is what gets
-    // replayed, not its opening.
+    // replayed, not its opening. Active versions only, so a follow-up continues
+    // from the answer the owner chose.
     const recent = await prisma.chatMessage.findMany({
-      where: { conversationId: conversation.id },
+      where: { conversationId: conversation.id, isActiveVersion: true },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: HISTORY_TURNS_FOR_CONTEXT * 2,
     });
@@ -487,19 +606,12 @@ export async function appendMessage(
     const storedAnswer = truncateAnswer(answer, MESSAGE_MAX_LENGTH);
 
     const written = await prisma.$transaction(async (tx) => {
-      const existing = await tx.$queryRaw<Array<{ id: number }>>`
-        SELECT "Conversation_ID" AS id FROM "Conversation"
-        WHERE "Conversation_ID" = ${conversation.id}
-          AND "User_ID" = ${userId}
-          AND "BusinessProfile_ID" = ${conversation.businessProfileId}
-        FOR UPDATE
-      `;
-      if (existing.length !== 1) deletedChatSend();
+      if (!await lockConversation(tx, conversation, userId)) deletedChatSend();
       const userMessage = await tx.chatMessage.create({
         data: { conversationId: conversation.id, role: "user", content: question },
       });
       const assistantMessage = await tx.chatMessage.create({
-        data: { conversationId: conversation.id, role: "assistant", content: storedAnswer, metadata: metadataJson(metadata) },
+        data: { conversationId: conversation.id, role: "assistant", content: storedAnswer, metadata: metadataJson(metadata), replyToId: userMessage.id },
       });
       // lastMessageAt is what orders the sidebar, so it advances with the write
       // rather than being derived at read time from a join.
@@ -523,6 +635,122 @@ export async function appendMessage(
       return result;
     });
     return written;
+  });
+}
+
+/**
+ * Another answer to the latest question, stored as a new active version.
+ *
+ * Same pipeline, limits and replay ledger as appendMessage: the context is
+ * rebuilt now, the history is the active turns before the question, and one
+ * key yields at most one new version.
+ */
+export async function regenerateAnswer(
+  userId: number,
+  conversationId: number,
+  messageId: number,
+  businessProfileId: number,
+  idempotencyKey: string,
+): Promise<ChatRegenerateResult> {
+  await requireOwnedBusinessProfile(userId, businessProfileId);
+  const identity = chatSendIdentity(userId, businessProfileId, idempotencyKey, ["regenerate", businessProfileId, conversationId, messageId]);
+  const previous = await findChatSendRequest(identity);
+  if (previous) return replayChatSend<ChatRegenerateResult>(previous, identity);
+  const conversation = await requireOwnedConversation(userId, conversationId);
+  if (conversation.businessProfileId !== businessProfileId) throw new ApiError(404, "Conversation not found");
+  const target = await prisma.chatMessage.findFirst({ where: { id: messageId, conversationId, role: "assistant" } });
+  if (!target) throw new ApiError(404, "Message not found");
+  // Checked before the claim so a refused regenerate never bills the model; re-checked under the lock.
+  await regeneratableVersions(prisma, conversationId, target);
+  const replyToId = target.replyToId as number;
+  const concurrent = await claimChatSendRequest(identity, conversationId);
+  if (concurrent) return replayChatSend<ChatRegenerateResult>(concurrent, identity);
+
+  return runChatSendOutcome(identity, async () => {
+    const question = await prisma.chatMessage.findFirstOrThrow({ where: { id: replyToId, conversationId } });
+    const earlier = await prisma.chatMessage.findMany({
+      where: {
+        conversationId,
+        isActiveVersion: true,
+        OR: [{ createdAt: { lt: question.createdAt } }, { createdAt: question.createdAt, id: { lt: question.id } }],
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: HISTORY_TURNS_FOR_CONTEXT * 2,
+    });
+    const shown = await prisma.chatMessage.findMany({
+      where: { conversationId, role: "assistant", replyToId },
+      orderBy: VERSION_ORDER,
+      select: { content: true },
+    });
+    const stored = storedFocus(conversation.focus);
+    const { answer, provider, metadata, detectedAmount } = await askInConversation(
+      userId,
+      conversation.businessProfileId,
+      conversation.originModule as InteractionModule,
+      question.content,
+      toPriorTurns(earlier.reverse()),
+      undefined,
+      stored ? { value: stored, strict: false } : null,
+      { previousAnswers: shown.map((version) => version.content) },
+    );
+    const storedAnswer = truncateAnswer(answer, MESSAGE_MAX_LENGTH);
+
+    return prisma.$transaction(async (tx) => {
+      if (!await lockConversation(tx, conversation, userId)) deletedChatSend();
+      const versions = await regeneratableVersions(tx, conversationId, target);
+      // The one-active-version index is not deferrable: deactivate before inserting the new active row.
+      await tx.chatMessage.updateMany({ where: { conversationId, replyToId, isActiveVersion: true }, data: { isActiveVersion: false } });
+      const created = await tx.chatMessage.create({
+        data: { conversationId, role: "assistant", content: storedAnswer, metadata: metadataJson(metadata), replyToId },
+      });
+      const updated = await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: created.createdAt } });
+      const result: ChatRegenerateResult = {
+        kind: "regenerate",
+        conversation: toConversationDTO(updated),
+        replyToId,
+        assistantMessage: toMessageDTO(created, [...versions, created]),
+        provider,
+        detectedAmount,
+      };
+      await completeChatSendRequest(tx, identity, conversationId, JSON.parse(JSON.stringify(result)) as Prisma.InputJsonValue);
+      return result;
+    });
+  });
+}
+
+/** Makes one answer version the active one. Latest question only; picking the active version is a no-op. */
+export async function setActiveVersion(
+  userId: number,
+  conversationId: number,
+  messageId: number,
+  businessProfileId: number,
+): Promise<ChatVersionSwitchResult> {
+  const conversation = await requireOwnedConversation(userId, conversationId);
+  if (conversation.businessProfileId !== businessProfileId) throw new ApiError(404, "Conversation not found");
+  return prisma.$transaction(async (tx) => {
+    if (!await lockConversation(tx, conversation, userId)) throw new ApiError(404, "Conversation not found");
+    const target = await tx.chatMessage.findFirst({ where: { id: messageId, conversationId, role: "assistant" } });
+    if (!target) throw new ApiError(404, "Message not found");
+    const replyToId = target.replyToId;
+    if (replyToId === null || (await latestQuestionId(tx, conversationId)) !== replyToId) {
+      throw new ApiError(409, "Only the latest answer can be switched.", { code: "CHAT_SWITCH_NOT_LATEST" });
+    }
+    const versions = await tx.chatMessage.findMany({
+      where: { conversationId, role: "assistant", replyToId },
+      orderBy: VERSION_ORDER,
+      select: { id: true },
+    });
+    if (!target.isActiveVersion) {
+      // Deactivate first: the one-active-version index is not deferrable.
+      await tx.chatMessage.updateMany({ where: { conversationId, replyToId, isActiveVersion: true }, data: { isActiveVersion: false } });
+      await tx.chatMessage.update({ where: { id: target.id }, data: { isActiveVersion: true } });
+    }
+    return {
+      replyToId,
+      activeMessageId: target.id,
+      versionIndex: versions.findIndex((version) => version.id === target.id) + 1,
+      versionCount: versions.length,
+    };
   });
 }
 
@@ -607,5 +835,6 @@ export async function setMessageFeedback(
       "Ask FinSight answer rated",
     );
   }
-  return toMessageDTO(updated);
+  const [dto] = await toMessageDTOs(conversation.id, [updated]);
+  return dto!;
 }

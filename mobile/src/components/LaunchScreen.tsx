@@ -42,7 +42,6 @@ const HOLD_MS = 300;
 /**
  * The shortest time this screen stays up once the fonts arrive, by product
  * decision: the app opens only after both this and the sequence are done.
- * First launch only; later launches use `quick` and skip it.
  * Change this one number to shorten it.
  */
 export const MIN_SHOW_MS = 3_000;
@@ -68,15 +67,8 @@ const HOLD_CAP_MS = MIN_SHOW_MS + 2_000;
 export function LaunchScreen({
   fontsReady,
   onFinished,
-  quick = false,
 }: {
   fontsReady: boolean;
-  /**
-   * A device that has seen the sequence once: the logo stays where the native
-   * splash drew it, with no name, no minimum time, and `onFinished` as soon as
-   * the fonts are in. The app then fades in once the session is restored.
-   */
-  quick?: boolean;
   /**
    * Called once the name has finished typing and MIN_SHOW_MS has passed, so
    * the app neither cuts the sequence off mid-word nor opens before the
@@ -111,7 +103,6 @@ export function LaunchScreen({
 
   // The handover: logo steps aside, then the name types, then the tagline.
   useEffect(() => {
-    if (quick) return;
     if (!fontsReady || nameWidth === null) return;
     if (reduceMotion) {
       step.setValue(1);
@@ -149,16 +140,12 @@ export function LaunchScreen({
     };
     // `finish` only reads refs, so it is deliberately not a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontsReady, nameWidth, reduceMotion, skyline, step, tagline, quick]);
+  }, [fontsReady, nameWidth, reduceMotion, skyline, step, tagline]);
 
   // The minimum time on screen, and the safety net: whatever happens to the
   // sequence, the app is let in by HOLD_CAP_MS.
   useEffect(() => {
     if (!fontsReady) return;
-    if (quick) {
-      release();
-      return;
-    }
     const minimum = setTimeout(() => {
       minimumDone.current = true;
       if (sequenceDone.current) release();
@@ -169,11 +156,11 @@ export function LaunchScreen({
       clearTimeout(cap);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontsReady, quick]);
+  }, [fontsReady]);
 
   // The caret blinks for as long as the app is still loading.
   useEffect(() => {
-    if (!fontsReady || reduceMotion || quick) {
+    if (!fontsReady || reduceMotion) {
       caret.setValue(reduceMotion ? 0 : 1);
       return;
     }
@@ -185,7 +172,7 @@ export function LaunchScreen({
     );
     blink.start();
     return () => blink.stop();
-  }, [caret, fontsReady, reduceMotion, quick]);
+  }, [caret, fontsReady, reduceMotion]);
 
   /*
    * The lockup is laid out in its FINAL shape — small logo, gap, name — and
@@ -242,7 +229,7 @@ export function LaunchScreen({
             />
           </Animated.View>
 
-          {fontsReady && !quick ? (
+          {fontsReady ? (
             <View
               accessible
               accessibilityRole="header"
@@ -268,7 +255,6 @@ export function LaunchScreen({
           ) : null}
         </View>
 
-        {/* Kept in quick mode too: invisible there (the tagline never fades in), but still announced as loading. */}
         {fontsReady ? (
           <Animated.View
             style={{

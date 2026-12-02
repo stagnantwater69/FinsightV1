@@ -12,6 +12,7 @@ import { useToast } from "../components/Toast";
 import type {
   ChatFocus,
   ChatMessage,
+  ChatRegenerateResponse,
   ChatSendResponse,
   ChatSendStatus,
   Conversation,
@@ -127,6 +128,20 @@ interface AiChatValue {
   remove: (conversation: Conversation) => void;
   /** Thumbs up/down on one reply; pressing the same thumb again clears it. */
   rate: (messageId: number, feedback: "up" | "down" | null) => void;
+
+  // --- answer versions (latest answer only) ---
+  /** The answer being rewritten in place; its bubble shows the thinking state. */
+  regeneratingId: number | null;
+  /** An inline problem under the latest answer; `canCheck` means its outcome is unconfirmed. */
+  answerNotice: { text: string; canCheck: boolean } | null;
+  regenerate: (messageId: number) => void;
+  /** Asks the send ledger what happened to an unconfirmed regenerate. */
+  checkRegenerate: () => void;
+  /** Shows another stored answer to the latest question and saves it as the active one. */
+  switchVersion: (versionId: number) => void;
+  /** The answer that just arrived and is still revealing; null once it has settled. */
+  freshAnswerId: number | null;
+  finishReveal: () => void;
 }
 
 const AiChatContext = createContext<AiChatValue | null>(null);
@@ -134,6 +149,23 @@ const THREAD_CACHE_LIMIT = 20;
 const THREAD_CACHE_MESSAGE_LIMIT = 200;
 const CHAT_FRESH_TIME_MS = 30_000;
 interface CachedThread { messages: ChatMessage[]; nextCursor: string | null; updatedAt: number }
+interface PendingRegenerate {
+  messageId: number;
+  conversationId: number;
+  idempotencyKey: string;
+  businessProfileId: number;
+}
+
+/** The thread entry for one answer, re-pointed at another of its stored versions. */
+function showVersion(message: ChatMessage, versionId: number): ChatMessage {
+  const index = message.versions?.findIndex((version) => version.id === versionId) ?? -1;
+  const version = message.versions?.[index];
+  if (!version) return message;
+  return { ...message, id: version.id, content: version.content, createdAt: version.createdAt, metadata: version.metadata ?? null, feedback: version.feedback ?? null, versionIndex: index + 1 };
+}
+
+const holdsVersion = (message: ChatMessage, id: number) => message.id === id || (message.versions?.some((version) => version.id === id) ?? false);
+
 interface PendingSendState extends PendingChatSend {
   hasDispatched: boolean;
   previous: ChatMessage[];
@@ -238,6 +270,13 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   const [canRetrySend, setCanRetrySend] = useState(false);
   const pendingSendRef = useRef<PendingSendState | null>(null);
   const statusRequestRef = useRef<AbortController | null>(null);
+  const [regeneratingId, setRegeneratingId] = useState<number | null>(null);
+  const [answerNotice, setAnswerNotice] = useState<{ text: string; canCheck: boolean } | null>(null);
+  const [freshAnswerId, setFreshAnswerId] = useState<number | null>(null);
+  /** Kept after an unconfirmed outcome so a check, or a retry, reuses the same idempotency key. */
+  const pendingRegenerateRef = useRef<PendingRegenerate | null>(null);
+  const switchSeqRef = useRef(0);
+  const switchChainRef = useRef<Promise<void>>(Promise.resolve());
 
   // Depends on the id rather than the object: BusinessProfileContext hands back
   // a new object identity on every refresh, and depending on that would clear
@@ -314,6 +353,11 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     confirmedFeedbackRef.current.clear();
     feedbackRequestsRef.current.clear();
     deletedThreadIdsRef.current.clear();
+    pendingRegenerateRef.current = null;
+    switchSeqRef.current += 1;
+    setRegeneratingId(null);
+    setAnswerNotice(null);
+    setFreshAnswerId(null);
   }, [businessProfileId, setInput]);
 
   /*
@@ -381,6 +425,8 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     setError(null);
     setUnavailable(false);
     setDetectedAmount(null);
+    setAnswerNotice(null);
+    setFreshAnswerId(null);
   }, []);
 
   /*
@@ -425,7 +471,8 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     [setInput],
   );
 
-  const closeChat = useCallback(() => setOpen(false), []);
+  // Closing mid-reveal settles the answer, so reopening shows it whole.
+  const closeChat = useCallback(() => { setOpen(false); setFreshAnswerId(null); }, []);
 
   const newChat = useCallback(() => {
     selectionRevisionRef.current += 1;
@@ -564,6 +611,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       setError(null);
       setUnavailable(data.provider === "unavailable");
       setDetectedAmount(data.detectedAmount);
+      setFreshAnswerId(data.assistantMessage.id);
     }
     setConversations((current) => {
       if (deletedThreadIdsRef.current.has(data.conversation.id)) return current;
@@ -626,7 +674,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
 
   const send = useCallback(async (text: string) => {
     const question = text.trim();
-    if (!question || sendPendingRef.current || businessProfileId === null) return;
+    if (!question || sendPendingRef.current || regeneratingId !== null || businessProfileId === null) return;
     if (pendingSendRef.current) {
       setRecoveryMessage("Check the previous answer's status before sending another question.");
       return;
@@ -654,8 +702,10 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     setInput("");
     request.clearedDraftRevision = draftRevisionRef.current;
     clearExchangeState();
+    // A newer question makes an unconfirmed regenerate moot; a reload shows whichever answer the server kept.
+    pendingRegenerateRef.current = null;
     await dispatchSend(request);
-  }, [activeId, businessProfileId, clearExchangeState, dispatchSend, messages, messagesNextCursor, seedModule, setInput]);
+  }, [activeId, businessProfileId, clearExchangeState, dispatchSend, messages, messagesNextCursor, regeneratingId, seedModule, setInput]);
 
   const checkSendStatus = useCallback(async () => {
     const request = pendingSendRef.current;
@@ -670,7 +720,11 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
         params: { businessProfileId: request.body.businessProfileId }, signal: controller.signal,
       });
       if (controller.signal.aborted || !isCurrentIdentity(identity) || pendingSendRef.current !== request) return;
-      if (data.status === "COMPLETE" && data.result) publishSend(request, data.result);
+      const result = data.status === "COMPLETE" ? data.result : null;
+      if (result && "kind" in result) {
+        // A regenerate result is never the answer to this question's send.
+        setRecoveryMessage("The returned answer does not match the original question or conversation. Your question is kept; check its status again.");
+      } else if (result) publishSend(request, result);
       else if (data.status === "FAILED" || data.status === "DELETED") {
         if (data.status === "DELETED" && request.conversationId !== null) {
           const id = request.conversationId;
@@ -793,7 +847,11 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       const conversationId = activeId;
       if (deletedThreadIdsRef.current.has(conversationId)) return;
       const apply = (list: ChatMessage[], value: "up" | "down" | null) =>
-        list.map((m) => (m.id === messageId ? { ...m, feedback: value } : m));
+        list.map((m) => !holdsVersion(m, messageId) ? m : {
+          ...m,
+          feedback: m.id === messageId ? value : m.feedback,
+          versions: m.versions?.map((version) => (version.id === messageId ? { ...version, feedback: value } : version)),
+        });
       const before = messages.find((m) => m.id === messageId)?.feedback ?? null;
       if (!confirmedFeedbackRef.current.has(messageId)) confirmedFeedbackRef.current.set(messageId, before);
       const version = (feedbackVersionsRef.current.get(messageId) ?? 0) + 1;
@@ -824,6 +882,130 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     },
     [activeId, isCurrentIdentity, messages],
   );
+
+  /** Puts a regenerate result into the thread (if it is still open) and its cache. */
+  const applyRegenerate = useCallback((request: PendingRegenerate, data: ChatRegenerateResponse) => {
+    if (data.kind !== "regenerate" || data.assistantMessage?.role !== "assistant" || data.conversation?.id !== request.conversationId) {
+      setAnswerNotice({ text: "The new answer didn't match this conversation. Reload the conversation to see the saved answer.", canCheck: false });
+      return;
+    }
+    pendingRegenerateRef.current = null;
+    if (deletedThreadIdsRef.current.has(request.conversationId)) return;
+    const replace = (list: ChatMessage[]) => list.map((m) => (m.role === "assistant" && (holdsVersion(m, request.messageId) || (m.replyToId != null && m.replyToId === data.replyToId)) ? data.assistantMessage : m));
+    if (wantedRef.current === request.conversationId) {
+      setMessages((current) => {
+        const next = replace(current);
+        cacheThread(request.conversationId, next, messagesNextCursor);
+        return next;
+      });
+      setUnavailable(data.provider === "unavailable");
+      setDetectedAmount(data.detectedAmount);
+      setAnswerNotice(null);
+      setFreshAnswerId(data.assistantMessage.id);
+    } else {
+      const cached = cacheRef.current.get(request.conversationId);
+      if (cached) cacheThread(request.conversationId, replace(cached.messages), cached.nextCursor);
+    }
+    setConversations((current) => {
+      const existing = current.find((conversation) => conversation.id === data.conversation.id);
+      const conversation = existing ? { ...data.conversation, title: existing.title } : data.conversation;
+      return [conversation, ...current.filter((item) => item.id !== conversation.id)];
+    });
+  }, [cacheThread, messagesNextCursor]);
+
+  const regenerate = useCallback(async (messageId: number) => {
+    if (activeId === null || businessProfileId === null || sendPendingRef.current || pendingSendRef.current || regeneratingId !== null) return;
+    const identity = identityRef.current;
+    const previous = pendingRegenerateRef.current;
+    // Same answer with an unknown outcome: the same key replays it instead of writing a second version.
+    const request: PendingRegenerate = previous && previous.messageId === messageId && previous.conversationId === activeId
+      ? previous
+      : { messageId, conversationId: activeId, businessProfileId, idempotencyKey: randomId() };
+    pendingRegenerateRef.current = request;
+    setRegeneratingId(messageId);
+    setAnswerNotice(null);
+    setFreshAnswerId(null);
+    setUnavailable(false);
+    setDetectedAmount(null);
+    try {
+      const { data } = await api.post<ChatRegenerateResponse>(
+        `/ai/conversations/${request.conversationId}/messages/${messageId}/regenerate`,
+        { idempotencyKey: request.idempotencyKey, businessProfileId: request.businessProfileId },
+      );
+      if (!isCurrentIdentity(identity)) return;
+      applyRegenerate(request, data);
+    } catch (err) {
+      if (!isCurrentIdentity(identity)) return;
+      const code = isAxiosError(err) ? (err.response?.data as { code?: string } | undefined)?.code : undefined;
+      const status = isAxiosError(err) ? err.response?.status ?? 0 : 0;
+      const unconfirmed = status === 0 || status >= 500 || code === "CHAT_SEND_IN_PROGRESS" || code === "CHAT_SEND_OUTCOME_UNKNOWN";
+      if (!unconfirmed) pendingRegenerateRef.current = null;
+      if (wantedRef.current === request.conversationId) {
+        setAnswerNotice(unconfirmed
+          ? { text: "The new answer isn't confirmed yet. Check again to see if it was saved.", canCheck: true }
+          : { text: getErrorMessage(err), canCheck: false });
+      }
+    } finally {
+      if (isCurrentIdentity(identity)) setRegeneratingId(null);
+    }
+  }, [activeId, applyRegenerate, businessProfileId, isCurrentIdentity, regeneratingId]);
+
+  const checkRegenerate = useCallback(async () => {
+    const request = pendingRegenerateRef.current;
+    if (!request || regeneratingId !== null) return;
+    const identity = identityRef.current;
+    setRegeneratingId(request.messageId);
+    setAnswerNotice(null);
+    try {
+      const { data } = await api.get<ChatSendStatus>(`/ai/send-requests/${encodeURIComponent(request.idempotencyKey)}`, {
+        params: { businessProfileId: request.businessProfileId },
+      });
+      if (!isCurrentIdentity(identity) || pendingRegenerateRef.current !== request) return;
+      if (data.status === "COMPLETE" && data.result && "kind" in data.result) applyRegenerate(request, data.result);
+      else if (data.status === "PROCESSING") setAnswerNotice({ text: "Fin is still writing this answer. Check again in a moment.", canCheck: true });
+      else {
+        pendingRegenerateRef.current = null;
+        setAnswerNotice({ text: data.error?.message ?? "That answer wasn't saved. You can try another answer.", canCheck: false });
+      }
+    } catch (err) {
+      if (!isCurrentIdentity(identity) || pendingRegenerateRef.current !== request) return;
+      if (isAxiosError(err) && err.response?.status === 404) {
+        pendingRegenerateRef.current = null;
+        setAnswerNotice({ text: "That answer wasn't saved. You can try another answer.", canCheck: false });
+      } else setAnswerNotice({ text: `Couldn't check the new answer. ${getErrorMessage(err)}`, canCheck: true });
+    } finally {
+      if (isCurrentIdentity(identity)) setRegeneratingId(null);
+    }
+  }, [applyRegenerate, isCurrentIdentity, regeneratingId]);
+
+  const switchVersion = useCallback((versionId: number) => {
+    if (activeId === null || businessProfileId === null || regeneratingId !== null) return;
+    const shown = messages.find((m) => m.role === "assistant" && m.versions?.some((version) => version.id === versionId));
+    if (!shown || shown.id === versionId) return;
+    const identity = identityRef.current;
+    const conversationId = activeId;
+    const confirmedId = shown.id;
+    const seq = ++switchSeqRef.current;
+    const show = (id: number) => setMessages((current) => {
+      const next = current.map((m) => (holdsVersion(m, versionId) ? showVersion(m, id) : m));
+      cacheThread(conversationId, next, messagesNextCursor);
+      return next;
+    });
+    // Instant from local data; the server only records which one the thread continues from.
+    show(versionId);
+    setAnswerNotice(null);
+    setFreshAnswerId(null);
+    switchChainRef.current = switchChainRef.current.then(async () => {
+      if (!isCurrentIdentity(identity)) return;
+      try {
+        await api.patch(`/ai/conversations/${conversationId}/messages/${versionId}/active`, { businessProfileId });
+      } catch (err) {
+        if (!isCurrentIdentity(identity) || seq !== switchSeqRef.current || wantedRef.current !== conversationId) return;
+        show(confirmedId);
+        setAnswerNotice({ text: `Couldn't switch answers. ${getErrorMessage(err)}`, canCheck: false });
+      }
+    });
+  }, [activeId, businessProfileId, cacheThread, isCurrentIdentity, messages, messagesNextCursor, regeneratingId]);
 
   const value: AiChatValue = {
     open,
@@ -863,6 +1045,13 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     rename: (id: number, title: string) => void rename(id, title),
     remove: (conversation: Conversation) => void remove(conversation),
     rate: (messageId: number, feedback: "up" | "down" | null) => void rate(messageId, feedback),
+    regeneratingId,
+    answerNotice,
+    regenerate: (messageId: number) => void regenerate(messageId),
+    checkRegenerate: () => void checkRegenerate(),
+    switchVersion,
+    freshAnswerId,
+    finishReveal: () => setFreshAnswerId(null),
   };
 
   return <AiChatContext.Provider value={value}>{children}</AiChatContext.Provider>;

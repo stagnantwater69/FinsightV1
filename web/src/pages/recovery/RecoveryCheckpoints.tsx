@@ -3,6 +3,7 @@ import { IconTile } from "../../components/IconTile";
 import { Modal } from "../../components/Modal";
 import { Flag } from "lucide-react";
 import { formatCalendarDate } from "../../lib/dates";
+import { progressPercentText, roundMoneyToCentavos } from "../../lib/money";
 import { DataTable, type Column } from "../../components/DataTable";
 import { Button } from "../../components/Button";
 import { STATUS_TEXT_COLORS } from "../../lib/chartPalette";
@@ -88,7 +89,7 @@ function CheckpointCard({
   const look = CHECKPOINT_LOOK[checkpoint.status];
   const reached =
     !isPending && checkpoint.recordedAmount !== null && checkpoint.cumulativeTarget > 0
-      ? (checkpoint.recordedAmount / checkpoint.cumulativeTarget) * 100
+      ? (roundMoneyToCentavos(checkpoint.recordedAmount) / roundMoneyToCentavos(checkpoint.cumulativeTarget)) * 100
       : null;
   return (
     <div
@@ -115,7 +116,7 @@ function CheckpointCard({
         <div>
           <dt className="text-xs text-ink-600">Goal so far</dt>
           <dd className="figure font-semibold text-ink-900">
-            {formatMoney(checkpoint.cumulativeTarget)}
+            {formatMoney(checkpoint.cumulativeTarget, { decimals: true })}
           </dd>
         </div>
         <div>
@@ -124,7 +125,7 @@ function CheckpointCard({
             {isPending || checkpoint.recordedAmount === null ? (
               <span className="text-ink-600">Not yet reached</span>
             ) : (
-              formatMoney(checkpoint.recordedAmount)
+              formatMoney(checkpoint.recordedAmount, { decimals: true })
             )}
           </dd>
         </div>
@@ -139,7 +140,7 @@ function CheckpointCard({
             {isPending || checkpoint.variance === null ? (
               <span className="text-ink-600">—</span>
             ) : (
-              formatMoney(checkpoint.variance, { signed: true })
+              formatMoney(checkpoint.variance, { signed: true, decimals: true })
             )}
           </dd>
         </div>
@@ -155,7 +156,7 @@ function CheckpointCard({
         </div>
         <p className="mt-1.5 text-xs text-ink-500">
           {reached !== null
-            ? `${Math.round(reached)}% of this checkpoint's target recorded`
+            ? `${progressPercentText(reached)}% of this checkpoint's target recorded`
             : "Counts once this date arrives"}
         </p>
       </div>
@@ -186,7 +187,7 @@ const checkpointColumns = (isFinished: (c: RecoveryCheckpoint) => boolean): Colu
     sortValue: (c) => c.cumulativeTarget,
     cell: (c) => (
       <span className="text-ink-600">
-        <Money value={c.cumulativeTarget} />
+        <Money value={c.cumulativeTarget} decimals />
       </span>
     ),
   },
@@ -201,7 +202,7 @@ const checkpointColumns = (isFinished: (c: RecoveryCheckpoint) => boolean): Colu
         <span className="text-ink-500">Not yet reached</span>
       ) : (
         <span className="text-ink-600">
-          <Money value={c.recordedAmount} />
+          <Money value={c.recordedAmount} decimals />
         </span>
       ),
   },
@@ -219,7 +220,7 @@ const checkpointColumns = (isFinished: (c: RecoveryCheckpoint) => boolean): Colu
           className="font-medium"
           style={{ color: checkpointStatusColor(c.status) || undefined }}
         >
-          <Money value={c.variance} signed />
+          <Money value={c.variance} signed decimals />
         </span>
       ),
   },

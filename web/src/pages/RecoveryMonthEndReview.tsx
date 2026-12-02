@@ -12,6 +12,7 @@ import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPe
 import { monthLabel } from "../lib/reportingPeriod";
 import { Callout, PageHead, Panel } from "../components/ui";
 import { formatMoney } from "../components/Money";
+import { progressPercentText, roundMoneyToCentavos } from "../lib/money";
 import { SkeletonPanel } from "../components/Skeleton";
 import type {
   MonthlyExpenseBasis,
@@ -55,7 +56,7 @@ function formatDayLabel(dateKey: string): string {
 
 /** "₱X surplus" or "₱X shortfall" — never a negative-looking peso figure. */
 function surplusOrShortfallText(amount: number): string {
-  const label = amount < 0 ? "shortfall" : "surplus";
+  const label = roundMoneyToCentavos(amount) < 0 ? "shortfall" : "surplus";
   return `${formatMoney(Math.abs(amount))} ${label}`;
 }
 
@@ -215,7 +216,7 @@ function MonthEndReview() {
             <div>
               <p className="text-sm text-ink-700">
                 Covered{" "}
-                <span className="figure font-semibold">{Math.round(data.coveragePercent)}%</span> of monthly
+                <span className="figure font-semibold">{progressPercentText(data.coveragePercent)}%</span> of monthly
                 costs:{" "}
                 <span className="figure font-semibold">{surplusOrShortfallText(data.surplusOrShortfall)}</span>.
               </p>

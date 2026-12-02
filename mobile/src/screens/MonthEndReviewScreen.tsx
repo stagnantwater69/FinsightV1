@@ -20,6 +20,7 @@ import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDat
 import type { MoreScreenProps } from "../navigation/types";
 import { Reveal } from "../components/Reveal";
 import { DeltaPill } from "../components/InsightsShared";
+import { openInTab } from "../navigation/openInTab";
 
 /**
  * Month-end review — Recovery Target Improvement Plan §10.9/§11 Phase 7.
@@ -67,7 +68,7 @@ export function MonthEndReviewScreen({ navigation }: MoreScreenProps<"MonthEndRe
         <MonthPicker month={month} onChange={setMonth} />
 
         <ConnectionNotice notice={notice} onRetry={load} busy={loading || refreshing} />
-        <FreshnessStatus at={lastUpdatedAt} now={Date.now()} refreshing={refreshing} />
+        <FreshnessStatus refreshing={refreshing} />
 
         {loading && !data ? (
           <T variant="caption">Loading…</T>
@@ -252,7 +253,7 @@ function ReviewContent({
           {data.suggestedQuestionsForNextMonth.length === 0 ? <T variant="caption">No questions provided for this month.</T> : null}
         </Card>
         <T variant="caption" style={{ lineHeight: 19 }}>Suggestions only. Nothing here changes your settings or records.</T>
-        <Pressable onPress={() => navigation.navigate("More", { screen: "BusinessProfileForm", params: { profile: businessProfile } })} accessibilityRole="button" accessibilityLabel="Edit business profile" style={({ pressed }) => ({ minHeight: TAP_FLOOR, paddingHorizontal: space.md, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, borderWidth: 1, borderColor: t.brandText, borderRadius: radius.md, opacity: pressed ? 0.7 : 1 })}>
+        <Pressable onPress={() => openInTab(navigation, "More", "BusinessProfileForm", { profile: businessProfile })} accessibilityRole="button" accessibilityLabel="Edit business profile" style={({ pressed }) => ({ minHeight: TAP_FLOOR, paddingHorizontal: space.md, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, borderWidth: 1, borderColor: t.brandText, borderRadius: radius.md, opacity: pressed ? 0.7 : 1 })}>
           <Ionicons name="create-outline" size={20} color={t.brandText} accessible={false} /><T style={{ flexShrink: 1, color: t.brandText, fontFamily: font.sansSemibold, fontSize: typeScale.bodySm, textAlign: "center" }}>Edit business profile</T>
         </Pressable>
       </View>

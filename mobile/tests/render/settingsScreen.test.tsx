@@ -104,7 +104,7 @@ describe('SettingsScreen', () => {
     const screen = await renderScreen();
     await fireEvent.press(screen.getByRole('button', { name: /^Restart/ }));
     expect(restart).toHaveBeenCalledTimes(1);
-    expect(screen.navigate).toHaveBeenCalledExactlyOnceWith('Dashboard', { screen: 'DashboardHome' });
+    expect(screen.navigate).toHaveBeenCalledExactlyOnceWith('Dashboard', { initial: false, screen: 'DashboardHome' });
   });
 
   it('works without a tour provider', async () => {

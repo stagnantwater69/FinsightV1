@@ -205,7 +205,7 @@ describe('Alerts — marking everything read', () => {
     ));
     await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith(
       'Records',
-      { screen: 'EditRecord', params: { record } },
+      { screen: 'EditRecord', initial: false, params: { record } },
     ));
   });
 
@@ -410,7 +410,7 @@ describe('Alerts review and business isolation', () => {
       cacheScope: { businessProfileId: fixtures.businessProfile.id },
     }));
     if (expenseRecordId !== null) {
-      await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('Records', { screen: 'EditRecord', params: { record } }));
+      await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('Records', { initial: false, screen: 'EditRecord', params: { record } }));
       expect(apiGet).toHaveBeenCalledWith('/records/expenses/44');
     } else {
       expect(apiGet).toHaveBeenCalledTimes(1);
@@ -429,7 +429,7 @@ describe('Alerts review and business isolation', () => {
     expect(row).not.toBeDisabled();
     await fireEvent.press(row);
 
-    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('Records', { screen: 'EditRecord', params: { record } }));
+    await waitFor(() => expect(navigation.navigate).toHaveBeenCalledWith('Records', { initial: false, screen: 'EditRecord', params: { record } }));
     expect(apiPatch).not.toHaveBeenCalled();
     expect(apiGet).toHaveBeenCalledWith('/records/expenses/44');
   });

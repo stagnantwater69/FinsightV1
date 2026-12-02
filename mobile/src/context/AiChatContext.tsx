@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useMemo, useRef, useSyncExt
 import { api } from "../lib/api";
 import { createChatStore, type ChatState, type ChatStore, type ChatTransport } from "../lib/chatStore";
 import { useBusinessProfiles } from "./BusinessProfileContext";
-import type { ChatSendResponse, ConversationPage, ConversationDetail, ChatSendStatus } from "../lib/types";
+import type { ChatRegenerateResponse, ChatSendResponse, ChatVersionSwitchResponse, ConversationPage, ConversationDetail, ChatSendStatus } from "../lib/types";
 import { chatSendPersistence } from "../lib/chatSendRecovery";
 
 /**
@@ -42,6 +42,10 @@ const transport: ChatTransport = {
       ...send,
     }),
   getSendStatus: (key, businessProfileId) => api.get<ChatSendStatus>(`/ai/send-requests/${encodeURIComponent(key)}`, { businessProfileId }),
+  regenerate: (conversationId, messageId, send) =>
+    api.post<ChatRegenerateResponse>(`/ai/conversations/${conversationId}/messages/${messageId}/regenerate`, send),
+  setActiveVersion: (conversationId, messageId, businessProfileId) =>
+    api.patch<ChatVersionSwitchResponse>(`/ai/conversations/${conversationId}/messages/${messageId}/active`, { businessProfileId }),
   rateMessage: async (conversationId, messageId, feedback) => {
     await api.put(`/ai/conversations/${conversationId}/messages/${messageId}/feedback`, { feedback });
   },

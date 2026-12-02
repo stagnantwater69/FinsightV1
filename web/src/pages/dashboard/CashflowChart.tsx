@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { ChartTooltip } from "../../components/ChartTooltip";
 import { formatMoney } from "../../components/Money";
+import { roundMoneyToCentavos } from "../../lib/money";
 import type { CashflowGranularity, CashflowPoint } from "./useDashboardFeeds";
 
 /**
@@ -58,14 +59,14 @@ function CashflowTooltip({
 }) {
   const p = payload?.[0]?.payload;
   if (!active || !p) return null;
-  const net = p.sales - p.expenses;
+  const net = roundMoneyToCentavos(p.sales - p.expenses);
   return (
     <ChartTooltip
       title={bucketLabel(p.date, granularity, true)}
       rows={[
         { label: "In", value: formatMoney(p.sales), color: SALES },
         { label: "Out", value: formatMoney(p.expenses), color: EXPENSES },
-        { label: "Net", value: `${net >= 0 ? "+" : "−"}${formatMoney(Math.abs(net))}`, strong: true },
+        { label: "Net", value: formatMoney(net, { signed: true }), strong: true },
       ]}
     />
   );
@@ -80,7 +81,7 @@ export function CashflowChart({
 }) {
   const totalIn = points.reduce((s, p) => s + p.sales, 0);
   const totalOut = points.reduce((s, p) => s + p.expenses, 0);
-  const net = totalIn - totalOut;
+  const net = roundMoneyToCentavos(totalIn - totalOut);
   const window = granularity === "daily" ? "last 7 days" : "last 6 months";
   const [active, setActive] = useState<number | null>(null);
   const chartPoints = points.map((p) => ({ ...p, net: p.sales - p.expenses }));
@@ -92,7 +93,7 @@ export function CashflowChart({
         {[
           { label: "In", value: formatMoney(totalIn), swatch: SALES },
           { label: "Out", value: formatMoney(totalOut), swatch: EXPENSES },
-          { label: "Net", value: `${net >= 0 ? "+" : "−"}${formatMoney(Math.abs(net))}`, swatch: NET, line: true },
+          { label: "Net", value: formatMoney(net, { signed: true }), swatch: NET, line: true },
         ].map((item) => (
           <div key={item.label} className="min-w-0">
             <dt className="flex items-center gap-1.5 text-xs text-ink-500">
@@ -193,7 +194,7 @@ export function CashflowChart({
               <th scope="row">{bucketLabel(p.date, granularity, true)}</th>
               <td>{formatMoney(p.sales)}</td>
               <td>{formatMoney(p.expenses)}</td>
-              <td>{p.sales - p.expenses >= 0 ? "+" : "−"}{formatMoney(Math.abs(p.sales - p.expenses))}</td>
+              <td>{formatMoney(p.sales - p.expenses, { signed: true })}</td>
             </tr>
           ))}
         </tbody>

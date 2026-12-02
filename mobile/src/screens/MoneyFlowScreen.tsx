@@ -112,7 +112,7 @@ export function MoneyFlowScreen() {
             </Reveal>
           )}
         </Card>
-        <FreshnessStatus at={state.lastUpdatedAt} now={Date.now()} refreshing={refreshing || state.refreshing} />
+        <FreshnessStatus refreshing={refreshing || state.refreshing} />
       </ContentScrollView>
     </Screen>
   );

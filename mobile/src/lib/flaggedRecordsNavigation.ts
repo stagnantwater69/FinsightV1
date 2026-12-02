@@ -1,4 +1,5 @@
 import type { RecordItem } from "./types";
+import { openInTab } from "../navigation/openInTab";
 
 type ReviewNavigation = {
   navigate(name: string, params?: object): void;
@@ -13,16 +14,12 @@ type ReviewNavigation = {
  * FinSight) lands here.
  */
 export function openReviewTab(navigation: Pick<ReviewNavigation, "navigate">) {
-  navigation.navigate("Insights", { screen: "ExpenseBehavior", params: { section: "alerts" } });
+  openInTab(navigation, "Insights", "ExpenseBehavior", { section: "alerts" });
 }
 
 /** One flagged record on its own, from a Review tab row. */
 export function openFlagDetail(navigation: Pick<ReviewNavigation, "navigate">, record: RecordItem) {
-  navigation.navigate("Records", {
-    screen: "FlagDetail",
-    initial: false,
-    params: { record },
-  });
+  openInTab(navigation, "Records", "FlagDetail", { record });
 }
 
 /**

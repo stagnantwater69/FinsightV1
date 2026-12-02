@@ -1,12 +1,13 @@
 import { request as httpRequest } from "node:http";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { checkWorkerPrerequisites, startOwnedWorker, withinWorkerStartupBudget, workerEnvironment, WORKER_BOOTSTRAP } from "../support/mlWorkerHarness";
+import { checkWorkerPrerequisites, checkWorkerVersions, startOwnedWorker, withinWorkerStartupBudget, workerEnvironment, WORKER_BOOTSTRAP } from "../support/mlWorkerHarness";
 
 const REPO_ROOT = path.resolve(__dirname, "../../..");
 const environment = workerEnvironment(REPO_ROOT);
 const skipMissing = !environment.available && !environment.required;
 let base: string;
+let versions: ReturnType<typeof checkWorkerVersions>;
 
 function request(rows: number, overrides: Record<string, unknown> = {}) {
   return {
@@ -57,6 +58,7 @@ describe.skipIf(skipMissing)("ml worker contract (if-contract-v1)", () => {
         (nonce) => ["-u", "-c", WORKER_BOOTSTRAP, environment.server, nonce], remainingMs),
     );
     base = worker.base;
+    versions = checkWorkerVersions(environment, worker.announced);
   }, 20_000);
 
   afterAll(async () => {
@@ -66,7 +68,6 @@ describe.skipIf(skipMissing)("ml worker contract (if-contract-v1)", () => {
   it("reports its versions on /health", async () => {
     const health = (await (await fetch(`${base}/health`, { signal: AbortSignal.timeout(5_000) })).json()) as HealthReply;
     expect(health).toMatchObject({ status: "ok", contractVersion: "if-contract-v1", modelVersion: "iforest-v1" });
-    const versions = checkWorkerPrerequisites(environment);
     expect(health.sklearnVersion).toBe(versions.sklearn);
     expect(health.numpyVersion).toBe(versions.numpy);
   });

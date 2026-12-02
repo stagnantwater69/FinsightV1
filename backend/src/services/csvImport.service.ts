@@ -151,11 +151,7 @@ function stageCreationRateKey(userId: number): string {
   return `csv-stage-create:u${userId}:${randomUUID()}`;
 }
 
-async function assertCsvOutstandingCapacity(
-  tx: Prisma.TransactionClient,
-  userId: number,
-  additionalBytes: number,
-): Promise<void> {
+async function countCsvOutstanding(tx: Prisma.TransactionClient, userId: number) {
   const outstanding = await tx.cSVImportBatch.aggregate({
     where: {
       processingStatus: {
@@ -171,18 +167,60 @@ async function assertCsvOutstandingCapacity(
     _count: { _all: true },
     _sum: { fileSizeBytes: true },
   });
-  if (outstanding._count._all >= CSV_STAGE_OUTSTANDING_LIMIT) {
+  return { count: outstanding._count._all, bytes: outstanding._sum.fileSizeBytes ?? 0 };
+}
+
+/**
+ * Makes room for one more upload of `additionalBytes`, then enforces the cap.
+ *
+ * An unconfirmed review stage is invisible in the app and usually abandoned:
+ * the client's discard never runs when the app is killed or reloaded. So the
+ * owner's oldest such stages are dropped to make room instead of blocking them
+ * for a day. Confirmed imports and uploads still in flight are never evicted
+ * and still count. The caller holds the user row lock, so creations serialise.
+ */
+async function assertCsvOutstandingCapacity(
+  tx: Prisma.TransactionClient,
+  userId: number,
+  additionalBytes: number,
+): Promise<void> {
+  let outstanding = await countCsvOutstanding(tx, userId);
+  const overCount = () => outstanding.count >= CSV_STAGE_OUTSTANDING_LIMIT;
+  const overBytes = () => outstanding.bytes + additionalBytes > CSV_STAGE_OUTSTANDING_BYTES_LIMIT;
+  if (overCount() || overBytes()) {
+    // FOR UPDATE re-checks the status, so a stage confirmed meanwhile is skipped.
+    const staged = await tx.$queryRaw<{ id: number; bytes: number | null }[]>(Prisma.sql`
+      SELECT b."ImportBatch_ID" AS id, b."ImportBatch_FileSizeBytes" AS bytes
+      FROM "CSVImportBatch" b
+      JOIN "BusinessProfile" p ON p."BusinessProfile_ID" = b."BusinessProfile_ID"
+      WHERE p."User_ID" = ${userId}
+        AND b."ImportBatch_ProcessingStatus" = ${CsvImportProcessingStatus.STAGED}::"CsvImportProcessingStatus"
+      ORDER BY b."ImportBatch_CreatedAt" ASC, b."ImportBatch_ID" ASC
+      FOR UPDATE OF b
+    `);
+    const evict: number[] = [];
+    for (const stage of staged) {
+      if (!overCount() && !overBytes()) break;
+      evict.push(stage.id);
+      outstanding = { count: outstanding.count - 1, bytes: outstanding.bytes - (stage.bytes ?? 0) };
+    }
+    if (evict.length > 0) {
+      await enqueueCsvSourcePurgesIfOrphaned(tx, evict);
+      logger.info({ userId, evicted: evict.length }, "evicted oldest unconfirmed CSV stages to make room");
+      outstanding = await countCsvOutstanding(tx, userId);
+    }
+  }
+  if (overCount()) {
     throw new ApiError(
       429,
-      `You can keep up to ${CSV_STAGE_OUTSTANDING_LIMIT} CSV imports in progress. Finish or remove one and try again.`,
+      `You have ${CSV_STAGE_OUTSTANDING_LIMIT} CSV imports still processing. Wait for one to finish and try again.`,
       { code: "CSV_STAGE_OUTSTANDING_LIMIT" },
     );
   }
-  const outstandingBytes = outstanding._sum.fileSizeBytes ?? 0;
-  if (outstandingBytes + additionalBytes > CSV_STAGE_OUTSTANDING_BYTES_LIMIT) {
+  if (overBytes()) {
     throw new ApiError(
       413,
-      "Your in-progress CSV imports have reached the temporary storage limit. Finish or remove one and try again.",
+      "Your CSV imports still processing have reached the temporary storage limit. Wait for one to finish and try again.",
       { code: "CSV_STAGE_STORAGE_LIMIT" },
     );
   }

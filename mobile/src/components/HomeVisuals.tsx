@@ -4,6 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { CardWash, T } from "./ui";
 import { cardSurface } from "../theme/card";
 import { GrowFill } from "./GrowFill";
+import { InfoSheet } from "./InfoSheet";
 import { TealPanel } from "./CoachKit";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum, type ChartSelection } from "./ChartInteraction";
@@ -122,18 +123,19 @@ export function MoneyFlowPanel({
         {provenance ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={showHow ? "Hide how available funds are worked out" : "How available funds are worked out"}
-            accessibilityState={{ expanded: showHow }}
-            onPress={() => setShowHow((v) => !v)}
+            accessibilityLabel="How available funds are worked out"
+            onPress={() => setShowHow(true)}
             hitSlop={8}
             style={({ pressed }) => ({ minHeight: TAP_FLOOR, minWidth: TAP_FLOOR, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
           >
-            <Ionicons name={showHow ? "close-circle-outline" : "information-circle-outline"} size={20} color={HERO.soft} />
+            <Ionicons name="information-circle-outline" size={20} color={HERO.soft} />
           </Pressable>
         ) : null}
       </View>
-      {showHow && provenance ? (
-        <T style={{ fontSize: typeScale.caption, lineHeight: 18, color: HERO.soft }}>{provenance}</T>
+      {provenance ? (
+        <InfoSheet visible={showHow} onClose={() => setShowHow(false)} title="Available funds">
+          <T variant="body">{provenance}</T>
+        </InfoSheet>
       ) : null}
 
       <View style={divider} />
@@ -248,18 +250,21 @@ export function TodayGoalSummary({
         {basisNote ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={showBasis ? "Hide how the monthly target is worked out" : "How the monthly target is worked out"}
-            accessibilityState={{ expanded: showBasis }}
-            onPress={() => setShowBasis((v) => !v)}
+            accessibilityLabel="How the monthly target is worked out"
+            onPress={() => setShowBasis(true)}
             hitSlop={12}
             style={({ pressed }) => ({ minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
           >
-            <Ionicons name={showBasis ? "close-circle-outline" : "information-circle-outline"} size={18} color={t.textMuted} />
+            <Ionicons name="information-circle-outline" size={18} color={t.textMuted} />
           </Pressable>
         ) : null}
       </View>
       <ChartValueReadout data={goalData} selection={goalSelection} chartLabel="Sales goals" explore={false} />
-      {showBasis && basisNote ? <T variant="caption" style={{ marginTop: space.sm, lineHeight: 18 }}>{basisNote}</T> : null}
+      {basisNote ? (
+        <InfoSheet visible={showBasis} onClose={() => setShowBasis(false)} title="Monthly target">
+          <T variant="body">{basisNote}</T>
+        </InfoSheet>
+      ) : null}
       {action ? <View style={{ marginTop: space.md }}>{action}</View> : null}
     </View>
   );

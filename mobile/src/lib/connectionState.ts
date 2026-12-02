@@ -139,12 +139,6 @@ function plural(count: number, unit: string): string {
   return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
 }
 
-/** The caption a screen prints under its figures. */
-export function lastUpdatedLine(at: number | null | undefined, now: number): string | null {
-  if (at == null) return null;
-  return `Updated ${lastUpdatedLabel(at, now)}`;
-}
-
 /**
  * The same phrase inside a sentence, when the timestamp may be missing.
  *

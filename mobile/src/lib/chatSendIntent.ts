@@ -15,6 +15,8 @@ export interface PendingChatSend {
   ownerId: string | null;
   conversationId: number | null;
   body: ChatSendBody;
+  /** Set when this is a request for another answer to `body.question`, not a new question. */
+  regenerate?: { messageId: number };
 }
 
 export interface ChatSendPersistence {
@@ -53,12 +55,14 @@ export function parsePendingChatSend(value: unknown, ownerId: string | null, bus
     || (body.originModule !== undefined && !modules.includes(body.originModule)) || !validFocus
     || (body.reductionOpportunity !== undefined && (!body.reductionOpportunity || typeof body.reductionOpportunity !== "object" || Array.isArray(body.reductionOpportunity)))
     || Object.keys(body).some((key) => !["businessProfileId", "idempotencyKey", "question", "originModule", "reductionOpportunity", "focus"].includes(key))
+    || (intent.regenerate !== undefined && (intent.conversationId === null || !intent.regenerate || typeof intent.regenerate !== "object"
+      || !validId(intent.regenerate.messageId) || Object.keys(intent.regenerate).some((key) => key !== "messageId")))
     || utf8Bytes(JSON.stringify(intent)) > CHAT_SEND_MAX_BYTES) {
     throw new Error("Saved question details could not be verified for this account and business. Nothing was sent.");
   }
   return frozen(JSON.parse(JSON.stringify(intent)) as PendingChatSend);
 }
 
-export function createPendingChatSend(ownerId: string | null, conversationId: number | null, body: Omit<ChatSendBody, "idempotencyKey">): PendingChatSend {
-  return parsePendingChatSend({ version: 1, ownerId, conversationId, body: { ...body, idempotencyKey: newIdempotencyKey() } }, ownerId, body.businessProfileId);
+export function createPendingChatSend(ownerId: string | null, conversationId: number | null, body: Omit<ChatSendBody, "idempotencyKey">, regenerate?: { messageId: number }): PendingChatSend {
+  return parsePendingChatSend({ version: 1, ownerId, conversationId, body: { ...body, idempotencyKey: newIdempotencyKey() }, ...(regenerate ? { regenerate } : {}) }, ownerId, body.businessProfileId);
 }

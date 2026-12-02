@@ -956,6 +956,28 @@ describe("Recovery Target — weekly checkpoints (plan §10.4, Phase 4)", () => 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it.each([
+    { recordedAmount: 2999.99, variance: -0.01, status: "behind" as const, label: "Missed target", percent: "<100%", recorded: "PHP 2,999.99", delta: "−PHP 0.01" },
+    { recordedAmount: 3000, variance: 0, status: "on_pace" as const, label: "Met target", percent: "100%", recorded: "PHP 3,000.00", delta: "+PHP 0.00" },
+    { recordedAmount: 3000 - 1e-9, variance: -1e-9, status: "on_pace" as const, label: "Met target", percent: "100%", recorded: "PHP 3,000.00", delta: "+PHP 0.00" },
+    { recordedAmount: 3000.01, variance: 0.01, status: "ahead" as const, label: "Beat target", percent: ">100%", recorded: "PHP 3,000.01", delta: "+PHP 0.01" },
+  ])("keeps the $label checkpoint's centavos and near-100 progress truthful", async (entry) => {
+    currentRecovery = {
+      ...recovery,
+      asOfDate: "2026-01-10",
+      weeklyCheckpoints: [checkpoint({ cumulativeTarget: 3000, recordedAmount: entry.recordedAmount, variance: entry.variance, status: entry.status })],
+    };
+    renderPage();
+    expect(await screen.findByText(entry.label)).toBeInTheDocument();
+    expect(screen.getAllByText(entry.recorded).length).toBeGreaterThan(0);
+    expect(screen.getByText(entry.delta)).toBeInTheDocument();
+    expect(screen.getByText(`${entry.percent} of this checkpoint's target recorded`)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all checkpoints" }));
+    const table = within(await screen.findByRole("dialog")).getByRole("table");
+    expect(within(table).getAllByText(entry.recorded).length).toBeGreaterThan(0);
+    expect(within(table).getByText(entry.delta)).toBeInTheDocument();
+  });
+
   it('shows "Not yet reached" rather than a null/blank amount for a pending future checkpoint', async () => {
     currentRecovery = {
       ...recovery,
@@ -1065,4 +1087,29 @@ describe("Recovery Target opening on the navigation's warm-up", () => {
     // A key that differed in any field would have sent a second request here.
     expect(recoveryGets).toBe(1);
   }, 20_000);
+});
+
+describe("Recovery Target — near-100 progress beside a status", () => {
+  it("does not call today 100% while today's status is still below target", async () => {
+    currentRecovery = { ...recovery, todaysSales: 2199.99, todaysTarget: 2200, todaysGap: -0.01, todaysStatus: "below" };
+    renderPage();
+    const ring = await screen.findByRole("img", { name: "<100% of today's target recorded" });
+    expect(ring).toHaveTextContent("<100%");
+    expect(screen.getByText("<100% of today's target reached")).toBeInTheDocument();
+    expect(screen.queryByText(/^100% of today's target/)).not.toBeInTheDocument();
+  });
+
+  it("reads a residue-only shortfall as the 100% the amounts show", async () => {
+    currentRecovery = { ...recovery, todaysSales: 2200 - 1e-9, todaysTarget: 2200, todaysGap: 0, todaysStatus: "at" };
+    renderPage();
+    expect(await screen.findByRole("img", { name: "100% of today's target recorded" })).toHaveTextContent("100%");
+  });
+
+  it("keeps the month coverage bar's spoken value in step with its label", async () => {
+    currentRecovery = { ...recovery, monthCoveragePercent: 99.6 };
+    renderPage();
+    const bar = (await screen.findAllByRole("progressbar")).find((el) => el.getAttribute("aria-valuetext"));
+    expect(bar).toHaveAttribute("aria-valuetext", "<100%");
+    expect(bar).toHaveAttribute("aria-valuenow", "100");
+  });
 });

@@ -784,13 +784,14 @@ export function RegisterScreen({ navigation }: any) {
       onSwitch={() => navigation.navigate("Login")}
     >
       <GoogleSignInButton disabled={busy} />
-      <T style={{ color: t.textSecondary, marginBottom: space.lg }}>Fields without (optional) are required.</T>
+      <T style={{ color: t.textSecondary, marginBottom: space.lg }}>Fields marked * are required.</T>
       <View style={{ flexDirection: namesSideBySide ? "row" : "column", gap: namesSideBySide ? space.md : 0 }}>
         <View style={namesSideBySide ? { flex: 1, minWidth: 0 } : undefined}>
           <Field
             ref={firstNameRef}
             icon="person-outline"
             label="First name"
+            required
             value={form.firstName}
             onChangeText={set("firstName")}
             error={fieldErrors.firstName}
@@ -805,6 +806,7 @@ export function RegisterScreen({ navigation }: any) {
             ref={lastNameRef}
             icon="person-outline"
             label="Last name"
+            required
             value={form.lastName}
             onChangeText={set("lastName")}
             error={fieldErrors.lastName}
@@ -818,7 +820,7 @@ export function RegisterScreen({ navigation }: any) {
       <Field
         ref={middleNameRef}
         icon="person-outline"
-        label="Middle name (optional)"
+        label="Middle name"
         value={form.middleName}
         onChangeText={set("middleName")}
         error={fieldErrors.middleName}
@@ -831,6 +833,7 @@ export function RegisterScreen({ navigation }: any) {
         ref={emailRef}
         icon="mail-outline"
         label="Email"
+        required
         value={form.email}
         onChangeText={set("email")}
         onBlur={() => setEmailSuggestion(suggestEmail(form.email))}
@@ -860,7 +863,7 @@ export function RegisterScreen({ navigation }: any) {
       <Field
         ref={phoneNumberRef}
         icon="call-outline"
-        label="Phone number (optional)"
+        label="Phone number"
         value={form.phoneNumber}
         onChangeText={(v) => set("phoneNumber")(digitsOnly(v))}
         error={fieldErrors.phoneNumber}
@@ -879,6 +882,7 @@ export function RegisterScreen({ navigation }: any) {
         ref={passwordRef}
         icon="lock-closed-outline"
         label="Password"
+        required
         value={form.password}
         onChangeText={set("password")}
         error={fieldErrors.password}
@@ -901,6 +905,7 @@ export function RegisterScreen({ navigation }: any) {
         ref={confirmPasswordRef}
         icon="shield-checkmark-outline"
         label="Confirm password"
+        required
         value={form.confirmPassword}
         onChangeText={set("confirmPassword")}
         error={fieldErrors.confirmPassword}

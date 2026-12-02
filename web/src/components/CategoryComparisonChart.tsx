@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatMoney } from "./Money";
+import { roundMoneyToCentavos } from "../lib/money";
 import { ChartTooltip } from "./ChartTooltip";
 import type { CategoryTrend } from "../lib/types";
 import { Button } from "./Button";
@@ -52,8 +53,9 @@ export function CategoryComparisonChart({
   const renderRows = (list: CategoryTrend[]) => (
       <ul className="space-y-3">
         {list.map((t) => {
-          const isUp = t.change > 0;
-          const isDown = t.change < 0;
+          const change = roundMoneyToCentavos(t.change);
+          const isUp = change > 0;
+          const isDown = change < 0;
           const active = hovered === t.categoryId;
           const dimmed = hovered !== null && !active;
 
@@ -115,7 +117,7 @@ export function CategoryComparisonChart({
                       { label: previousLabel, value: formatMoney(t.previous), color: "rgb(var(--ink-700))" },
                       {
                         label: "Change",
-                        value: `${isUp ? "+" : isDown ? "−" : ""}${formatMoney(Math.abs(t.change))}`,
+                        value: `${isUp ? "+" : isDown ? "−" : ""}${formatMoney(Math.abs(change))}`,
                         strong: true,
                       },
                     ]}
@@ -128,9 +130,9 @@ export function CategoryComparisonChart({
                 {t.categoryName}: {formatMoney(t.current)} this period, {formatMoney(t.previous)} last
                 period,{" "}
                 {isUp
-                  ? `up ${formatMoney(t.change)}`
+                  ? `up ${formatMoney(change)}`
                   : isDown
-                    ? `down ${formatMoney(Math.abs(t.change))}`
+                    ? `down ${formatMoney(Math.abs(change))}`
                     : "unchanged"}
                 .
               </span>

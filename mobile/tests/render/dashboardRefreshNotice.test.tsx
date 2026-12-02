@@ -247,7 +247,7 @@ describe('Dashboard cached overview refresh', () => {
       <ThemeProvider initialMode="light"><DashboardScreen navigation={navigation} /></ThemeProvider>,
     );
     await fireEvent.press(await queries.findByRole('button', { name: '3 to review' }));
-    expect(navigation.navigate).toHaveBeenLastCalledWith('Insights', { screen: 'ExpenseBehavior', params: { section: 'alerts' } });
+    expect(navigation.navigate).toHaveBeenLastCalledWith('Insights', { initial: false, screen: 'ExpenseBehavior', params: { section: 'alerts' } });
   });
 
   it('keeps the opportunity visible and names the failed refresh', async () => {
@@ -303,7 +303,7 @@ describe('Dashboard cached overview refresh', () => {
     await fireEvent.press(queries.getByRole('link', { name: 'Money in and out' }));
     expect(navigation.navigate).toHaveBeenCalledWith('MoneyFlow');
     await fireEvent.press(queries.getByRole('link', { name: 'Spending trends' }));
-    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { screen: 'ExpenseBehavior' });
+    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'ExpenseBehavior' });
   });
 });
 
@@ -327,10 +327,11 @@ describe('Dashboard record-derived financial figures', () => {
     expect(queries.getByText('0%')).toBeTruthy();
     // Both explanations are one tap away rather than paragraphs on Home.
     await fireEvent.press(queries.getByRole('button', { name: 'How the monthly target is worked out' }));
-    await fireEvent.press(queries.getByRole('button', { name: 'How available funds are worked out' }));
     expect(
       queries.getByText('Using 0 eligible expense records from September 2026.'),
     ).toBeTruthy();
+    await fireEvent.press(queries.getByRole('button', { name: 'Close', includeHiddenElements: true }));
+    await fireEvent.press(queries.getByRole('button', { name: 'How available funds are worked out' }));
     expect(
       queries.getByText(
         'Started at PHP 5,000 on Aug 1, 2026. Added PHP 3,000 from 2 confirmed sales. Deducted PHP 800 from 1 confirmed expense.',
@@ -344,7 +345,7 @@ describe('Dashboard record-derived financial figures', () => {
 
     const action = queries.getByRole('button', { name: 'View recovery plan' });
     await fireEvent.press(action);
-    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { screen: 'RecoveryTarget' });
+    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'RecoveryTarget' });
   });
 });
 

@@ -981,33 +981,6 @@
     background-image: radial-gradient(circle, rgba(146, 238, 218, 0.18), transparent 70%);
   }
 
-  /* A fresh Ask FinSight answer settles in one block at a time, so the eye
-     reads it top to bottom instead of meeting a finished wall of text. Only
-     the reply that arrived while the drawer was open gets this; the global
-     reduced-motion rule below drops both the movement and the stagger. */
-  .chat-reveal > * > * {
-    animation: chat-reveal 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-  .chat-reveal > * > :nth-child(2) {
-    animation-delay: 90ms;
-  }
-  .chat-reveal > * > :nth-child(3) {
-    animation-delay: 180ms;
-  }
-  .chat-reveal > * > :nth-child(n + 4) {
-    animation-delay: 270ms;
-  }
-  @keyframes chat-reveal {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
   /* ---------------------------------------------------------------
      The confirmation dialog.
      ---------------------------------------------------------------

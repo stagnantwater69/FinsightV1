@@ -175,14 +175,17 @@ describe('RecoveryTargetScreen — terminology and freshness', () => {
   it('keeps the required Sales Coverage Target definition one tap away, before the first status', async () => {
     const queries = await renderScreen({ ...baseInsight, status: 'behind' });
     await queries.findByText('Behind this month');
+    const definition = 'Your Sales Coverage Target compares recorded sales with your expected monthly expense amount.';
+    expect(queries.queryByText(definition)).toBeNull();
     await fireEvent.press(queries.getByRole('button', { name: 'About the recovery target' }));
     expect(await queries.findByText('About this target')).toBeTruthy();
-    expect(
-      queries.getByText('Your Sales Coverage Target compares recorded sales with your expected monthly expense amount.'),
-    ).toBeTruthy();
+    expect(queries.getByText(definition)).toBeTruthy();
     expect(
       queries.getByText('It is a planning guide and does not calculate profit, cash flow, or formal break-even.'),
     ).toBeTruthy();
+    // Tapping outside the sheet closes it; the backdrop sits behind the modal view, so it is hidden from queries.
+    await fireEvent.press(queries.getByRole('button', { name: 'Close', includeHiddenElements: true }));
+    expect(queries.queryByText(definition)).toBeNull();
   });
 
   it('shows the as-of date on the status card, and the full date and timezone in the definition sheet', async () => {

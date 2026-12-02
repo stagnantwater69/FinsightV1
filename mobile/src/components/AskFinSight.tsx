@@ -13,6 +13,7 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type TextInputInstance,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -29,13 +30,17 @@ import { Button, Callout, ErrorNote, RowIcon, ScreenGlow, T } from "./ui";
 import { cardSurface, listCard } from "../theme/card";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChatHistoryPanel } from "./ChatHistoryPanel";
-import { ChatMarkdown, ChatReplyExtras } from "./ChatReply";
+import { TealPanel } from "./CoachKit";
+import { useHero } from "../theme/hero";
+import { AnswerBubble, MessageMenu, ThinkingDots } from "./ChatAnswer";
+import { useMessageMenu } from "../lib/useMessageMenu";
+import { copyText, messageTime } from "../lib/clipboard";
 import { FinAvatar } from "./FinAvatar";
 import { useAiChat } from "../context/AiChatContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import * as haptics from "../lib/haptics";
 import { formatMoney } from "../lib/money";
-import { DURATION, SETTLE } from "../lib/motion";
+import { SETTLE } from "../lib/motion";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { shadowStyle } from "../theme/shadow";
@@ -97,6 +102,7 @@ export function AskFinSight({
   module: InteractionModule;
 }) {
   const t = useTheme();
+  const HERO = useHero();
   const { ink, paper } = t;
   const chat = useAiChat();
   const { selected } = useBusinessProfiles();
@@ -242,6 +248,7 @@ export function AskFinSight({
    */
   const [historyOpen, setHistoryOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
+  const composerRef = useRef<TextInputInstance>(null);
   const starterDraft = useRef<{ businessId: number | null; module: InteractionModule; draft: string } | null>(null);
   const attemptRef = useRef<SendAttempt | null>(null);
   const lifecycle = useRef({ businessId, generation: 0, mounted: true });
@@ -293,12 +300,18 @@ export function AskFinSight({
   }, [visible, module, businessId, getState, setSeedModule, ensureList]);
 
   const messages = chat.messages;
-  const latestMessageId = messages.at(-1)?.id;
+  /*
+   * The thread follows the newest text while the owner is at the bottom, so a
+   * revealing answer stays in view. Once they scroll up it stays put, and the
+   * "New answer" pill offers the way back.
+   */
+  const pinned = useRef(true);
   useEffect(() => {
-    if (!visible || latestMessageId === undefined) return;
+    if (!visible) return;
+    pinned.current = true;
     const timer = setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
     return () => clearTimeout(timer);
-  }, [visible, latestMessageId, chat.activeId]);
+  }, [visible, chat.activeId]);
 
   async function submit(text: string, retry = false) {
     const question = text.trim();
@@ -313,6 +326,8 @@ export function AskFinSight({
     attemptRef.current = attempt;
     setFailedSend(null);
     haptics.pressed();
+    pinned.current = true;
+    listRef.current?.scrollToEnd({ animated: !reduceMotion });
     const pending = retry && chat.pendingSend ? chat.retrySend() : chat.send(question);
     if (retry && attempt.draft !== null) chat.setInput(attempt.draft);
     await pending;
@@ -345,18 +360,36 @@ export function AskFinSight({
   const latestReply = messages.at(-1)?.role === "assistant" ? messages.at(-1) : undefined;
   const followUps = latestReply?.metadata?.followUps ?? [];
   const suggestions = followUps.length > 0 ? followUps : starters.map((starter) => starter.question);
-  const showSuggestions = messages.length > 0 && !chat.sending && !chat.pendingSend && !historyOpen;
-
-  /*
-   * Replies newer than this id fade in when they mount. It is set the moment
-   * a send starts, so only an answer that arrives while the sheet is watching
-   * animates; opening a conversation from history resets it, so old replies
-   * appear as they are.
-   */
-  const revealAfter = useRef<number | null>(null);
-  if (chat.sending && revealAfter.current === null) revealAfter.current = latestMessageId ?? 0;
+  const busy = chat.sending || chat.regenerating !== null;
+  const showSuggestions = messages.length > 0 && !busy && !chat.pendingSend && !historyOpen;
 
   const [awayFromLatest, setAwayFromLatest] = useState(false);
+  /** An answer landed while the owner was scrolled up reading something else. */
+  const [unseenAnswer, setUnseenAnswer] = useState(false);
+  useEffect(() => {
+    if (chat.lastArrivedId !== null && !pinned.current) setUnseenAnswer(true);
+  }, [chat.lastArrivedId]);
+  useEffect(() => {
+    if (!awayFromLatest) setUnseenAnswer(false);
+  }, [awayFromLatest]);
+
+  /*
+   * Answers already revealed once. Each bubble adds its answer as the reveal
+   * starts, so scrolling back, reopening or switching versions shows the text
+   * as it is.
+   */
+  const revealed = useRef(new Set<number>());
+  // Stable across store updates, so a bubble whose answer did not change is not redrawn.
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
+  const onArrive = useCallback((id: number) => { revealed.current.add(id); }, []);
+  const onRate = useCallback((id: number, value: "up" | "down" | null) => void chatRef.current.rate(id, value), []);
+  const onRegenerate = useCallback((id: number) => {
+    pinned.current = true;
+    void chatRef.current.regenerate(id);
+  }, []);
+  const onSwitch = useCallback((id: number) => void chatRef.current.switchVersion(id), []);
+  const pendingQuestion = chat.sending && chat.lastArrivedId === null ? chat.pendingSend?.body.question : undefined;
 
   function startStarter(module: InteractionModule, question: string) {
     haptics.tapped();
@@ -423,7 +456,7 @@ export function AskFinSight({
       >
         {/* Same light behind the sheet as behind every tab, so the chat reads as part of the app. */}
         <ScreenGlow mode={t.mode} />
-        <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md, borderBottomWidth: 1, borderBottomColor: t.border }}>
+        <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: t.border }}>
           {/*
             The drag handle, and the ONLY part that responds to a drag. Putting
             the pan responder on the whole sheet would make it fight the
@@ -435,7 +468,7 @@ export function AskFinSight({
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
-            <FinAvatar size={44} />
+            <FinAvatar size={36} />
             <View style={{ flex: 1, marginLeft: space.sm }}>
               <T
                 accessibilityRole="header"
@@ -443,7 +476,9 @@ export function AskFinSight({
               >
                 {historyOpen ? "Chat history" : "Ask FinSight"}
               </T>
-              <T variant="caption" numberOfLines={1}>{selected?.name ?? "Choose a business"}</T>
+              <T variant="caption" numberOfLines={1}>
+                {historyOpen ? selected?.name ?? "Choose a business" : `${selected?.name ?? "Choose a business"} · ${currentModule}${latestPeriod ? ` · ${latestPeriod}` : ""}`}
+              </T>
             </View>
 
             <Pressable
@@ -467,7 +502,6 @@ export function AskFinSight({
                 // an abandoned empty chat never reaches the list.
                 chat.newChat();
                 starterDraft.current = null;
-                revealAfter.current = null;
                 setFailedSend(null);
                 setHistoryOpen(false);
               }}
@@ -487,9 +521,6 @@ export function AskFinSight({
               <Ionicons name="close-outline" size={24} color={t.textSecondary} />
             </Pressable>
           </View>
-          <T variant="caption" style={{ marginTop: space.sm }}>
-            {historyOpen ? "Search or manage your saved conversations." : `${currentModule}${latestPeriod ? ` · ${latestPeriod}` : ""}`}
-          </T>
         </View>
 
         <KeyboardAvoidingView
@@ -507,27 +538,32 @@ export function AskFinSight({
             <FlatList
               ref={listRef}
               data={messages}
-              keyExtractor={(m) => String(m.id)}
+              // An answer is keyed by its question, so a new version replaces it in place.
+              keyExtractor={(m) => (m.role === "assistant" && m.replyToId != null ? `q${m.replyToId}` : String(m.id))}
               keyboardShouldPersistTaps="handled"
               maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
               accessibilityElementsHidden={historyOpen}
               importantForAccessibility={historyOpen ? "no-hide-descendants" : "auto"}
-              contentContainerStyle={{ padding: space.xl, paddingTop: showWelcome ? space.lg : space.xl, gap: space.xxl }}
+              contentContainerStyle={{ padding: space.lg, gap: space.xl }}
               ListHeaderComponent={
                 <View style={{ gap: space.xl }}>
                   {chat.messagesCursor ? <Button title="Load earlier messages" variant="secondary" loading={chat.messagesLoadingMore} onPress={() => void chat.loadOlderMessages()} /> : null}
                   {showWelcome ? (
                     <View style={{ gap: space.lg }}>
-                      {/* Fin at full size once, for the "ready to listen" moment. */}
-                      <View style={{ alignItems: "center", gap: space.md, paddingTop: space.md }}>
-                        <FinAvatar size={88} />
-                        <T accessibilityRole="header" style={{ fontFamily: font.displayBold, fontSize: typeScale.titleLg, lineHeight: 32, letterSpacing: -0.4, color: t.textPrimary, textAlign: "center" }}>
-                          Make sense of your numbers.
-                        </T>
-                        <T style={{ color: t.textSecondary, textAlign: "center" }}>Ask about your records, a planned expense or your recovery target.</T>
-                      </View>
+                      {/* The same lime panel every tab opens with, so the chat reads as part of the app. */}
+                      <TealPanel>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+                          <FinAvatar size={64} />
+                          <View style={{ flex: 1, gap: space.xs }}>
+                            <T accessibilityRole="header" style={{ fontFamily: font.displayBold, fontSize: typeScale.subpageTitle, lineHeight: 28, letterSpacing: -0.3, color: HERO.ink }}>
+                              Make sense of your numbers.
+                            </T>
+                            <T style={{ fontSize: typeScale.bodySm, lineHeight: 20, color: HERO.muted }}>Ask about your records, a planned expense or your recovery target.</T>
+                          </View>
+                        </View>
+                      </TealPanel>
                       <View style={{ gap: space.sm }}>
-                        <T variant="caption">Tap a question and Fin answers it</T>
+                        <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.textSecondary }}>Tap a question and Fin answers it</T>
                         {starters.map((starter) => (
                           <Pressable
                             key={starter.module}
@@ -540,7 +576,7 @@ export function AskFinSight({
                             // The tabs' list card, so a starter looks like the records it asks about.
                             style={({ pressed }) => ({
                               ...listCard(t),
-                              minHeight: 64,
+                              minHeight: 56,
                               flexDirection: "row",
                               alignItems: "center",
                               gap: space.md,
@@ -549,11 +585,11 @@ export function AskFinSight({
                           >
                             <RowIcon name={starter.icon} />
                             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                              <T style={{ fontFamily: font.sansSemibold, color: t.textPrimary }}>{starter.question}</T>
+                              <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodySm, lineHeight: 20, color: t.textPrimary }}>{starter.question}</T>
                               <T variant="caption">{starter.module}</T>
                             </View>
                             {/* The composer's send mark: pressing this asks it. */}
-                            <Ionicons name="arrow-up-circle" size={28} color={t.brandText} />
+                            <Ionicons name="arrow-up-circle" size={26} color={t.brandText} />
                           </Pressable>
                         ))}
                       </View>
@@ -564,52 +600,58 @@ export function AskFinSight({
                   ) : null}
                 </View>
               }
-              onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) =>
-                setAwayFromLatest(contentSize.height - layoutMeasurement.height - contentOffset.y > 240)
-              }
+              onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+                const distance = contentSize.height - layoutMeasurement.height - contentOffset.y;
+                pinned.current = distance < 80;
+                setAwayFromLatest(distance > 240);
+              }}
+              onContentSizeChange={() => {
+                if (pinned.current) listRef.current?.scrollToEnd({ animated: false });
+              }}
               scrollEventThrottle={100}
               renderItem={({ item, index }) =>
                 item.role === "user" ? (
                   <Bubble
-                    onSend={
-                      index === messages.findLastIndex((m) => m.role === "user") && !chat.sending
-                        ? (question) => void submit(question)
-                        : undefined
-                    }
+                    createdAt={item.createdAt}
+                    onEdit={(question) => {
+                      setDraft(question);
+                      composerRef.current?.focus();
+                    }}
                   >
                     {item.content}
                   </Bubble>
                 ) : (
-                  <Reveal animate={revealAfter.current !== null && item.id > revealAfter.current}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                      <FinAvatar size={28} />
-                      <T variant="label" style={{ color: t.textPrimary, fontFamily: font.sansSemibold }}>Fin</T>
-                    </View>
-                    <ChatMarkdown text={item.content} color={t.textSecondary} />
-                    {item.metadata ? (
-                      <ChatReplyExtras
-                        metadata={item.metadata}
-                        scopeKey={`${businessId}:${chat.activeId}`}
-                        // The newest reply, while nothing newer is being
-                        // written, is the one whose actions are still current.
-                        latest={index === messages.length - 1 && !chat.sending}
-                        feedback={item.feedback ?? null}
-                        onRate={(value) => void chat.rate(item.id, value)}
-                        onLeave={close}
-                      />
-                    ) : null}
-                  </Reveal>
+                  <AnswerBubble
+                    message={item}
+                    latest={index === messages.length - 1}
+                    busy={busy || Boolean(chat.pendingSend)}
+                    regenerating={chat.regenerating === item.id}
+                    arrived={item.id === chat.lastArrivedId && !revealed.current.has(item.id)}
+                    scopeKey={`${businessId}:${chat.activeId}`}
+                    onArrive={onArrive}
+                    onLeave={close}
+                    onRate={onRate}
+                    onRegenerate={onRegenerate}
+                    onSwitch={onSwitch}
+                  />
                 )
               }
               ListFooterComponent={
                 <View style={{ gap: space.md, marginTop: space.md }}>
-                  {chat.sending ? (
+                  {/* The question shows the moment it is asked, with Fin working under it. */}
+                  {pendingQuestion ? (
+                    <Bubble createdAt="" onEdit={setDraft}>{pendingQuestion}</Bubble>
+                  ) : null}
+                  {chat.sending && chat.lastArrivedId === null ? (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
                       <FinAvatar size={28} thinking />
                       <View style={{ ...cardSurface(t, radius.lg), paddingHorizontal: space.md, paddingVertical: space.sm, borderTopLeftRadius: space.xs }}>
-                        <T variant="caption" accessibilityLiveRegion="polite" style={{ color: t.textSecondary }}>Working from your records…</T>
+                        <ThinkingDots />
                       </View>
                     </View>
+                  ) : null}
+                  {chat.stopped ? (
+                    <T variant="caption" accessibilityLiveRegion="polite">Stopped. FinSight may still finish this answer. If it does, you'll see it when you reopen this chat.</T>
                   ) : null}
                   {chat.unavailable ? (
                     <ErrorNote>
@@ -633,7 +675,7 @@ export function AskFinSight({
                   {chat.messagesError && chat.activeId !== null ? <Button title="Reload conversation" variant="secondary" loading={chat.messagesLoading} onPress={() => void chat.reloadConversation()} /> : null}
                   {chat.recoveryLoading ? <T variant="caption">Checking this device for an unfinished question…</T> : null}
                   {chat.recoveryError ? <View style={{ gap: space.sm }}><ErrorNote>{chat.recoveryError}</ErrorNote><Button title="Reload question recovery" variant="secondary" onPress={() => void chat.reloadRecovery()} /></View> : null}
-                  {chat.pendingSend ? <View style={{ gap: space.sm }}>
+                  {chat.pendingSend && !busy ? <View style={{ gap: space.sm }}>
                     <T variant="caption">Previous question: {chat.pendingSend.body.question}</T>
                     <Button title="Check previous question" variant="secondary" disabled={chat.sending} loading={chat.checkingSend} onPress={() => void chat.checkSend()} />
                     {chat.canRetrySend ? <Button title="Retry previous question" variant="secondary" disabled={chat.sending || chat.checkingSend} onPress={() => void chat.retrySend()} /> : null}
@@ -660,9 +702,10 @@ export function AskFinSight({
             {awayFromLatest && !historyOpen ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Jump to latest"
+                accessibilityLabel={unseenAnswer ? "New answer" : "Jump to latest"}
                 onPress={() => {
                   haptics.tapped();
+                  pinned.current = true;
                   listRef.current?.scrollToEnd({ animated: !reduceMotion });
                 }}
                 style={({ pressed }) => ({
@@ -682,7 +725,7 @@ export function AskFinSight({
                 })}
               >
                 <Ionicons name="arrow-down" size={16} color={t.textSecondary} />
-                <T variant="label" style={{ color: t.textPrimary }}>Jump to latest</T>
+                <T variant="label" style={{ color: t.textPrimary }}>{unseenAnswer ? "New answer" : "Jump to latest"}</T>
               </Pressable>
             ) : null}
 
@@ -699,7 +742,6 @@ export function AskFinSight({
                 onSelect={(id) => {
                   setFailedSend(null);
                   starterDraft.current = null;
-                  revealAfter.current = null;
                   void chat.selectConversation(id);
                   // Straight back to the messages: choosing a thread IS the
                   // exit from the list, so a separate "close" tap would be one
@@ -771,7 +813,7 @@ export function AskFinSight({
                       opacity: pressed ? 0.85 : 1,
                     })}
                   >
-                    <T style={{ color: t.textPrimary, fontFamily: font.sansMedium, fontSize: typeScale.bodySm }}>{question}</T>
+                    <T style={{ color: t.textPrimary, fontFamily: font.sansMedium, fontSize: typeScale.label }}>{question}</T>
                   </Pressable>
                 ))}
               </ScrollView>
@@ -786,6 +828,7 @@ export function AskFinSight({
               borderColor: inputFocused ? t.brandText : t.cardEdge,
             }}>
             <TextInput
+              ref={composerRef}
               nativeID={composerInputId}
               accessibilityLabel="Ask about your business"
               value={chat.input}
@@ -807,37 +850,68 @@ export function AskFinSight({
               style={{
                 flex: 1,
                 minHeight: TAP_FLOOR,
-                // Around six lines. Past that the field scrolls, so the
-                // composer can never grow over the conversation behind it.
-                maxHeight: 140,
+                // Five lines. Past that the field scrolls, so the composer can
+                // never grow over the conversation behind it.
+                lineHeight: COMPOSER_LINE,
+                maxHeight: COMPOSER_LINE * 5 + 2 * (space.sm + space.xs),
                 borderWidth: 0,
                 paddingHorizontal: space.sm,
-                paddingVertical: space.md,
+                paddingVertical: space.sm + space.xs,
                 fontFamily: font.sans,
-                fontSize: typeScale.body,
+                fontSize: typeScale.bodySm,
                 color: ink[900],
                 backgroundColor: "transparent",
               }}
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Send"
-              accessibilityState={{ disabled: !chat.input.trim() || chat.sending }}
-              onPress={() => void submit(chat.input)}
-              disabled={!chat.input.trim() || chat.sending}
-              style={({ pressed }) => ({
-                width: TAP_FLOOR,
-                height: TAP_FLOOR,
-                flexShrink: 0,
-                alignSelf: "center",
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: radius.full,
-                backgroundColor: !chat.input.trim() || chat.sending ? t.surfaceMuted : pressed ? t.ACCENT.fillStrong : t.ACCENT.fill,
-              })}
-            >
-              <Ionicons name="arrow-up" size={22} color={!chat.input.trim() || chat.sending ? t.textMuted : t.ACCENT.onFill} />
-            </Pressable>
+            {busy ? (
+              /*
+               * Stop only stops the waiting: the API has no cancel, so the
+               * server may still finish. The hint and the note after it say so.
+               */
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Stop"
+                accessibilityHint="Stops waiting. FinSight may still finish this answer."
+                onPress={() => {
+                  haptics.pressed();
+                  chat.stop();
+                }}
+                style={({ pressed }) => ({
+                  width: TAP_FLOOR,
+                  height: TAP_FLOOR,
+                  flexShrink: 0,
+                  alignSelf: "center",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: radius.full,
+                  borderWidth: 1,
+                  borderColor: t.border,
+                  backgroundColor: pressed ? t.surfaceMuted : t.surface,
+                })}
+              >
+                <Ionicons name="stop" size={16} color={t.textPrimary} />
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Send"
+                accessibilityState={{ disabled: !chat.input.trim() }}
+                onPress={() => void submit(chat.input)}
+                disabled={!chat.input.trim()}
+                style={({ pressed }) => ({
+                  width: TAP_FLOOR,
+                  height: TAP_FLOOR,
+                  flexShrink: 0,
+                  alignSelf: "center",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: radius.full,
+                  backgroundColor: !chat.input.trim() ? t.surfaceMuted : pressed ? t.ACCENT.fillStrong : t.ACCENT.fill,
+                })}
+              >
+                <Ionicons name="arrow-up" size={20} color={!chat.input.trim() ? t.textMuted : t.ACCENT.onFill} />
+              </Pressable>
+            )}
             </View>
             <T variant="caption" style={{ textAlign: "center" }}>Check important decisions against your records.</T>
           </View>
@@ -848,109 +922,66 @@ export function AskFinSight({
   );
 }
 
-/** The owner's question. The newest one carries a pencil that opens it for editing in place. */
-function Bubble({ children, onSend }: { children: string; onSend?: (question: string) => void }) {
+/**
+ * The owner's question. A long press opens its menu (when it was asked, copy,
+ * edit); Edit puts the question back in the composer to change and send again.
+ * Screen readers reach the same menu through the "Message options" action.
+ */
+function Bubble({ children, createdAt, onEdit }: { children: string; createdAt: string; onEdit: (question: string) => void }) {
   const t = useTheme();
-  const [editing, setEditing] = useState<string | null>(null);
-  if (onSend && editing !== null) {
-    const draft = editing.trim();
-    return (
-      <View
-        style={{
-          alignSelf: "flex-end",
-          width: "88%",
-          gap: space.sm,
-          padding: space.md,
-          borderRadius: radius.xl,
-          borderWidth: 1,
-          borderColor: t.brandBorder,
-          backgroundColor: t.surface,
-          ...shadowStyle({ color: t.shadow, offsetY: 3, opacity: 0.14 * t.shadowStrength, blurRadius: 8, elevation: 2 }),
-        }}
-      >
-        <TextInput
-          autoFocus
-          multiline
-          accessibilityLabel="Edit your question"
-          value={editing}
-          onChangeText={setEditing}
-          maxLength={FIELD_LIMITS.aiQuestion}
-          textAlignVertical="top"
-          style={{ minHeight: TAP_FLOOR, maxHeight: 140, color: t.textPrimary, fontFamily: font.sans, fontSize: typeScale.body, lineHeight: 23 }}
-        />
-        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space.sm }}>
-          <Button title="Cancel" variant="ghost" onPress={() => setEditing(null)} />
-          <Button
-            title="Send"
-            accessibilityLabel="Send edited question"
-            disabled={!draft}
-            onPress={() => {
-              setEditing(null);
-              onSend(draft);
-            }}
-          />
-        </View>
-      </View>
-    );
-  }
+  const menu = useMessageMenu();
+  const [copyFailed, setCopyFailed] = useState(false);
+  const openMenu = () => {
+    setCopyFailed(false);
+    menu.open();
+  };
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space.xs }}>
-      {onSend ? (
-        <Pressable
-          onPress={() => {
-            haptics.tapped();
-            setEditing(children);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Edit this question"
-          style={{ minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", justifyContent: "center" }}
-        >
-          <Ionicons name="pencil-outline" size={17} color={t.textMuted} />
-        </Pressable>
-      ) : null}
-      <View
-        style={{
+    <View style={{ alignItems: "flex-end" }}>
+      <Pressable
+        ref={menu.anchor}
+        collapsable={false}
+        onLongPress={openMenu}
+        delayLongPress={350}
+        accessibilityRole="button"
+        accessibilityLabel={`Your question: ${children}`}
+        accessibilityHint="Long press for options"
+        accessibilityActions={[{ name: "longpress", label: "Message options" }]}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "longpress") openMenu();
+        }}
+        style={({ pressed }) => ({
           maxWidth: "84%",
           backgroundColor: t.brandFill,
           borderRadius: radius.xl,
           borderBottomRightRadius: space.xs,
-          paddingHorizontal: space.lg,
-          paddingVertical: space.md,
+          paddingHorizontal: space.md + space.xs,
+          paddingVertical: space.sm + space.xs,
+          opacity: pressed ? 0.85 : 1,
           ...shadowStyle({ color: t.shadow, offsetY: 3, opacity: 0.14 * t.shadowStrength, blurRadius: 8, elevation: 2 }),
-        }}
+        })}
       >
-        <T style={{ color: t.onBrandFill, fontSize: typeScale.body, lineHeight: 23 }}>{children}</T>
-      </View>
+        <T style={{ color: t.onBrandFill, fontSize: typeScale.bodySm, lineHeight: 20, fontFamily: font.sansMedium }}>{children}</T>
+      </Pressable>
+      <MessageMenu
+        at={menu.at}
+        onClose={menu.close}
+        header={messageTime(createdAt) || undefined}
+        note={copyFailed ? "Couldn't copy on this version of the app." : null}
+        items={[
+          {
+            icon: "copy-outline",
+            label: "Copy message",
+            onPress: () => void copyText(children).then((ok) => { if (ok) menu.close(); else setCopyFailed(true); }),
+          },
+          { icon: "pencil-outline", label: "Edit", onPress: () => { menu.close(); onEdit(children); } },
+        ]}
+      />
     </View>
   );
 }
 
-/**
- * Fades a fresh answer up into place, so the eye lands on where it starts.
- * Only replies that arrived while the sheet was watching pass `animate`;
- * under Reduce Motion they simply appear.
- */
-function Reveal({ animate, children }: { animate: boolean; children: React.ReactNode }) {
-  const reduceMotion = useReducedMotion();
-  const progress = useRef(new Animated.Value(animate && !reduceMotion ? 0 : 1)).current;
-  useEffect(() => {
-    if (!animate || reduceMotion) return;
-    Animated.timing(progress, { toValue: 1, duration: DURATION.ui, easing: SETTLE, useNativeDriver: Platform.OS !== "web" }).start();
-    // Mount-only: an answer animates once, when it first appears.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return (
-    <Animated.View
-      style={{
-        gap: space.md,
-        opacity: progress,
-        transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
-      }}
-    >
-      {children}
-    </Animated.View>
-  );
-}
+/** The composer's line height; it grows to five of these, then scrolls. */
+const COMPOSER_LINE = 20;
 
 /*
  * The rectangular "✦ Ask FinSight" trigger used to live here.

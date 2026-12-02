@@ -1,3 +1,4 @@
+import { openInTab } from "../navigation/openInTab";
 type MonthEndReviewNavigation = {
   navigate(name: string, params?: object): void;
   getState(): { index: number };
@@ -8,11 +9,7 @@ type MonthEndReviewNavigation = {
 };
 
 export function openMonthEndReviewFromRecovery(navigation: Pick<MonthEndReviewNavigation, "navigate">) {
-  navigation.navigate("More", {
-    screen: "MonthEndReview",
-    initial: false,
-    params: { from: "RecoveryTarget" },
-  });
+  openInTab(navigation, "More", "MonthEndReview", { from: "RecoveryTarget" });
 }
 
 export function returnFromMonthEndReview(navigation: MonthEndReviewNavigation, from?: string) {
@@ -20,7 +17,7 @@ export function returnFromMonthEndReview(navigation: MonthEndReviewNavigation, f
   if (from === "RecoveryTarget") {
     if (navigation.getState().index > 0) navigation.popToTop();
     else navigation.reset({ index: 0, routes: [{ name: "MoreHome" }] });
-    navigation.navigate("Insights", { screen: "RecoveryTarget" });
+    openInTab(navigation, "Insights", "RecoveryTarget");
   } else if (navigation.getState().index > 0) navigation.goBack();
   else navigation.reset({ index: 0, routes: [{ name: "MoreHome" }] });
 }

@@ -75,3 +75,14 @@ aiRouter.post(
   rateLimits(LIMITS.ASK_BURST, LIMITS.ASK_HOURLY, LIMITS.ASK_DAILY, SHARED_BUDGETS.AI_ANSWERS),
   asyncHandler(aiController.sendConversationMessage),
 );
+// A regenerate is a full model call, so it spends the same budget as a send.
+aiRouter.post(
+  "/conversations/:id/messages/:messageId/regenerate",
+  rateLimits(LIMITS.ASK_BURST, LIMITS.ASK_HOURLY, LIMITS.ASK_DAILY, SHARED_BUDGETS.AI_ANSWERS),
+  asyncHandler(aiController.regenerateAnswer),
+);
+// Switching versions makes no model call: the write guard only, like feedback.
+aiRouter.patch(
+  "/conversations/:id/messages/:messageId/active",
+  asyncHandler(aiController.setActiveVersion),
+);

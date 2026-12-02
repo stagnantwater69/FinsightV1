@@ -581,7 +581,7 @@ describe('RecoveryTargetScreen — "This month\'s saved plan"', () => {
     expect(await queries.findByText("Couldn't refresh")).toBeTruthy();
     expect(queries.getByText(/Could not refresh saved plan\./)).toBeTruthy();
     expect(queries.getByText("My saved plan · for reference only")).toBeTruthy();
-    expect(queries.getByText('Updated just now')).toBeTruthy();
+    expect(queries.queryByText(/^Updated /)).toBeNull();
     expect(queries.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 

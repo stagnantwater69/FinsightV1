@@ -309,9 +309,10 @@ describe("single-upload CSV staging", () => {
     const secondProfile = await makeProfile(ctx.user.id, { name: "Second store" });
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 60 * 60_000);
+    // No STAGED row: an unconfirmed stage would be evicted to make room.
     const states = [
       CsvImportProcessingStatus.STAGING,
-      CsvImportProcessingStatus.STAGED,
+      CsvImportProcessingStatus.STAGING,
       CsvImportProcessingStatus.PENDING,
       CsvImportProcessingStatus.PROCESSING,
     ];
@@ -327,7 +328,6 @@ describe("single-upload CSV staging", () => {
         totalRows: 1,
         stageId: index < 2 ? randomUUID() : null,
         stageExpiresAt: index < 2 ? expiresAt : null,
-        stagedAt: processingStatus === CsvImportProcessingStatus.STAGED ? now : null,
         heartbeatAt: (
           processingStatus === CsvImportProcessingStatus.STAGING ||
           processingStatus === CsvImportProcessingStatus.PROCESSING
@@ -364,34 +364,47 @@ describe("single-upload CSV staging", () => {
     expect(await prisma.cSVImportStageChunk.count()).toBe(1);
   });
 
-  it("holds quota through async confirmation and releases it on delete or terminal outcomes", async () => {
-    const stages = [
-      await createStage(csvOf(1), "quota-lifecycle-small-complete"),
-      await createStage(csvOf(SYNC_ROW_LIMIT + 1), "quota-lifecycle-async-fail"),
-      await createStage(csvOf(1), "quota-lifecycle-small-2"),
-      await createStage(csvOf(1), "quota-lifecycle-small-3"),
-      await createStage(csvOf(1), "quota-lifecycle-small-4"),
-    ];
+  it("evicts the oldest unconfirmed stage instead of refusing a new upload", async () => {
+    const stages = [];
+    for (let index = 0; index < CSV_STAGE_OUTSTANDING_LIMIT; index += 1) {
+      stages.push(await createStage(csvOf(1), `quota-evict-${index}`));
+    }
     const uploadCallsAtCapacity = storage.uploadAt.mock.calls.length;
-    const replayAtCapacity = await createStage(csvOf(1), "quota-lifecycle-small-complete");
+    const replayAtCapacity = await createStage(csvOf(1), "quota-evict-0");
     expect(replayAtCapacity.result.stagedUploadId).toBe(stages[0]!.result.stagedUploadId);
     expect(storage.uploadAt).toHaveBeenCalledTimes(uploadCallsAtCapacity);
-    await expect(createStage(csvOf(1), "quota-lifecycle-full"))
-      .rejects.toMatchObject({ status: 429, code: "CSV_STAGE_OUTSTANDING_LIMIT" });
 
-    const completed = await confirmStagedImport(
-      ctx.user.id,
-      ctx.profile.id,
-      stages[0]!.result.stagedUploadId,
-      confirmInput("Quota sync complete"),
-    );
-    expect(completed.result.processingStatus).toBe(CsvImportProcessingStatus.COMPLETE);
-    await expect(createStage(csvOf(1), "quota-after-complete")).resolves.toBeDefined();
+    await expect(createStage(csvOf(1), "quota-evict-new")).resolves.toBeDefined();
+    expect(await prisma.cSVImportBatch.count({
+      where: { stageId: stages[0]!.result.stagedUploadId },
+    })).toBe(0);
+    expect(await prisma.cSVImportBatch.count({
+      where: { stageId: { in: stages.slice(1).map((stage) => stage.result.stagedUploadId) } },
+    })).toBe(CSV_STAGE_OUTSTANDING_LIMIT - 1);
+    expect(await prisma.cSVSourcePurgeJob.count()).toBe(1);
+  }, 120_000);
 
+  it("keeps confirmed imports counted until they reach a terminal outcome", async () => {
+    const now = new Date();
+    await prisma.cSVImportBatch.createMany({
+      data: Array.from({ length: CSV_STAGE_OUTSTANDING_LIMIT - 1 }, (_, index) => ({
+        businessProfileId: ctx.profile.id,
+        title: `Processing holder ${index}`,
+        uploadDate: now,
+        status: "Needs Review",
+        processingStatus: CsvImportProcessingStatus.PROCESSING,
+        fileReference: `${ctx.profile.id}/processing-holder-${index}.csv`,
+        fileSizeBytes: 1,
+        totalRows: 1,
+        heartbeatAt: now,
+        workerId: "legacy:test",
+      })),
+    });
+    const staged = await createStage(csvOf(SYNC_ROW_LIMIT + 1), "quota-confirmed-async");
     const pending = await confirmStagedImport(
       ctx.user.id,
       ctx.profile.id,
-      stages[1]!.result.stagedUploadId,
+      staged.result.stagedUploadId,
       confirmInput("Quota async pending"),
     );
     expect(pending.result.processingStatus).toBe(CsvImportProcessingStatus.PENDING);
@@ -421,9 +434,6 @@ describe("single-upload CSV staging", () => {
       where: { id: pending.result.batchId },
     })).toMatchObject({ processingStatus: CsvImportProcessingStatus.FAILED });
     await expect(createStage(csvOf(1), "quota-after-failure")).resolves.toBeDefined();
-
-    await deleteStagedCsvUpload(ctx.user.id, stages[2]!.result.stagedUploadId);
-    await expect(createStage(csvOf(1), "quota-after-delete")).resolves.toBeDefined();
   }, 120_000);
 
   it("shares capacity between staged uploads and legacy confirmation backlog", async () => {
@@ -434,13 +444,15 @@ describe("single-upload CSV staging", () => {
         title: `Staged capacity ${index}`,
         uploadDate: now,
         status: "Needs Review",
-        processingStatus: CsvImportProcessingStatus.STAGED,
+        // Uploads still in flight: unlike a finished stage, never evicted for room.
+        processingStatus: CsvImportProcessingStatus.STAGING,
         fileReference: `${ctx.profile.id}/staged-capacity-${index}.csv`,
         fileSizeBytes: 1,
         totalRows: 1,
         stageId: randomUUID(),
         stageExpiresAt: new Date(now.getTime() + 60 * 60_000),
-        stagedAt: now,
+        heartbeatAt: now,
+        workerId: "stage:test",
       })),
     });
     const largeBuffer = csvOf(SYNC_ROW_LIMIT + 1);

@@ -62,6 +62,7 @@ import type {
   SpendingImpact,
 } from "../lib/types";
 import type { InsightsScreenProps } from "../navigation/types";
+import { openInTab } from "../navigation/openInTab";
 
 // ---------------------------------------------------------------- Spending impact
 
@@ -711,7 +712,7 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
                 accessibilityLabel="Edit opening balance"
                 onPress={() => {
                   haptics.tapped();
-                  navigation.navigate("More", { screen: "BusinessProfileForm", params: { profile: selected } });
+                  openInTab(navigation, "More", "BusinessProfileForm", { profile: selected });
                 }}
                 style={({ pressed }) => ({ minHeight: TAP_FLOOR, justifyContent: "center", alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}
               >

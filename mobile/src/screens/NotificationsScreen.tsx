@@ -20,7 +20,6 @@ import { groupByDay, relativeTime } from "../lib/notificationGroups";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { api } from "../lib/api";
 import { fetchServerState, peekServerState } from "../lib/serverStateCache";
-import { LastUpdated } from "../components/ConnectionNotice";
 import {
   describeActionFailure,
   describeLoadFailure,
@@ -33,6 +32,7 @@ import { font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
 import type { Notification, RecordItem } from "../lib/types";
 import type { NotificationsScreenProps } from "../navigation/types";
+import { openInTab } from "../navigation/openInTab";
 
 /** GET /notifications returns at most this many rows (NOTIFICATION_LIST_LIMIT on the server). */
 const NOTIFICATION_LIST_CAP = 500;
@@ -465,7 +465,7 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
         setError("That alert no longer points to a record in this business.");
         return;
       }
-      navigation?.navigate("Records", { screen: "EditRecord", params: { record } });
+      if (navigation) openInTab(navigation, "Records", "EditRecord", { record });
     } catch {
       if (
         openRequestVersionRef.current === requestVersion &&
@@ -501,7 +501,7 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
   const header = (
     <SubpageHeader title="Alerts" onBack={() => {
       if (navigation?.canGoBack?.()) navigation.goBack();
-      else navigation?.navigate("More", { screen: "MoreHome", initial: false });
+      else if (navigation) openInTab(navigation, "More", "MoreHome");
     }} />
   );
 
@@ -564,7 +564,6 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
             ) : null}
             {error ? <AlertsNotice body={error} assertive /> : null}
             {notice ? <AlertsNotice title={notice.title} body={notice.body} onRetry={() => void load(true)} retryLabel={notice.retryLabel} busy={refreshing} assertive={notice.kind === "cannot-load"} /> : null}
-            {hasLoaded ? <LastUpdated at={loadedAt} now={clock} style={{ alignItems: "center", marginBottom: space.xs }} /> : null}
             {initialLoading ? <ActivityIndicator accessibilityLabel="Loading alerts" color={t.textPrimary} style={{ marginVertical: space.xxl }} /> : null}
           </View>
         }
@@ -587,7 +586,7 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
         ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
       />
       <Pressable accessibilityRole="button" accessibilityLabel="Recovery alert settings"
-        onPress={() => navigation?.navigate("More", { screen: "RecoveryNotificationPreferences", initial: false })}
+        onPress={() => { if (navigation) openInTab(navigation, "More", "RecoveryNotificationPreferences"); }}
         style={({ pressed }) => ({ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center", minHeight: TAP_FLOOR, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.md), borderTopWidth: 1, borderTopColor: t.border, backgroundColor: pressed ? t.surfaceMuted : t.surface })}>
         <Ionicons name="options-outline" size={24} color={t.textPrimary} accessibilityElementsHidden importantForAccessibility="no" />
         <T style={{ flex: 1, color: t.textPrimary, fontFamily: font.sansMedium }}>Recovery alert settings</T>

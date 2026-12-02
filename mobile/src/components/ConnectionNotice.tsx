@@ -3,7 +3,7 @@ import { View, type ViewStyle } from "react-native";
 import { Button, T } from "./ui";
 import { useTheme } from "../context/ThemeContext";
 import { font, radius, space, typeScale } from "../theme/tokens";
-import { lastUpdatedLine, type LoadNotice } from "../lib/connectionState";
+import { type LoadNotice } from "../lib/connectionState";
 
 /**
  * The one banner the whole app uses when a request did not come back.
@@ -100,47 +100,12 @@ export function ConnectionNotice({
   );
 }
 
-/**
- * "Updated 5 minutes ago", in one wording across every screen that shows it.
- *
- * WHY IT IS SHOWN AT ALL rather than only when something is wrong: a figure
- * with no timestamp is trusted as current, and on a phone that has been in a
- * pocket since breakfast it may not be. The plan asks for stale data to be
- * treated visibly; a permanent, quiet caption is the version of that which
- * does not cry wolf.
- *
- * `now` is passed in rather than read here so the caller controls how often
- * the phrase re-renders — this component does not tick on its own, and a
- * caption that silently stops at "just now" for an hour would be worse than
- * none. Callers pass a value that changes when they refetch.
- */
-export function LastUpdated({ at, now, style }: { at: number | null | undefined; now: number; style?: ViewStyle }) {
-  const line = lastUpdatedLine(at, now);
-  if (!line) return null;
+/** "Refreshing…" while a screen reloads data it is already showing. */
+export function FreshnessStatus({ refreshing, style }: { refreshing: boolean; style?: ViewStyle }) {
+  if (!refreshing) return null;
   return (
-    <View style={style}>
-      <T variant="caption">{line}</T>
-    </View>
-  );
-}
-
-export function FreshnessStatus({
-  at,
-  now,
-  refreshing,
-  style,
-}: {
-  at: number | null | undefined;
-  now: number;
-  refreshing: boolean;
-  style?: ViewStyle;
-}) {
-  const line = lastUpdatedLine(at, now);
-  if (!line && !refreshing) return null;
-  return (
-    <View style={[{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }, style]}>
-      {line ? <T variant="caption">{line}</T> : <View />}
-      {refreshing ? <T variant="caption" accessibilityLiveRegion="polite">Refreshing…</T> : null}
+    <View style={[{ flexDirection: "row", justifyContent: "flex-end" }, style]}>
+      <T variant="caption" accessibilityLiveRegion="polite">Refreshing…</T>
     </View>
   );
 }
