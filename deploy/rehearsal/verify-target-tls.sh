@@ -28,7 +28,7 @@ w=$work; if command -v cygpath > /dev/null; then w=$(cygpath -m "$work"); fi
 ossl() { MSYS_NO_PATHCONV=1 openssl "$@" 2> /dev/null; }
 
 docker run -d --name "$DB" -p 127.0.0.1::5432 -e POSTGRES_PASSWORD="$SECRET" "$PG_IMAGE" -c log_connections=on > /dev/null
-for _ in $(seq 1 60); do docker exec "$DB" pg_isready -q -U postgres 2> /dev/null && break; sleep 1; done
+for _ in $(seq 1 60); do docker exec "$DB" pg_isready -q -h 127.0.0.1 -U postgres 2> /dev/null && break; sleep 1; done
 sleep 2
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$DB")
 port=$(docker port "$DB" 5432/tcp | head -n1); port=${port##*:}

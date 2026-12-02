@@ -53,7 +53,7 @@ chmod 644 "$work"/certs/*
 
 docker network create "$TAG" > /dev/null
 docker run -d --name "$TAG-db" --network "$TAG" --network-alias "$HOST" -e POSTGRES_PASSWORD=verify-pw "$PG_IMAGE" > /dev/null
-for _ in $(seq 60); do docker exec "$TAG-db" pg_isready -q -U postgres 2> /dev/null && break; sleep 1; done
+for _ in $(seq 60); do docker exec "$TAG-db" pg_isready -q -h 127.0.0.1 -U postgres 2> /dev/null && break; sleep 1; done
 sleep 2
 psql_db() { docker exec "$TAG-db" psql -qtAX -U postgres "$@"; }
 serve() {
