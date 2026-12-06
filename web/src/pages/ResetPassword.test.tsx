@@ -291,6 +291,34 @@ describe("arriving with nothing in the URL", () => {
     expect(screen.getByRole("button", { name: "Log in" })).toBeEnabled();
   });
 
+  it("keeps the recovery session alive after a rejected password so a retry can save", async () => {
+    verifyOtp.mockResolvedValue(sessionResult());
+    setSession.mockResolvedValue({
+      data: { session: { access_token: "refreshed-access", refresh_token: "refreshed-refresh" } }, error: null,
+    });
+    updateUser.mockResolvedValueOnce({ error: { message: "Password is too common." } });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByLabelText(/recovery code/i));
+    await user.paste("75324744");
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+    await user.type(await screen.findByLabelText(/^new password/i), NEW_PASSWORD);
+    await user.type(screen.getByLabelText(/confirm new password/i), NEW_PASSWORD);
+    await user.click(screen.getByRole("button", { name: /save new password/i }));
+
+    expect(await screen.findByText(/too common/i)).toBeInTheDocument();
+    expect(signOut).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: /save new password/i }));
+    expect(await screen.findByText(/password changed/i)).toBeTruthy();
+    expect(setSession).toHaveBeenLastCalledWith({ access_token: "refreshed-access", refresh_token: "refreshed-refresh" });
+    expect(apiPost).toHaveBeenCalledWith("/auth/reset-password/complete", null, {
+      headers: { Authorization: "Bearer refreshed-access" },
+    });
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+  });
+
   it("shows the same partial-success completion when the revocation request fails", async () => {
     verifyOtp.mockResolvedValue(sessionResult());
     apiPost.mockRejectedValue(new Error("Network unavailable"));

@@ -30,7 +30,8 @@ const BUDGET: Record<string, number> = {
   // instead of two whole-ledger sums. Same wall-clock round trip; at 500,000
   // records the calculation went from ~240 ms to ~8 ms.
   "dashboard summary": 25,
-  "dashboard cashflow": 3,
+  // Expenses are summed by their own COUNTED_EXPENSE query, alongside sales.
+  "dashboard cashflow": 4,
   "records list": 5,
   notifications: 5,
   "expense create": 9,

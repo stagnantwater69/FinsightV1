@@ -305,28 +305,25 @@ export async function getDashboardCashflow(
   const endDate = utcEndOfDay(today);
   const bucket = monthly ? "month" : "day";
   const dateFormat = monthly ? "YYYY-MM" : "YYYY-MM-DD";
-  const totals = await prisma.$queryRaw<Array<{ date: string; sales: Prisma.Decimal; expenses: Prisma.Decimal }>>`
-    SELECT to_char(bucket, ${dateFormat}) AS date, SUM(sales) AS sales, SUM(expenses) AS expenses
-    FROM (
-      SELECT date_trunc(${bucket}, "SalesReferenceRecord_Date"::timestamp) AS bucket,
-        SUM("SalesReferenceRecord_Amount") AS sales, 0::numeric AS expenses
+  const window = { gte: startDate, lte: endDate };
+  // Expenses go through COUNTED_EXPENSE, the same rule as the summary, so the
+  // chart never counts an unreviewed, duplicate or unfinished record.
+  const [salesTotals, expenseDays] = await Promise.all([
+    prisma.$queryRaw<Array<{ date: string; sales: Prisma.Decimal }>>`
+      SELECT to_char(date_trunc(${bucket}, "SalesReferenceRecord_Date"::timestamp), ${dateFormat}) AS date,
+        SUM("SalesReferenceRecord_Amount") AS sales
       FROM "SalesReferenceRecord"
       WHERE "BusinessProfile_ID" = ${profile.id}
         AND "SalesReferenceRecord_Date" >= ${startDate}
         AND "SalesReferenceRecord_Date" <= ${endDate}
       GROUP BY 1
-      UNION ALL
-      SELECT date_trunc(${bucket}, "ExpenseRecord_Date"::timestamp) AS bucket,
-        0::numeric AS sales, SUM("ExpenseRecord_Amount") AS expenses
-      FROM "ExpenseRecord"
-      WHERE "BusinessProfile_ID" = ${profile.id}
-        AND "ExpenseRecord_Date" >= ${startDate}
-        AND "ExpenseRecord_Date" <= ${endDate}
-      GROUP BY 1
-    ) AS cashflow
-    GROUP BY bucket
-    ORDER BY bucket
-  `;
+    `,
+    prisma.expenseRecord.groupBy({
+      by: ["date"],
+      where: { businessProfileId: profile.id, ...COUNTED_EXPENSE, date: window },
+      _sum: { amount: true },
+    }),
+  ]);
 
   const points = new Map<string, CashflowPoint>();
   const count = monthly ? CASHFLOW_MONTHS : CASHFLOW_DAYS;
@@ -336,10 +333,12 @@ export async function getDashboardCashflow(
       : utcDateKey(utcAddDays(startDate, index));
     points.set(key, { date: key, sales: 0, expenses: 0 });
   }
-  for (const total of totals) {
-    const point = points.get(total.date)!;
-    point.sales = Number(total.sales);
-    point.expenses = Number(total.expenses);
+  for (const total of salesTotals) points.get(total.date)!.sales = Number(total.sales);
+  const expenseTotals = new Map<string, Prisma.Decimal>();
+  for (const day of expenseDays) {
+    const key = monthly ? utcMonthKey(day.date) : utcDateKey(day.date);
+    expenseTotals.set(key, (expenseTotals.get(key) ?? new Prisma.Decimal(0)).add(day._sum.amount ?? 0));
   }
+  for (const [key, amount] of expenseTotals) points.get(key)!.expenses = amount.toNumber();
   return { granularity, points: [...points.values()] };
 }

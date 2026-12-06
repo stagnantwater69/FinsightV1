@@ -148,8 +148,11 @@ export function ResetPassword() {
 
     setSubmitting(true);
     const recovery = createRecoveryClient();
+    // A rejected password (too weak, too common) is retried with the same
+    // recovery session, so that one outcome must not sign it out.
+    let keepSession = false;
     try {
-      const { error: sessionError } = await recovery.auth.setSession({
+      const { data: sessionData, error: sessionError } = await recovery.auth.setSession({
         access_token: tokens.accessToken,
         refresh_token: tokens.refreshToken,
       });
@@ -165,8 +168,14 @@ export function ResetPassword() {
         return;
       }
 
+      const live = sessionData?.session
+        ? { accessToken: sessionData.session.access_token, refreshToken: sessionData.session.refresh_token }
+        : tokens;
+      if (live !== tokens) setTokens(live);
+
       const { error: updateError } = await recovery.auth.updateUser({ password: form.newPassword });
       if (updateError) {
+        keepSession = true;
         setError(updateError.message);
         return;
       }
@@ -178,7 +187,7 @@ export function ResetPassword() {
           "/auth/reset-password/complete",
           null,
           {
-            headers: { Authorization: `Bearer ${tokens.accessToken}` },
+            headers: { Authorization: `Bearer ${live.accessToken}` },
           },
         );
         setCompletion(data.refreshSessionsRevoked ? "complete" : "revocation-unconfirmed");
@@ -186,10 +195,11 @@ export function ResetPassword() {
         setCompletion("revocation-unconfirmed");
       }
     } catch (err) {
-      setError(getErrorMessage(err));
+      // The session is signed out below, so the code has to be entered again.
+      setTokens(null);
+      setExpired(getErrorMessage(err));
     } finally {
-      // The recovery session is never wanted again, whichever way this went.
-      await recovery.auth.signOut({ scope: "local" }).catch(() => undefined);
+      if (!keepSession) await recovery.auth.signOut({ scope: "local" }).catch(() => undefined);
       disposeIsolatedAuthClient(recovery);
       setSubmitting(false);
     }

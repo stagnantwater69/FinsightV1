@@ -214,6 +214,36 @@ describe("categorising a scanned receipt, business first", () => {
     }
   });
 
+  async function recordCorrected(owner: Owner, scanPick: number, expenseCategory: number) {
+    const history = await prisma.receiptScan.create({ data: {
+      businessProfileId: owner.profile.id, imageFile: `${owner.profile.id}/corrected.jpg`, processingStatus: "Complete",
+      confirmationStatus: "Confirmed", extractedVendor: "PUREGOLD PRICE CLUB",
+    } });
+    const expense = await prisma.expenseRecord.create({ data: {
+      businessProfileId: owner.profile.id, categoryId: expenseCategory, date: new Date("2026-09-20T00:00:00Z"),
+      description: "SAFEGUARD BAR 65G", amount: 1, source: "RECEIPT_SCAN", receiptScanId: history.id, reviewStatus: "Reviewed",
+    } });
+    await prisma.receiptScanItem.create({ data: {
+      receiptScanId: history.id, lineNumber: 1, name: "SAFEGUARD BAR 65G", amount: 1, categoryId: scanPick, expenseRecordId: expense.id,
+    } });
+  }
+
+  it("learns from the owner's later correction of the expense, not the scan's first pick", async () => {
+    const owner = await makeOwnerWithProfile({ type: "Sari-sari store" }, ["Inventory", "Utilities"]);
+    await recordCorrected(owner, owner.categories.Inventory!, owner.categories.Utilities!);
+    const result = await scan(owner, RESTOCK);
+    expect(result.items[0]).toMatchObject({ categoryId: owner.categories.Utilities, categorisation: { source: "history" } });
+  });
+
+  it("forgets an item the owner later moved to Uncategorized", async () => {
+    const owner = await makeOwnerWithProfile({ type: "Sari-sari store" }, ["Inventory", "Utilities"]);
+    const uncategorised = await ensureUncategorised(owner.profile.id);
+    await recordCorrected(owner, owner.categories.Utilities!, uncategorised);
+    const result = await scan(owner, RESTOCK);
+    expect(result.items[0]!.categorisation?.source).not.toBe("history");
+    expect(result.items[0]!.categoryId).toBe(owner.categories.Inventory);
+  });
+
   it("saves the categories the owner chose, not the ones FinSight suggested", async () => {
     const owner = await makeOwnerWithProfile({ type: "Sari-sari store" }, ["Inventory", "Utilities"]);
     const result = await scan(owner, RESTOCK);

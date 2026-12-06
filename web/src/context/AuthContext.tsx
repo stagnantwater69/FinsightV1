@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { api, setSessionExpiredHandler } from "../lib/api";
+import { pageReload } from "../lib/pageReload";
 import { beginServerStateSession, endServerStateSession } from "../lib/serverStateCache";
 import { clearChatSendRecovery } from "../lib/chatSendRecovery";
 import { clearReceiptReviewDrafts } from "../lib/receiptReviewDraft";
@@ -80,12 +81,29 @@ interface AccountSessionGuard {
   userId: number | null;
 }
 
-async function fetchProfile(): Promise<Profile | null> {
-  try {
-    const { data } = await api.get<Profile>("/auth/me");
-    return data;
-  } catch {
-    return null;
+// A cold start on a waking server or a flaky connection gets two more tries
+// before it gives up and shows the login screen.
+const PROFILE_RETRY_DELAYS_MS = [500, 1500];
+
+function retryableProfileError(err: unknown): boolean {
+  // Shape check rather than importing axios here, which grows the entry chunk.
+  const failure = err as { isAxiosError?: boolean; response?: { status?: number } } | null;
+  if (!failure?.isAxiosError) return false;
+  const status = failure.response?.status;
+  return status === undefined || status === 408 || status === 429 || status >= 500;
+}
+
+async function fetchProfile(isCurrent: () => boolean): Promise<Profile | null> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const { data } = await api.get<Profile>("/auth/me");
+      return data;
+    } catch (err) {
+      const delay = PROFILE_RETRY_DELAYS_MS[attempt];
+      if (delay === undefined || !retryableProfileError(err)) return null;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      if (!isCurrent()) return null;
+    }
   }
 }
 
@@ -99,6 +117,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sessionGenerationRef = useRef(0);
   const expectedUserIdRef = useRef<number | null>(null);
   const accountRequestControllersRef = useRef(new Set<AbortController>());
+  // The Supabase user this tab holds a session for, and whether this tab is
+  // installing one itself. Another tab signing in as someone else swaps the
+  // shared stored session under this one; that shows up here as an event for
+  // a different user.
+  const authUserIdRef = useRef<string | null>(null);
+  const installingSessionRef = useRef(false);
 
   const replaceExpectedAccount = useCallback((userId: number | null): AccountSessionGuard => {
     for (const controller of accountRequestControllersRef.current) controller.abort();
@@ -174,7 +198,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(async ({ data }) => {
         if (!active || !accountIsCurrent(bootstrapGuard)) return;
         if (data.session) {
-          const me = await fetchProfile();
+          authUserIdRef.current = data.session.user?.id ?? null;
+          const me = await fetchProfile(() => active && accountIsCurrent(bootstrapGuard));
           if (!active || !accountIsCurrent(bootstrapGuard) || !me) return;
           replaceExpectedAccount(me.id);
           beginServerStateSession(me.id);
@@ -192,8 +217,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) setLoading(false);
       });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((event) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
+      const nextAuthUserId = session?.user?.id ?? null;
+      if (
+        nextAuthUserId
+        && (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED")
+      ) {
+        if (installingSessionRef.current || authUserIdRef.current === null) {
+          authUserIdRef.current = nextAuthUserId;
+        } else if (nextAuthUserId !== authUserIdRef.current) {
+          // Another tab signed in as a different account. Drop everything this
+          // tab holds for the old one and start over as the new one.
+          authUserIdRef.current = nextAuthUserId;
+          replaceExpectedAccount(null);
+          endServerStateSession();
+          setProfile(null);
+          setPreferences(null);
+          pageReload.run();
+        }
+        return;
+      }
       if (event === "SIGNED_OUT") {
+        authUserIdRef.current = null;
         clearChatSendRecovery();
         clearReceiptReviewDrafts();
         replaceExpectedAccount(null);
@@ -224,12 +269,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const previousUserId = expectedUserIdRef.current;
     const installGuard = replaceExpectedAccount(nextProfile.id);
     endServerStateSession();
+    installingSessionRef.current = true;
     try {
       const result = await supabase.auth.setSession({
         access_token: tokens.accessToken,
         refresh_token: tokens.refreshToken,
       });
       if (result?.error) throw result.error;
+      if (result?.data?.session?.user?.id) authUserIdRef.current = result.data.session.user.id;
     } catch (err) {
       if (accountIsCurrent(installGuard)) {
         replaceExpectedAccount(previousUserId);
@@ -237,6 +284,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         else beginServerStateSession(previousUserId);
       }
       throw err;
+    } finally {
+      installingSessionRef.current = false;
     }
     if (!accountIsCurrent(installGuard)) return;
     beginServerStateSession(nextProfile.id);

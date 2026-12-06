@@ -188,6 +188,14 @@ install_cron "45 2 * * *" deploy/backup-storage.sh finsight-storage-backup.log "
 
 echo "deploy: starting services"
 "${COMPOSE[@]}" up -d --remove-orphans
+# nginx resolves backend:4000 once, at start. A backend recreated while nginx
+# kept running can come back on another address, which nginx would 502 on.
+# A freshly recreated nginx may still be starting, so give the reload a few tries.
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  "${COMPOSE[@]}" exec -T nginx nginx -s reload 2>/dev/null && break
+  [[ $attempt -eq 10 ]] && { echo "nginx did not accept a reload" >&2; exit 1; }
+  sleep 2
+done
 
 echo "deploy: waiting for https://$DOMAIN/api/v1/health/live"
 for _ in $(seq 1 40); do

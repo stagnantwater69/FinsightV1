@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, errorMessage, invalidateApiSessionRequests, setSessionEndedHandler, type SessionEndReason } from "../lib/api";
+import { api, ApiError, errorMessage, invalidateApiSessionRequests, setSessionEndedHandler, type SessionEndReason } from "../lib/api";
 import { createGoogleAuthClient, supabase } from "../lib/supabase";
 import { signInWithGoogle, type GoogleAuthClient, type GoogleSignInResult } from "../lib/googleSignIn";
 import { commitPreferences, DEFAULT_PREFERENCES } from "../lib/preferences";
@@ -130,13 +130,33 @@ const BOOTSTRAP_PROFILE_TIMEOUT_MS = 10_000;
 // The owner is watching a spinner on the sign-in screen; 90 s of silence reads as a frozen app.
 const LOGIN_TIMEOUT_MS = 30_000;
 
-async function fetchProfile(): Promise<Profile | null> {
+// A waking server or a flaky connection gets two more tries, all inside the
+// same 10 s bound above.
+const PROFILE_RETRY_DELAYS_MS = [500, 1500];
+
+function retryableProfileError(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  return err.status === 0 || err.status === 408 || err.status === 429 || err.status >= 500;
+}
+
+async function fetchProfile(isCurrent: () => boolean): Promise<Profile | null> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), BOOTSTRAP_PROFILE_TIMEOUT_MS);
   try {
-    return await api.get<Profile>("/auth/me", undefined, controller.signal);
-  } catch {
-    return null;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await api.get<Profile>("/auth/me", undefined, controller.signal);
+      } catch (err) {
+        const delay = PROFILE_RETRY_DELAYS_MS[attempt];
+        if (delay === undefined || controller.signal.aborted || !retryableProfileError(err)) return null;
+        // The 10 s bound ends the wait too, not only the requests.
+        await new Promise<void>((resolve) => {
+          const wait = setTimeout(resolve, delay);
+          controller.signal.addEventListener("abort", () => { clearTimeout(wait); resolve(); }, { once: true });
+        });
+        if (controller.signal.aborted || !isCurrent()) return null;
+      }
+    }
   } finally {
     clearTimeout(timeout);
   }
@@ -257,7 +277,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // the original promise still rejects for its real consumer.
         profiles.catch(() => undefined);
 
-        const me = await fetchProfile();
+        const me = await fetchProfile(() => active && accountIsCurrent(bootstrapGuard));
         if (!active || !accountIsCurrent(bootstrapGuard) || !me) return;
 
         // Handed over only once /auth/me has said who the token belongs to.
