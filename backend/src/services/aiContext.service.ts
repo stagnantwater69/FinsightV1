@@ -25,13 +25,12 @@ import {
   recordedTransaction,
   recoveryWhatIf,
   reductionWhatIf,
-  breakdownIntent,
-  isFollowUp,
   LOOKUP_CUE,
   type BreakdownIntent,
   type RecoveryWhatIf,
 } from "../lib/chatIntents";
-import { extractComparedMonths, extractNamedMonths } from "../lib/questionPeriod";
+import { extractComparedMonths } from "../lib/questionPeriod";
+import { resolveQuestion } from "../lib/questionResolution";
 import { breakdownLines, breakdownTable, bucketDates, loadBreakdown, type AnswerTable, type Breakdown } from "./aiAnalytics.service";
 import type { ToolCall } from "../lib/chatTools";
 import { getDashboardSummary } from "./dashboard.service";
@@ -1683,17 +1682,6 @@ type RichBlock = ContextBlock & { table: AnswerTable | null; intents: string[] }
 const EMPTY_RICH: RichBlock = { lines: [], actions: [], table: null, intents: [] };
 const MAX_LOOKUP_ACTIONS = 2;
 
-/**
- * A month-by-month question that names no period means this year; week-by-week,
- * the last 8 weeks. A vendor or category ranking keeps the snapshot's default
- * window, so its list and the snapshot's totals describe the same days.
- */
-function defaultBreakdownPeriod(intent: BreakdownIntent, today: Date): QuestionPeriod | null {
-  if (intent.groupBy === "month") return extractQuestionPeriod("this year", today);
-  if (intent.groupBy === "week") return { selection: { kind: "rolling", days: 56 }, label: "the last 8 weeks" };
-  return null;
-}
-
 /** A lookup's period argument, read by the same parser as the owner's own words. */
 function periodFromArg(text: string, today: Date): QuestionPeriod | null {
   const words = text.trim().toLowerCase();
@@ -2030,15 +2018,9 @@ export async function buildModuleContext(
   //
   // "What about last year?" names a period but no topic: it borrows the topic
   // (and, when it names none, the period) of the question before it.
-  const previousQuestion = options.priorQuestions?.at(-1);
-  const followUp = previousQuestion !== undefined && isFollowUp(question);
-  const topicText = followUp ? `${previousQuestion} ${question}` : question;
-  const listedMonths = extractNamedMonths(question, today);
-  const breakdown = askedWhatIf || otherWhatIf || module === "Spending Impact" ? null : breakdownIntent(topicText, listedMonths.length);
-  const period =
-    extractQuestionPeriod(question, today) ??
-    (followUp ? extractQuestionPeriod(previousQuestion, today) : null) ??
-    (breakdown ? defaultBreakdownPeriod(breakdown, today) : null);
+  const { followUp, topicText, listedMonths, breakdown, period } = resolveQuestion(
+    question, today, options.priorQuestions, !(askedWhatIf || otherWhatIf || module === "Spending Impact"),
+  );
   const refs = new ReferenceRegistry();
   const intents = [
     ...(followUp ? ["follow-up"] : []),
