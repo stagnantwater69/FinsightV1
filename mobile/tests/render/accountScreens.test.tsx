@@ -15,6 +15,8 @@ const logoutEverywhere = vi.fn();
 const setProfileFromServer = vi.fn();
 const apiUpload = vi.fn();
 const apiDelete = vi.fn();
+const apiGet = vi.fn();
+const apiPost = vi.fn();
 const launchPicker = vi.fn();
 const navigate = vi.fn();
 const goBack = vi.fn();
@@ -45,6 +47,8 @@ vi.mock('../../src/lib/api', () => ({
   api: {
     upload: (...args: unknown[]) => apiUpload(...args),
     delete: (...args: unknown[]) => apiDelete(...args),
+    get: (...args: unknown[]) => apiGet(...args),
+    post: (...args: unknown[]) => apiPost(...args),
   },
   errorMessage: (error: unknown) => error instanceof Error ? error.message : 'Request failed.',
   getFieldErrors: (error: unknown) => (error as { fieldErrors?: Record<string, string> })?.fieldErrors ?? {},
@@ -90,6 +94,7 @@ beforeEach(() => {
   logoutEverywhere.mockReset().mockResolvedValue(undefined);
   setProfileFromServer.mockReset().mockImplementation((updated: Profile) => { profile = updated; });
   apiUpload.mockReset(); apiDelete.mockReset();
+  apiGet.mockReset().mockResolvedValue({ hasPassword: true }); apiPost.mockReset().mockResolvedValue({});
   launchPicker.mockReset().mockResolvedValue({ canceled: true, assets: [] });
   navigate.mockReset(); goBack.mockReset(); dispatch.mockReset(); preventRemove.mockReset();
 });
@@ -287,6 +292,21 @@ describe('Change password', () => {
     expect(screen.getByLabelText('Current password, Current password is incorrect.').props.value).toBe('current-password');
     expect(screen.getByLabelText('New password').props.value).toBe('new-password-123');
     expect(logout).not.toHaveBeenCalled(); expect(goBack).not.toHaveBeenCalled();
+  });
+});
+
+describe('Set a first password', () => {
+  it('lets a Google-created account set a password without a current one', async () => {
+    apiGet.mockResolvedValue({ hasPassword: false });
+    const screen = await render(tree(ChangePasswordScreen));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByLabelText('Current password')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('New password'), 'new-password-123');
+    await fireEvent.changeText(screen.getByLabelText('Confirm new password'), 'new-password-123');
+    await fireEvent.press(screen.getByRole('button', { name: 'Update password' }));
+    expect(apiPost).toHaveBeenCalledExactlyOnceWith('/auth/set-password', { newPassword: 'new-password-123' });
+    expect(changePassword).not.toHaveBeenCalled();
+    expect(goBack).toHaveBeenCalledTimes(1);
   });
 });
 

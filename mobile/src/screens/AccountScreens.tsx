@@ -13,7 +13,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { api, errorMessage, getFieldErrors } from "../lib/api";
 import { clearManualRecordRecoveryForOwner } from "../lib/manualRecordRecovery";
-import { digitsOnly, isValid, MAX_NAME_LENGTH, MAX_PHONE_LENGTH, MIN_PASSWORD_LENGTH, phoneNumberError, validateChangePassword, type ChangePasswordField, type FieldErrors } from "../lib/authValidation";
+import { digitsOnly, isValid, MAX_NAME_LENGTH, MAX_PHONE_LENGTH, MIN_PASSWORD_LENGTH, phoneNumberError, validateChangePassword, validateResetPassword, type ChangePasswordField, type FieldErrors } from "../lib/authValidation";
 import { setFlash, takeFlash } from "../lib/flash";
 import * as haptics from "../lib/haptics";
 import type { Profile } from "../lib/types";
@@ -281,6 +281,8 @@ export function ChangePasswordScreen({ navigation }: MoreScreenProps<"ChangePass
   const [errors, setErrors] = useState<FieldErrors<ChangePasswordField>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Google-created accounts have no password yet; they set one without a current password.
+  const [hasPassword, setHasPassword] = useState(true);
   const request = useRef(false);
   const current = useCurrentAccount();
   const currentRef = useRef<TextInputInstance>(null);
@@ -293,9 +295,17 @@ export function ChangePasswordScreen({ navigation }: MoreScreenProps<"ChangePass
     setError(null);
   };
 
+  useEffect(() => {
+    let alive = true;
+    api.get<{ hasPassword: boolean }>("/auth/password")
+      .then((status) => { if (alive) setHasPassword(status.hasPassword); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+
   async function submit() {
     if (request.current || !current()) return;
-    const invalid = validateChangePassword(form);
+    const invalid: FieldErrors<ChangePasswordField> = hasPassword ? validateChangePassword(form) : validateResetPassword(form);
     setErrors(invalid);
     setError(null);
     if (!isValid(invalid)) {
@@ -306,11 +316,14 @@ export function ChangePasswordScreen({ navigation }: MoreScreenProps<"ChangePass
     request.current = true;
     setBusy(true);
     try {
-      await changePassword(form.currentPassword, form.newPassword);
+      if (hasPassword) await changePassword(form.currentPassword, form.newPassword);
+      else await api.post("/auth/set-password", { newPassword: form.newPassword });
       if (!current()) return;
       saved.current = true;
       setForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
-      setFlash("Password changed. You're still signed in here. Other devices will need to sign in again after their current access expires.");
+      setFlash(hasPassword
+        ? "Password changed. You're still signed in here. Other devices will need to sign in again after their current access expires."
+        : "Password set. You can now sign in with your email and this password, or keep using Google.");
       haptics.succeeded();
       returnToAccount(navigation);
     } catch (err) {
@@ -327,11 +340,11 @@ export function ChangePasswordScreen({ navigation }: MoreScreenProps<"ChangePass
 
   if (!profile || !current()) return <AccountUnavailable />;
   return (
-    <AccountForm title="Change password" onBack={() => returnToAccount(navigation)} busy={busy} footer={<Button title="Update password" variant="primary" loading={busy} onPress={() => void submit()} />}>
+    <AccountForm title={hasPassword ? "Change password" : "Set a password"} onBack={() => returnToAccount(navigation)} busy={busy} footer={<Button title="Update password" variant="primary" loading={busy} onPress={() => void submit()} />}>
       <View style={{ width: 56, height: 56, alignItems: "center", justifyContent: "center", marginBottom: space.lg }}><Ionicons name="lock-closed-outline" size={30} color={t.textMuted} accessibilityElementsHidden importantForAccessibility="no" /></View>
       <T variant="titleLg" accessibilityRole="header" style={{ color: t.textPrimary, marginBottom: space.sm }}>Choose a new password</T>
-      <T style={{ marginBottom: space.xxl }}>You will stay signed in on this phone.</T>
-      <Field ref={currentRef} label="Current password" value={form.currentPassword} onChangeText={set("currentPassword")} error={errors.currentPassword} editable={!busy} secureTextEntry autoComplete="password" placeholder="Enter current password" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => nextRef.current?.focus()} />
+      <T style={{ marginBottom: space.xxl }}>{hasPassword ? "You will stay signed in on this phone." : "You sign in with Google. Add a password to also sign in with your email. You will stay signed in on this phone."}</T>
+      {hasPassword ? <Field ref={currentRef} label="Current password" value={form.currentPassword} onChangeText={set("currentPassword")} error={errors.currentPassword} editable={!busy} secureTextEntry autoComplete="password" placeholder="Enter current password" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => nextRef.current?.focus()} /> : null}
       <Field ref={nextRef} label="New password" value={form.newPassword} onChangeText={set("newPassword")} error={errors.newPassword} editable={!busy} secureTextEntry autoComplete="new-password" placeholder="Enter new password" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => confirmRef.current?.focus()} />
       <T variant="caption" style={{ marginTop: -space.xs, marginBottom: space.xl }}>{`Use at least ${MIN_PASSWORD_LENGTH} characters.`}</T>
       <Field ref={confirmRef} label="Confirm new password" value={form.confirmPassword} onChangeText={set("confirmPassword")} error={errors.confirmPassword} editable={!busy} secureTextEntry autoComplete="new-password" placeholder="Enter new password again" returnKeyType="done" onSubmitEditing={() => void submit()} />
