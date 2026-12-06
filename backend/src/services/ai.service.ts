@@ -584,7 +584,13 @@ export async function suggestCategoryForDescription(
   if (categories.length === 0) return null;
 
   const [history, rules] = await Promise.all([loadConfirmedCategoryHistory(businessProfileId), loadCategoryRules(businessProfileId)]);
-  const local = createImportCategoriser({ categories, history, businessType: profile.type, rules }).decide(null, description, vendor);
+  const categoriser = createImportCategoriser({ categories, history, businessType: profile.type, rules });
+  const local = categoriser.decide(null, description, vendor);
+  // The words' own reading, offered beside a pick from history: "PLDT internet" filed under Utilities can still show Internet.
+  const read = categoriser.read(description, vendor);
+  const readMatch = read.isNew || read.source === "none" || read.confidence === "low"
+    ? undefined
+    : categories.find((c) => c.name === read.name);
   // A proposed new category is not an answer here: this button never creates one.
   const localMatch = local.isNew || local.source === "none" ? undefined : categories.find((c) => c.name === local.name);
   const localSuggestion: CategorySuggestion | null = localMatch
@@ -596,7 +602,7 @@ export async function suggestCategoryForDescription(
     const alternatives = categoryAlternatives(history, description, {
       pickedId: pick?.categoryId ?? null,
       assignableIds,
-      categoriser: localMatch && local.source !== "history" && local.confidence !== "low" ? { categoryId: localMatch.id, categoryName: localMatch.name, reason: "Fits what this item is." } : null,
+      categoriser: readMatch ? { categoryId: readMatch.id, categoryName: readMatch.name, reason: "Fits what this item is." } : null,
     });
     return pick ? { ...pick, alternatives } : null;
   };

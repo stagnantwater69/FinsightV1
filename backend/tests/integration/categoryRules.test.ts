@@ -72,4 +72,18 @@ describe("owner category rules", () => {
       alternatives: [{ categoryId: owner.categories.Inventory, categoryName: "Inventory", reason: "You filed this item here before." }],
     });
   });
+
+  it("offers what the words say beside a pick from history", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("must not call out"); }));
+    const owned = await makeOwnerWithProfile({}, ["Utilities", "Internet"]);
+    await prisma.expenseRecord.create({ data: {
+      businessProfileId: owned.profile.id, categoryId: owned.categories.Utilities!, description: "PLDT internet subscription",
+      date: new Date("2026-09-01"), amount: 1699, source: "MANUAL_ENTRY",
+    } });
+
+    expect(await suggestCategoryForDescription(owned.user.id, owned.profile.id, "PLDT internet subscription")).toEqual({
+      categoryId: owned.categories.Utilities, categoryName: "Utilities", source: "history",
+      alternatives: [{ categoryId: owned.categories.Internet, categoryName: "Internet", reason: "Fits what this item is." }],
+    });
+  });
 });

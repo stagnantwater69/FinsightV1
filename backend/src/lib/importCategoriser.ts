@@ -202,7 +202,11 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
     if (similar && assignableIds.has(similar.categoryId)) {
       return { name: similar.categoryName, source: "history", isNew: false, confidence: "low" };
     }
+    return fromWords(description, vendor);
+  }
 
+  /** What the description's own words say, ignoring rules and earlier choices. */
+  function fromWords(description: string, vendor: string | undefined): ImportCategoryDecision {
     const itemNamed = productClassOf(description) !== null;
     const decision = categoriseReceiptLines(
       [{ name: description, quantity: null }],
@@ -234,6 +238,10 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
       const decided = named ? fromNamed(named) : fromDescription(description, vendor?.trim() || undefined);
       memo.set(memoKey, decided);
       return decided;
+    },
+    /** What the words alone say, for offering beside a pick that came from a rule or history. */
+    read(description: string, vendor?: string | null): ImportCategoryDecision {
+      return fromWords(description, vendor?.trim() || undefined);
     },
     uncategorisedName,
   };
