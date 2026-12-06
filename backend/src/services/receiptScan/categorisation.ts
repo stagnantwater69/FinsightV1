@@ -63,7 +63,9 @@ const PRIOR_CHOICE_LOOKBACK = 500;
 
 /**
  * What this business has confirmed about receipt items before, newest first.
- * Pending scans and Uncategorized rows are not owner category decisions.
+ * Pending scans and Uncategorized rows are not owner category decisions. When
+ * the item became an expense, the expense's category is the owner's latest
+ * word on it, so a later correction there wins over the scan's pick.
  */
 async function recentCategoryChoices(
   businessProfileId: number,
@@ -72,27 +74,34 @@ async function recentCategoryChoices(
   const rows = await db.receiptScanItem.findMany({
     where: {
       receiptScan: { businessProfileId, confirmationStatus: "Confirmed" },
-      categoryId: { not: null },
-      category: { businessProfileId },
+      OR: [
+        { category: { businessProfileId } },
+        { expenseRecord: { is: { businessProfileId, category: { is: { businessProfileId } } } } },
+      ],
     },
     select: {
       name: true,
-      category: { select: { id: true, name: true } },
+      category: { select: { id: true, name: true, businessProfileId: true } },
       receiptScan: { select: { extractedVendor: true } },
-      expenseRecord: { select: { vendor: true } },
+      expenseRecord: {
+        select: { vendor: true, category: { select: { id: true, name: true, businessProfileId: true } } },
+      },
     },
     orderBy: { id: "desc" },
     take: PRIOR_CHOICE_LOOKBACK,
   });
 
-  return rows
-    .filter((r) => r.category !== null && r.category.name.toLowerCase() !== UNCATEGORISED.toLowerCase())
-    .map((r) => ({
+  return rows.flatMap((r) => {
+    const category = r.expenseRecord?.category ?? r.category;
+    if (!category || category.businessProfileId !== businessProfileId) return [];
+    if (category.name.toLowerCase() === UNCATEGORISED.toLowerCase()) return [];
+    return [{
       description: r.name,
       vendor: r.expenseRecord?.vendor ?? r.receiptScan.extractedVendor,
-      categoryId: r.category!.id,
-      categoryName: r.category!.name,
-    }));
+      categoryId: category.id,
+      categoryName: category.name,
+    }];
+  });
 }
 
 /**

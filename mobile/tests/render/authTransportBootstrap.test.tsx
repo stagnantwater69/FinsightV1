@@ -93,4 +93,40 @@ describe("auth bootstrap through the real mobile transport", () => {
     expect(q.queryByText(fixtures.businessProfile.name)).toBeNull();
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
+
+  describe("retrying /auth/me on a cold start", () => {
+    const unavailable = () => ({ ok: false, status: 503, text: async () => "{}", json: async () => ({}) }) as Response;
+    const fetchWith = (me: () => Promise<Response>) => vi.fn((url: string | URL | Request) => {
+      if (String(url).endsWith("/auth/me")) return me();
+      if (String(url).endsWith("/business-profiles")) return Promise.resolve(reply([fixtures.businessProfile]));
+      if (String(url).includes("/records/categories")) return Promise.resolve(reply(fixtures.categories));
+      throw new Error(`Unexpected local request ${String(url)}`);
+    }) as typeof fetch;
+    const meCalls = () => vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => String(url).endsWith("/auth/me")).length;
+
+    it("signs the owner in after a 503 followed by a good answer", async () => {
+      let calls = 0;
+      globalThis.fetch = fetchWith(async () => (calls++ === 0 ? unavailable() : reply(account)));
+      const q = await render(<AuthProvider><AccountProbe /></AuthProvider>);
+      await waitFor(() => expect(q.getByText(fixtures.businessProfile.name)).toBeTruthy(), { timeout: 3000 });
+      expect(meCalls()).toBe(2);
+    });
+
+    it("gives up after three tries", async () => {
+      globalThis.fetch = fetchWith(async () => unavailable());
+      const q = await render(<AuthProvider><AccountProbe /></AuthProvider>);
+      await waitFor(() => expect(q.getByText("Signed out")).toBeTruthy(), { timeout: 4000 });
+      expect(meCalls()).toBe(3);
+    });
+
+    it("stops retrying once the session is signed out", async () => {
+      globalThis.fetch = fetchWith(async () => unavailable());
+      const q = await render(<AuthProvider><AccountProbe /></AuthProvider>);
+      await waitFor(() => expect(meCalls()).toBe(1));
+      await act(() => { authEvent?.("SIGNED_OUT"); });
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      expect(meCalls()).toBe(1);
+      expect(q.getByText("Signed out")).toBeTruthy();
+    });
+  });
 });
