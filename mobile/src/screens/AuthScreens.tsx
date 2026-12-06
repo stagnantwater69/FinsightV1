@@ -34,7 +34,7 @@ import { suggestEmail } from "../lib/emailSuggestion";
 import { TAP_FLOOR } from "../components/touchTarget";
 import type { Profile } from "../lib/types";
 import { isSavingAccount, savedEmail, setSavedAccount } from "../lib/savedAccountStore";
-import { font, radius, space } from "../theme/tokens";
+import { font, radius, space, typeScale } from "../theme/tokens";
 import { HERO } from "../theme/hero";
 import { shadowStyle } from "../theme/shadow";
 import { useTheme } from "../context/ThemeContext";
@@ -893,9 +893,7 @@ export function RegisterScreen({ navigation }: any) {
         submitBehavior="submit"
         onSubmitEditing={() => confirmPasswordRef.current?.focus()}
       />
-      <T style={{ color: t.textSecondary, marginBottom: space.lg }}>
-        At least {MIN_PASSWORD_LENGTH} characters. A short phrase works well.
-      </T>
+      {fieldErrors.password ? null : <PasswordLengthMeter value={form.password} />}
       {/*
         A mistyped password here is not a small mistake: the account it creates
         cannot be logged into, and the way out is a reset link sent to an inbox
@@ -916,9 +914,53 @@ export function RegisterScreen({ navigation }: any) {
           if (!busy) submit();
         }}
       />
+      {form.confirmPassword && !fieldErrors.confirmPassword ? (
+        <FieldNote ok={form.confirmPassword === form.password}>
+          {form.confirmPassword === form.password ? "Passwords match" : "Doesn't match yet"}
+        </FieldNote>
+      ) : null}
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       <Button title="Create account" variant="primary" onPress={submit} loading={busy} style={{ marginTop: space.md }} />
     </AuthShell>
+  );
+}
+
+/** A one-line status tucked under the field above it (Field ends with space.md of margin). */
+function FieldNote({ ok, children }: { ok: boolean; children: string }) {
+  const t = useTheme();
+  return (
+    <View
+      accessibilityLiveRegion={ok ? "polite" : "none"}
+      style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: -space.sm, marginBottom: space.md }}
+    >
+      {ok ? <Ionicons name="checkmark-circle" size={14} color={t.statusText.good} /> : null}
+      <T style={{ fontSize: typeScale.caption, color: ok ? t.statusText.good : t.textSecondary }}>{children}</T>
+    </View>
+  );
+}
+
+/** Live length check under the password, so the 12-character rule is met while typing rather than discovered on submit. */
+function PasswordLengthMeter({ value }: { value: string }) {
+  const t = useTheme();
+  const done = value.length >= MIN_PASSWORD_LENGTH;
+  const left = MIN_PASSWORD_LENGTH - value.length;
+  // Nothing on screen until typing starts; the field's accessibilityHint carries the rule.
+  if (!value) return null;
+  return (
+    <View style={{ marginTop: -space.xs }}>
+      <View style={{ height: 4, borderRadius: 2, backgroundColor: t.ink[200], overflow: "hidden", marginBottom: space.lg }}>
+        <View
+          style={{
+            height: 4,
+            width: `${Math.min(value.length / MIN_PASSWORD_LENGTH, 1) * 100}%`,
+            backgroundColor: done ? t.statusText.good : t.ink[500],
+          }}
+        />
+      </View>
+      <FieldNote ok={done}>
+          {done ? `${MIN_PASSWORD_LENGTH}+ characters` : `${left} more character${left === 1 ? "" : "s"}`}
+      </FieldNote>
+    </View>
   );
 }
 

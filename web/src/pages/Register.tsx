@@ -9,6 +9,37 @@ import { Field, FormError, TextInput, PasswordInput } from "../components/Field"
 import { getErrorMessage, getFieldErrors } from "../lib/errors";
 import { digitsOnly, isValid, validateRegister, MIN_PASSWORD_LENGTH, type FieldErrors, type RegisterField } from "../lib/authValidation";
 import { focusFirstInvalidField } from "../lib/formFocus";
+import { IconCheck } from "../components/icons";
+
+const GOOD = { color: "rgb(var(--sev-good-ink))" };
+
+/** Live length check under the password, so the 12-character rule is met while typing rather than discovered on submit. */
+function PasswordLengthMeter({ value }: { value: string }) {
+  const done = value.length >= MIN_PASSWORD_LENGTH;
+  const left = MIN_PASSWORD_LENGTH - value.length;
+  // Nothing on screen until typing starts; screen readers still get the rule.
+  if (!value) return <p id="password-rule" className="sr-only">At least {MIN_PASSWORD_LENGTH} characters.</p>;
+  return (
+    <div id="password-rule" className="mt-2">
+      <div aria-hidden className="h-1 overflow-hidden rounded-full bg-ink-200">
+        <div
+          className={`h-full rounded-full transition-[width] duration-200 ${done ? "" : "bg-ink-500"}`}
+          style={{ width: `${Math.min(value.length / MIN_PASSWORD_LENGTH, 1) * 100}%`, ...(done ? { background: GOOD.color } : null) }}
+        />
+      </div>
+      {done ? (
+        <p role="status" className="mt-1.5 flex items-center gap-1 text-xs" style={GOOD}>
+          <IconCheck aria-hidden className="h-3.5 w-3.5" />
+          {MIN_PASSWORD_LENGTH}+ characters
+        </p>
+      ) : (
+        <p className="mt-1.5 text-xs text-ink-600">
+          {left} more character{left === 1 ? "" : "s"}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function Register() {
   const formRef = useRef<HTMLFormElement>(null);
@@ -177,14 +208,15 @@ export function Register() {
           label="Password"
           htmlFor="password"
           required
-          hint={`At least ${MIN_PASSWORD_LENGTH} characters. A short phrase works well.`}
           error={fieldErrors.password}
         >
           <PasswordInput
             autoComplete="new-password"
             value={form.password}
             onChange={(e) => update("password", e.target.value)}
+            aria-describedby={fieldErrors.password ? undefined : "password-rule"}
           />
+          {fieldErrors.password ? null : <PasswordLengthMeter value={form.password} />}
         </Field>
         {/* A mistyped password here is not a small mistake: the account it
             creates cannot be logged into, and the way out is a reset link sent
@@ -195,6 +227,16 @@ export function Register() {
             value={form.confirmPassword}
             onChange={(e) => update("confirmPassword", e.target.value)}
           />
+          {form.confirmPassword && !fieldErrors.confirmPassword ? (
+            form.confirmPassword === form.password ? (
+              <p className="mt-1.5 flex items-center gap-1 text-xs" style={GOOD}>
+                <IconCheck aria-hidden className="h-3.5 w-3.5" />
+                Passwords match
+              </p>
+            ) : (
+              <p className="mt-1.5 text-xs text-ink-600">Doesn't match yet</p>
+            )
+          ) : null}
         </Field>
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" fullWidth disabled={submitting}>
