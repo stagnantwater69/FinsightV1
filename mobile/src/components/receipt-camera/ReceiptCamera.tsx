@@ -72,7 +72,8 @@ function CustomReceiptCamera({ initialSections = [], maxReceipts = MAX_RECEIPTS_
   const batchReceiptLimit = Number.isFinite(maxReceipts)
     ? Math.min(MAX_RECEIPTS_PER_CAPTURE_BATCH, Math.max(1, Math.floor(maxReceipts)))
     : MAX_RECEIPTS_PER_CAPTURE_BATCH;
-  const NativeScanner = getCustomScannerView();
+  // Resolved once per mount: a component value read during render trips oxlint's no-components-in-render rule.
+  const [NativeScanner] = useState(getCustomScannerView);
   const nativeScannerAvailable = NativeScanner !== null;
   const [command, setCommand] = useState<ScannerCommand>({ id: 0, type: 'reset' });
   const [scanning, setScanning] = useState(false);
