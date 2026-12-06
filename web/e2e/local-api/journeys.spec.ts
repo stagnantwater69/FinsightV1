@@ -20,6 +20,8 @@ async function state(request: APIRequestContext) {
 }
 
 async function openChat(page: Page) {
+  // Search lives in a palette behind the header's Search button at every width.
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   const search = page.getByRole("combobox", { name: "Search FinSight" }).filter({ visible: true });
   await search.fill("ask"); await search.press("Enter");
   await expect(page.getByRole("dialog", { name: "Ask FinSight" })).toBeVisible();

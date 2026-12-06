@@ -115,7 +115,7 @@ export function AccountMenu() {
           // scrolling inside itself: on a 568px-tall phone (or any phone held
           // sideways) the full menu is taller than that space, and Log out
           // ended up hidden behind the bottom nav.
-          className={`scroll-slim absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-8rem-env(safe-area-inset-bottom))] w-64 max-w-[calc(100vw-1.5rem)] ${presence.leaving ? "animate-pop-out" : "animate-pop-down"} overflow-y-auto overscroll-contain rounded-2xl border border-paper-200 bg-paper p-1.5 shadow-lg lg:max-h-[calc(100dvh-5rem)]`}
+          className={`scroll-slim absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-10.5rem-env(safe-area-inset-bottom))] w-64 max-w-[calc(100vw-1.5rem)] ${presence.leaving ? "animate-pop-out" : "animate-pop-down"} overflow-y-auto overscroll-contain rounded-2xl border border-paper-200 bg-paper p-1.5 shadow-lg lg:max-h-[calc(100dvh-5rem)]`}
         >
           {/* Identity header — confirms WHICH account, which matters as soon
               as someone has a personal and a work login. */}
