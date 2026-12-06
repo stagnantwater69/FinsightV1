@@ -257,6 +257,31 @@ describe("the local history categoriser's original pick", () => {
     expect(rows.every((r) => r.originalValue === "Inventory")).toBe(true);
   });
 
+  it("scores a proposed category as the pick, so accepting it is agreement", async () => {
+    const scan = await upload();
+    // Set directly: what is under test is the recording rule, not which lines the categoriser proposes for.
+    const uncategorised = await prisma.expenseCategory.create({ data: { businessProfileId: ctx.profile.id, name: "Uncategorized" } });
+    await prisma.receiptScanItem.updateMany({
+      where: { receiptScanId: scan.id },
+      data: { categoryId: uncategorised.id, suggestedCategoryName: "Inventory" },
+    });
+    await confirmReceipt(ctx.user.id, scan.id, {
+      date: "2026-07-20",
+      description: "Purchase",
+      amount: 1400,
+      itemAssignments: scan.items.map((item, index) => ({
+        itemId: item.id,
+        categoryId: index === 0 ? ctx.categories.Inventory! : ctx.categories.Utilities!,
+      })),
+    });
+
+    const rows = await corrections("itemCategory");
+    expect(rows.map((r) => [r.originalValue, r.finalValue, r.wasEdited])).toEqual([
+      ["Inventory", "Inventory", false],
+      ["Inventory", "Utilities", true],
+    ]);
+  });
+
   /**
    * A category correction is not evidence about OCR's confidence in the
    * amount. Borrowing that column would put a real-looking number into the

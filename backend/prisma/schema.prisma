@@ -140,6 +140,9 @@
 //      reason ocrConfidence is.
 //  18. BusinessProfile's funds baseline and expense-history confirmation
 //      separate owner initialization from later record-derived calculations.
+//  19. CategoryRule [ADDED] — an owner's standing instruction to file an item,
+//      or everything from a shop, under one category. The only High category
+//      source under D0-03; it outranks history, word lists and the model.
 
 generator client {
   provider = "prisma-client-js"
@@ -611,6 +614,7 @@ model BusinessProfile {
   conversations                     Conversation[]
   chatSendRequests                  ChatSendRequest[]
   notifications                     Notification[]
+  categoryRules                     CategoryRule[]
   anomalyFindings                   AnomalyFinding[]
   categoryStatistics                CategoryStatistics[]
   receiptCaptureBatches             ReceiptCaptureBatch[]
@@ -652,6 +656,7 @@ model ExpenseCategory {
   businessProfile    BusinessProfile      @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
   expenseRecords     ExpenseRecord[]
   receiptScanItems   ReceiptScanItem[]
+  rules              CategoryRule[]
   statistics         CategoryStatistics[]
   recurringPatterns  RecurringPattern[]
   recurringSchedules RecurringSchedule[]
@@ -664,6 +669,27 @@ model ExpenseCategory {
   // migration merges any pre-existing exact duplicates before adding it.
   @@unique([businessProfileId, name])
   @@map("ExpenseCategory")
+}
+
+/// An owner's "always file this here" (schema note 19). `matchKey` is the
+/// normalised form the categorisers compare against; `label` is the text as
+/// the owner saw it. One rule per item or shop: a new choice replaces it.
+model CategoryRule {
+  id                Int      @id @default(autoincrement()) @map("CategoryRule_ID")
+  businessProfileId Int      @map("BusinessProfile_ID")
+  /// "item" or "vendor".
+  kind              String   @map("CategoryRule_Kind") @db.VarChar(10)
+  matchKey          String   @map("CategoryRule_MatchKey") @db.VarChar(255)
+  label             String   @map("CategoryRule_Label") @db.VarChar(255)
+  categoryId        Int      @map("Category_ID")
+  createdAt         DateTime @default(now()) @map("CategoryRule_CreatedAt")
+
+  businessProfile BusinessProfile @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+  category        ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([businessProfileId, kind, matchKey])
+  @@index([categoryId])
+  @@map("CategoryRule")
 }
 
 model ExpenseRecord {
@@ -964,7 +990,7 @@ model ManualRecordCreateRequest {
   expenseRecordId                Int?             @map("ExpenseRecord_ID")
   expenseRecordBusinessProfileId Int?             @map("ExpenseRecord_BusinessProfile_ID")
   salesRecordId                  Int?             @map("SalesReferenceRecord_ID")
-  salesRecordBusinessProfileId    Int?             @map("SalesReferenceRecord_BusinessProfile_ID")
+  salesRecordBusinessProfileId   Int?             @map("SalesReferenceRecord_BusinessProfile_ID")
   createdAt                      DateTime         @default(now()) @map("ManualRecordCreateRequest_CreatedAt")
 
   businessProfile BusinessProfile       @relation(fields: [businessProfileId], references: [id], onDelete: Cascade, map: "ManualRecordCreateRequest_profile_fkey")

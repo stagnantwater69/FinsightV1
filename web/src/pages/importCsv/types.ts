@@ -25,7 +25,7 @@ export interface PreviewResult {
     unmapped: { header: string; field: ExtraField | null }[];
     suggestedRecordType: "expense" | "sales" | null;
   };
-  categorySuggestions?: { row: number; categoryId: number; categoryName: string; source: "history" }[];
+  categorySuggestions?: { row: number; categoryId: number; categoryName: string; source: "rule" | "history" }[];
   categorySuggestionsTruncated?: boolean;
   /** Rows past the 50-row sample that need review (skipped, duplicate, uncategorised). */
   reviewRows?: { row: number; values: Record<string, string> }[];
@@ -100,7 +100,7 @@ export type MixedStrategy = "column" | "sign";
 export type ExtraField = "paymentMethod" | "notes" | "reference" | "quantity" | "customer" | "unitPrice";
 
 /** Where a row's category came from — see backend lib/importCategoriser. */
-export type RowCategorySource = "file" | "history" | "suggested" | "none";
+export type RowCategorySource = "file" | "rule" | "history" | "suggested" | "none";
 
 export interface RowCategory {
   row: number;

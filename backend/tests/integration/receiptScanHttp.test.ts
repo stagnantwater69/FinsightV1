@@ -54,11 +54,6 @@ vi.mock("../../src/services/ocr.service", async (importOriginal) => {
   };
 });
 
-vi.mock("../../src/services/ai.service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/ai.service")>();
-  return { ...actual, categoriseReceiptItems: vi.fn(async () => []) };
-});
-
 vi.mock("../../src/services/visionOcr.service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/services/visionOcr.service")>();
   return { ...actual, extractReceiptWithVision: vi.fn(async () => null) };

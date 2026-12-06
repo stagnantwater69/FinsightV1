@@ -82,18 +82,50 @@ describe("category history and receipt currency", () => {
     await record("Rice", owner.categories.Utilities, "Store B");
     const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
     expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, " rice ", "Store A")).toMatchObject({ categoryId: owner.categories.Inventory, source: "history" });
-    expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "Rice")).toMatchObject({ categoryId: owner.categories.Utilities, source: "history" });
+    expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "Rice", "Store B")).toMatchObject({ categoryId: owner.categories.Utilities, source: "history" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("does not learn unconfirmed receipt guesses or another profile's history", async () => {
     const scan = await prisma.receiptScan.create({ data: { businessProfileId: owner.profile.id, imageFile: "private/pending.jpg" } });
-    await record("Rice", owner.categories.Inventory, undefined, scan.id);
+    // An item only history could place: the word lists would answer "Rice" on their own.
+    await record("ZX-9 gizmo kit", owner.categories.Inventory, undefined, scan.id);
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "NONE" }] } }] }) });
     vi.stubGlobal("fetch", fetchMock);
-    expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "Rice")).toBeNull();
+    expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "ZX-9 gizmo kit")).toBeNull();
     const other = await makeOwnerWithProfile();
     await expect(suggestCategoryForDescription(other.user.id, owner.profile.id, "Rice")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("answers from FinSight's own word lists before asking the model", async () => {
+    const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
+    expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "Bayad sa kuryente"))
+      .toEqual({ categoryId: owner.categories.Utilities, categoryName: "Utilities", source: "local", alternatives: [] });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("asks the model when the only local answer is a category the business lacks, and never offers Uncategorized", async () => {
+    await prisma.expenseCategory.create({ data: { businessProfileId: owner.profile.id, name: "Uncategorized" } });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "Utilities" }] } }] }) });
+    vi.stubGlobal("fetch", fetchMock);
+    // Locally this is Licenses and Permits, which this business does not have.
+    expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "Barangay clearance renewal"))
+      .toEqual({ categoryId: owner.categories.Utilities, categoryName: "Utilities", source: "ai", alternatives: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]![1].body)).not.toMatch(/Uncategorized/);
+  });
+
+  it("lets the model overrule a low local guess, and falls back to that guess when the model has nothing", async () => {
+    const store = await makeOwnerWithProfile({ type: "Sari-sari store" }, ["Inventory", "Salaries"]);
+    // Locally only the kind of business speaks here, and it says stock.
+    const answering = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "Salaries" }] } }] }) });
+    vi.stubGlobal("fetch", answering);
+    expect(await suggestCategoryForDescription(store.user.id, store.profile.id, "Sweldo ni Ate Joy"))
+      .toEqual({ categoryId: store.categories.Salaries, categoryName: "Salaries", source: "ai", alternatives: [] });
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    expect(await suggestCategoryForDescription(store.user.id, store.profile.id, "Sweldo ni Ate Joy"))
+      .toEqual({ categoryId: store.categories.Inventory, categoryName: "Inventory", source: "local", alternatives: [] });
   });
 
   it.each(["TOTAL USD 100.00", "TOTAL PHP 100.00\nTOTAL USD 2.00", "TOTAL $100.00", "TOTAL ¥1200"])("books a receipt as PHP whatever currency its text seems to print: %s", async (rawText) => {

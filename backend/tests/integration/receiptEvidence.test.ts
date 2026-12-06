@@ -30,12 +30,6 @@ vi.mock("../../src/services/ocr.service", async (importOriginal) => {
   };
 });
 
-const { categoriseMock } = vi.hoisted(() => ({ categoriseMock: vi.fn() }));
-vi.mock("../../src/services/ai.service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/ai.service")>();
-  return { ...actual, categoriseReceiptItems: categoriseMock };
-});
-
 const { visionMock, verifierMock } = vi.hoisted(() => ({ visionMock: vi.fn(), verifierMock: vi.fn() }));
 vi.mock("../../src/services/visionOcr.service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/services/visionOcr.service")>();
@@ -114,8 +108,6 @@ beforeEach(async () => {
   extractTextMock.mockReset();
   confidenceRef.value = 95;
   extractTextMock.mockResolvedValue(CLEAN_RECEIPT);
-  categoriseMock.mockReset();
-  categoriseMock.mockResolvedValue([]);
   visionMock.mockReset();
   visionMock.mockResolvedValue(null);
   verifierMock.mockReset();

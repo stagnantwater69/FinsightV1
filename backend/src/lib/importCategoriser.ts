@@ -1,4 +1,5 @@
 import { categoryFromHistory, categoryFromSimilarHistory, type ConfirmedCategoryChoice } from "./categoryHistory";
+import { categoryFromRules, type LoadedCategoryRule } from "./categoryRules";
 import {
   findExistingCategory,
   normaliseCategoryName,
@@ -19,7 +20,9 @@ import { DEFAULT_IMPORT_CATEGORY } from "./recordTypeDetection";
  *   1. What the file (or the owner, in review) says. Matched to the owner's
  *      existing category under any of its names, so "office supply" lands in
  *      their "Office Supplies" instead of beside it.
- *   2. The owner's own earlier choice for this exact description and vendor.
+ *   2. A rule the owner wrote for this item or shop (lib/categoryRules), the
+ *      only High source, then their earlier choice for this exact description
+ *      and vendor.
  *   3. The business-first item categoriser that receipts use
  *      (lib/itemCategoriser), read against the business type.
  *   4. Ledger words that spreadsheets use and receipts never print
@@ -32,7 +35,7 @@ import { DEFAULT_IMPORT_CATEGORY } from "./recordTypeDetection";
  * explains is filed under Uncategorised and counted, never guessed at.
  */
 
-export type ImportCategorySource = "file" | "history" | "suggested" | "none";
+export type ImportCategorySource = "file" | "rule" | "history" | "suggested" | "none";
 
 export interface ImportCategoryDecision {
   /** The category the row will be saved under. */
@@ -40,7 +43,7 @@ export interface ImportCategoryDecision {
   source: ImportCategorySource;
   /** Not one of the business's categories yet: confirming the import creates it. */
   isNew: boolean;
-  /** "high" only when the file or the owner named it, per D0-03. */
+  /** "high" only when the file, the owner or the owner's rule named it, per D0-03. */
   confidence: "high" | CategoryConfidence;
 }
 
@@ -49,6 +52,7 @@ export interface ImportCategoriserInput {
   categories: { id: number; name: string }[];
   history: ConfirmedCategoryChoice[];
   businessType: string | null;
+  rules?: LoadedCategoryRule[];
 }
 
 const UNCATEGORISED_PATTERN = /^uncategori[sz]ed$/i;
@@ -60,6 +64,8 @@ const UNCATEGORISED_PATTERN = /^uncategori[sz]ed$/i;
  */
 const BROADER: Partial<Record<TaxonomyKey, TaxonomyKey[]>> = {
   printing_supplies: ["office_supplies"],
+  office_supplies: ["store_supplies"],
+  packaging_materials: ["store_supplies"],
   office_equipment: ["equipment"],
   electronics: ["office_equipment", "equipment"],
   furniture: ["equipment"],
@@ -86,6 +92,10 @@ const LEDGER_WORDS: { pattern: RegExp; key: TaxonomyKey; confidence: CategoryCon
   { pattern: /\b(loan interest|interest)\b/, key: "interest", confidence: "low" },
   { pattern: /\b(repairs?|maintenance)\b/, key: "repairs", confidence: "medium" },
   { pattern: /\butilit(y|ies)\b/, key: "electricity", confidence: "medium" },
+  { pattern: /\b(kuryente|koryente)\b/, key: "electricity", confidence: "medium" },
+  // Low: water is also bought to resell.
+  { pattern: /\btubig\b/, key: "water", confidence: "low" },
+  { pattern: /\b(upa|renta|pwesto|puwesto)\b/, key: "rent", confidence: "medium" },
   { pattern: /\b(lunch|dinner|breakfast|meals?|merienda|snacks for (staff|meeting))\b/, key: "business_meals", confidence: "low" },
   { pattern: /\b(groceries|grocery)\b/, key: "groceries", confidence: "low" },
   { pattern: /\b(misc|miscellaneous|sundry)\b/, key: "other_operating", confidence: "low" },
@@ -179,6 +189,10 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
   }
 
   function fromDescription(description: string, vendor: string | undefined): ImportCategoryDecision {
+    const rule = categoryFromRules(input.rules ?? [], description, vendor);
+    const ruled = rule && input.categories.find((category) => category.id === rule.categoryId);
+    if (ruled) return { name: ruled.name, source: "rule", isNew: false, confidence: "high" };
+
     const history = categoryFromHistory(input.history, description, vendor);
     if (history && assignableIds.has(history.categoryId)) {
       return { name: history.categoryName, source: "history", isNew: false, confidence: "medium" };

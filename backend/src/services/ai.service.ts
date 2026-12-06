@@ -7,7 +7,9 @@ import { buildModuleContext, type InteractionModule } from "./aiContext.service"
 import type { AIInteraction } from "@prisma/client";
 import { logger } from "../config/logger";
 import type { ReductionOpportunity } from "./reductionOpportunity.service";
-import { categoryFromHistory, loadConfirmedCategoryHistory } from "../lib/categoryHistory";
+import { categoryAlternatives, loadConfirmedCategoryHistory, type CategoryAlternative } from "../lib/categoryHistory";
+import { createImportCategoriser } from "../lib/importCategoriser";
+import { loadCategoryRules } from "../lib/categoryRules";
 import { groundAnswer } from "./aiAnswer.service";
 import { providerHttpError } from "../lib/aiProviderError";
 import { PLANNER_PROMPT, TOOL_DECLARATIONS, parseToolCalls, type ToolCall } from "../lib/chatTools";
@@ -42,14 +44,8 @@ const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
  * services put on theirs. Without one, undici's default applies: a connection
  * that goes quiet holds the request for ~300s, and these calls chain Gemini
  * into an OpenRouter fallback, so one stall cost about ten minutes.
- *
- * Two values because the calls are not the same size. Chat and the
- * single-category classifier cap the model at 600 and 20 output tokens;
- * receipt item categorisation asks for a JSON array at up to 2,000, and the
- * short deadline would cut off reads that work today.
  */
 const AI_TIMEOUT_MS = 20_000;
-const AI_BULK_TIMEOUT_MS = 30_000;
 
 // The grounding rule stays first and unconditional. An open-ended chat
 // gives the model far more room to drift into invented figures than the
@@ -534,7 +530,10 @@ async function classifyWithOpenRouter(description: string, categoryNames: string
 export interface CategorySuggestion {
   categoryId: number;
   categoryName: string;
-  source?: "history" | "ai";
+  /** rule: the owner's own rule; history: their earlier choice; local: FinSight's word lists; ai: the model, when nothing local answered. */
+  source?: "rule" | "history" | "local" | "ai";
+  /** Up to two next-best categories with their reasons; none under a rule. */
+  alternatives?: CategoryAlternative[];
 }
 
 /**
@@ -552,285 +551,21 @@ function matchCategory(raw: string, categories: CategorySuggestion[]): CategoryS
   return categories.find((c) => c.categoryName.toLowerCase() === cleaned.toLowerCase()) ?? null;
 }
 
-// ============================================================
-// Receipt item categorisation — a batched classification
-// ============================================================
-// Extraction is NOT this layer's job. parseLineItems (ocr.service) reads the
-// item name, quantity and price off the receipt deterministically, and its
-// accuracy is measured in tests/ocr-accuracy/OCR-ACCURACY-REPORT.md. Handing
-// extraction to a language model instead would mean numbers in the owner's
-// books came from something that cannot be measured that way, and could
-// invent a line that was never printed.
-//
-// What a model IS good at is the part regex cannot do at all: knowing that
-// "buns", "patty" and "eggs" are ingredients while "rice cooker" is
-// equipment. So it classifies, and only classifies.
-//
-// ONE call per receipt, not one per item — the whole list goes up together
-// and comes back as an index-keyed array, the same batching discipline the
-// rest of this service follows.
-
-const ITEM_CATEGORY_SYSTEM_PROMPT = `You assign each item bought on a shop receipt to one of a small business's OWN expense categories.
-
-You are given a numbered list of item names and the exact list of categories that business already uses.
-
-Respond with ONLY a JSON array, no prose and no code fences. One element per item, in the same order:
-{"index": <the item's number>, "match": "<a category name copied EXACTLY from the list, or UNCATEGORISED>", "suggestNew": "<optional>"}
-
-RULES:
-- "match" MUST be copied character-for-character from the categories you were given, or be exactly UNCATEGORISED. Never write a category that is not on that list.
-- Prefer an existing category. Only if NO category on the list is a reasonable home for the item, set "match" to UNCATEGORISED.
-- If an item has no reasonable existing home AND a clear new category would obviously fit it, you may additionally set "suggestNew" to a short proposed category name. This is only a suggestion for the owner to approve — still set "match" to UNCATEGORISED.
-- If you are not confident, use UNCATEGORISED. Guessing wrongly is worse than admitting you don't know.
-- You may also be told the VENDOR the receipt is from, and how this business has categorised items BEFORE. Treat both as evidence: the owner's own past choice is the best guide to where they want something filed, and the vendor tells you what kind of shop the item came from. Neither widens your options — "match" must still be copied from the categories list.
-- Item names come from OCR and are often mangled ("Sprite Can 320m]"). Read through obvious misreads rather than giving up on a name you can still recognise.`;
-
-/** The standing category an item falls into when nothing is confidently right. */
-export const UNCATEGORISED = "Uncategorized";
-
-export interface ItemCategorySuggestion {
-  index: number;
-  /** An existing category name, or null meaning "leave it uncategorised". */
-  match: string | null;
-  /** A proposed NEW category, for the owner to accept or ignore. Never auto-created. */
-  suggestNew: string | null;
-}
-
-/**
- * Extra signal for the classifier, beyond the item names themselves.
- *
- * Both fields are hints only. Neither can widen what the model is allowed to
- * answer with, because validateItemCategories still checks every answer
- * against `categoryNames` no matter what went in.
- */
-export interface ItemCategoryContext {
-  /**
-   * The store the receipt is from.
-   *
-   * A strong prior on its own, and a cheap one: OCR mangles item names far
-   * more often than it mangles the shop's name at the top of the receipt, so
-   * "this came from a hardware store" survives on receipts where the
-   * individual lines barely do.
-   */
-  vendorName?: string | null;
-  /**
-   * How this business has categorised items before, MOST RECENT FIRST.
-   *
-   * This is what lets the classifier learn one business's habits. An owner
-   * who files "Coke Mismo" under Resale rather than Ingredients corrects it
-   * once on the confirm screen, and that choice becomes the example the next
-   * receipt is classified against — instead of the same wrong guess arriving
-   * again every week, which is what happened before this existed.
-   */
-  priorChoices?: { item: string; category: string }[];
-}
-
-/**
- * How many prior choices are replayed into the prompt.
- *
- * Capped because this is paid for by the token on every scan, forever. Twenty
- * carries a business's recurring purchases — the items that repeat week to
- * week are exactly the ones worth teaching — without the prompt growing
- * without bound as history accumulates.
- */
-const MAX_PRIOR_CHOICES = 20;
-
-function itemCategoryUserContent(
-  itemNames: string[],
-  categoryNames: string[],
-  context: ItemCategoryContext = {},
-): string {
-  const sections = [`Categories: ${categoryNames.join(", ")}`];
-
-  /*
-   * Prior choices are filtered against the CURRENT category list first.
-   *
-   * A category the owner has since deleted or renamed would otherwise be
-   * modelled as a valid answer: the model would copy it, and
-   * validateItemCategories would then discard that answer as ungrounded,
-   * leaving the item uncategorised. Teaching an answer that is guaranteed to
-   * be thrown away is worse than teaching nothing.
-   */
-  const known = new Set(categoryNames.map((c) => c.toLowerCase()));
-  const seen = new Set<string>();
-  const examples: string[] = [];
-  for (const choice of context.priorChoices ?? []) {
-    if (!known.has(choice.category.toLowerCase())) continue;
-    // Deduplicated by item name, first occurrence winning. Callers pass
-    // history most-recent-first, so this keeps the owner's LATEST decision
-    // about a repeated purchase rather than the one it superseded.
-    const key = choice.item.trim().toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    examples.push(`"${choice.item.trim().slice(0, 120)}" -> ${choice.category}`);
-    if (examples.length >= MAX_PRIOR_CHOICES) break;
-  }
-  if (examples.length > 0) {
-    sections.push(`How this business has categorised items before:\n${examples.join("\n")}`);
-  }
-
-  if (context.vendorName?.trim()) {
-    sections.push(`Vendor: ${context.vendorName.trim().slice(0, 150)}`);
-  }
-
-  sections.push(`Items:\n${itemNames.map((n, i) => `${i}. ${n.slice(0, 120)}`).join("\n")}`);
-  return sections.join("\n\n");
-}
-
 /** Strips a ```json fence if the model adds one despite being told not to. */
 function parseJsonArray(raw: string): unknown {
   const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/, "").trim();
   return JSON.parse(cleaned);
 }
 
-async function classifyItemsWithGemini(
-  itemNames: string[],
-  categoryNames: string[],
-  context: ItemCategoryContext,
-): Promise<string> {
-  const res = await fetch(GEMINI_ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GOOGLE_GEMINI_API_KEY },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: ITEM_CATEGORY_SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: itemCategoryUserContent(itemNames, categoryNames, context) }] }],
-      // temperature 0: the same receipt must categorise the same way twice.
-      generationConfig: { temperature: 0, maxOutputTokens: 2000, responseMimeType: "application/json" },
-    }),
-    signal: AbortSignal.timeout(AI_BULK_TIMEOUT_MS),
-  });
-  if (!res.ok) throw await providerHttpError("gemini", res);
-  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error("Gemini returned no text content");
-  return text;
-}
-
-async function classifyItemsWithOpenRouter(
-  itemNames: string[],
-  categoryNames: string[],
-  context: ItemCategoryContext,
-): Promise<string> {
-  const res = await fetch(OPENROUTER_ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.OPENROUTER_API_KEY}` },
-    body: JSON.stringify({
-      model: OPENROUTER_MODEL,
-      messages: [
-        { role: "system", content: ITEM_CATEGORY_SYSTEM_PROMPT },
-        { role: "user", content: itemCategoryUserContent(itemNames, categoryNames, context) },
-      ],
-      temperature: 0,
-      max_tokens: 2000,
-    }),
-    signal: AbortSignal.timeout(AI_BULK_TIMEOUT_MS),
-  });
-  if (!res.ok) throw await providerHttpError("openrouter", res);
-  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  const text = data.choices?.[0]?.message?.content;
-  if (!text) throw new Error("OpenRouter returned no text content");
-  return text;
-}
-
-/**
- * Validates the model's answer back against the real category list.
- *
- * A "match" that is not on the list EXACTLY (case aside) is discarded and the
- * item left uncategorised. This is the same rule matchCategory follows for
- * the single-category classifier, and it is what stops the model quietly
- * inventing "Groceries" for a business that only has "Inventory" — an
- * invented category name would either fail to resolve to an id or, worse,
- * silently create a category the owner never asked for.
- */
-function validateItemCategories(
-  raw: string,
-  itemCount: number,
-  categoryNames: string[],
-): ItemCategorySuggestion[] {
-  let parsed: unknown;
-  try {
-    parsed = parseJsonArray(raw);
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
-
-  const known = new Map(categoryNames.map((n) => [n.toLowerCase(), n]));
-  const out: ItemCategorySuggestion[] = [];
-  const seen = new Set<number>();
-
-  for (const entry of parsed) {
-    if (typeof entry !== "object" || entry === null) continue;
-    const { index, match, suggestNew } = entry as Record<string, unknown>;
-    const i = typeof index === "number" ? index : Number(index);
-    if (!Number.isInteger(i) || i < 0 || i >= itemCount || seen.has(i)) continue;
-    seen.add(i);
-
-    const matched = typeof match === "string" ? known.get(match.trim().toLowerCase()) : undefined;
-    const proposal =
-      typeof suggestNew === "string" && suggestNew.trim() && !known.has(suggestNew.trim().toLowerCase())
-        ? suggestNew.trim().slice(0, 100)
-        : null;
-
-    out.push({ index: i, match: matched ?? null, suggestNew: matched ? null : proposal });
-  }
-  return out;
-}
-
-/**
- * Categorises a receipt's items against the business's own category list.
- *
- * Returns an empty array — never throws — when both providers are
- * unreachable, the answer is unusable, or the business has no categories
- * yet. Every item then arrives uncategorised and the owner assigns them on
- * the review screen, exactly as if this had never been asked. The AI is an
- * accelerator on a manual flow, never a dependency of it.
- */
-export async function categoriseReceiptItems(
-  itemNames: string[],
-  categoryNames: string[],
-  context: ItemCategoryContext = {},
-): Promise<ItemCategorySuggestion[]> {
-  if (itemNames.length === 0 || categoryNames.length === 0) return [];
-
-  let raw: string;
-  try {
-    raw = await classifyItemsWithGemini(itemNames, categoryNames, context);
-  } catch (geminiError) {
-    logger.error(
-      {
-        provider: "gemini",
-        operation: "receipt-item-categorisation",
-        failureKind: geminiError instanceof DOMException && geminiError.name === "AbortError" ? "timeout" : "provider-failure",
-      },
-      "Receipt item categorisation provider failed; trying configured fallback",
-    );
-    try {
-      raw = await classifyItemsWithOpenRouter(itemNames, categoryNames, context);
-    } catch (openRouterError) {
-      logger.error(
-        {
-          provider: "openrouter",
-          operation: "receipt-item-categorisation",
-          failureKind:
-            openRouterError instanceof DOMException && openRouterError.name === "AbortError"
-              ? "timeout"
-              : "provider-failure",
-        },
-        "Receipt item categorisation providers unavailable",
-      );
-      return [];
-    }
-  }
-  return validateItemCategories(raw, itemNames.length, categoryNames);
-}
-
 /**
  * Suggests one of the business's own categories for a planned-expense
  * description — the "Category (AI-suggested, editable)" field on Spending
- * Impact. Returns null if nothing fits, the business has no categories yet,
- * or both providers are unreachable: a missing suggestion just means the
- * owner picks one themselves, same as if AI had never been asked.
+ * Impact. Local first: the owner's rules and history, then the business-first
+ * categoriser CSV imports use, mapped only to categories the business has.
+ * The model is asked only when nothing local answers with more than low
+ * confidence. Returns null if nothing fits, the business has no categories
+ * yet, or both providers are unreachable with no local answer: the owner then
+ * picks one themselves.
  */
 export async function suggestCategoryForDescription(
   userId: number,
@@ -838,18 +573,40 @@ export async function suggestCategoryForDescription(
   description: string,
   vendor?: string,
 ): Promise<CategorySuggestion | null> {
-  await requireOwnedBusinessProfile(userId, businessProfileId);
+  const profile = await requireOwnedBusinessProfile(userId, businessProfileId);
 
   const categories = await prisma.expenseCategory.findMany({
     where: { businessProfileId },
     select: { id: true, name: true },
+    // Oldest first, as the categoriser expects, so ties never depend on row order.
+    orderBy: { id: "asc" },
   });
   if (categories.length === 0) return null;
 
-  const historyMatch = categoryFromHistory(await loadConfirmedCategoryHistory(businessProfileId), description, vendor);
-  if (historyMatch && categories.some((category) => category.id === historyMatch.categoryId)) return historyMatch;
+  const [history, rules] = await Promise.all([loadConfirmedCategoryHistory(businessProfileId), loadCategoryRules(businessProfileId)]);
+  const local = createImportCategoriser({ categories, history, businessType: profile.type, rules }).decide(null, description, vendor);
+  // A proposed new category is not an answer here: this button never creates one.
+  const localMatch = local.isNew || local.source === "none" ? undefined : categories.find((c) => c.name === local.name);
+  const localSuggestion: CategorySuggestion | null = localMatch
+    ? { categoryId: localMatch.id, categoryName: localMatch.name, source: local.source === "rule" || local.source === "history" ? local.source : "local" }
+    : null;
+  const assignableIds = new Set(categories.filter((c) => !/^uncategori[sz]ed$/i.test(c.name.trim())).map((c) => c.id));
+  const withAlternatives = (pick: CategorySuggestion | null): CategorySuggestion | null => {
+    if (pick?.source === "rule") return { ...pick, alternatives: [] };
+    const alternatives = categoryAlternatives(history, description, {
+      pickedId: pick?.categoryId ?? null,
+      assignableIds,
+      categoriser: localMatch && local.source !== "history" && local.confidence !== "low" ? { categoryId: localMatch.id, categoryName: localMatch.name, reason: "Fits what this item is." } : null,
+    });
+    return pick ? { ...pick, alternatives } : null;
+  };
+  // A low local answer (often just the kind of business) yields to the model and is kept in case it has none.
+  if (localSuggestion && local.confidence !== "low") return withAlternatives(localSuggestion);
 
-  const suggestions: CategorySuggestion[] = categories.map((c) => ({ categoryId: c.id, categoryName: c.name }));
+  const suggestions: CategorySuggestion[] = categories
+    .filter((c) => !/^uncategori[sz]ed$/i.test(c.name.trim()))
+    .map((c) => ({ categoryId: c.id, categoryName: c.name }));
+  if (suggestions.length === 0) return withAlternatives(localSuggestion);
   const names = suggestions.map((c) => c.categoryName);
   const classificationDescription = vendor?.trim() ? `${description}\nVendor: ${vendor.trim()}` : description;
 
@@ -879,12 +636,12 @@ export async function suggestCategoryForDescription(
         },
         "Expense category suggestion providers unavailable",
       );
-      return null;
+      return withAlternatives(localSuggestion);
     }
   }
 
   const match = matchCategory(raw, suggestions);
-  return match ? { ...match, source: "ai" as const } : null;
+  return withAlternatives(match ? { ...match, source: "ai" as const } : localSuggestion);
 }
 
 // ============================================================

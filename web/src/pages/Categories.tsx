@@ -11,6 +11,7 @@ import { Field, FormError, SelectInput, TextInput } from "../components/Field";
 import { IconArrowRight, IconSearch } from "../components/icons";
 import type { ExpenseCategory, ExpenseCostBehavior } from "../lib/types";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
+import { CategoryRules } from "./categories/CategoryRules";
 
 /**
  * Cost-behavior classification — plan §5.2/§15 Phase 5. Owner-controlled,
@@ -380,6 +381,8 @@ export function Categories() {
         )}
       />
       ) : null}
+
+      {selected && categories.length > 0 ? <CategoryRules businessProfileId={selected.id} categories={categories} /> : null}
     </div>
   );
 }

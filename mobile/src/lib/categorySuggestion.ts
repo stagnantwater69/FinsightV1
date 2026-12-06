@@ -3,9 +3,9 @@
  *
  * A scan can carry a category name the business does not have — the item
  * lands in Uncategorized and the suggestion rides along for the owner to
- * accept or ignore. (The server's current categoriser creates the standard
- * categories it needs itself and says so; see categoriesCreatedByScan. This
- * offer remains for scans that carry a proposal.)
+ * accept or ignore. This is how the server proposes a standard category the
+ * business lacks; categoriesCreatedByScan only covers scans from before it
+ * stopped creating them itself.
  *
  * Extracted from the screen because the rule has three separate conditions
  * and a case-insensitive match, which is the kind of thing that quietly stops
@@ -67,7 +67,24 @@ export function rowsToApplySuggestionTo<T extends { id: number; suggestedCategor
 
 interface CategorisedRow {
   categoryId: number | null;
-  categorisation?: { confidence: "medium" | "low"; reason: string | null; newCategory: boolean } | null;
+  categorisation?: {
+    confidence: "high" | "medium" | "low";
+    reason: string | null;
+    newCategory: boolean;
+    alternatives?: { categoryId: number; categoryName: string; reason: string }[];
+  } | null;
+}
+
+/**
+ * The next-best categories to offer under a row, while FinSight's pick still
+ * stands. Gone once the owner chooses for themselves, never under their own
+ * rule, and only categories the business still has. Web applies the same rule
+ * inline in ScanReceipt.tsx.
+ */
+export function alternativesToOffer(item: CategorisedRow, currentCategoryId: number | null, categoryIds: ReadonlySet<number>) {
+  const categorisation = item.categorisation;
+  if (!categorisation || categorisation.confidence === "high" || currentCategoryId !== item.categoryId) return [];
+  return (categorisation.alternatives ?? []).filter((alt) => alt.categoryId !== currentCategoryId && categoryIds.has(alt.categoryId));
 }
 
 /**

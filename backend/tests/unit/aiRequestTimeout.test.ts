@@ -22,23 +22,26 @@ vi.mock("../../src/config/env", () => ({
 vi.mock("../../src/config/prisma", () => ({
   prisma: {
     expenseCategory: { findMany: vi.fn(async () => [{ id: 1, name: "Inventory" }]) },
+    categoryRule: { findMany: vi.fn(async () => []) },
   },
 }));
 
 vi.mock("../../src/lib/ownership", () => ({
-  requireOwnedBusinessProfile: vi.fn(async () => ({ id: 1 })),
+  requireOwnedBusinessProfile: vi.fn(async () => ({ id: 1, type: null })),
 }));
 
-vi.mock("../../src/lib/categoryHistory", () => ({
+vi.mock("../../src/lib/categoryHistory", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/categoryHistory")>()),
   loadConfirmedCategoryHistory: vi.fn(async () => []),
   categoryFromHistory: vi.fn(() => null),
+  categoryFromSimilarHistory: vi.fn(() => null),
 }));
 
 vi.mock("../../src/config/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
-const { askFinSight, categoriseReceiptItems, reviewPlannedPurchase, suggestCategoryForDescription } =
+const { askFinSight, reviewPlannedPurchase, suggestCategoryForDescription } =
   await import("../../src/services/ai.service");
 
 /**
@@ -88,15 +91,7 @@ describe("AI request deadlines", () => {
     const seen: (AbortSignal | undefined)[] = [];
     vi.stubGlobal("fetch", capturingFetch(seen));
 
-    expect(await suggestCategoryForDescription(1, 1, "new rice sacks")).toBeNull();
-    expectBothLegsBounded(seen);
-  });
-
-  it("bounds both legs of the receipt item categoriser", async () => {
-    const seen: (AbortSignal | undefined)[] = [];
-    vi.stubGlobal("fetch", capturingFetch(seen));
-
-    expect(await categoriseReceiptItems(["Rice 25kg"], ["Inventory"])).toEqual([]);
+    expect(await suggestCategoryForDescription(1, 1, "ZX-9 gizmo kit")).toBeNull();
     expectBothLegsBounded(seen);
   });
 

@@ -1,10 +1,10 @@
 import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Field, Money, T } from "../../../components/ui";
+import { Button, Checkbox, Field, Money, T } from "../../../components/ui";
 import { TAP_FLOOR } from "../../../components/touchTarget";
 import { useTheme } from "../../../context/ThemeContext";
 import { BAND_COPY, confidenceBand, needsAttention } from "../../../lib/confidenceBands";
-import { categoryReviewNote } from "../../../lib/categorySuggestion";
+import { alternativesToOffer, categoryReviewNote } from "../../../lib/categorySuggestion";
 import { radius, space, typeScale } from "../../../theme/tokens";
 import { CategoryChips } from "./CategoryChips";
 import type { ExpenseCategory } from "../../../lib/types";
@@ -33,6 +33,9 @@ export function ScannedItemRow({
   onKeepRepeat,
   onCategory,
   onAcceptSuggestion,
+  alwaysFileOffered,
+  alwaysFile,
+  onAlwaysFile,
 }: {
   item: ScannedItem;
   categories: ExpenseCategory[];
@@ -57,8 +60,13 @@ export function ScannedItemRow({
   onKeepRepeat: () => void;
   onCategory: (id: number | null) => void;
   onAcceptSuggestion: () => void;
+  /** The owner moved this line to a category; offer to remember that. */
+  alwaysFileOffered: boolean;
+  alwaysFile: boolean;
+  onAlwaysFile: (on: boolean) => void;
 }) {
   const { brand, ink, paper, statusText, statusSurface } = useTheme();
+  const offered = alternativesToOffer(item, categoryId, new Set(categories.map((category) => category.id)));
   return (
     <View
       /*
@@ -240,6 +248,14 @@ export function ScannedItemRow({
           label={item.name}
         />
       </View>
+      {alwaysFileOffered ? (
+        <Checkbox
+          label={`Always file "${item.name}" here`}
+          checked={alwaysFile}
+          onChange={onAlwaysFile}
+          style={{ marginBottom: 0 }}
+        />
+      ) : null}
       {/*
         Why FinSight is unsure about this line's category, until
         the owner answers it by choosing one themselves.
@@ -248,6 +264,27 @@ export function ScannedItemRow({
         <T variant="caption" style={{ marginTop: space.xs, color: statusText.warning }}>
           {categoryReviewNote(item, categoryId)}
         </T>
+      ) : null}
+
+      {/* The next-best categories, each with its reason, one tap to choose. */}
+      {offered.length > 0 ? (
+        <View style={{ marginTop: space.xs }}>
+          <T variant="caption">Or file it under:</T>
+          {offered.map((alt) => (
+            <Pressable
+              key={alt.categoryId}
+              onPress={() => onCategory(alt.categoryId)}
+              accessibilityRole="button"
+              accessibilityLabel={`File ${item.name} under ${alt.categoryName}. ${alt.reason}`}
+              style={({ pressed }) => ({ minHeight: TAP_FLOOR, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
+            >
+              <T variant="caption">
+                <T variant="caption" style={{ color: brand[700] }}>{alt.categoryName}</T>
+                {`  ${alt.reason}`}
+              </T>
+            </Pressable>
+          ))}
+        </View>
       ) : null}
 
       {/*

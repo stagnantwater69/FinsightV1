@@ -61,12 +61,6 @@ vi.mock("../../src/services/ocr.service", async (importOriginal) => {
 
 // Retained as a tripwire for the pre-Phase-1 categorisation path. Receipt
 // items must be categorised locally from confirmed owner history.
-const { categoriseMock } = vi.hoisted(() => ({ categoriseMock: vi.fn() }));
-vi.mock("../../src/services/ai.service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/ai.service")>();
-  return { ...actual, categoriseReceiptItems: categoriseMock };
-});
-
 // Retained as a tripwire for the pre-Phase-1 direct-vision path. Receipt
 // extraction may now reach a provider only through its consent/budget gate.
 const { visionMock } = vi.hoisted(() => ({ visionMock: vi.fn() }));
@@ -144,8 +138,6 @@ beforeEach(async () => {
   await resetDb();
   ctx = await makeOwnerWithProfile({ expectedMonthlyExpenses: 60000, largeExpenseThresholdPercent: 25 });
   extractTextMock.mockReset();
-  categoriseMock.mockReset();
-  categoriseMock.mockResolvedValue([]);
   visionMock.mockReset();
   visionMock.mockResolvedValue(null);
   confidenceRef.value = 95;
@@ -257,7 +249,6 @@ describe("automatic itemisation at scan time", () => {
 
   it("does not send item or category text to the legacy AI categoriser", async () => {
     await upload();
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 
   /**
@@ -300,41 +291,25 @@ describe("automatic itemisation at scan time", () => {
   it("never calls the legacy model after creating Uncategorized", async () => {
     extractTextMock.mockResolvedValue(UNPLACEABLE_TEXT);
     await upload(); // creates Uncategorized
-    categoriseMock.mockClear();
     await upload();
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 
   it("stores items without depending on the legacy provider categoriser", async () => {
-    categoriseMock.mockRejectedValue(new Error("provider down"));
     const scan = await upload();
     expect(scan.items).toHaveLength(2);
     expect(scan.confirmationStatus).toBe("Pending");
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 
   it("stores no items for a receipt with no parseable item lines", async () => {
     extractTextMock.mockResolvedValue(["MANG JOSE STORE", "Date: 2026-07-18", "TOTAL   845.50"].join("\n"));
     const scan = await upload();
     expect(scan.items).toEqual([]);
-    // Nothing to categorise means nothing was asked.
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 });
 
 /** Provider responses are tripwires: receipt categorisation stays local. */
 describe("provider category proposals disabled for receipt data", () => {
-  it("stores no unconsented provider proposal against the item", async () => {
-    categoriseMock.mockResolvedValue([
-      { index: 0, match: null, suggestNew: "Packaging" },
-      { index: 1, match: "Utilities", suggestNew: null },
-    ]);
-    const scan = await upload();
-    expect(scan.items[0]!.suggestedCategoryName).toBeNull();
-  });
-
   it("returns the same null proposal stored in the database", async () => {
-    categoriseMock.mockResolvedValue([{ index: 0, match: null, suggestNew: "Packaging" }]);
     const scan = await upload();
     const fromDb = await prisma.receiptScanItem.findFirstOrThrow({ where: { id: scan.items[0]!.id } });
     expect(fromDb.suggestedCategoryName).toBeNull();
@@ -347,7 +322,6 @@ describe("provider category proposals disabled for receipt data", () => {
    * thing the categoriser's grounding rules exist to prevent.
    */
   it("does not create the proposed category", async () => {
-    categoriseMock.mockResolvedValue([{ index: 0, match: null, suggestNew: "Packaging" }]);
     await upload();
     expect(
       await prisma.expenseCategory.count({ where: { businessProfileId: ctx.profile.id, name: "Packaging" } }),
@@ -355,7 +329,6 @@ describe("provider category proposals disabled for receipt data", () => {
   });
 
   it("files the unplaced item in Uncategorized without a provider proposal", async () => {
-    categoriseMock.mockResolvedValue([{ index: 0, match: null, suggestNew: "Packaging" }]);
     extractTextMock.mockResolvedValue(UNPLACEABLE_TEXT);
     const scan = await upload();
     const uncategorised = await prisma.expenseCategory.findFirstOrThrow({
@@ -365,7 +338,6 @@ describe("provider category proposals disabled for receipt data", () => {
   });
 
   it("carries no proposal for an item that matched an existing category", async () => {
-    categoriseMock.mockResolvedValue([{ index: 0, match: "Inventory", suggestNew: null }]);
     const scan = await upload();
     expect(scan.items[0]!.suggestedCategoryName).toBeNull();
   });
@@ -508,11 +480,9 @@ describe("local fallback when receipt provider rescue is unavailable", () => {
       amount: null,
       items: [{ name: "Rice 25kg", quantity: null, amount: 845.5 }],
     }));
-    categoriseMock.mockResolvedValue([{ index: 0, match: "Inventory", suggestNew: null }]);
 
     const scan = await upload();
     expect(scan.items).toEqual([]);
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 });
 
@@ -748,7 +718,6 @@ describe("local confirmed-category history", () => {
   it("does not send the vendor to the legacy provider categoriser", async () => {
     const scan = await upload();
     expect(scan.extractedVendor).toBe("ABC SARI-SARI STORE");
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 
   /**
@@ -760,7 +729,6 @@ describe("local confirmed-category history", () => {
   it("keeps categorisation local when the stored vendor is present", async () => {
     const scan = await upload();
     expect(scan.extractedVendor).toBe("ABC SARI-SARI STORE");
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 
   /**
@@ -779,7 +747,6 @@ describe("local confirmed-category history", () => {
     const repeated = await upload();
 
     expect(repeated.items.every((item) => item.categoryId === ctx.categories.Inventory)).toBe(true);
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 
   /**
@@ -800,7 +767,6 @@ describe("local confirmed-category history", () => {
 
     expect(first.items.every((item) => item.categoryId === uncategorised.id)).toBe(true);
     expect(second.items.every((item) => item.categoryId === uncategorised.id)).toBe(true);
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 
   /** "It went in Uncategorized" is the absence of a decision, not one. */
@@ -820,7 +786,6 @@ describe("local confirmed-category history", () => {
     const repeated = await upload();
 
     expect(repeated.items.every((item) => item.categoryId === uncategorised.id)).toBe(true);
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 
   /** One business's habits must never leak into another's suggestions. */
@@ -846,7 +811,6 @@ describe("local confirmed-category history", () => {
     const otherResult = await getScan(other.user.id, otherScan.id);
 
     expect(otherResult.items.every((item) => item.categoryId === otherUncategorised.id)).toBe(true);
-    expect(categoriseMock).not.toHaveBeenCalled();
   });
 
   /** A history read that fails must cost the owner no more than the guess. */

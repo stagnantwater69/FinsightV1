@@ -5,6 +5,8 @@ import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { CategorySelect } from "../components/CategorySelect";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { api } from "../lib/api";
+import { saveCategoryRules } from "../lib/categoryRules";
+import type { CategoryAlternative } from "../lib/types";
 import { getErrorMessage, isFutureDateError } from "../lib/errors";
 import { FUTURE_DATE_MESSAGE, futureDateError, todayIso } from "../lib/dates";
 /*
@@ -206,6 +208,7 @@ function ScanReceiptForm() {
    * owner — every row is editable and nothing is written until Confirm.
    */
   const [itemCategories, setItemCategories] = useState<Record<number, number | "">>({});
+  const [alwaysFileItemIds, setAlwaysFileItemIds] = useState<ReadonlySet<number>>(new Set());
   /** The proposed category currently being created, so its row can show progress. */
   const [creatingCategoryFor, setCreatingCategoryFor] = useState<string | null>(null);
 
@@ -939,6 +942,16 @@ function ScanReceiptForm() {
 
   async function finishConfirmedReceipt(saved: { id: number }[] | null) {
     if (scan) removeReceiptReviewDraft(selected!.id, scan.id);
+    // Saved only once the receipt is: a rule from an abandoned review would file things the owner never confirmed.
+    const rules = items
+      .filter((item) => alwaysFileItemIds.has(item.id) && alwaysFileOffered(item))
+      .map((item) => ({ kind: "item" as const, text: item.name, categoryId: itemCategories[item.id] as number }));
+    if (rules.length > 0) {
+      void saveCategoryRules(selected!.id, rules).then(
+        () => toast(rules.length === 1 ? `Filing rule saved for ${rules[0]!.text}.` : `${rules.length} filing rules saved.`),
+        () => toast("Couldn't save the filing rule. You can add it on the Categories page."),
+      );
+    }
     if (saved) {
       toast(saved.length === 1 ? "Expense saved from receipt" : `${saved.length} expenses saved from receipt`);
     } else {
@@ -1141,6 +1154,7 @@ function ScanReceiptForm() {
     setPausedScan(null);
     setSplits([{ categoryId: "", amount: "" }]);
     setItemCategories({});
+    setAlwaysFileItemIds(new Set());
     setCreatingCategoryFor(null);
     setAddedItems([]);
     setEditingItem(null);
@@ -1301,6 +1315,14 @@ function ScanReceiptForm() {
     const categorisation = item.categorisation;
     if (categorisation?.confidence !== "low" || !categorisation.reason) return null;
     return Number(itemCategories[item.id]) === item.categoryId ? categorisation.reason : null;
+  }
+
+  /** Next-best categories while FinSight's pick stands; mirrors mobile's alternativesToOffer. */
+  function alternativesFor(item: ScannedItem): CategoryAlternative[] {
+    const categorisation = item.categorisation;
+    const current = Number(itemCategories[item.id]);
+    if (!categorisation || categorisation.confidence === "high" || current !== item.categoryId) return [];
+    return (categorisation.alternatives ?? []).filter((alt) => alt.categoryId !== current && categories.some((c) => c.id === alt.categoryId));
   }
 
   /**
@@ -1555,6 +1577,21 @@ function ScanReceiptForm() {
    * "Uncategorized" keeps it — the same rule the server follows.
    */
   const uncategorisedId = categories.find((c) => c.name.toLowerCase() === "uncategorized")?.id ?? null;
+
+  /** "Always file here" is offered once the owner moves a line to another real category. */
+  function alwaysFileOffered(item: ScannedItem): boolean {
+    const current = itemCategories[item.id];
+    return typeof current === "number" && current !== item.categoryId && current !== uncategorisedId;
+  }
+
+  function setAlwaysFile(itemId: number, on: boolean) {
+    setAlwaysFileItemIds((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(itemId);
+      else next.delete(itemId);
+      return next;
+    });
+  }
 
   /**
    * The new category FinSight proposed for a row, when it is still worth
@@ -1976,6 +2013,10 @@ function ScanReceiptForm() {
                   setItemCategories={setItemCategories}
                   setReviewDirty={setReviewDirty}
                   categoryReviewNote={categoryReviewNote}
+                  alternativesFor={alternativesFor}
+                  alwaysFileOffered={alwaysFileOffered}
+                  alwaysFileItemIds={alwaysFileItemIds}
+                  setAlwaysFile={setAlwaysFile}
                   suggestedNewCategoryFor={suggestedNewCategoryFor}
                   creatingCategoryFor={creatingCategoryFor}
                   acceptSuggestedCategory={acceptSuggestedCategory}

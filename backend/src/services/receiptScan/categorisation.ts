@@ -2,14 +2,20 @@ import type { ReceiptItemEvidenceInput } from "./types";
 import { prisma } from "../../config/prisma";
 import { logger } from "../../config/logger";
 import type { Prisma, ReceiptScanItem } from "@prisma/client";
-import { categoryFromHistory, categoryFromSimilarHistory, type ConfirmedCategoryChoice } from "../../lib/categoryHistory";
+import {
+  categoryAlternatives,
+  categoryFromHistory,
+  categoryFromSimilarHistory,
+  type CategoryAlternative,
+  type ConfirmedCategoryChoice,
+} from "../../lib/categoryHistory";
+import { categoryFromRules, loadCategoryRules, type LoadedCategoryRule } from "../../lib/categoryRules";
 import { categoriseReceiptLines, filesGoodsAsStock, type CategoryDecision } from "../../lib/itemCategoriser";
 import {
   categoryKind,
   findExistingCategory,
   taxonomyEntry,
   type ExpenseKind,
-  type TaxonomyKey,
 } from "../../lib/expenseTaxonomy";
 
 const UNCATEGORISED = "Uncategorized";
@@ -94,52 +100,17 @@ async function recentCategoryChoices(
  * screen: whether to ask the owner to look, and why.
  */
 export interface ItemCategorisation {
-  /** "medium" at most — D0-03 reserves "high" for a rule the owner wrote. */
-  confidence: "medium" | "low";
-  /** history: the owner filed this exact item before; item: its own words; shop: the kind of shop; none: nothing fitted. */
-  source: "history" | "item" | "shop" | "none";
+  /** "high" only from a rule the owner wrote, per D0-03. */
+  confidence: "high" | "medium" | "low";
+  /** rule: the owner's rule; history: they filed this exact item before; item: its own words; shop: the kind of shop; none: nothing fitted. */
+  source: "rule" | "history" | "item" | "shop" | "none";
   kind: ExpenseKind | null;
   /** Owner-facing, shown when the choice needs a look. Null when there is nothing to say. */
   reason: string | null;
-  /** The category was created by this scan, because the business had nothing matching. */
+  /** The scan created the category. Only scans from before proposals were introduced (2026-12-06) set it; new ones propose instead. */
   newCategory: boolean;
-}
-
-/**
- * The standard categories the decisions need that the business does not have
- * yet, created in one statement.
- *
- * INSERT ... ON CONFLICT DO NOTHING, not a check-then-create: a concurrent
- * scan of the same business creating the same category would otherwise hit
- * the (businessProfileId, name) unique constraint, and in PostgreSQL a failed
- * statement aborts the whole transaction the lease-guarded write runs in.
- * Only ever names from the taxonomy, so the same category is never created
- * twice under two spellings.
- */
-async function ensureTaxonomyCategories(
-  businessProfileId: number,
-  keys: TaxonomyKey[],
-  db: ReceiptCategorisationDb,
-): Promise<Map<TaxonomyKey, number>> {
-  const ids = new Map<TaxonomyKey, number>();
-  if (keys.length === 0) return ids;
-  await db.expenseCategory.createMany({
-    data: keys.map((key) => ({
-      businessProfileId,
-      name: taxonomyEntry(key).name,
-      description: taxonomyEntry(key).description,
-    })),
-    skipDuplicates: true,
-  });
-  const created = await db.expenseCategory.findMany({
-    where: { businessProfileId, name: { in: keys.map((key) => taxonomyEntry(key).name) } },
-    select: { id: true, name: true },
-  });
-  for (const key of keys) {
-    const category = created.find((row) => row.name === taxonomyEntry(key).name);
-    if (category) ids.set(key, category.id);
-  }
-  return ids;
+  /** Up to two next-best existing categories, best first. Never on a rule's pick: the owner already decided. */
+  alternatives: CategoryAlternative[];
 }
 
 /**
@@ -147,12 +118,14 @@ async function ensureTaxonomyCategories(
  *
  * LOCAL, per D0-03 — no receipt text leaves this worker for it:
  *
- *   1. The owner's own earlier decision for this exact item and vendor.
+ *   1. The owner's rule for this item or shop, then their earlier decision
+ *      for this exact item and vendor.
  *   2. The business-first categoriser (lib/itemCategoriser): what the item is,
  *      read against what the business does and what else is on the receipt.
  *   3. The decision lands in the owner's existing category for it, under any
- *      of its usual names; only when there is none is the standard category
- *      created. Nothing fits at all: Uncategorized, flagged for the owner.
+ *      of its usual names. When there is none, the line waits in Uncategorized
+ *      with the standard category as `suggestedCategoryName`, created only if
+ *      the owner accepts it (D0-03). Nothing fits at all: Uncategorized.
  *
  * Every assignment is a draft the owner reviews before anything is saved, and
  * the review screen keeps whatever the owner changes.
@@ -192,10 +165,27 @@ export async function persistCategorisedItems(
     );
   }
 
+  let rules: LoadedCategoryRule[] = [];
+  try {
+    rules = await loadCategoryRules(businessProfileId, db);
+  } catch {
+    logger.error(
+      { operation: "receipt-item-categorisation", failureKind: "rules-read-failed" },
+      "Category rules could not be read; categorising without them",
+    );
+  }
+
   const assignableIds = new Set(assignable.map((category) => category.id));
   const categoryByIndex = new Map<number, number>();
   const categorisationByIndex = new Map<number, ItemCategorisation>();
   parsedItems.forEach((item, index) => {
+    // The owner's own rule is an instruction, not a guess: it goes first.
+    const rule = categoryFromRules(rules, item.name, vendor);
+    if (rule && categories.some((category) => category.id === rule.categoryId)) {
+      categoryByIndex.set(index, rule.categoryId);
+      categorisationByIndex.set(index, { confidence: "high", source: "rule", kind: categoryKind(rule.categoryName), reason: null, newCategory: false, alternatives: [] });
+      return;
+    }
     const exact = categoryFromHistory(history, item.name, vendor);
     const match = exact ?? categoryFromSimilarHistory(history, item.name);
     if (match && assignableIds.has(match.categoryId)) {
@@ -206,6 +196,7 @@ export async function persistCategorisedItems(
         kind: categoryKind(match.categoryName),
         reason: exact ? null : "You filed this item here in another size. Check it.",
         newCategory: false,
+        alternatives: [],
       });
     }
   });
@@ -216,31 +207,44 @@ export async function persistCategorisedItems(
     parsedItems.map((item) => ({ name: item.name, quantity: item.quantity })),
     { businessType: profile?.type ?? null, vendor, stocksGoods: filesGoodsAsStock(history) },
   );
-  const pending = new Map<number, CategoryDecision>();
-  decisions.forEach((decision, index) => {
-    if (decision && !categoryByIndex.has(index)) pending.set(index, decision);
-  });
-  const existingByKey = new Map<TaxonomyKey, number>();
-  const missingKeys: TaxonomyKey[] = [];
-  for (const decision of pending.values()) {
-    if (existingByKey.has(decision.key) || missingKeys.includes(decision.key)) continue;
+  // A standard category the business does not have is proposed, not created
+  // (D0-03): the line waits in Uncategorized and the review screen offers it.
+  const proposalByIndex = new Map<number, string>();
+  decisions.forEach((decision: CategoryDecision | null, index) => {
+    if (!decision || categoryByIndex.has(index)) return;
     const existing = findExistingCategory(assignable, decision.key);
-    if (existing) existingByKey.set(decision.key, existing.id);
-    else missingKeys.push(decision.key);
-  }
-  const createdByKey = await ensureTaxonomyCategories(businessProfileId, missingKeys, db);
-  for (const [index, decision] of pending) {
-    const categoryId = existingByKey.get(decision.key) ?? createdByKey.get(decision.key);
-    if (categoryId === undefined) continue;
-    categoryByIndex.set(index, categoryId);
+    if (existing) categoryByIndex.set(index, existing.id);
+    else proposalByIndex.set(index, taxonomyEntry(decision.key).name);
     categorisationByIndex.set(index, {
       confidence: decision.confidence,
       source: decision.source,
       kind: decision.kind,
       reason: decision.confidence === "low" ? decision.reason : null,
-      newCategory: createdByKey.has(decision.key),
+      newCategory: false,
+      alternatives: [],
     });
-  }
+  });
+
+  // The next-best choices, for lines the owner should look at anyway.
+  parsedItems.forEach((item, index) => {
+    const categorisation = categorisationByIndex.get(index);
+    if (categorisation?.source === "rule") return;
+    const decision = decisions[index];
+    const read = decision && decision.confidence !== "low" ? findExistingCategory(assignable, decision.key) : null;
+    const alternatives = categoryAlternatives(history, item.name, {
+      pickedId: categoryByIndex.get(index) ?? null,
+      assignableIds,
+      categoriser: read && decision ? {
+        categoryId: read.id,
+        categoryName: read.name,
+        reason: decision.source === "shop" ? "Fits the kind of shop this is from." : "Fits what this item is.",
+      } : null,
+    });
+    if (categorisation) categorisation.alternatives = alternatives;
+    else if (alternatives.length > 0) {
+      categorisationByIndex.set(index, { confidence: "low", source: "none", kind: null, reason: null, newCategory: false, alternatives });
+    }
+  });
 
   // Only pay for the Uncategorized category if something actually needs it.
   const needsFallback = parsedItems.some((_, index) => !categoryByIndex.has(index));
@@ -256,6 +260,7 @@ export async function persistCategorisedItems(
         // No note: the Uncategorized picker already says a category is needed.
         reason: null,
         newCategory: false,
+        alternatives: [],
       };
       // Provenance only when something can actually be pointed at. An entry
       // that would say {null, null} carries no evidence, so none is claimed —
@@ -269,7 +274,7 @@ export async function persistCategorisedItems(
         unitPrice: item.unitPrice,
         amount: item.amount,
         categoryId: categoryByIndex.get(i) ?? uncategorisedId,
-        suggestedCategoryName: null,
+        suggestedCategoryName: proposalByIndex.get(i) ?? null,
         extractedByVision,
         amountConfidence: amountConfidences[i] ?? null,
         // How the category was chosen rides with the line's provenance: both

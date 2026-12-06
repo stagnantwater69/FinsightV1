@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alternativesToOffer,
   categoriesCreatedByScan,
   categoryReviewNote,
   rowsToApplySuggestionTo,
@@ -142,5 +143,27 @@ describe("categories a scan created", () => {
 
   it("names nothing when every category already existed", () => {
     expect(categoriesCreatedByScan([row(3, false)], categories)).toEqual([]);
+  });
+});
+
+describe("next-best categories under a row", () => {
+  const alternatives = [
+    { categoryId: 2, categoryName: "Utilities", reason: "You filed this item here before." },
+    { categoryId: 9, categoryName: "Deleted", reason: "Fits what this item is." },
+  ];
+  const item = (confidence: "high" | "medium" | "low") => ({
+    categoryId: 1,
+    categorisation: { confidence, reason: null, newCategory: false, alternatives },
+  });
+  const existing = new Set([1, 2]);
+
+  it("offers only categories the business still has, while FinSight's pick stands", () => {
+    expect(alternativesToOffer(item("medium"), 1, existing)).toEqual([alternatives[0]]);
+  });
+
+  it("offers nothing once the owner chose, under their own rule, or on an old scan", () => {
+    expect(alternativesToOffer(item("medium"), 2, existing)).toEqual([]);
+    expect(alternativesToOffer(item("high"), 1, existing)).toEqual([]);
+    expect(alternativesToOffer({ categoryId: 1, categorisation: { confidence: "low", reason: null, newCategory: false } }, 1, existing)).toEqual([]);
   });
 });

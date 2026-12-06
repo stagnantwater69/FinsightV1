@@ -58,12 +58,6 @@ vi.mock("../../src/services/ocr.service", async (importOriginal) => {
   };
 });
 
-const { categoriseMock } = vi.hoisted(() => ({ categoriseMock: vi.fn() }));
-vi.mock("../../src/services/ai.service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/ai.service")>();
-  return { ...actual, categoriseReceiptItems: categoriseMock };
-});
-
 const { visionMock } = vi.hoisted(() => ({ visionMock: vi.fn() }));
 vi.mock("../../src/services/visionOcr.service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/services/visionOcr.service")>();
@@ -117,8 +111,6 @@ beforeEach(async () => {
   vi.mocked(deleteReceiptImage).mockReset().mockImplementation(async (path: string) => (
     deletedReceiptPaths.push(path), true
   ));
-  categoriseMock.mockReset();
-  categoriseMock.mockResolvedValue([]);
   visionMock.mockReset();
   visionMock.mockResolvedValue(null);
   vi.mocked(downloadReceiptImageBounded).mockClear();
