@@ -203,7 +203,7 @@ describe("pickHeadline", () => {
     for (const s of cases) {
       const h = pickHeadline(s);
       expect(h).not.toBeNull();
-      // Long enough to be a real sentence rather than a label like "3 unread
+      // Looks good to be a real sentence rather than a label like "3 unread
       // alerts." — the exact bug this test guards against, per the module
       // header's "one sentence, not a fragment" note.
       expect(h!.text.length).toBeGreaterThanOrEqual(30);

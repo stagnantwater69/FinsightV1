@@ -252,6 +252,27 @@ describe("touch targets", () => {
     expect(count).toBeGreaterThanOrEqual(12);
   });
 
+  it("brings the records search clear, filter chips, Clear all and the iOS date Done to the floor without hitSlop", () => {
+    // These sit in tight rows, so slop would let neighbouring targets overlap; each is laid out to the floor instead.
+    const element = (file: string, marker: string) => {
+      const found = pressableElements(readFileSync(join(ROOT, "src", ...file.split("/")), "utf8")).filter((el) => el.text.includes(marker));
+      expect(found, `${file}: one Pressable containing ${marker}`).toHaveLength(1);
+      return found[0]!.text;
+    };
+    const cases = [
+      { file: "screens/records/RecordsListScreen.tsx", marker: 'accessibilityLabel="Clear the search"', width: true },
+      { file: "screens/records/RecordsListScreen.tsx", marker: "accessibilityLabel={`Remove filter: ", width: false },
+      { file: "screens/records/RecordsListScreen.tsx", marker: 'accessibilityLabel="Clear all filters"', width: false },
+      { file: "components/DateField.tsx", marker: ">Done</T>", width: true },
+    ];
+    for (const { file, marker, width } of cases) {
+      const text = element(file, marker);
+      expect(text, `${file} ${marker} minHeight`).toMatch(/minHeight:\s*TAP_FLOOR/);
+      if (width) expect(text, `${file} ${marker} minWidth`).toMatch(/minWidth:\s*TAP_FLOOR/);
+      expect(text, `${file} ${marker} hitSlop`).not.toContain("hitSlop");
+    }
+  });
+
   /**
    * The screens WERE a sweep with an allowlist. The allowlist is now empty.
    *

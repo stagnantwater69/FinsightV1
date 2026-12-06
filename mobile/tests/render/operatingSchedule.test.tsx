@@ -27,11 +27,26 @@ const apiDelete = vi.fn();
 let selected = fixtures.businessProfile;
 let profiles = [fixtures.businessProfile];
 
+// The discard guard's latest arguments, and a switch for blurring and refocusing the screen.
+const guard: { enabled: boolean; onRemove?: (event: { data: { action: unknown } }) => void } = { enabled: false };
+const focusSetters = new Set<React.Dispatch<React.SetStateAction<boolean>>>();
+const navigation = { dispatch: vi.fn() };
 vi.mock('@react-navigation/native', () => ({
+  useNavigation: () => navigation,
+  usePreventRemove: (enabled: boolean, onRemove: (event: { data: { action: unknown } }) => void) => {
+    guard.enabled = enabled;
+    guard.onRemove = onRemove;
+  },
   useFocusEffect: (effect: () => void | (() => void)) => {
-    React.useEffect(() => effect(), [effect]);
+    const [focused, setFocused] = React.useState(true);
+    React.useEffect(() => { focusSetters.add(setFocused); return () => { focusSetters.delete(setFocused); }; }, []);
+    React.useEffect(() => (focused ? effect() : undefined), [effect, focused]);
   },
 }));
+async function refocus() {
+  await act(() => { for (const focused of focusSetters) focused(false); });
+  await act(() => { for (const focused of focusSetters) focused(true); });
+}
 
 vi.mock('../../src/lib/api', () => ({
   api: {
@@ -89,6 +104,7 @@ async function renderScreen(opts: { schedule?: unknown[]; overrides?: unknown[];
 beforeEach(() => {
   selected = fixtures.businessProfile;
   profiles = [fixtures.businessProfile];
+  guard.enabled = false; guard.onRemove = undefined; navigation.dispatch.mockReset();
   apiGet.mockReset();
   apiPut.mockReset();
   apiPost.mockReset();
@@ -210,6 +226,51 @@ describe('OperatingScheduleScreen — weekly pattern', () => {
     await fireEvent.press(queries.getByRole('button', { name: 'Save weekly schedule' }));
     expect(await queries.findByText('Saved.')).toBeTruthy();
     expect(apiPut).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('OperatingScheduleScreen — unsaved weekly edits', () => {
+  const savedWeek = Array.from({ length: 7 }, (_, index) => ({ weekday: index + 1, isOpen: true }));
+  const scheduleLoads = () => apiGet.mock.calls.filter(([path]) => String(path).endsWith('/operating-schedule')).length;
+
+  it('treats a day toggled off and back on as unchanged: no note, no prompt, and refocus reloads', async () => {
+    const queries = await renderScreen({ schedule: savedWeek });
+    const sunday = await queries.findByRole('checkbox', { name: 'Sunday' });
+    await fireEvent.press(sunday);
+    await fireEvent.press(queries.getByRole('checkbox', { name: 'Sunday' }));
+    expect(queries.getByRole('checkbox', { name: 'Sunday' }).props.accessibilityState.checked).toBe(true);
+    expect(queries.queryByText('Unsaved changes')).toBeNull();
+    expect(guard.enabled).toBe(false);
+    const before = scheduleLoads();
+    await refocus();
+    await waitFor(() => expect(scheduleLoads()).toBe(before + 1));
+  });
+
+  it('guards a real change, keeps it across a refocus, and asks before discarding it', async () => {
+    const queries = await renderScreen({ schedule: savedWeek });
+    await fireEvent.press(await queries.findByRole('checkbox', { name: 'Sunday' }));
+    expect(queries.getByText('Unsaved changes')).toBeTruthy();
+    expect(guard.enabled).toBe(true);
+    const before = scheduleLoads();
+    await refocus();
+    await waitFor(() => expect(apiGet.mock.calls.filter(([path]) => String(path).endsWith('/operating-overrides')).length).toBeGreaterThan(1));
+    expect(scheduleLoads()).toBe(before);
+    expect(queries.getByRole('checkbox', { name: 'Sunday' }).props.accessibilityState.checked).toBe(false);
+    const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const action = { type: 'GO_BACK' };
+    await act(async () => { guard.onRemove!({ data: { action } }); });
+    expect(alert).toHaveBeenCalledWith('Discard changes?', expect.any(String), expect.any(Array));
+    expect(navigation.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('is clean again once the weekly schedule saves', async () => {
+    const queries = await renderScreen({ schedule: savedWeek });
+    await fireEvent.press(await queries.findByRole('checkbox', { name: 'Sunday' }));
+    expect(guard.enabled).toBe(true);
+    await fireEvent.press(queries.getByRole('button', { name: 'Save weekly schedule' }));
+    expect(await queries.findByText('Saved.')).toBeTruthy();
+    expect(guard.enabled).toBe(false);
+    expect(queries.queryByText('Unsaved changes')).toBeNull();
   });
 });
 

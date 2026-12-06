@@ -32,10 +32,11 @@ vi.mock('../../src/lib/api', () => ({
     delete: (...args: unknown[]) => apiDelete(...args),
   },
   ApiError: class ApiError extends Error {},
+  getFieldErrors: (error: { fieldErrors?: Record<string, string> } | null) => error?.fieldErrors ?? {},
   errorMessage: (error: unknown) => error instanceof Error ? error.message : 'Request failed.',
 }));
 vi.mock('../../src/lib/flash', () => ({ setFlash: (...args: unknown[]) => flash(...args) }));
-vi.mock('../../src/components/DateField', () => ({ DateField: () => null }));
+vi.mock('../../src/components/DateField', () => ({ DateField: () => null, formatDateLabel: (iso: string) => iso }));
 
 const { AddSalesScreen: TypedAddSalesScreen } = await import('../../src/screens/records/AddSalesScreen');
 const AddSalesScreen = testScreen(TypedAddSalesScreen);

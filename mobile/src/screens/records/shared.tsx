@@ -7,6 +7,7 @@ import { useBusinessProfiles } from "../../context/BusinessProfileContext";
 import { useImportOperation } from "../../lib/useImportOperation";
 import { font, radius, space, typeScale } from "../../theme/tokens";
 import { TAP_FLOOR } from "../../components/touchTarget";
+import { SkeletonBox } from "../../components/Skeleton";
 import { useTheme } from "../../context/ThemeContext";
 import type { ExpenseCategory, RecordItem } from "../../lib/types";
 
@@ -70,7 +71,7 @@ export function CategoryPicker({
   // The business is read from context rather than passed in: the write itself
   // moved to createCategory, which is already scoped to the selected business,
   // so a prop naming it here would be a second source for the same fact.
-  const { createCategory, selected } = useBusinessProfiles();
+  const { createCategory, selected, categoriesLoading, categoriesError, refreshCategories } = useBusinessProfiles();
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const operation = useImportOperation(selected?.id);
@@ -113,6 +114,15 @@ export function CategoryPicker({
         */
         <View style={{ marginBottom: space.sm }}>
           <CategorySelect options={categories} value={value} onChange={(id) => { if (!disabledRef.current) onChange(id); }} disabled={disabled} />
+        </View>
+      ) : categoriesLoading ? (
+        <View accessible accessibilityLabel="Loading categories" accessibilityState={{ busy: true }} style={{ marginBottom: space.sm }}>
+          <SkeletonBox height={TAP_FLOOR} />
+        </View>
+      ) : categoriesError ? (
+        <View style={{ marginBottom: space.sm }}>
+          <ErrorNote>{categoriesError}</ErrorNote>
+          <Button title="Retry categories" variant="secondary" onPress={() => { refreshCategories().catch(() => undefined); }} disabled={disabled} />
         </View>
       ) : (
         // Create-on-the-fly when the list is empty, same as web — a brand-new

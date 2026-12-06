@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type TextInputInstance, Pressable, Switch, useWindowDimensions, View } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Button, Card, ErrorNote, Field, T } from "../components/ui";
 import { useTheme } from "../context/ThemeContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
@@ -15,6 +15,7 @@ import {
 import { space, typeScale } from "../theme/tokens";
 import type { RecoveryNotificationPreference } from "../lib/types";
 import { FormScreen } from "../components/FormScreen";
+import { useDiscardGuard } from "../lib/useDiscardGuard";
 
 /**
  * Recovery Target notification preferences — Recovery Target Improvement
@@ -92,6 +93,16 @@ export function RecoveryNotificationPreferencesScreen() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ threshold?: string; minHours?: string; quiet?: string }>({});
+  // What was last loaded or saved, so the discard prompt only fires for real edits to this business.
+  const [baseline, setBaseline] = useState<{ generation: number; pref: RecoveryNotificationPreference; threshold: string; quietStart: string; quietEnd: string; minHours: string } | null>(null);
+  const dirty = baseline !== null && baseline.generation === scope.current.generation && (
+    (Object.keys(pref) as (keyof RecoveryNotificationPreference)[]).some((key) => pref[key] !== baseline.pref[key])
+    || thresholdRaw !== baseline.threshold || quietStartRaw !== baseline.quietStart || quietEndRaw !== baseline.quietEnd || minHoursRaw !== baseline.minHours
+  );
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const navigation = useNavigation();
+  useDiscardGuard(navigation, saving, dirty && !saving);
 
   const load = useCallback(async () => {
     if (businessId === undefined) return;
@@ -113,6 +124,7 @@ export function RecoveryNotificationPreferencesScreen() {
       setQuietStartRaw(loaded.quietHoursStart ?? "");
       setQuietEndRaw(loaded.quietHoursEnd ?? "");
       setMinHoursRaw(String(loaded.minHoursBetweenNotifications));
+      setBaseline({ generation, pref: loaded, threshold: String(loaded.targetIncreaseThresholdPercent), quietStart: loaded.quietHoursStart ?? "", quietEnd: loaded.quietHoursEnd ?? "", minHours: String(loaded.minHoursBetweenNotifications) });
       setLoadedGeneration(generation);
     } catch (err) {
       if (current()) setLoadError(errorMessage(err));
@@ -123,7 +135,8 @@ export function RecoveryNotificationPreferencesScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void load();
+      // Returning to unsaved edits keeps them; the first load, Retry and a business change still load.
+      if (!dirtyRef.current) void load();
       return () => { loadRequest.current += 1; };
     }, [load]),
   );
@@ -185,6 +198,7 @@ export function RecoveryNotificationPreferencesScreen() {
       setQuietStartRaw(updated.quietHoursStart ?? "");
       setQuietEndRaw(updated.quietHoursEnd ?? "");
       setMinHoursRaw(String(updated.minHoursBetweenNotifications));
+      setBaseline({ generation, pref: updated, threshold: String(updated.targetIncreaseThresholdPercent), quietStart: updated.quietHoursStart ?? "", quietEnd: updated.quietHoursEnd ?? "", minHours: String(updated.minHoursBetweenNotifications) });
       setSaved(true);
     } catch (err) {
       if (generation === scope.current.generation && savingRequest.current === request) setSaveError(errorMessage(err));

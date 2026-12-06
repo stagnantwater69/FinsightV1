@@ -432,6 +432,9 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
     });
   }
 
+  // Read from state rather than the chips: the type pills make no chip, and a stale category id can be on with no chip.
+  const filtersActive = type !== "all" || categoryId != null || source != null || importBatchId != null || isCompleteDate(dateFrom) || isCompleteDate(dateTo);
+
   function clearFilters() {
     setCategoryId(null);
     setSource(null);
@@ -848,8 +851,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
                   onPress={() => setKeyword("")}
                   accessibilityRole="button"
                   accessibilityLabel="Clear the search"
-                  hitSlop={8}
-                  style={({ pressed }) => ({ padding: 2, opacity: pressed ? 0.7 : 1 })}
+                  style={({ pressed }) => ({ minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
                 >
                   <Ionicons name="close-circle-outline" size={18} color={ink[300]} />
                 </Pressable>
@@ -898,30 +900,35 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
                   accessibilityRole="button"
                   accessibilityLabel={`Remove filter: ${chip.label}`}
                   onPress={chip.remove}
-                  hitSlop={4}
-                  style={({ pressed }) => ({
-                    minHeight: 34,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    paddingLeft: space.md,
-                    paddingRight: space.sm,
-                    borderRadius: radius.full,
-                    borderWidth: 1,
-                    borderColor: t.brandBorder,
-                    backgroundColor: pressed ? t.brandBorder : t.brandSurface,
-                  })}
+                  // The press area meets the floor; the pill inside keeps its compact look.
+                  style={{ minHeight: TAP_FLOOR, justifyContent: "center" }}
                 >
-                  <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.brandText }}>{chip.label}</T>
-                  <Ionicons name="close" size={14} color={t.brandText} />
+                  {({ pressed }) => (
+                    <View
+                      style={{
+                        minHeight: 34,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                        paddingLeft: space.md,
+                        paddingRight: space.sm,
+                        borderRadius: radius.full,
+                        borderWidth: 1,
+                        borderColor: t.brandBorder,
+                        backgroundColor: pressed ? t.brandBorder : t.brandSurface,
+                      }}
+                    >
+                      <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.brandText }}>{chip.label}</T>
+                      <Ionicons name="close" size={14} color={t.brandText} />
+                    </View>
+                  )}
                 </Pressable>
               ))}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Clear all filters"
                 onPress={clearFilters}
-                hitSlop={4}
-                style={({ pressed }) => ({ minHeight: 34, justifyContent: "center", paddingHorizontal: space.xs, opacity: pressed ? 0.7 : 1 })}
+                style={({ pressed }) => ({ minHeight: TAP_FLOOR, justifyContent: "center", paddingHorizontal: space.xs, opacity: pressed ? 0.7 : 1 })}
               >
                 <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.textSecondary }}>Clear all</T>
               </Pressable>
@@ -1013,15 +1020,25 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           */
           undefined
         ) : (
-          <EmptyState
-            title={keyword ? "No records match that search" : "You haven't added any records yet"}
-            body={
-              keyword
-                ? "Try a different word, or clear the search box."
-                : "Start with what you spent today — even one entry is enough for FinSight to begin showing you something."
-            }
-            action={!keyword ? <Button title="Add your first expense" variant="primary" onPress={() => navigation.navigate("AddExpense")} /> : undefined}
-          />
+          filtersActive ? (
+            <EmptyState
+              title="No records match these filters"
+              body="Try fewer filters, or clear them to see every record."
+              action={<Button title="Clear filters" variant="secondary" onPress={() => { clearFilters(); setKeyword(""); setType("all"); }} />}
+            />
+          ) : searchTerm ? (
+            <EmptyState
+              title="No records match that search"
+              body="Try a different word, or clear the search box."
+              action={<Button title="Clear search" variant="secondary" onPress={() => setKeyword("")} />}
+            />
+          ) : (
+            <EmptyState
+              title="You haven't added any records yet"
+              body="Start with what you spent today — even one entry is enough for FinSight to begin showing you something."
+              action={<Button title="Add your first expense" variant="primary" onPress={() => navigation.navigate("AddExpense")} />}
+            />
+          )
         )
         }
         ListFooterComponent={

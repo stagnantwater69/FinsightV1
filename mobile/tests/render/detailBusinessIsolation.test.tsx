@@ -35,6 +35,7 @@ vi.mock('../../src/lib/api', () => ({
   errorMessage: (error: unknown) =>
     error instanceof Error ? error.message : 'Something went wrong.',
   ApiError: class ApiError extends Error {},
+  getFieldErrors: (error: { fieldErrors?: Record<string, string> } | null) => error?.fieldErrors ?? {},
 }));
 
 vi.mock('../../src/context/BusinessProfileContext', () => ({
@@ -229,8 +230,36 @@ describe('mounted detail screen business isolation', () => {
     currentBusinessProfile = businessB;
     await queries.rerender(recurringTree());
 
-    expect(await queries.findByText('Could not load B schedule.')).toBeTruthy();
+    // A request failure is a connection notice with its own retry, not the "unavailable" card.
+    expect(await queries.findByText('Could not load B schedule. Nothing on your account has changed.')).toBeTruthy();
+    expect(queries.getByText("Couldn't load this")).toBeTruthy();
+    expect(queries.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(queries.queryByText('Repeating payment unavailable')).toBeNull();
     expect(queries.queryByLabelText('What is it')).toBeNull();
     expect(queries.queryByLabelText('Paid to (optional)')).toBeNull();
+  });
+});
+
+describe('repeating payment load failures', () => {
+  it('offers Try again after an unreachable request and loads the form when it succeeds', async () => {
+    apiGet
+      .mockRejectedValueOnce(Object.assign(new Error('Network request failed'), { status: 0 }))
+      .mockResolvedValueOnce([scheduleA]);
+    const queries = await render(recurringTree());
+    expect(await queries.findByText("Can't reach FinSight")).toBeTruthy();
+    expect(queries.queryByText('Repeating payment unavailable')).toBeNull();
+    expect(queries.queryByLabelText('What is it')).toBeNull();
+    await fireEvent.press(queries.getByRole('button', { name: 'Try again' }));
+    expect((await queries.findByLabelText('What is it')).props.value).toBe('Business A private schedule');
+    expect(apiGet).toHaveBeenCalledTimes(2);
+    expect(queries.queryByText("Can't reach FinSight")).toBeNull();
+  });
+
+  it('still says unavailable, with no retry, when the list loads without the row', async () => {
+    apiGet.mockResolvedValue([]);
+    const queries = await render(recurringTree());
+    expect(await queries.findByText('Repeating payment unavailable')).toBeTruthy();
+    expect(queries.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(queries.queryByLabelText('What is it')).toBeNull();
   });
 });

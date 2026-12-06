@@ -1,4 +1,5 @@
 import React from 'react';
+import { Alert } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
 
@@ -18,11 +19,26 @@ const apiGet = vi.fn();
 const apiPut = vi.fn();
 let selected = fixtures.businessProfile;
 
+// The discard guard's latest arguments, and a switch for blurring and refocusing the screen.
+const guard: { enabled: boolean; onRemove?: (event: { data: { action: unknown } }) => void } = { enabled: false };
+const focusSetters = new Set<React.Dispatch<React.SetStateAction<boolean>>>();
+const navigation = { dispatch: vi.fn() };
 vi.mock('@react-navigation/native', () => ({
+  useNavigation: () => navigation,
+  usePreventRemove: (enabled: boolean, onRemove: (event: { data: { action: unknown } }) => void) => {
+    guard.enabled = enabled;
+    guard.onRemove = onRemove;
+  },
   useFocusEffect: (effect: () => void | (() => void)) => {
-    React.useEffect(() => effect(), [effect]);
+    const [focused, setFocused] = React.useState(true);
+    React.useEffect(() => { focusSetters.add(setFocused); return () => { focusSetters.delete(setFocused); }; }, []);
+    React.useEffect(() => (focused ? effect() : undefined), [effect, focused]);
   },
 }));
+async function refocus() {
+  await act(() => { for (const focused of focusSetters) focused(false); });
+  await act(() => { for (const focused of focusSetters) focused(true); });
+}
 
 vi.mock('../../src/lib/api', () => ({
   api: {
@@ -81,6 +97,8 @@ async function renderScreen(preference: RecoveryNotificationPreference = DEFAULT
 
 beforeEach(() => {
   selected = fixtures.businessProfile;
+  guard.enabled = false; guard.onRemove = undefined; navigation.dispatch.mockReset();
+  vi.restoreAllMocks();
   apiGet.mockReset();
   apiPut.mockReset();
   apiPut.mockImplementation((_path: string, body: unknown) =>
@@ -238,5 +256,69 @@ describe('RecoveryNotificationPreferencesScreen — save', () => {
 
     expect(await queries.findByText('Enter a time as HH:MM, e.g. 21:00.')).toBeTruthy();
     expect(apiPut).not.toHaveBeenCalled();
+  });
+});
+
+describe('RecoveryNotificationPreferencesScreen — unsaved edits', () => {
+  const loads = () => apiGet.mock.calls.length;
+
+  it('is clean after loading', async () => {
+    const queries = await renderScreen();
+    await queries.findByLabelText('Increase threshold (%)');
+    expect(guard.enabled).toBe(false);
+  });
+
+  it('counts a toggle-only change as unsaved and asks before discarding it', async () => {
+    const queries = await renderScreen();
+    await queries.findByLabelText('Increase threshold (%)');
+    await fireEvent.press(queries.getByRole('switch', { name: /Behind for three days/ }));
+    expect(guard.enabled).toBe(true);
+    const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await act(async () => { guard.onRemove!({ data: { action: { type: 'GO_BACK' } } }); });
+    expect(alert).toHaveBeenCalledWith('Discard changes?', expect.any(String), expect.any(Array));
+    expect(navigation.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('treats a toggle flipped back as unchanged', async () => {
+    const queries = await renderScreen();
+    await queries.findByLabelText('Increase threshold (%)');
+    await fireEvent.press(queries.getByRole('switch', { name: /Behind for three days/ }));
+    expect(guard.enabled).toBe(true);
+    await fireEvent.press(queries.getByRole('switch', { name: /Behind for three days/ }));
+    expect(guard.enabled).toBe(false);
+  });
+
+  it('keeps typed edits when the screen is focused again', async () => {
+    const queries = await renderScreen();
+    await queries.findByLabelText('Increase threshold (%)');
+    await fireEvent.changeText(queries.getByLabelText('Increase threshold (%)'), '40');
+    const before = loads();
+    await refocus();
+    await act(async () => { await Promise.resolve(); });
+    expect(loads()).toBe(before);
+    expect(queries.getByLabelText('Increase threshold (%)').props.value).toBe('40');
+    expect(guard.enabled).toBe(true);
+  });
+
+  it('reloads on refocus when nothing was edited', async () => {
+    const queries = await renderScreen();
+    await queries.findByLabelText('Increase threshold (%)');
+    const before = loads();
+    await refocus();
+    await waitFor(() => expect(loads()).toBe(before + 1));
+  });
+
+  it('is clean once a change saves, and a later refocus reloads', async () => {
+    const queries = await renderScreen();
+    await queries.findByLabelText('Increase threshold (%)');
+    await fireEvent.press(queries.getByRole('switch', { name: /Behind for three days/ }));
+    await fireEvent.changeText(queries.getByLabelText('Increase threshold (%)'), '25');
+    expect(guard.enabled).toBe(true);
+    await fireEvent.press(queries.getByRole('button', { name: 'Save preferences' }));
+    expect(await queries.findByText('Notification preferences saved.')).toBeTruthy();
+    expect(guard.enabled).toBe(false);
+    const before = loads();
+    await refocus();
+    await waitFor(() => expect(loads()).toBe(before + 1));
   });
 });

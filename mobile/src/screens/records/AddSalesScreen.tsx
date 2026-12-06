@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import { type TextInputInstance, Alert } from "react-native";
-import { Button, Card, ErrorNote, Field, ScreenHeader, T } from "../../components/ui";
+import { Button, Card, ErrorNote, Field, T } from "../../components/ui";
 import { FormScreen } from "../../components/FormScreen";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
 import { useAuth } from "../../context/AuthContext";
-import { api } from "../../lib/api";
+import { api, getFieldErrors } from "../../lib/api";
 import { saveFailureMessage } from "../../lib/connectionState";
 import { setFlash } from "../../lib/flash";
 import { DateField } from "../../components/DateField";
@@ -75,6 +75,13 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
   // The date field is a pressable, so the chain is Amount → Description.
   const amountRef = useRef<TextInputInstance>(null);
   const descriptionRef = useRef<TextInputInstance>(null);
+  // A server-rejected field is focused once the inputs are editable again.
+  const [focusRequest, setFocusRequest] = useState<"amount" | "description" | null>(null);
+  useEffect(() => {
+    if (!focusRequest || busy) return;
+    (focusRequest === "amount" ? amountRef : descriptionRef).current?.focus();
+    setFocusRequest(null);
+  }, [focusRequest, busy]);
 
   if (!selected) return null;
 
@@ -118,6 +125,7 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
     frozen.current = true;
     let intent = retryApproval;
     let attempt: { intent: ManualRecordIntent; unknown: boolean } | null = null;
+    let cleared = false;
     setError(null);
     setBusy(true);
     try {
@@ -143,14 +151,24 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
       navigation.goBack();
     } catch (err) {
       if (intent && !retryApproval && !attempt?.unknown && isDefiniteManualRecordRejection(err)) {
-        try { await recovery.clear(intent); }
+        try { await recovery.clear(intent); cleared = true; }
         catch { if (operation.current(task)) setError("The request was rejected, but its saved recovery could not be cleared. Check your records before starting another save."); return; }
       }
       // See the same catch in AddExpenseScreen: the typed figures survive, and
       // the wording says that without implying a later sync.
       if (operation.current(task) && (retryApproval || !(await baselineChoice.absorb(err))) && operation.current(task)) {
-        retryHint.current = saveFailureMessage(err, "Retry previous save");
-        setError(retryHint.current);
+        const serverFields = cleared ? getFieldErrors(err) : {};
+        const mapped = { amount: serverFields.amount, description: serverFields.description };
+        if (mapped.amount || mapped.description) {
+          setFieldErrors(mapped);
+          setFocusRequest(mapped.amount ? "amount" : "description");
+        }
+        // The general note stays unless every rejected field is already shown on the form.
+        const keys = Object.keys(serverFields);
+        if (keys.length === 0 || !keys.every((key) => key in mapped && serverFields[key])) {
+          retryHint.current = saveFailureMessage(err, "Retry previous save");
+          setError(retryHint.current);
+        }
       }
     } finally {
       if (operation.current(task)) setBusy(false);
@@ -178,10 +196,6 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
     <FormScreen
       footer={<Button title="Save sales record" variant="primary" onPress={() => void submit()} loading={busy} disabled={recovery.frozen} />}
     >
-      <ScreenHeader
-        eyebrow="Money in"
-        title="Add sale"
-      />
       <Card>
         <ManualRecordRecoveryNotice recovery={recovery} busy={busy} onRetry={() => void submit()} onCheckRecords={() => navigation.push("RecordsList")} onResolve={resolvePrevious} />
         <T variant="caption" style={{ marginBottom: space.md }}>

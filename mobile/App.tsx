@@ -234,7 +234,7 @@ function RecordsStack() {
       */}
       <RecordsNav.Screen name="RecordsList" component={RecordsScreen} options={{ headerShown: false }} />
       <RecordsNav.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: "Add expense" }} />
-      <RecordsNav.Screen name="AddSales" component={AddSalesScreen} options={{ title: "Add sales" }} />
+      <RecordsNav.Screen name="AddSales" component={AddSalesScreen} options={{ title: "Add sale" }} />
       {/*
         Tapping a record on the list navigates here. This was missing: the
         list has always called navigate("EditRecord"), so every tap resolved
@@ -283,7 +283,7 @@ function RecordsStack() {
         records concept — the screen's own "view records" route goes straight
         back to RecordsList, which only works without a stack hop from here.
       */}
-      <RecordsNav.Screen name="Categories" component={CategoriesScreen} options={{ title: "Categories" }} />
+      <RecordsNav.Screen name="Categories" component={CategoriesScreen} options={{ title: "Expense categories" }} />
     </RecordsNav.Navigator>
   );
 }

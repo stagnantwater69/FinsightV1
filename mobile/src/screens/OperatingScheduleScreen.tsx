@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RisingSheet } from "../components/RisingSheet";
 import { Alert as RNAlert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   Button,
@@ -22,6 +22,7 @@ import { TAP_FLOOR } from "../components/touchTarget";
 import { useTheme } from "../context/ThemeContext";
 import { ContentScrollView } from "../components/ContentScrollView";
 import { businessToday } from "../lib/businessDate";
+import { useDiscardGuard } from "../lib/useDiscardGuard";
 import type { OperatingDayOverride, OperatingDayOverridePage } from "../lib/types";
 
 /**
@@ -57,6 +58,11 @@ const WEEKDAY_LABELS: { weekday: number; label: string }[] = [
   { weekday: 6, label: "Saturday" },
   { weekday: 7, label: "Sunday" },
 ];
+
+/** The open/closed pattern alone, in weekday order, so server-only fields and order cannot make a week look edited. */
+function weekKey(entries: WeekdayEntry[]): string {
+  return [...entries].sort((a, b) => a.weekday - b.weekday).map((entry) => `${entry.weekday}:${entry.isOpen}`).join(",");
+}
 
 /** All seven weekdays open — the starting point when nothing is configured yet. */
 function defaultAllOpen(): WeekdayEntry[] {
@@ -104,7 +110,14 @@ export function OperatingScheduleScreen({ route }: { route?: { params?: { busine
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [scheduleSaved, setScheduleSaved] = useState(false);
   const [scheduleConfigured, setScheduleConfigured] = useState(false);
-  const [scheduleDirty, setScheduleDirty] = useState(false);
+  // The week as last loaded or saved for this business; edits are compared to it, so toggling a day back clears them.
+  const [scheduleBaseline, setScheduleBaseline] = useState<{ generation: number; key: string } | null>(null);
+  const scheduleDirty = scheduleBaseline !== null && scheduleBaseline.generation === scope.current.generation && weekKey(entries) !== scheduleBaseline.key;
+  const scheduleDirtyRef = useRef(scheduleDirty);
+  scheduleDirtyRef.current = scheduleDirty;
+  const navigation = useNavigation();
+  // Weekly Save keeps the owner on this screen, so the returned ref is never latched.
+  useDiscardGuard(navigation, savingSchedule, scheduleDirty && !savingSchedule);
   const [overrideRange, setOverrideRange] = useState(() => defaultOverrideRange(business?.timezone));
   const overrideRangeRef = useRef(overrideRange);
   overrideRangeRef.current = overrideRange;
@@ -156,6 +169,9 @@ export function OperatingScheduleScreen({ route }: { route?: { params?: { busine
     setAddingOverride(false);
     setSavingSchedule(false);
     setBusyOverrideId(null);
+    // Edits to the previous business's week must not block or skip this one's load.
+    scheduleDirtyRef.current = false;
+    setScheduleBaseline(null);
     return () => {
       scope.current = { ...scope.current, generation: scope.current.generation + 1 };
       loadRequest.current += 1;
@@ -230,9 +246,10 @@ export function OperatingScheduleScreen({ route }: { route?: { params?: { busine
       // Empty means never configured — the plan's default here is all-open,
       // pre-checked but NOT auto-submitted, so nothing is saved until the
       // owner reviews it and taps Save.
-      setEntries(schedule.length === 7 ? schedule : defaultAllOpen());
+      const week = schedule.length === 7 ? schedule : defaultAllOpen();
+      setEntries(week);
+      setScheduleBaseline({ generation, key: weekKey(week) });
       setScheduleConfigured(schedule.length === 7);
-      setScheduleDirty(false);
       setScheduleSaved(false);
       setLoadedScheduleGeneration(generation);
     } catch (err) {
@@ -247,15 +264,15 @@ export function OperatingScheduleScreen({ route }: { route?: { params?: { busine
 
   useFocusEffect(
     useCallback(() => {
-      void load();
+      // Coming back to unsaved weekly edits refreshes the special dates only, so the edits are not replaced.
+      if (scheduleDirtyRef.current) void loadOverrides(); else void load();
       return () => { loadRequest.current += 1; overrideLoadRequest.current += 1; overrideFlight.current = false; };
-    }, [load]),
+    }, [load, loadOverrides]),
   );
 
   function toggleWeekday(weekday: number) {
     setEntries((prev) => prev.map((e) => (e.weekday === weekday ? { ...e, isOpen: !e.isOpen } : e)));
     setScheduleSaved(false);
-    setScheduleDirty(true);
   }
 
   async function saveSchedule() {
@@ -271,7 +288,7 @@ export function OperatingScheduleScreen({ route }: { route?: { params?: { busine
       if (generation !== scope.current.generation || scheduleMutation.current !== request) return;
       setScheduleSaved(true);
       setScheduleConfigured(true);
-      setScheduleDirty(false);
+      setScheduleBaseline({ generation, key: weekKey(entries) });
     } catch (err) {
       if (generation === scope.current.generation) setScheduleError(errorMessage(err));
     } finally {

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import { type TextInputInstance, Alert } from "react-native";
-import { Button, Card, ErrorNote, Field, ScreenHeader } from "../../components/ui";
+import { Button, Card, ErrorNote, Field } from "../../components/ui";
 import { FormScreen } from "../../components/FormScreen";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
 import { useAuth } from "../../context/AuthContext";
-import { api } from "../../lib/api";
+import { api, getFieldErrors } from "../../lib/api";
 import { saveFailureMessage } from "../../lib/connectionState";
 import { setFlash } from "../../lib/flash";
 import { DateField } from "../../components/DateField";
@@ -77,6 +77,9 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
   const from = route?.params?.from;
   const formLocked = busy || recovery.frozen;
   useEffect(() => {
+    navigation.setOptions?.({ title: from === "PaymentCalendar" ? "Record payment" : "Add expense" });
+  }, [from, navigation]);
+  useEffect(() => {
     if (!prefill || formLocked) return;
     setCategoryId(prefill.categoryId);
     setDescription(prefill.description);
@@ -104,6 +107,13 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
   const amountRef = useRef<TextInputInstance>(null);
   const descriptionRef = useRef<TextInputInstance>(null);
   const vendorRef = useRef<TextInputInstance>(null);
+  // A server-rejected field is focused once the inputs are editable again.
+  const [focusRequest, setFocusRequest] = useState<"amount" | "description" | null>(null);
+  useEffect(() => {
+    if (!focusRequest || busy) return;
+    (focusRequest === "amount" ? amountRef : descriptionRef).current?.focus();
+    setFocusRequest(null);
+  }, [focusRequest, busy]);
 
   if (!selected) return null;
 
@@ -152,6 +162,7 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
     frozen.current = true;
     let intent = retryApproval;
     let attempt: { intent: ManualRecordIntent; unknown: boolean } | null = null;
+    let cleared = false;
     setError(null);
     setBusy(true);
     try {
@@ -179,7 +190,7 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
       finish();
     } catch (err) {
       if (intent && !retryApproval && !attempt?.unknown && isDefiniteManualRecordRejection(err)) {
-        try { await recovery.clear(intent); }
+        try { await recovery.clear(intent); cleared = true; }
         catch { if (operation.current(task)) setError("The request was rejected, but its saved recovery could not be cleared. Check your records before starting another save."); return; }
       }
       // The form keeps every field — nothing here is cleared on a failure and
@@ -187,8 +198,18 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
       // to say so. It stops short of promising a background retry, because
       // there is no queue behind it. See lib/connectionState.ts.
       if (operation.current(task) && (retryApproval || !(await baselineChoice.absorb(err))) && operation.current(task)) {
-        retryHint.current = saveFailureMessage(err, "Retry previous save");
-        setError(retryHint.current);
+        const serverFields = cleared ? getFieldErrors(err) : {};
+        const mapped: FieldErrors = { amount: serverFields.amount, description: serverFields.description, category: serverFields.categoryId };
+        if (mapped.amount || mapped.description || mapped.category) {
+          setFieldErrors(mapped);
+          if (mapped.amount || mapped.description) setFocusRequest(mapped.amount ? "amount" : "description");
+        }
+        // The general note stays unless every rejected field is already shown on the form.
+        const keys = Object.keys(serverFields);
+        if (keys.length === 0 || !keys.every((key) => ["amount", "description", "categoryId"].includes(key) && serverFields[key])) {
+          retryHint.current = saveFailureMessage(err, "Retry previous save");
+          setError(retryHint.current);
+        }
       }
     } finally {
       if (operation.current(task)) setBusy(false);
@@ -216,10 +237,6 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
     <FormScreen
       footer={<Button title="Save expense" variant="primary" onPress={() => void submit()} loading={busy} disabled={recovery.frozen} />}
     >
-      <ScreenHeader
-        eyebrow="Money out"
-        title={from === "PaymentCalendar" ? "Record payment" : "Add expense"}
-      />
       <Card>
         <ManualRecordRecoveryNotice recovery={recovery} busy={busy} onRetry={() => void submit()} onCheckRecords={() => navigation.push("RecordsList")} onResolve={resolvePrevious} />
         {/*

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alertKindFromType, compactAmount, formatMoney, formatPercent, roundMoneyToCentavos } from "../src/lib/money";
+import { alertKindFromType, amountInputError, compactAmount, formatMoney, formatPercent, roundMoneyToCentavos } from "../src/lib/money";
 
 /**
  * The only genuinely reusable pure logic in the mobile app.
@@ -180,5 +180,33 @@ describe("compactAmount", () => {
     [0, "0"],
   ])("%s -> %s", (value, expected) => {
     expect(compactAmount(value)).toBe(expected);
+  });
+});
+
+describe("amountInputError — what a manual amount box accepts before saving", () => {
+  const DECIMALS = "Use up to 2 decimal places, like 1250.50.";
+  const MAX = "Enter an amount of 9,999,999,999.99 or less.";
+  const FORMAT = "Enter the amount in numbers, like 1250.50.";
+  const ZERO = "Enter an amount greater than zero.";
+
+  // Counted on the typed text: Number("1.000") is 1, but the server's 2-decimal rule sees three places.
+  it.each(["1.234", "0.001", "1.000"])("refuses %j for having more than 2 decimal places", (typed) => {
+    expect(amountInputError(typed)).toBe(DECIMALS);
+  });
+
+  it.each(["1.10", "1250.", ".5", "1,250.50", " 12.5 ", "9999999999.99", "9,999,999,999.99"])("accepts %j", (typed) => {
+    expect(amountInputError(typed)).toBeNull();
+  });
+
+  it.each(["10000000000.00", "10000000000"])("refuses %j above the Decimal(12,2) maximum", (typed) => {
+    expect(amountInputError(typed)).toBe(MAX);
+  });
+
+  it.each(["12,50", "1e3"])("refuses %j as not a plain number", (typed) => {
+    expect(amountInputError(typed)).toBe(FORMAT);
+  });
+
+  it.each(["", "0", "-5"])("refuses %j as not above zero", (typed) => {
+    expect(amountInputError(typed)).toBe(ZERO);
   });
 });
