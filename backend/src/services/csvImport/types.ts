@@ -80,7 +80,7 @@ export interface PreviewResult {
     suggestedRecordType: "expense" | "sales" | null;
   };
   /** History-only suggestions for rows with no category. Kept for older clients. */
-  categorySuggestions?: { row: number; categoryId: number; categoryName: string; source: "history" }[];
+  categorySuggestions?: { row: number; categoryId: number; categoryName: string; source: "rule" | "history" }[];
   categorySuggestionsTruncated?: boolean;
   /**
    * Rows past the preview sample that need the owner's eyes — skipped, possible

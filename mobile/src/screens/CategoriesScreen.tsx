@@ -13,6 +13,7 @@ import { TAP_FLOOR } from "../components/touchTarget";
 import { useTheme } from "../context/ThemeContext";
 import type { ExpenseCategory, ExpenseCostBehavior } from "../lib/types";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
+import { CategoryRulesCard } from "./categories/CategoryRulesCard";
 
 /**
  * Cost-behavior classification — Expense Reduction Opportunities plan
@@ -307,6 +308,7 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
           </>
         ) : null}
         </>}
+        ListFooterComponent={categoryListReady && categories.length > 0 ? <CategoryRulesCard businessProfileId={selected.id} categories={categories} /> : undefined}
         ListEmptyComponent={categoryListReady ? (
           keyword.trim() ? (
             <EmptyState title="No categories match that search" body="Try a shorter word, or clear the search box." action={<Button title="Clear search" variant="ghost" onPress={() => setKeyword("")} />} />

@@ -12,3 +12,6 @@ expenseCategoryRouter.use(limitAuthenticatedWrites);
 expenseCategoryRouter.post("/", asyncHandler(categoryController.create));
 expenseCategoryRouter.get("/", asyncHandler(categoryController.list));
 expenseCategoryRouter.patch("/:id", asyncHandler(categoryController.update));
+expenseCategoryRouter.get("/rules", asyncHandler(categoryController.listRules));
+expenseCategoryRouter.post("/rules", asyncHandler(categoryController.saveRules));
+expenseCategoryRouter.delete("/rules/:id", asyncHandler(categoryController.deleteRule));

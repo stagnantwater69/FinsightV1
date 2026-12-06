@@ -24,6 +24,22 @@ describe("importCategoriser: expenses with no category column", () => {
     expect(categoriser.decide(undefined, "Delivery Fuel")).toMatchObject({ name: "Transportation", isNew: false });
   });
 
+  it("files into an owner's compound category, but never across business and personal", () => {
+    const compound = createImportCategoriser({ categories: categories("Permits & Taxes", "Gas / Fuel"), history: [], businessType: null });
+    expect(compound.decide(undefined, "Mayor's permit")).toMatchObject({ name: "Permits & Taxes", isNew: false });
+    expect(compound.decide(undefined, "Delivery Fuel")).toMatchObject({ name: "Gas / Fuel", isNew: false });
+
+    const personal = createImportCategoriser({ categories: categories("Personal Bills and Utilities"), history: [], businessType: null });
+    expect(personal.decide(undefined, "Meralco electric bill")).toMatchObject({ name: "Electricity and Utilities", isNew: true });
+  });
+
+  it("reads Taglish ledger words, and leaves bare water low because it is also resold", () => {
+    const categoriser = createImportCategoriser({ categories: categories("Rent", "Utilities"), history: [], businessType: null });
+    expect(categoriser.decide(undefined, "Upa sa pwesto")).toMatchObject({ name: "Rent", confidence: "medium" });
+    expect(categoriser.decide(undefined, "Bayad sa kuryente")).toMatchObject({ name: "Utilities", confidence: "medium" });
+    expect(categoriser.decide(undefined, "Tubig")).toMatchObject({ name: "Utilities", confidence: "low" });
+  });
+
   it("marks a proposed category as new, and proposes it once for many rows", () => {
     const categoriser = createImportCategoriser({ categories: [], history: [], businessType: null });
     const first = categoriser.decide(undefined, "Accountant fee");

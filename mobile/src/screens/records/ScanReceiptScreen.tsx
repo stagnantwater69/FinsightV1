@@ -33,6 +33,7 @@ import type { ReceiptCameraHandle } from "../../components/receipt-camera/Receip
 import { CAPTURE_QUALITY } from "../../lib/receiptCapture";
 import { analysisImageUri } from "../../lib/analysisImage";
 import { setFlash } from "../../lib/flash";
+import { saveCategoryRules } from "../../lib/categoryRules";
 import { DateField } from "../../components/DateField";
 import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../../components/AvailableFundsBaselineChoice";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -122,6 +123,7 @@ import type {
   ReceiptPurgeJob,
   ReceiptScanResult,
   ReviewNotice,
+  ScannedItem,
 } from "./scanReceipt/types";
 import type { RecordsScreenProps } from "../../navigation/types";
 
@@ -218,6 +220,8 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     editingItemErrors, setEditingItemErrors,
     clear: clearReview,
   } = review;
+  // Items the owner moved to a category and asked FinSight to remember.
+  const [alwaysFileItemIds, setAlwaysFileItemIds] = useState<Set<number>>(() => new Set());
   const baselineChoice = useAvailableFundsBaselineChoice(date);
   const clearBaselineDecision = baselineChoice.setDecision;
 
@@ -1145,7 +1149,25 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     plan === "shrink" ||
     (plan === "category" && canFileGapOnItsOwn && gapCategoryId != null);
 
+
+  /** Saves the ticked "Always file here" rules; returns a sentence for the flash. */
+  async function saveAlwaysFileRules(): Promise<string> {
+    const rules = items
+      .filter((item) => alwaysFileItemIds.has(item.id) && alwaysFileOffered(item))
+      .map((item) => ({ kind: "item" as const, text: item.name, categoryId: itemCategories[item.id]! }));
+    setAlwaysFileItemIds(new Set());
+    if (rules.length === 0 || !selected) return "";
+    try {
+      await saveCategoryRules(selected.id, rules);
+      return rules.length === 1 ? ` Filing rule saved for ${rules[0]!.text}.` : ` ${rules.length} filing rules saved.`;
+    } catch {
+      return " Couldn't save the filing rule. You can add it on the Categories page.";
+    }
+  }
+
   async function finishReceiptConfirmation(task: NonNullable<ReturnType<typeof operation.begin>>) {
+    const rulesNote = await saveAlwaysFileRules();
+    if (!operation.current(task)) return;
     // Cache cleanup must not delay or overturn a confirmed financial write.
     void deleteReceiptScannerFiles(scannerFileUris(pages));
     if (scan) reviewDraft.close(scan.id);
@@ -1167,7 +1189,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
       setUploadIssuePageKeys({});
       setScan(null);
       clearReview();
-      setFlash(`Receipt saved. ${remaining.length + 1} stored receipt${remaining.length === 0 ? "" : "s"} remain to review.`);
+      setFlash(`Receipt saved. ${remaining.length + 1} stored receipt${remaining.length === 0 ? "" : "s"} remain to review.${rulesNote}`);
       operation.finish(task);
       await scanSingleReceipt(storedPages, { batchChild: next.batchChild });
       return;
@@ -1190,7 +1212,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     setPhase("Uploading receipt…");
     clearReview();
     setError(null);
-    setFlash("Receipt saved to your records.");
+    setFlash(`Receipt saved to your records.${rulesNote}`);
     navigation.goBack();
   }
 
@@ -1360,6 +1382,10 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
    * keeps it — the same rule the server follows.
    */
   const uncategorisedId = categories.find((c) => c.name.toLowerCase() === "uncategorized")?.id ?? null;
+  const alwaysFileOffered = (item: ScannedItem) => {
+    const chosen = itemCategories[item.id];
+    return typeof chosen === "number" && chosen !== item.categoryId && chosen !== uncategorisedId;
+  };
 
   /** See lib/categorySuggestion — the rule has edge cases worth testing. */
   function suggestedNewCategoryFor(item: { id: number; suggestedCategoryName?: string | null }): string | null {
@@ -2005,6 +2031,13 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                       onRemove={() => void removeScannedItem(item.id)}
                       onKeepRepeat={() => setKeptRepeatItemIds((current) => new Set(current).add(item.id))}
                       onCategory={(id) => setItemCategories((prev) => ({ ...prev, [item.id]: id }))}
+                      alwaysFileOffered={alwaysFileOffered(item)}
+                      alwaysFile={alwaysFileItemIds.has(item.id)}
+                      onAlwaysFile={(on) => setAlwaysFileItemIds((prev) => {
+                        const next = new Set(prev);
+                        if (on) next.add(item.id); else next.delete(item.id);
+                        return next;
+                      })}
                       onAcceptSuggestion={() => void acceptSuggestedCategory(item.suggestedCategoryName!)}
                     />
                   ))}

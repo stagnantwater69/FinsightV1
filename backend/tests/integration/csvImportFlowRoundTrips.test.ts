@@ -29,7 +29,8 @@ import { disconnectDb, makeOwnerWithProfile, resetDb, utcDayString } from "../se
  */
 const AUTH = ["Authorization", "Bearer synthetic-token"] as const;
 /** Counts measured on 2026-10-18. At 60 ms per round trip: stage 0.93 s, review 0.48 s, confirm 1.65 s. */
-const BUDGET = { stage: 11, review: 8, confirm: 22 } as const;
+// confirm and import read the owner's category rules once (CategoryRule, 2026-12-06).
+const BUDGET = { stage: 11, review: 8, confirm: 23 } as const;
 const MAPPING = { date: "Date", description: "Description", amount: "Amount", category: "Category" };
 let ctx: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
 let finished: CompletedRequestTiming[] = [];

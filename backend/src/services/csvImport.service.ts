@@ -39,6 +39,7 @@ import {
   type RowRecordType,
 } from "../lib/recordTypeDetection";
 import { categoryFromHistory, loadConfirmedCategoryHistory } from "../lib/categoryHistory";
+import { categoryFromRules, loadCategoryRules } from "../lib/categoryRules";
 import { detectColumns } from "../lib/csvColumnDetection";
 import {
   createImportCategoriser,
@@ -502,8 +503,10 @@ async function previewParsedCsvForProfile(
       };
     }
   }
+  let learned: Learned | undefined;
   if (options && options.recordType !== "sales") {
-    const history = await loadConfirmedCategoryHistory(businessProfileId);
+    const [history, rules] = await Promise.all([loadConfirmedCategoryHistory(businessProfileId), loadCategoryRules(businessProfileId)]);
+    learned = { history, rules };
     const categorySuggestions: NonNullable<PreviewResult["categorySuggestions"]> = [];
     let suggestionCount = 0;
     for (let index = 0; index < records.length; index += 1) {
@@ -518,9 +521,10 @@ async function previewParsedCsvForProfile(
           : classifyTypeValue(options.columnMapping.recordType ? row[options.columnMapping.recordType] : undefined);
         if (kind !== "expense") continue;
       }
-      const match = categoryFromHistory(history,
-        correction?.description ?? row[options.columnMapping.description] ?? "",
-        options.columnMapping.vendor ? row[options.columnMapping.vendor] : undefined);
+      const description = correction?.description ?? row[options.columnMapping.description] ?? "";
+      const vendor = options.columnMapping.vendor ? row[options.columnMapping.vendor] : undefined;
+      const rule = categoryFromRules(rules, description, vendor);
+      const match = rule ? { ...rule, source: "rule" as const } : categoryFromHistory(history, description, vendor);
       if (match) {
         suggestionCount += 1;
         if (categorySuggestions.length < 100) categorySuggestions.push({ row: index + 2, ...match });
@@ -565,7 +569,7 @@ async function previewParsedCsvForProfile(
   if (options && options.recordType !== "sales") {
     Object.assign(
       result,
-      await categoriseForReview(businessProfileId, records, outcomes, options, result.validation?.duplicateRows ?? []),
+      await categoriseForReview(businessProfileId, records, outcomes, options, result.validation?.duplicateRows ?? [], learned),
     );
   }
   if (options) Object.assign(result, rowsForReview(records, outcomes, result));
@@ -585,8 +589,9 @@ async function categoriseForReview(
   outcomes: RowOutcome[],
   options: PreviewOptions,
   duplicateRows: number[],
+  learned?: Learned,
 ): Promise<Pick<PreviewResult, "categorySummary" | "rowCategories">> {
-  const { categoriser } = await loadImportCategoriser(businessProfileId);
+  const { categoriser } = await loadImportCategoriser(businessProfileId, learned);
   const summary = { fromFile: 0, suggested: 0, uncategorised: 0 };
   const newCategories = new Map<string, number>();
   const decisions = new Map<number, ImportCategoryDecision>();
@@ -1851,18 +1856,23 @@ type ImportProfile = {
 
 /**
  * The categoriser for one import, from this business's categories, its
- * confirmed history and its type. Call only after ownership is established.
+ * rules, its confirmed history and its type. Call only after ownership is established.
  */
+type Learned = { history: Awaited<ReturnType<typeof loadConfirmedCategoryHistory>>; rules: Awaited<ReturnType<typeof loadCategoryRules>> };
+
+/** `learned` reuses history and rules the caller already read in this request. */
 async function loadImportCategoriser(
   businessProfileId: number,
+  learned?: Learned,
 ): Promise<{ categoriser: ImportCategoriser; categories: { id: number; name: string }[] }> {
-  const [categories, history, profile] = await Promise.all([
+  const [categories, history, profile, rules] = await Promise.all([
     prisma.expenseCategory.findMany({ where: { businessProfileId }, select: { id: true, name: true }, orderBy: { id: "asc" } }),
-    loadConfirmedCategoryHistory(businessProfileId),
+    learned?.history ?? loadConfirmedCategoryHistory(businessProfileId),
     prisma.businessProfile.findUnique({ where: { id: businessProfileId }, select: { type: true } }),
+    learned?.rules ?? loadCategoryRules(businessProfileId),
   ]);
   return {
-    categoriser: createImportCategoriser({ categories, history, businessType: profile?.type ?? null }),
+    categoriser: createImportCategoriser({ categories, history, businessType: profile?.type ?? null, rules }),
     categories,
   };
 }

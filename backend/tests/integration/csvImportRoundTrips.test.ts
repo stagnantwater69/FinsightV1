@@ -22,7 +22,8 @@ import { disconnectDb, makeOwnerWithProfile, resetDb, utcDayString } from "../se
  * remote database multiplies.
  */
 /** Counts measured on 2026-10-18: flat in the row count, which is what a remote database rewards. */
-const BUDGET: Record<string, number> = { "100 rows (in request)": 26, "1,000 rows (in request)": 26, "3,000 rows (worker)": 45 };
+// +1 each for reading the owner's category rules (CategoryRule, 2026-12-06).
+const BUDGET: Record<string, number> = { "100 rows (in request)": 27, "1,000 rows (in request)": 27, "3,000 rows (worker)": 46 };
 const measured: { action: string; dbOperations: number; ms: number }[] = [];
 let ctx: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
 

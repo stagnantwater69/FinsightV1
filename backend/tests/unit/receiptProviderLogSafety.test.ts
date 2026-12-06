@@ -9,14 +9,16 @@ vi.mock("../../src/config/logger", () => ({
   logger: { error: logError, warn: vi.fn(), info: vi.fn(), fatal: vi.fn() },
 }));
 vi.mock("../../src/config/prisma", () => ({
-  prisma: { expenseCategory: { findMany: findCategories } },
+  prisma: { expenseCategory: { findMany: findCategories }, categoryRule: { findMany: vi.fn(async () => []) } },
 }));
 vi.mock("../../src/lib/ownership", () => ({
-  requireOwnedBusinessProfile: vi.fn(async () => undefined),
+  requireOwnedBusinessProfile: vi.fn(async () => ({ id: 1, type: null })),
 }));
-vi.mock("../../src/lib/categoryHistory", () => ({
+vi.mock("../../src/lib/categoryHistory", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/lib/categoryHistory")>()),
   loadConfirmedCategoryHistory: vi.fn(async () => []),
   categoryFromHistory: vi.fn(() => null),
+  categoryFromSimilarHistory: vi.fn(() => null),
 }));
 
 import { suggestCategoryForDescription } from "../../src/services/ai.service";

@@ -50,6 +50,7 @@ function CategoryBadge({ row }: { row: ReviewRow }) {
   const category = row.category;
   if (!category) return null;
   if (category.isNew) return <Pill tone="info">New</Pill>;
+  if (category.source === "rule") return <Pill tone="neutral">Your rule</Pill>;
   if (category.source === "suggested" || category.source === "history") {
     return <Pill tone={category.confidence === "low" ? "warn" : "info"}>{category.confidence === "low" ? "Check" : "Suggested"}</Pill>;
   }

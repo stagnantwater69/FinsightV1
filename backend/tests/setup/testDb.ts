@@ -34,6 +34,7 @@ const TABLES = [
   "SalesReferenceRecord",
   "ReductionOpportunityFeedback",
   "ExpenseRecord",
+  "CategoryRule",
   "ExpenseCategory",
   "RecoveryPlan",
   "RecoveryNotificationTriggerState",

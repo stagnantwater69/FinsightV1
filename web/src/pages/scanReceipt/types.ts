@@ -1,4 +1,5 @@
 import type { FieldEvidence, ReceiptWarning } from "../../lib/receiptWarnings";
+import type { CategoryAlternative } from "../../lib/types";
 
 /**
  * Every value the server writes to ReceiptScan.confirmationStatus (a plain
@@ -197,12 +198,14 @@ export interface ScannedItem {
 
 /** Mirrors ItemCategorisation in backend/src/services/receiptScan/categorisation.ts. */
 export interface ItemCategorisation {
-  confidence: "medium" | "low";
-  source: "history" | "item" | "shop" | "none";
+  confidence: "high" | "medium" | "low";
+  source: "rule" | "history" | "item" | "shop" | "none";
   kind: "business" | "personal" | null;
   reason: string | null;
   /** The category was created by this scan. */
   newCategory: boolean;
+  /** Up to two next-best categories; absent on scans from before 2026-12-06. */
+  alternatives?: CategoryAlternative[];
 }
 
 export type ReceiptCaptureBatchStatus =

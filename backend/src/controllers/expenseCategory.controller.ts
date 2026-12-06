@@ -1,6 +1,8 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
 import * as categoryService from "../services/expenseCategory.service";
+import * as categoryRuleService from "../services/categoryRule.service";
+import { CATEGORY_RULE_KINDS } from "../lib/categoryRules";
 import { ApiError } from "../middleware/error.middleware";
 
 /*
@@ -56,4 +58,36 @@ export async function update(req: Request, res: Response) {
   const input = updateSchema.parse(req.body);
   const category = await categoryService.updateCategory(req.user!.id, id, input);
   res.status(200).json(category);
+}
+
+export const saveRulesSchema = z.object({
+  businessProfileId: z.number().int().positive().max(2147483647),
+  rules: z.array(z.object({
+    kind: z.enum(CATEGORY_RULE_KINDS),
+    text: z.string().trim().min(1).max(255),
+    categoryId: z.number().int().positive().max(2147483647),
+  // A receipt's ticked lines go in one request; provider reads stop at 100 items.
+  })).min(1).max(200),
+});
+
+function parseProfileQuery(req: Request): number {
+  const businessProfileId = Number(req.query.businessProfileId);
+  if (!Number.isInteger(businessProfileId) || businessProfileId <= 0 || businessProfileId > 2147483647) {
+    throw new ApiError(400, "businessProfileId query parameter is required");
+  }
+  return businessProfileId;
+}
+
+export async function listRules(req: Request, res: Response) {
+  res.status(200).json(await categoryRuleService.listCategoryRules(req.user!.id, parseProfileQuery(req)));
+}
+
+export async function saveRules(req: Request, res: Response) {
+  const input = saveRulesSchema.parse(req.body);
+  res.status(200).json(await categoryRuleService.saveCategoryRules(req.user!.id, input.businessProfileId, input.rules));
+}
+
+export async function deleteRule(req: Request, res: Response) {
+  await categoryRuleService.deleteCategoryRule(req.user!.id, parseProfileQuery(req), parseId(req.params.id!));
+  res.status(204).end();
 }

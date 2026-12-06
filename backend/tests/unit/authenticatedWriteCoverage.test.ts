@@ -154,7 +154,7 @@ const writes = [
   ["post", "/business/1/logo"], ["post", "/business/1/archive"], ["post", "/business/1/restore"],
   ["put", "/business/1/operating-schedule"], ["post", "/business/1/operating-overrides"], ["delete", "/business/1/operating-overrides/2"],
   ["put", "/business/1/recovery-notification-preferences"], ["put", "/business/1/recovery-plans/2026-10"], ["delete", "/business/1/recovery-plans/2026-10"],
-  ["post", "/categories"], ["patch", "/categories/1"],
+  ["post", "/categories"], ["patch", "/categories/1"], ["post", "/categories/rules"], ["delete", "/categories/rules/1"],
   ["post", "/expenses"], ["patch", "/expenses/1"], ["delete", "/expenses/1"],
   ["post", "/sales"], ["patch", "/sales/1"], ["delete", "/sales/1"], ["post", "/records/duplicates/resolve"],
   ["patch", "/notifications/1/read"], ["patch", "/notifications/read-all"],

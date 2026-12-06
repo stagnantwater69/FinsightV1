@@ -1492,7 +1492,28 @@ export interface ChatSendStatus {
 export interface CategorySuggestion {
   categoryId: number;
   categoryName: string;
-  source?: "history" | "ai";
+  source?: "rule" | "history" | "local" | "ai";
+  /** Up to two next-best categories, best first. */
+  alternatives?: CategoryAlternative[];
+}
+
+/** A next-best category and the owner-facing reason it is offered. */
+export interface CategoryAlternative {
+  categoryId: number;
+  categoryName: string;
+  reason: string;
+}
+
+/** GET/POST /records/categories/rules: an owner's "always file this here". */
+export interface CategoryRule {
+  id: number;
+  /** "item": this exact item name; "vendor": everything from this shop. */
+  kind: "item" | "vendor";
+  /** The item or shop name as the owner gave it. */
+  label: string;
+  categoryId: number;
+  categoryName: string;
+  createdAt: string;
 }
 
 /** GET /records/future-dated: records dated after the business's today. */

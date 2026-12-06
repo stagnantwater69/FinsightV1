@@ -348,5 +348,15 @@ export function categoryKind(name: string): ExpenseKind {
 export function findExistingCategory<T extends { name: string }>(categories: T[], key: TaxonomyKey): T | null {
   const matches = categories.filter((category) => taxonomyKeyForName(category.name) === key);
   const standard = normaliseCategoryName(taxonomyEntry(key).name);
-  return matches.find((category) => normaliseCategoryName(category.name) === standard) ?? matches[0] ?? null;
+  return matches.find((category) => normaliseCategoryName(category.name) === standard)
+    ?? matches[0]
+    // An owner's "Permits & Taxes" holds both of its halves; a whole-name match still wins.
+    // Same kind only: "Personal Bills and Utilities" must not take a business electricity bill.
+    ?? categories.find((category) => {
+      const parts = category.name.split(/\s*(?:&|\/|,|\band\b)\s*/i).filter(Boolean);
+      return parts.length > 1
+        && categoryKind(category.name) === taxonomyEntry(key).kind
+        && parts.some((part) => taxonomyKeyForName(part) === key);
+    })
+    ?? null;
 }

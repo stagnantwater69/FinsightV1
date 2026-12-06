@@ -221,11 +221,15 @@ async function buildConfirmationCorrections(input: ConfirmationFeedbackInput): P
     // a categorisation row for it would count one mistake twice.
     if (finalCategoryId === undefined) continue;
 
+    // A proposed category is the categoriser's pick even though the line
+    // waited in Uncategorized; accepting it is agreement, not a correction.
+    const proposed = item.suggestedCategoryName?.trim() || null;
+    const finalName = categoryNames.get(finalCategoryId) ?? null;
     rows.push({
       field: "itemCategory",
       source: "ai-category",
-      originalValue: item.categoryId === null ? null : (categoryNames.get(item.categoryId) ?? null),
-      finalValue: categoryNames.get(finalCategoryId) ?? null,
+      originalValue: proposed ?? (item.categoryId === null ? null : (categoryNames.get(item.categoryId) ?? null)),
+      finalValue: finalName,
       itemName: item.name,
       lineNumber: item.lineNumber,
       /*
@@ -240,7 +244,7 @@ async function buildConfirmationCorrections(input: ConfirmationFeedbackInput): P
        * report that no model ever produced.
        */
       confidence: null,
-      wasEdited: item.categoryId !== finalCategoryId,
+      wasEdited: proposed ? proposed.toLowerCase() !== finalName?.toLowerCase() : item.categoryId !== finalCategoryId,
     });
   }
 

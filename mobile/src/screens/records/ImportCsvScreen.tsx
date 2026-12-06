@@ -117,7 +117,7 @@ interface ImportValidation {
   duplicateRows?: number[];
   duplicateRowsTruncated?: boolean;
 }
-interface ImportCategorySuggestion { row: number; categoryId: number; categoryName: string; source: "history" }
+interface ImportCategorySuggestion { row: number; categoryId: number; categoryName: string; source: "rule" | "history" }
 interface AvailableFundsBaselineSummary {
   baselineAt: string;
   baselineDate: string;
@@ -995,7 +995,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
           : newCategories.length > 0 ? <T variant="caption">New categories in shown rows: {newCategories.join(", ")}. Later rows may create more categories.</T> : null}
         {categorySuggestions.length > 0 ? (
           <View style={{ gap: space.sm }}>
-            <T variant="caption">{categorySuggestions.length} suggestions from your past choices.</T>
+            <T variant="caption">{categorySuggestions.length} suggestions from your rules and past choices.</T>
             <Button title="Apply category suggestions" variant="secondary" disabled={busy || editingRow !== null || selecting || confirmRecovery} onPress={() => {
               invalidateReview();
               setCorrections((previous) => {

@@ -257,8 +257,23 @@ function AddExpenseForm() {
                   Apply suggestion
                 </Button>
                 <ResultDetails label="Category suggestion details">
-                  <p>{suggestion.source === "history" ? "Based on your previously saved choices." : "Based on your description and vendor."} Check that the category fits before saving.</p>
+                  <p>{suggestion.source === "rule" ? "From a rule you set." : suggestion.source === "history" ? "Based on your previously saved choices." : "Based on your description and vendor."} Check that the category fits before saving.</p>
                 </ResultDetails>
+                {suggestion.alternatives?.length ? (
+                  <div className="mt-2">
+                    <p className="text-xs text-ink-500">Or file it under:</p>
+                    <ul className="mt-1 space-y-1">
+                      {suggestion.alternatives.map((alt) => (
+                        <li key={alt.categoryId}>
+                          <button type="button" className="tap-inline link" onClick={() => setCategoryId(alt.categoryId)} disabled={submitting}>
+                            {alt.categoryName}
+                          </button>{" "}
+                          <span className="text-xs text-ink-500">{alt.reason}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             {suggestionError ? <p role="status" className="text-xs text-ink-500">{suggestionError}</p> : null}

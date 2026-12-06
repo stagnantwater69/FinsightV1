@@ -194,7 +194,7 @@ export interface RowRules {
 export interface ImportRowCategory {
   row: number;
   name: string;
-  source: "file" | "history" | "suggested" | "none";
+  source: "file" | "rule" | "history" | "suggested" | "none";
   isNew: boolean;
   confidence: "high" | "medium" | "low";
 }

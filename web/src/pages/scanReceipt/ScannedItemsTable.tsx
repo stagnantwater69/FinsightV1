@@ -1,11 +1,12 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Button } from "../../components/Button";
 import { CategorySelect } from "../../components/CategorySelect";
-import { MoneyInput, TextInput } from "../../components/Field";
+import { Checkbox, MoneyInput, TextInput } from "../../components/Field";
 import { Money } from "../../components/Money";
 import { BAND_COPY, confidenceBand } from "../../lib/confidenceBands";
 import { scannedItemRemoveId, scannedItemRowId } from "./helpers";
 import type { AddedItem, ReceiptScanResult, ScannedItem } from "./types";
+import type { CategoryAlternative } from "../../lib/types";
 
 // Temporarily hidden; set to true to restore the per-item photo extraction label.
 const SHOW_AI_PHOTO_EXTRACTION_LABEL = false;
@@ -30,6 +31,10 @@ export function ScannedItemsTable({
   setItemCategories,
   setReviewDirty,
   categoryReviewNote,
+  alternativesFor,
+  alwaysFileOffered,
+  alwaysFileItemIds,
+  setAlwaysFile,
   suggestedNewCategoryFor,
   creatingCategoryFor,
   acceptSuggestedCategory,
@@ -52,6 +57,11 @@ export function ScannedItemsTable({
   setItemCategories: Dispatch<SetStateAction<Record<number, number | "">>>;
   setReviewDirty: (dirty: boolean) => void;
   categoryReviewNote: (item: ScannedItem) => string | null;
+  alternativesFor: (item: ScannedItem) => CategoryAlternative[];
+  /** Whether to offer "Always file here": the owner moved the line to another real category. */
+  alwaysFileOffered: (item: ScannedItem) => boolean;
+  alwaysFileItemIds: ReadonlySet<number>;
+  setAlwaysFile: (itemId: number, on: boolean) => void;
   suggestedNewCategoryFor: (item: ScannedItem) => string | null;
   creatingCategoryFor: string | null;
   acceptSuggestedCategory: (name: string) => Promise<void>;
@@ -246,6 +256,13 @@ export function ScannedItemsTable({
                     setItemCategories((prev) => ({ ...prev, [item.id]: categoryId }));
                   }}
                 />
+                {alwaysFileOffered(item) ? (
+                  <Checkbox
+                    label={`Always file "${item.name}" here`}
+                    checked={alwaysFileItemIds.has(item.id)}
+                    onChange={(on) => setAlwaysFile(item.id, on)}
+                  />
+                ) : null}
                 {/*
                   Why FinSight is unsure of this line's category,
                   in the row's own "check this" style (the amount
@@ -255,6 +272,30 @@ export function ScannedItemsTable({
                   <p className="mt-1.5 text-xs leading-relaxed text-tone-accent">
                     {categoryReviewNote(item)}
                   </p>
+                ) : null}
+                {/* The next-best categories, each with its reason, one click to choose. */}
+                {alternativesFor(item).length > 0 ? (
+                  <div className="mt-1.5 text-xs leading-relaxed text-ink-500">
+                    <p>Or file it under:</p>
+                    <ul className="space-y-0.5">
+                      {alternativesFor(item).map((alt) => (
+                        <li key={alt.categoryId}>
+                          <button
+                            type="button"
+                            className="tap-inline link"
+                            onClick={() => {
+                              setReviewDirty(true);
+                              setItemCategories((prev) => ({ ...prev, [item.id]: alt.categoryId }));
+                            }}
+                          >
+                            {alt.categoryName}
+                            <span className="sr-only"> for {item.name}</span>
+                          </button>{" "}
+                          {alt.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ) : null}
                 {/*
                   A category FinSight thinks is missing.

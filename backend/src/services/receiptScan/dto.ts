@@ -310,9 +310,9 @@ function itemCategorisation(evidence: unknown): ItemCategorisation | null {
   if (typeof evidence !== "object" || evidence === null) return null;
   const value = (evidence as Record<string, unknown>).categorisation;
   if (typeof value !== "object" || value === null) return null;
-  const { confidence, source, kind, reason, newCategory } = value as Record<string, unknown>;
-  if (confidence !== "medium" && confidence !== "low") return null;
-  const known = source === "history" || source === "item" || source === "shop" ? source : "none";
+  const { confidence, source, kind, reason, newCategory, alternatives } = value as Record<string, unknown>;
+  if (confidence !== "high" && confidence !== "medium" && confidence !== "low") return null;
+  const known = source === "rule" || source === "history" || source === "item" || source === "shop" ? source : "none";
   return {
     confidence,
     source: known,
@@ -321,6 +321,13 @@ function itemCategorisation(evidence: unknown): ItemCategorisation | null {
     // rule matched; that note is no longer shown.
     reason: known !== "none" && typeof reason === "string" ? reason : null,
     newCategory: newCategory === true,
+    // Scans from before 2026-12-06 stored none.
+    alternatives: Array.isArray(alternatives)
+      ? alternatives.filter((alt): alt is { categoryId: number; categoryName: string; reason: string } =>
+        typeof alt === "object" && alt !== null && Number.isInteger(alt.categoryId)
+        && typeof alt.categoryName === "string" && typeof alt.reason === "string").slice(0, 2)
+        .map(({ categoryId, categoryName, reason: why }) => ({ categoryId, categoryName, reason: why }))
+      : [],
   };
 }
 

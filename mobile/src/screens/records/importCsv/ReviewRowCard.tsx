@@ -38,7 +38,7 @@ export const ReviewRowCard = memo(function ReviewRowCard({
   const edited = CORRECTABLE_FIELDS.some((field) => corrected[field] !== undefined);
   const category = corrected.category || categoryDecision?.name || row.values.category;
   const categoryEdited = corrected.category !== undefined;
-  const categoryStatus = categoryEdited ? "Edited category" : !categoryDecision ? "" : categoryDecision.source === "none" ? "No category" : categoryDecision.isNew ? "New category" : categoryDecision.source === "history" || categoryDecision.source === "suggested" ? categoryDecision.confidence === "low" ? "Suggested category, check" : "Suggested category" : "Category from file";
+  const categoryStatus = categoryEdited ? "Edited category" : !categoryDecision ? "" : categoryDecision.source === "none" ? "No category" : categoryDecision.source === "rule" ? "Category from your rule" : categoryDecision.isNew ? "New category" : categoryDecision.source === "history" || categoryDecision.source === "suggested" ? categoryDecision.confidence === "low" ? "Suggested category, check" : "Suggested category" : "Category from file";
   const sourceLabel = row.values.description || "No description";
   const excluded = row.excluded;
   const label = selecting
@@ -79,7 +79,7 @@ export const ReviewRowCard = memo(function ReviewRowCard({
             {row.rowType !== "sales" && category ? ` · ${category}` : ""}
           </T>
           {row.rowType !== "sales" && categoryDecision && !categoryEdited ? <T variant="caption">
-            {categoryDecision.source === "none" ? "No category" : categoryDecision.isNew ? "New category" : categoryDecision.source === "history" || categoryDecision.source === "suggested" ? categoryDecision.confidence === "low" ? "Suggested category · Check" : "Suggested category" : "Category from file"}{duplicateStale ? " · Awaiting check" : ""}
+            {categoryDecision.source === "none" ? "No category" : categoryDecision.source === "rule" ? "Category from your rule" : categoryDecision.isNew ? "New category" : categoryDecision.source === "history" || categoryDecision.source === "suggested" ? categoryDecision.confidence === "low" ? "Suggested category · Check" : "Suggested category" : "Category from file"}{duplicateStale ? " · Awaiting check" : ""}
           </T> : null}
           {excluded || row.problem || edited || duplicate ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs, marginTop: 2 }}>
             {excluded ? <StatusTag icon="arrow-undo-outline" tone="muted" text="Excluded from this import · Tap to restore" />
