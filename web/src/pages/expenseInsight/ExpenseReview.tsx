@@ -7,10 +7,7 @@ import { Panel, Pill } from "../../components/ui";
 import { SeeAllFooter } from "../../components/SeeAllFooter";
 import type { ExpenseBehavior as ExpenseInsightData, RecordItem } from "../../lib/types";
 import { UnusualExpenseRow } from "./ExpenseVisuals";
-import {
-  ListDisclosureControl,
-  useListDisclosure,
-} from "../../components/ListDisclosure";
+import type { useListDisclosure } from "../../components/ListDisclosure";
 import type { SupplementState } from "./supplement";
 
 /**
@@ -150,19 +147,15 @@ export function FlaggedExpensesPanel({
                 </li>
               ))}
           </ul>
-          <ListDisclosureControl
-            disclosure={disclosure}
-            total={flaggedExpenses.length}
-            itemLabel={flaggedTotal > flaggedExpenses.length ? "loaded flags" : "flags"}
-            className="mt-3"
-          />
           {hasFlaggedRecordLink ? (
-            <Link
-              to="/records/flagged"
-              className="tap-inline mt-3 block text-sm link-action"
-            >
-              Review all {flaggedTotal} flagged
-            </Link>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-paper-200 pt-3">
+              <span className="text-xs text-ink-500">
+                Showing {Math.min(disclosure.visibleCount, flaggedExpenses.length)} of {flaggedTotal} flags
+              </span>
+              <Link to="/records/flagged" className="tap-inline text-sm link-action">
+                Review all {flaggedTotal} flagged
+              </Link>
+            </div>
           ) : null}
         </>
       )}
