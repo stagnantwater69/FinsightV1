@@ -44,8 +44,9 @@ function parseISO(iso: string): Date {
  * offset has elapsed. Same helper, one home.
  */
 
-/** How the date reads to a person, once it is chosen. */
-function humanise(iso: string, referenceDay: string): string {
+/** How the date reads to a person, once it is chosen. Exported so a record's caption reads the same way. */
+// eslint-disable-next-line react/only-export-components
+export function formatDateLabel(iso: string, referenceDay: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "Choose a date";
   const date = parseISO(iso);
   const today = parseISO(referenceDay);
@@ -116,7 +117,7 @@ export function DateField({
             setOpen(true);
           }}
           accessibilityRole="button"
-          accessibilityLabel={`${label}. ${hasValue ? humanise(value, referenceDay) : "No date chosen"}. Opens a date picker.`}
+          accessibilityLabel={`${label}. ${hasValue ? formatDateLabel(value, referenceDay) : "No date chosen"}. Opens a date picker.`}
           style={{
             flex: 1,
             flexDirection: "row",
@@ -132,7 +133,7 @@ export function DateField({
         >
           <Ionicons name="calendar-outline" size={18} color={ink[500]} />
           <T style={{ flex: 1, fontSize: typeScale.body, color: hasValue ? ink[900] : ink[400] }}>
-            {hasValue ? humanise(value, referenceDay) : "Choose a date"}
+            {hasValue ? formatDateLabel(value, referenceDay) : "Choose a date"}
           </T>
         </Pressable>
 
@@ -191,7 +192,7 @@ export function DateField({
         <Pressable
           onPress={() => setOpen(false)}
           accessibilityRole="button"
-          style={{ alignSelf: "flex-end", paddingVertical: space.sm, paddingHorizontal: space.md }}
+          style={{ alignSelf: "flex-end", minHeight: TAP_FLOOR, minWidth: TAP_FLOOR, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md }}
         >
           <T style={{ color: brand[700], fontSize: typeScale.bodySm }}>Done</T>
         </Pressable>

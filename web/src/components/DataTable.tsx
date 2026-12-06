@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { SelectInput } from "./Field";
 import { Pagination, isPageSize, type PageSize } from "./Pagination";
 import { usePersistentState } from "../lib/hooks";
 
@@ -237,6 +238,19 @@ export function DataTable<T>({
     setPage(1);
   }
 
+  // Small screens show cards, not headers, so the same sort gets a control of
+  // its own above the list.
+  const sortId = useId();
+  const sortableColumns = columns.filter((c) => (serverSorted ? c.sortable === true : c.sortValue !== undefined));
+  function setSort(next: SortState | null) {
+    if (serverSorted) {
+      if (next) onSortChange(next);
+    } else {
+      setLocalSort(next);
+    }
+    setPage(1);
+  }
+
   function handlePageSize(size: PageSize) {
     setPageSize(size);
     setPage(1);
@@ -274,6 +288,37 @@ export function DataTable<T>({
   return (
     <Shell toolbar={toolbar}>
       {/* ---------------- Mobile: stacked cards ---------------- */}
+      {sortableColumns.length > 0 ? (
+        <div className="flex items-center gap-2 border-b border-paper-200 px-4 py-3 lg:hidden">
+          <label htmlFor={sortId} className="whitespace-nowrap text-sm text-ink-500">
+            Sort by
+          </label>
+          <SelectInput
+            id={sortId}
+            value={sort?.key ?? ""}
+            onChange={(e) => setSort(e.target.value ? { key: e.target.value, direction: "desc" } : null)}
+            className="w-auto px-2"
+          >
+            {/* A server-sorted list always has an order, so it has no "default". */}
+            {sort === null || !serverSorted ? <option value="">Default order</option> : null}
+            {sortableColumns.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.header}
+              </option>
+            ))}
+          </SelectInput>
+          {sort ? (
+            <button
+              type="button"
+              onClick={() => setSort({ key: sort.key, direction: sort.direction === "desc" ? "asc" : "desc" })}
+              className="tap min-h-tap whitespace-nowrap rounded-lg px-2 text-sm font-medium text-ink-700 hover:bg-paper-100"
+            >
+              {sort.direction === "desc" ? "Descending" : "Ascending"}
+              <span className="sr-only">, switch order</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <ul className="divide-y divide-paper-200 lg:hidden">
         {visible.map((row) => (
           <li key={getRowKey(row)} className={`p-4 ${rowClassName?.(row) ?? ""}`}>
@@ -394,9 +439,11 @@ export function DataTable<T>({
 /** The card the table sits in — one border and one radius for every state. */
 function Shell({ toolbar, children }: { toolbar?: ReactNode; children: ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-paper-200 bg-paper shadow-sm">
+    // Only the body clips to the rounded corners: clipping the whole card would
+    // cut off popovers that open from the toolbar, like the category filter.
+    <div className="card rounded-2xl bg-paper">
       {toolbar ? <div className="border-b border-paper-200 p-4">{toolbar}</div> : null}
-      {children}
+      <div className={`overflow-hidden ${toolbar ? "rounded-b-2xl" : "rounded-2xl"}`}>{children}</div>
     </div>
   );
 }

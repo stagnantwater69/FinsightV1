@@ -104,7 +104,7 @@ for (const width of [320, 1440]) for (const theme of ["classic", "light", "dark"
     failFindings = false;
     await page.getByRole("button", { name: "Retry review checks" }).click();
     await expect(page.getByText("Nothing needs review", { exact: true })).toBeVisible();
-    if (width < 768) await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("button", { name: "Search", exact: true }).click();
     const search = page.getByRole("combobox", { name: "Search FinSight" }).filter({ visible: true });
     await search.fill("Inventory");
     await expect(page.getByRole("alert").filter({ hasText: "Synthetic record search unavailable." })).toBeVisible();
@@ -141,7 +141,7 @@ for (const width of [320, 1440]) for (const theme of ["classic", "light", "dark"
     });
     // Reload starts a fresh provider so the earlier search-open cannot cache an unmocked history error.
     await page.reload();
-    if (width < 768) await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("button", { name: "Search", exact: true }).click();
     const assistantSearch = page.getByRole("combobox", { name: "Search FinSight" }).filter({ visible: true });
     await assistantSearch.fill("ask"); await assistantSearch.press("Enter");
     await page.getByRole("button", { name: "Chat history", exact: true }).click();

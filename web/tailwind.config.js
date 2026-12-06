@@ -1,3 +1,14 @@
+import defaultTheme from "tailwindcss/defaultTheme";
+
+// Settings → Appearance → Density scales padding, gaps and stacks through
+// --density (1 by default, so the output is unchanged); sizes do not scale.
+const densitySpacing = Object.fromEntries(
+  Object.entries(defaultTheme.spacing).map(([key, value]) => [
+    key,
+    key === "0" || key === "px" ? value : `calc(${value} * var(--density, 1))`,
+  ]),
+);
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
@@ -6,26 +17,31 @@ export default {
       colors: {
         // FinSight brand palette — teal-based. Use `brand-*` in UI, not
         // Tailwind's default indigo/orange.
+        // Themed since 2026-12-05: Classic resolves to the original teal
+        // (index.css :root); Light and Dark resolve to the reference dashboard's
+        // neutral greys. Each step keeps its lightness direction, so a fill
+        // like bg-brand-600 still takes white text in every theme.
         brand: {
-          50: "#effcf9",
-          100: "#c8f7ec",
-          200: "#92eeda",
-          300: "#5adcc4",
-          400: "#2ec2ac",
-          500: "#149e8d",
-          600: "#0d7f72",
-          700: "#0e655c",
-          800: "#0f504b",
-          900: "#0f423f",
-          950: "#052624",
+          50: "rgb(var(--brand-50) / <alpha-value>)",
+          100: "rgb(var(--brand-100) / <alpha-value>)",
+          200: "rgb(var(--brand-200) / <alpha-value>)",
+          300: "rgb(var(--brand-300) / <alpha-value>)",
+          400: "rgb(var(--brand-400) / <alpha-value>)",
+          500: "rgb(var(--brand-500) / <alpha-value>)",
+          600: "rgb(var(--brand-600) / <alpha-value>)",
+          700: "rgb(var(--brand-700) / <alpha-value>)",
+          800: "rgb(var(--brand-800) / <alpha-value>)",
+          900: "rgb(var(--brand-900) / <alpha-value>)",
+          950: "rgb(var(--brand-950) / <alpha-value>)",
         },
 
         // ============================================================
         // accent — warm amber. DELIBERATELY RARE.
         // ============================================================
-        // Allowed in exactly two places:
-        //   1. The Recovery Meter (the product's signature component)
-        //   2. Primary calls to action (landing CTAs, Save/Confirm)
+        // Allowed in exactly these places:
+        //   1. The Recovery Meter and adjusted recovery target data
+        //   2. Warning semantics
+        //   3. Public landing CTAs (in-app Save/Confirm moved to `control` dark teal)
         //
         // Nowhere else. Its whole job is to mean "this is the thing that
         // matters"; if it leaks into general chrome it stops meaning anything.
@@ -142,6 +158,16 @@ export default {
         // suffix (`bg-sidebar-fg/10`, `border-sidebar-fg/25`, ...) exactly
         // like `bg-white/10` was, so every existing opacity step carries over
         // unchanged.
+        // Dark teal control fills and the themed control boundary/focus colours
+        // (index.css). `control` is for button and control FILLS only.
+        control: {
+          DEFAULT: "rgb(var(--control) / <alpha-value>)",
+          strong: "rgb(var(--control-strong) / <alpha-value>)",
+          edge: "rgb(var(--control-edge) / <alpha-value>)",
+        },
+        "on-control": "rgb(var(--on-control) / <alpha-value>)",
+        focus: "rgb(var(--focus) / <alpha-value>)",
+
         sidebar: {
           ink: "rgb(var(--sidebar-ink) / <alpha-value>)",
           muted: "rgb(var(--sidebar-muted) / <alpha-value>)",
@@ -189,18 +215,14 @@ export default {
       },
 
       fontFamily: {
-        // Inter for UI text (excellent at small sizes), Sora for headings,
-        // IBM Plex Mono for every currency figure. All self-hosted via
-        // @fontsource, so there is no CDN request at runtime — which matters
-        // for users on slow mobile connections.
-        //
-        // Sora is the mockup's display face and replaced IBM Plex Sans here.
-        // It has noticeably more character at heading sizes and a tighter
-        // default tracking, which is what makes the mockup's headings read as
-        // designed rather than as default UI text. Inter is the fallback while
-        // Sora loads: it is already on every app page, so it costs no download.
-        sans: ["Inter", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
-        display: ["Sora", "Inter", "system-ui", "sans-serif"],
+        // --font-ui (index.css): Nunito in Classic, matching mobile (owner
+        // decision 2026-12-04); Urbanist in Light and Dark (2026-12-05 restyle).
+        // Headings read --font-heading, which Settings → Appearance can set to
+        // Oswald. Self-hosted via @fontsource, so no runtime CDN request.
+        // Sora stays only for the FinSight wordmark; landing faces are below.
+        sans: ["var(--font-ui)", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
+        display: ["var(--font-heading)", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
+        wordmark: ["Sora", "Nunito", "system-ui", "sans-serif"],
         mono: ["IBM Plex Mono", "ui-monospace", "SFMono-Regular", "monospace"],
         // Landing-page-only faces (2026 redesign) — scoped so the rest of the
         // app keeps Inter/Sora. Never reference these outside
@@ -208,6 +230,18 @@ export default {
         "landing-sans": ["DM Sans", "Inter", "system-ui", "sans-serif"],
         "landing-display": ["Plus Jakarta Sans", "Sora", "Inter", "system-ui", "sans-serif"],
       },
+
+      // Settings → Appearance → Roundness sets --radius (16px by default,
+      // which reproduces Tailwind's own lg/xl/2xl/3xl exactly).
+      borderRadius: {
+        lg: "calc(var(--radius, 16px) * 0.5)",
+        xl: "calc(var(--radius, 16px) * 0.75)",
+        "2xl": "var(--radius, 16px)",
+        "3xl": "calc(var(--radius, 16px) * 1.5)",
+      },
+      padding: densitySpacing,
+      gap: densitySpacing,
+      space: densitySpacing,
 
       // ============================================================
       // Elevation — a 3-step scale, green-tinted rather than neutral black

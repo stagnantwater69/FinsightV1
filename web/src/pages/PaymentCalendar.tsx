@@ -1,3 +1,4 @@
+import { HOLIDAY_KIND_LABEL, holidaysOn, type HolidayKind } from "../lib/phHolidays";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isAxiosError } from "axios";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
@@ -89,6 +90,13 @@ const KIND_LOOK: Record<CalendarEntry["kind"], { chip: string; pill: "ok" | "neu
   },
 };
 const OVERDUE_CHIP = "bg-tint-danger text-tone-danger ring-1 ring-edge-danger";
+
+/** Red for a regular holiday, as printed calendars do; amber for a special day. */
+const HOLIDAY_TEXT: Record<HolidayKind, string> = {
+  regular: "text-tone-danger",
+  special: "text-tone-accent",
+  "special-working": "text-ink-600",
+};
 
 export function PaymentCalendarPage() {
   const { selected } = useBusinessProfiles();
@@ -580,6 +588,16 @@ export function PaymentCalendarPage() {
         {openDay ? (
           <>
             {actionErrorCallout}
+            {holidaysOn(openDay).map((h) => (
+              <p key={h.name} className="-mt-1 mb-2 text-sm">
+                <span className={`font-semibold ${HOLIDAY_TEXT[h.kind]}`}>{h.name}</span>
+                <span className="text-ink-600">
+                  {" · "}
+                  {HOLIDAY_KIND_LABEL[h.kind]}
+                  {h.proclaimed ? "" : " (usual date; not yet proclaimed)"}
+                </span>
+              </p>
+            ))}
             <p className="-mt-1 mb-4 text-sm text-ink-600">
               {openDay === today ? "Today · " : ""}
               {openClosed
@@ -701,7 +719,10 @@ function DayCell({
   onSelect: () => void;
 }) {
   const hidden = entries.length - CELL_ENTRY_LIMIT;
+  const holidays = holidaysOn(day);
+  const regular = holidays.some((h) => h.kind === "regular");
   const summary = [
+    ...holidays.map((h) => `${h.name} (${HOLIDAY_KIND_LABEL[h.kind].toLowerCase()})`),
     closed ? "closed" : null,
     entries.length > 0 ? `${entries.length} ${entries.length === 1 ? "payment" : "payments"}` : "nothing due",
   ]
@@ -714,14 +735,14 @@ function DayCell({
         onClick={onSelect}
         aria-pressed={isSelected}
         aria-label={`${day}, ${summary}`}
-        className={`relative flex h-full min-h-[4.25rem] w-full flex-col items-stretch gap-1 p-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:min-h-[6.75rem] sm:p-2 ${
+        className={`relative flex h-full min-h-[4.25rem] w-full flex-col items-stretch gap-1 p-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:min-h-[6.75rem] sm:p-2 ${
           closed ? "bg-paper-100" : inMonth ? "bg-paper hover:bg-paper-50" : "bg-paper-50"
         } ${isSelected ? "ring-2 ring-inset ring-brand-500" : ""}`}
       >
         <span className="flex items-center justify-between gap-1">
           <span
             className={`figure flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold ${
-              isToday ? "bg-brand-600 text-white" : inMonth ? "text-ink-800" : "text-ink-600"
+              isToday ? "bg-brand-600 text-white" : regular ? "text-tone-danger" : inMonth ? "text-ink-800" : "text-ink-600"
             }`}
           >
             {Number(day.slice(8))}
@@ -732,6 +753,18 @@ function DayCell({
             </span>
           ) : null}
         </span>
+
+        {/* Holidays, as a printed calendar shows them: the name under the
+            date, red for a regular holiday. Below `sm` only the date turns red. */}
+        {holidays.map((h) => (
+          <span
+            key={h.name}
+            aria-hidden
+            className={`hidden truncate text-[11px] font-semibold leading-tight sm:block ${HOLIDAY_TEXT[h.kind]} ${inMonth ? "" : "opacity-60"}`}
+          >
+            {h.name}
+          </span>
+        ))}
 
         {/* Below `sm` a cell is too narrow for names: dots, one per payment. */}
         {entries.length > 0 ? (
@@ -937,6 +970,9 @@ function Legend() {
         <span aria-hidden className="h-3 w-3 rounded-sm bg-paper-100 ring-1 ring-paper-200" />
         Closed day
       </li>
+      <li className={`font-semibold ${HOLIDAY_TEXT.regular}`}>Regular holiday</li>
+      <li className={`font-semibold ${HOLIDAY_TEXT.special}`}>Special non-working day</li>
+      <li className="basis-full text-ink-500">Philippine holidays from the yearly Malacañang proclamations.</li>
     </ul>
   );
 }

@@ -52,7 +52,7 @@ export function SettingSwitch({
         />
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-full bg-ink-200 transition-colors duration-200 ease-in-out peer-checked:bg-brand-600 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 peer-focus-visible:ring-offset-2"
+          className="pointer-events-none absolute inset-0 rounded-full bg-ink-200 transition-colors duration-200 ease-in-out peer-checked:bg-brand-600 peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2"
         />
         <span
           aria-hidden

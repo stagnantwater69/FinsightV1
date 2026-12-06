@@ -45,15 +45,15 @@ function GuidancePanel() {
     <Card className="min-w-0 overflow-hidden">
       {/* Wraps so Fin drops below the copy instead of holding the panel wider
           than a 200px viewport (400px at 200% zoom). */}
-      <div className="flex flex-wrap items-start justify-between gap-5 bg-brand-900 px-5 py-5 sm:px-6 sm:py-6">
+      <div className="flex flex-wrap items-start justify-between gap-5 summary-head px-5 py-5 sm:px-6 sm:py-6">
         <div className="min-w-0">
-          <span className="mb-4 flex size-10 items-center justify-center text-brand-100">
+          <span className="summary-head-muted summary-head-icon mb-4 flex size-10 items-center justify-center">
             <Sparkles size={20} aria-hidden />
           </span>
-          <h2 className="font-display text-lg font-semibold text-white">
+          <h2 className="summary-head-title font-display text-lg font-semibold">
             Guidance and learning
           </h2>
-          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-brand-100">
+          <p className="summary-head-muted mt-1 max-w-2xl text-sm leading-relaxed">
             Decide when Fin appears and whether the product walkthrough should
             return when you sign in.
           </p>
@@ -217,7 +217,7 @@ function AppearancePanel() {
         <span className="min-w-0">
           <span className="block text-sm font-medium text-ink-900">Theme</span>
           <span className="mt-0.5 block text-xs leading-relaxed text-ink-600">
-            Classic, Light, or Dark
+            Light, Dark or Classic. More options in the Appearance tab.
           </span>
         </span>
         <ThemeSwitcher />

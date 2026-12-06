@@ -23,6 +23,7 @@ vi.mock("../../src/context/BusinessProfileContext", () => ({ useBusinessProfiles
 vi.mock("../../src/lib/api", () => ({
   api: { get: vi.fn(async () => ({ origin: null })), post },
   errorMessage: (error: unknown) => error instanceof Error ? error.message : "Request failed.",
+  getFieldErrors: (error: { fieldErrors?: Record<string, string> } | null) => error?.fieldErrors ?? {},
 }));
 vi.mock("../../src/components/DateField", () => ({ DateField: () => null }));
 const { ThemeProvider } = await import("../../src/context/ThemeContext");
@@ -262,6 +263,56 @@ describe.each(cases)("durable %s creation", (kind, Component, saveLabel) => {
     expect(takeSavedRecord(1)).toBeNull();
   });
 
+  it("puts a definite 400 amount rejection on the amount field and drops the general note", async () => {
+    post.mockRejectedValueOnce(Object.assign(new Error("Validation failed"), { status: 400, fieldErrors: { amount: "Amount must have at most 2 decimal places" } }))
+      .mockResolvedValueOnce(result(kind));
+    const { q } = await ready(kind, Component);
+    await fireEvent.press(q.getByRole("button", { name: saveLabel }));
+    await waitFor(() => expect(q.getByLabelText("Amount (PHP), Amount must have at most 2 decimal places")).toBeTruthy());
+    expect(q.queryByText(/Everything you entered is still here/)).toBeNull();
+    expect(q.queryByRole("button", { name: "Retry previous save" })).toBeNull();
+    await waitFor(() => expect(q.getByRole("button", { name: saveLabel })).toBeEnabled());
+    // The rejected request's recovery was cleared, so the corrected save goes out under a new key.
+    await fireEvent.changeText(q.getByLabelText(/^Amount \(PHP\)/), "250.5");
+    expect(q.getByLabelText("Amount (PHP)")).toBeTruthy();
+    await fireEvent.press(q.getByRole("button", { name: saveLabel }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1]![1].idempotencyKey).not.toBe(post.mock.calls[0]![1].idempotencyKey);
+  });
+
+  it("keeps the general note when a 400 names a field this form does not show", async () => {
+    post.mockRejectedValueOnce(Object.assign(new Error("Validation failed"), { status: 400, fieldErrors: { vendor: "Vendor is too long" } }));
+    const { q } = await ready(kind, Component);
+    await fireEvent.press(q.getByRole("button", { name: saveLabel }));
+    await waitFor(() => expect(q.getByText("Validation failed Everything you entered is still here.")).toBeTruthy());
+    expect(q.getByLabelText("Amount (PHP)")).toBeTruthy();
+    expect(q.getByLabelText("Description")).toBeTruthy();
+  });
+
+  it("does not map field errors when the rejected request's recovery cannot be cleared", async () => {
+    post.mockRejectedValueOnce(Object.assign(new Error("Validation failed"), { status: 400, fieldErrors: { amount: "Amount is invalid" } }));
+    const { q } = await ready(kind, Component);
+    vi.spyOn(SecureStore, "deleteItemAsync").mockRejectedValue(new Error("Synthetic recovery delete failure"));
+    await fireEvent.press(q.getByRole("button", { name: saveLabel }));
+    await waitFor(() => expect(q.getByText("The request was rejected, but its saved recovery could not be cleared. Check your records before starting another save.")).toBeTruthy());
+    expect(q.getByLabelText("Amount (PHP)")).toBeTruthy();
+    expect(q.queryByText("Amount is invalid")).toBeNull();
+  });
+
+  it("does not map field errors from a rejected approved retry", async () => {
+    post.mockRejectedValueOnce(Object.assign(new Error("Lost response"), { status: 0 }))
+      .mockRejectedValueOnce(Object.assign(new Error("Validation failed"), { status: 400, fieldErrors: { amount: "Amount is invalid" } }));
+    const alert = vi.spyOn(Alert, "alert").mockImplementation(() => {});
+    const { q } = await ready(kind, Component);
+    await fireEvent.press(q.getByRole("button", { name: saveLabel }));
+    await waitFor(() => expect(q.getByRole("button", { name: "Retry previous save" })).toBeEnabled());
+    await approveRetry(q, alert);
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(q.getByText(/Validation failed/)).toBeTruthy());
+    expect(q.getByLabelText("Amount (PHP)")).toBeTruthy();
+    expect(q.queryByText("Amount is invalid")).toBeNull();
+  });
+
   it("hands the Records list the server's record, not one built from the form", async () => {
     const saved = { ...result(kind), amount: 999, description: "As the server stored it" };
     post.mockResolvedValueOnce(saved); const { q } = await ready(kind, Component);
@@ -273,17 +324,19 @@ describe.each(cases)("durable %s creation", (kind, Component, saveLabel) => {
 
 describe("recording a payment from the payment calendar", () => {
   it("starts filled in from the schedule and returns to the calendar once saved", async () => {
-    const setParams = vi.fn();
+    const setParams = vi.fn(); const setOptions = vi.fn();
     const prefill = { description: "Shop rent", vendor: "Landlord", categoryId: 10, amount: 12000 };
     const q = await render(
       <ThemeProvider initialMode="light">
-        <AddExpenseScreen navigation={{ navigate, push, goBack, setParams }} route={{ params: { prefill, from: "PaymentCalendar" } }} />
+        <AddExpenseScreen navigation={{ navigate, push, goBack, setParams, setOptions }} route={{ params: { prefill, from: "PaymentCalendar" } }} />
       </ThemeProvider>,
     );
     await waitFor(() => expect(q.getByLabelText("Description").props.value).toBe("Shop rent"));
     expect(q.getByLabelText("Vendor (optional)").props.value).toBe("Landlord");
     expect(q.getByLabelText("Amount (PHP)").props.value).toBe("12000");
-    expect(q.getByText("Record payment")).toBeTruthy();
+    // The native header carries the title now; no second in-screen heading repeats it.
+    expect(setOptions).toHaveBeenCalledWith({ title: "Record payment" });
+    expect(q.queryByText("Record payment")).toBeNull();
     expect(setParams).toHaveBeenCalledWith({ prefill: undefined });
     post.mockImplementation(async (_path: string, payload: { idempotencyKey: string }) => ({ ...result("expense"), payload }));
     await fireEvent.press(q.getByRole("button", { name: "Save expense" }));

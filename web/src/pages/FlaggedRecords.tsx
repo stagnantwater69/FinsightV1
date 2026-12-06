@@ -582,7 +582,7 @@ export function FlaggedRecords() {
                 className={`min-h-tap rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                   active
                     ? "bg-brand-600 text-white"
-                    : "border border-ink-200 bg-paper text-ink-700 hover:bg-paper-100"
+                    : "border border-control-edge bg-paper text-ink-700 hover:bg-paper-100"
                 }`}
               >
                 {CATEGORY_LABELS[chip]}

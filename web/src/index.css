@@ -9,11 +9,20 @@
 
    Add a subset back the day the interface is translated into a script that
    needs it, not before. */
-@import "@fontsource/inter/latin-400.css";
-@import "@fontsource/inter/latin-500.css";
-@import "@fontsource/inter/latin-600.css";
-@import "@fontsource/sora/latin-600.css";
-@import "@fontsource/sora/latin-700.css";
+@import "@fontsource/nunito/latin-400.css";
+@import "@fontsource/nunito/latin-500.css";
+@import "@fontsource/nunito/latin-600.css";
+@import "@fontsource/nunito/latin-700.css";
+/* Urbanist: the Light and Dark themes' face (--font-ui), 2026-12-05 restyle. */
+@import "@fontsource/urbanist/latin-400.css";
+@import "@fontsource/urbanist/latin-500.css";
+@import "@fontsource/urbanist/latin-600.css";
+@import "@fontsource/urbanist/latin-700.css";
+/* Oswald: the optional heading face (Settings -> Appearance -> Heading font). */
+@import "@fontsource/oswald/latin-500.css";
+@import "@fontsource/oswald/latin-600.css";
+@import "@fontsource/oswald/latin-700.css";
+/* Sora 800 for the wordmark only (Wordmark.tsx, landing-preview.css). */
 @import "@fontsource/sora/latin-800.css";
 @import "@fontsource/ibm-plex-mono/latin-400.css";
 @import "@fontsource/ibm-plex-mono/latin-500.css";
@@ -100,6 +109,26 @@
     /* The canvas glow behind the app (see .app-canvas). Light themes get
        their depth from colour, not from dark surfaces: a soft mint and a
        paler teal pooled at the top of the page, under white cards. */
+    /* Brand ramp: the original teal. Light and Dark swap in neutrals. */
+    --brand-50: 239 252 249;
+    --brand-100: 200 247 236;
+    --brand-200: 146 238 218;
+    --brand-300: 90 220 196;
+    --brand-400: 46 194 172;
+    --brand-500: 20 158 141;
+    --brand-600: 13 127 114;
+    --brand-700: 14 101 92;
+    --brand-800: 15 80 75;
+    --brand-900: 15 66 63;
+    --brand-950: 5 38 36;
+    --font-ui: "Nunito";
+    /* Settings -> Appearance (lib/appearance.ts) overrides these inline. */
+    --font-heading: var(--font-ui);
+    --radius: 16px;
+    --density: 1;
+    --focus-ring: 2px;
+    --glow: 0;
+
     --canvas-glow-a: 186 240 226;
     --canvas-glow-b: 214 238 232;
     --paper: 255 255 255;
@@ -173,96 +202,122 @@
 
     /* Shadow tinted toward the brand hue — see the config's note. */
     --shadow: 6 45 35;
+    /* The card surface (.card): hairline edge, lit top edge, shadow depth. */
+    --card-edge: 6 45 35;
+    --card-edge-a: 0.09;
+    --card-highlight-a: 0.9;
+    --card-depth: 1;
     --shadow-sm-a: 0.06;
     --shadow-sm-b: 0.04;
     --shadow-md-a: 0.08;
     --shadow-lg-a: 0.12;
+
+    /* Dark teal control fills (owner decision 2026-12-05, replacing lime): brand-800
+       with white ink, the same in every theme, matching the selected section tab. */
+    --control: 15 80 75;
+    --control-strong: 15 66 63;
+    --on-control: 255 255 255;
+    /* Input and outline borders: ink-200 measured 1.1-1.4:1; ink-500 clears
+       3:1 on paper, paper-50 and paper-100 here and in Light. */
+    --control-edge: var(--ink-500);
+    /* Focus ring: brand-600 clears 3:1 on every paper step and on the Light
+       summary wash (brand-500 fell to 2.6 on paper-200). */
+    --focus: 13 127 114;
   }
 
-  /* Light uses mint-neutral layers to separate white cards without a blue cast. */
+  /* Light: the reference dashboard's warm-grey monochrome (2026-12-05
+     restyle). Warm off-white page, near-white cards, near-black ink and
+     near-black controls; colour is kept for status (good/bad/warn/info). */
   [data-theme="light"] {
-    /* Cool mint pools, no cream: the picker promises "cooler and brighter",
-       and a warm glow read as a yellow haze behind white cards. */
-    --canvas-glow-a: 214 241 233;
-    --canvas-glow-b: 233 244 240;
-    --paper: 255 255 255;
-    /* One step darker than white-on-near-white: the page sits under the
-       cards instead of matching them, and hairlines are visible. */
-    --paper-50: 245 246 247;
-    --paper-100: 238 240 241;
-    --paper-200: 225 228 230;
+    --font-ui: "Urbanist";
+    --canvas-glow-a: 242 242 240;
+    --canvas-glow-b: 242 242 240;
+    --paper: 251 251 250;
+    --paper-50: 242 242 240;
+    --paper-100: 236 236 232;
+    --paper-200: 224 224 218;
 
-    --ink-50: 248 249 250;
-    --ink-100: 238 240 241;
-    --ink-200: 225 228 230;
-    --ink-300: 186 191 196;
-    --ink-400: 140 146 152;
-    --ink-500: 88 94 101;
-    --ink-600: 70 76 82;
-    --ink-700: 52 57 62;
-    --ink-800: 34 38 42;
-    --ink-900: 20 22 25;
-    --ink-950: 10 11 12;
+    --ink-50: 247 247 245;
+    --ink-100: 236 236 232;
+    --ink-200: 224 224 218;
+    --ink-300: 196 196 189;
+    --ink-400: 150 150 142;
+    --ink-500: 96 96 89;
+    --ink-600: 80 80 73;
+    --ink-700: 51 51 46;
+    --ink-800: 36 36 32;
+    --ink-900: 23 23 20;
+    --ink-950: 12 12 10;
 
-    --tint-brand: 222 246 240;
-    --tone-brand: 15 80 75;
-    --edge-brand: 164 228 212;
-    --tint-accent: 254 240 210;
-    --tone-accent: 148 82 11;
-    --edge-accent: 244 200 120;
-    --tint-danger: 255 228 231;
-    --tone-danger: 159 18 57;
-    --edge-danger: 250 184 194;
-    --tint-info: 225 241 254;
-    --tone-info: 12 74 110;
-    --edge-info: 160 212 245;
-    --tint-neutral: 238 240 241;
-    --tone-neutral: 70 76 82;
-    --edge-neutral: 225 228 230;
+    /* Brand goes neutral. The dark end leans to the reference's near-black,
+       which only raises contrast against the white text these fills carry. */
+    --brand-50: 247 247 245;
+    --brand-100: 236 236 232;
+    --brand-200: 222 222 216;
+    --brand-300: 200 200 193;
+    --brand-400: 160 160 153;
+    --brand-500: 120 120 113;
+    --brand-600: 51 51 46;
+    --brand-700: 38 38 34;
+    --brand-800: 30 30 27;
+    --brand-900: 23 23 20;
+    --brand-950: 14 14 12;
 
-    --sev-critical-bg: 254 242 242;
-    --sev-critical-edge: 254 226 226;
-    --sev-critical-ink: 192 47 47;
-    --sev-serious-bg: 255 247 237;
-    --sev-serious-edge: 255 237 213;
+    --tint-brand: 233 233 230;
+    --tone-brand: 23 23 20;
+    --edge-brand: 210 210 205;
+    --tint-accent: 253 238 221;
+    --tone-accent: 164 82 10;
+    --edge-accent: 242 204 160;
+    --tint-danger: 251 228 225;
+    --tone-danger: 179 38 30;
+    --edge-danger: 240 190 184;
+    --tint-info: 227 235 247;
+    --tone-info: 40 93 163;
+    --edge-info: 190 210 238;
+    --tint-neutral: 236 236 232;
+    --tone-neutral: 80 80 73;
+    --edge-neutral: 224 224 218;
+
+    --sev-critical-bg: 251 228 225;
+    --sev-critical-edge: 245 205 200;
+    --sev-critical-ink: 179 38 30;
+    --sev-serious-bg: 253 238 228;
+    --sev-serious-edge: 248 216 196;
     --sev-serious-ink: 168 68 42;
-    --sev-warning-bg: 255 251 235;
-    --sev-warning-edge: 254 243 199;
-    --sev-warning-ink: 138 90 0;
-    --sev-info-bg: 239 252 249;
-    --sev-info-edge: 200 247 236;
-    --sev-info-ink: 14 101 92;
-    --sev-good-ink: 10 125 10;
+    --sev-warning-bg: 253 238 221;
+    --sev-warning-edge: 246 222 190;
+    --sev-warning-ink: 164 82 10;
+    --sev-info-bg: 242 242 240;
+    --sev-info-edge: 224 224 218;
+    --sev-info-ink: 51 51 46;
+    --sev-good-ink: 29 116 66;
 
-    /* Chart emphasis pair — "this period" vs "last period".
-       A comparison chart is emphasis, not identity: one series is the point
-       and the other is context, so it is one hue plus a recessive grey rather
-       than two competing colours. Both steps move with the theme, because
-       brand-600 is a strong fill on white and a muddy one on a near-black
-       card. */
-    --chart-emphasis: 13 127 114;
-    --chart-muted: 205 213 215;
+    /* Black bars over warm-grey context bars, as in the reference. */
+    --chart-emphasis: 22 22 22;
+    --chart-muted: 210 210 205;
 
-    /* A near-white rail, framed by its brand hairline (see .surface-sidebar),
-       so navigation reads as clean chrome rather than a tinted panel. */
-    --sidebar-from: 255 255 255;
-    --sidebar-to: 255 255 255;
+    --sidebar-from: 251 251 250;
+    --sidebar-to: 251 251 250;
+    --sidebar-ink: 23 23 20;
+    --sidebar-muted: 51 51 46;
+    --sidebar-accent: 96 96 89;
+    --sidebar-fg: 23 23 20;
 
-    /* Dark text, because the rail is light here — see the sidebar note in
-       tailwind.config.js. The wash source is brand-600, not the text colour:
-       a dark-ink wash turned the selected item grey, a brand wash keeps it
-       mint. sidebar-accent reuses the same brand-600 as .eyebrow. */
-    --sidebar-ink: 20 22 25;
-    --sidebar-muted: 70 76 82;
-    --sidebar-accent: 13 127 114;
-    --sidebar-fg: 13 127 114;
-
-    /* Quiet green shadows lift cards without darkening the canvas. */
-    --shadow: 16 24 32;
-    --shadow-sm-a: 0.05;
+    --shadow: 22 22 20;
+    --card-edge: 22 22 20;
+    --card-edge-a: 0.08;
+    --card-highlight-a: 0.9;
+    --card-depth: 1;
+    --shadow-sm-a: 0.04;
     --shadow-sm-b: 0.03;
-    --shadow-md-a: 0.07;
-    --shadow-lg-a: 0.1;
+    --shadow-md-a: 0.06;
+    --shadow-lg-a: 0.12;
+
+    --control: 22 22 22;
+    --control-strong: 55 55 55;
+    --on-control: 250 250 248;
+    --focus: 22 22 22;
   }
 
   /* ---------------------------------------------------------------
@@ -272,101 +327,106 @@
      and ink-50 is nearly black. That is the whole reason a component can say
      `text-ink-900` once and be correct in every theme.
 
-     Neutral near-black, no teal cast: #0b0b0d page, #151618 cards, with
-     hairline borders doing the separating. The brand lives in the bright
-     teal tone and the amber CTA, so it reads as colour on a quiet ground
-     rather than as a tint over everything. */
+     The reference dashboard's dark: neutral near-black page, charcoal cards,
+     hairlines doing the separating, and near-WHITE controls with dark ink. */
   [data-theme="dark"] {
-    /* A wider step between page and card than before (it was ~3% lightness),
-       so cards lift off the page instead of blending into it, and borders
-       are visible without being bright. */
-    --paper: 21 22 24;
-    --paper-50: 11 11 13;
-    --paper-100: 30 31 34;
-    --paper-200: 44 46 50;
+    --font-ui: "Urbanist";
+    --paper: 27 27 26;
+    --paper-50: 18 18 17;
+    --paper-100: 37 37 34;
+    --paper-200: 45 45 42;
 
-    --ink-50: 11 11 13;
-    --ink-100: 30 31 34;
-    --ink-200: 44 46 50;
-    --ink-300: 70 73 79;
+    --ink-50: 9 9 9;
+    --ink-100: 27 27 26;
+    --ink-200: 45 45 42;
+    --ink-300: 70 70 66;
     /* 4.7:1 on paper-100, the lightest surface it sits on. */
-    --ink-400: 118 122 128;
-    --ink-500: 150 154 160;
-    --ink-600: 180 183 188;
-    --ink-700: 206 208 212;
-    --ink-800: 228 229 231;
-    --ink-900: 244 244 245;
-    --ink-950: 255 255 255;
+    --ink-400: 128 128 122;
+    --ink-500: 169 169 162;
+    --ink-600: 190 190 184;
+    --ink-700: 211 211 207;
+    --ink-800: 228 228 225;
+    --ink-900: 238 238 236;
+    --ink-950: 248 248 246;
 
-    /* Deep wash, bright tone — the inverse of the light relationship. */
-    --tint-brand: 14 40 37;
-    --tone-brand: 94 234 212;
-    --edge-brand: 30 74 67;
-    --tint-accent: 51 38 12;
-    --tone-accent: 248 189 85;
-    --edge-accent: 89 67 26;
-    --tint-danger: 58 22 33;
-    --tone-danger: 253 164 175;
-    --edge-danger: 91 36 50;
-    --tint-info: 13 43 60;
-    --tone-info: 125 211 252;
-    --edge-info: 22 64 88;
-    --tint-neutral: 30 31 34;
-    --tone-neutral: 180 183 188;
-    --edge-neutral: 44 46 50;
+    /* Neutral greys matched to the teal steps' luminance, so every fixed
+       pairing (white on brand-600, brand-300 text on a card) keeps its ratio. */
+    --brand-50: 250 250 245;
+    --brand-100: 238 238 232;
+    --brand-200: 222 222 216;
+    --brand-300: 200 200 193;
+    --brand-400: 174 174 167;
+    --brand-500: 141 141 135;
+    --brand-600: 113 113 108;
+    --brand-700: 90 90 85;
+    --brand-800: 72 72 68;
+    --brand-900: 59 59 55;
+    --brand-950: 34 34 31;
+
+    --tint-brand: 37 37 34;
+    --tone-brand: 233 233 231;
+    --edge-brand: 60 60 59;
+    --tint-accent: 54 38 15;
+    --tone-accent: 245 185 97;
+    --edge-accent: 90 66 30;
+    --tint-danger: 58 26 23;
+    --tone-danger: 255 156 146;
+    --edge-danger: 92 40 36;
+    --tint-info: 23 37 55;
+    --tone-info: 150 189 242;
+    --edge-info: 38 60 90;
+    --tint-neutral: 37 37 34;
+    --tone-neutral: 190 190 184;
+    --edge-neutral: 60 60 56;
 
     /* Alert severities.
        The four severities keep their hue in every theme — red is critical,
-       orange is serious, amber is a warning, teal is informational — because
-       that mapping is learned, and rotating it in one theme would mean
-       relearning it. What changes is which end of the scale carries which
-       job: a pale wash under dark text in Classic, a deep wash under a light
-       one here. The solid parts (the severity bar, the badge fill) stay the
-       same saturated colour in both, so a flagged row is recognisably the
-       same flag whichever theme you are in. */
-    --sev-critical-bg: 58 22 22;
-    --sev-critical-edge: 92 38 38;
-    --sev-critical-ink: 248 145 145;
+       orange is serious, amber is a warning — because that mapping is
+       learned. Informational goes neutral with the rest of the brand. */
+    --sev-critical-bg: 58 26 23;
+    --sev-critical-edge: 92 40 36;
+    --sev-critical-ink: 255 156 146;
     --sev-serious-bg: 55 30 20;
     --sev-serious-edge: 88 50 34;
     --sev-serious-ink: 246 168 140;
-    --sev-warning-bg: 51 40 12;
-    --sev-warning-edge: 84 65 20;
-    --sev-warning-ink: 240 197 90;
-    --sev-info-bg: 14 40 37;
-    --sev-info-edge: 30 74 67;
-    --sev-info-ink: 94 234 212;
-    --sev-good-ink: 110 219 110;
+    --sev-warning-bg: 54 38 15;
+    --sev-warning-edge: 90 66 30;
+    --sev-warning-ink: 245 185 97;
+    --sev-info-bg: 37 37 34;
+    --sev-info-edge: 60 60 59;
+    --sev-info-ink: 211 211 207;
+    --sev-good-ink: 127 212 155;
 
-    /* Chart emphasis pair — "this period" vs "last period".
-       A comparison chart is emphasis, not identity: one series is the point
-       and the other is context, so it is one hue plus a recessive grey rather
-       than two competing colours. Both steps move with the theme, because
-       brand-600 is a strong fill on white and a muddy one on a near-black
-       card. */
-    --chart-emphasis: 45 212 191;
-    --chart-muted: 58 61 66;
+    /* Near-white bars over charcoal context bars, as in the reference. */
+    --chart-emphasis: 233 233 231;
+    --chart-muted: 78 78 76;
 
-    /* The page's own plane, framed by a hairline (see .surface-sidebar). */
-    --sidebar-from: 11 11 13;
-    --sidebar-to: 11 11 13;
+    --sidebar-from: 27 27 26;
+    --sidebar-to: 27 27 26;
+    --sidebar-ink: 238 238 236;
+    --sidebar-muted: 190 190 184;
+    --sidebar-accent: 169 169 162;
+    --sidebar-fg: 238 238 236;
 
-    /* Same white-based rail text/wash as Classic — Dark's page goes to near-
-       black, but the rail was already the darkest surface in the app, so it
-       doesn't need its own inverted treatment the way Light's does. */
-    --sidebar-ink: 255 255 255;
-    --sidebar-muted: 160 164 170;
-    --sidebar-accent: 94 234 212;
-    --sidebar-fg: 255 255 255;
-
-    /* Pure black and much heavier: a tinted shadow at 6% is invisible on a
-       near-black page, so depth here comes from the shadow plus the border
-       on every card rather than from the shadow alone. */
+    /* Pure black and much heavier: a tinted shadow is invisible on a
+       near-black page, so depth comes from the shadow plus the hairline. */
     --shadow: 0 0 0;
-    --shadow-sm-a: 0.25;
-    --shadow-sm-b: 0.18;
-    --shadow-md-a: 0.32;
-    --shadow-lg-a: 0.5;
+    /* A white hairline and a faint lit edge: dark cards separate by light. */
+    --card-edge: 255 255 255;
+    --card-edge-a: 0.07;
+    --card-highlight-a: 0.05;
+    --card-depth: 2;
+    --shadow-sm-a: 0.3;
+    --shadow-sm-b: 0.2;
+    --shadow-md-a: 0.4;
+    --shadow-lg-a: 0.6;
+
+    --control: 233 233 231;
+    --control-strong: 200 200 199;
+    --on-control: 20 20 20;
+    /* ink-400 clears 3:1 on paper, paper-50 and paper-100. */
+    --control-edge: var(--ink-400);
+    --focus: 233 233 231;
   }
 
   /* Native widgets — date pickers, scrollbars, form controls — follow the
@@ -640,18 +700,33 @@
     @apply bg-paper-50 font-sans text-ink-900 antialiased;
   }
 
+  /* Urbanist reads thin at 400, so Light and Dark set body copy at 500 and
+     pull headings tighter, as the reference does. */
+  [data-theme="light"] body,
+  [data-theme="dark"] body {
+    font-weight: 500;
+  }
+  :is([data-theme="light"], [data-theme="dark"]) :is(h1, h2, h3, h4) {
+    letter-spacing: -0.022em;
+  }
+
+  /* Theme switch: ThemeContext grows the new theme as a circle from the
+     press, so the browser's default crossfade is switched off. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
   h1,
   h2,
   h3,
   h4 {
-    /* Sora runs wide by default; the negative tracking is what makes it read
-       as a designed heading rather than as stretched UI text. Matches the
-       mockup's `letter-spacing:-.01em` on its display face. */
     @apply font-display tracking-[-0.01em];
   }
 
-  /* Sora is for titles 16px and up (DESIGN.md). A heading sized as a label or
-     eyebrow is a heading for structure only, so it reads in Inter. */
+  /* A heading sized as a label or eyebrow is a heading for structure only,
+     so it drops the display tracking. */
   :is(h1, h2, h3, h4):is(
       .eyebrow,
       .text-xs,
@@ -679,7 +754,7 @@
        dark theme and on the dark sidebar. Transparent lets the actual parent
        background show through the gap, which is what the offset is for — and
        it is correct in all three themes without knowing which one is on. */
-    @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-transparent;
+    @apply outline-none ring-[length:var(--focus-ring)] ring-focus ring-offset-2 ring-offset-transparent;
   }
 
   /* Script-only focus targets (headings and <main> after a route or step
@@ -705,10 +780,11 @@
 
   /* The active field in a dense form should be obvious from its border too,
      not only from the ring. */
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible {
-    @apply border-brand-500;
+  /* An invalid field keeps its danger border while focused; the ring still shows focus. */
+  input:focus-visible:not([aria-invalid="true"]),
+  select:focus-visible:not([aria-invalid="true"]),
+  textarea:focus-visible:not([aria-invalid="true"]) {
+    @apply border-focus;
   }
 
   /* Chrome/Safari autofill paints its own yellow fill behind the text and
@@ -729,9 +805,50 @@
 
 @layer components {
   /* ---------------------------------------------------------------
+     Key summary panels (dashboard greeting, Settings guidance header).
+     Light gets a faint warm-grey wash (the reference has no colour wash);
+     Classic keeps its own surfaces; Dark stays a plain card.
+     --------------------------------------------------------------- */
+  [data-theme="light"] .summary-wash,
+  [data-theme="light"] .summary-head {
+    background-image: linear-gradient(135deg, #ecece8, #f2f2f0 55%, #fbfbfa);
+  }
+
+  .summary-head {
+    @apply bg-brand-900;
+  }
+  .summary-head-title {
+    @apply text-white;
+  }
+  .summary-head-muted {
+    @apply text-brand-100;
+  }
+  [data-theme="light"] .summary-head-title {
+    color: #141514;
+  }
+  [data-theme="light"] .summary-head-muted {
+    color: #4a504a;
+  }
+  [data-theme="light"] .summary-head-icon {
+    color: #33332e;
+  }
+  [data-theme="dark"] .summary-head {
+    @apply bg-paper;
+  }
+  [data-theme="dark"] .summary-head-title {
+    @apply text-ink-900;
+  }
+  [data-theme="dark"] .summary-head-muted {
+    @apply text-ink-600;
+  }
+  [data-theme="dark"] .summary-head-icon {
+    @apply text-tone-brand;
+  }
+
+  /* ---------------------------------------------------------------
      Currency figures — approachable, tabular UI numerals.
      ---------------------------------------------------------------
-     Every peso amount in the app uses this. Inter keeps amounts visually
+     Every peso amount in the app uses this. Nunito keeps amounts visually
      consistent with the surrounding interface copy, while `tabular-nums`
      still aligns digits in tables and comparisons. Applied through the
      <Money> component, never by hand. */
@@ -843,6 +960,43 @@
     border-right: 1px solid rgb(var(--paper-200));
   }
 
+  /* Light and Dark: the active nav item is a solid control-colour pill that
+     stretches between items (SlidingIndicator in AppShell). Classic keeps
+     its wash, so the pill stays invisible there. */
+  .sidebar-pill {
+    visibility: hidden;
+  }
+  [data-theme="light"] .sidebar-pill,
+  [data-theme="dark"] .sidebar-pill {
+    visibility: visible;
+    background-color: rgb(var(--control));
+  }
+  [data-theme="light"] .surface-sidebar nav [aria-current="page"],
+  [data-theme="dark"] .surface-sidebar nav [aria-current="page"] {
+    background-color: transparent;
+    color: rgb(var(--on-control));
+    transition: color 200ms 100ms;
+  }
+  /* The collapsed rail's flyout sits on a paper card, not on the pill. */
+  [data-theme="light"] .surface-sidebar nav [aria-label] [aria-current="page"],
+  [data-theme="dark"] .surface-sidebar nav [aria-label] [aria-current="page"] {
+    background-color: rgb(var(--tint-brand));
+    color: rgb(var(--tone-brand));
+  }
+
+  /* Segmented controls: Light and Dark take the reference's solid thumb with
+     control-ink labels; Classic keeps its white thumb. */
+  [data-theme="light"] .seg-thumb,
+  [data-theme="dark"] .seg-thumb {
+    background-color: rgb(var(--control));
+    box-shadow: none;
+  }
+  :is([data-theme="light"], [data-theme="dark"]) .seg-thumb ~ :is([aria-pressed="true"], [aria-checked="true"], [data-active="true"]),
+  :is([data-theme="light"], [data-theme="dark"]) .seg-thumb ~ :is([aria-pressed="true"], [aria-checked="true"], [data-active="true"]) svg {
+    color: rgb(var(--on-control));
+    transition: color 200ms 50ms;
+  }
+
   /* Headline-figure tiles: the KPI rows on the dashboard and the insight
      pages. One calm surface for all of them, so a row of four reads as one
      set of numbers rather than four differently coloured cards. Tone lives
@@ -852,8 +1006,38 @@
      way (behind target, spending up, net negative) gets a short bar in the
      danger tone across its top edge. Because it is the only colour a tile
      surface can carry, it is noticed without the rest of the row shouting. */
+  /* ---------------------------------------------------------------
+     The card surface — every card in the app (Card, stat tiles, and the
+     hand-built ones). Mobile's recipe (theme/card.ts), so the two apps
+     match: a soft hairline instead of a grey border, a lit inner top edge,
+     and three shadow layers (contact, mid, ambient) instead of one, which
+     is what reads as a raised surface rather than a box with a drop shadow.
+     A card that is itself a link or button lifts a little on hover.
+     --------------------------------------------------------------- */
+  .card {
+    border: 1px solid rgb(var(--card-edge) / var(--card-edge-a));
+    box-shadow:
+      0 1px 2px rgb(var(--shadow) / calc(0.04 * var(--card-depth))),
+      0 4px 12px -2px rgb(var(--shadow) / calc(0.04 * var(--card-depth))),
+      0 18px 40px -12px rgb(var(--shadow) / calc(0.08 * var(--card-depth))),
+      inset 0 1px 0 rgb(255 255 255 / var(--card-highlight-a));
+  }
+  :is(a, button).card {
+    transition:
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :is(a, button).card:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 2px 4px rgb(var(--shadow) / calc(0.05 * var(--card-depth))),
+      0 8px 20px -4px rgb(var(--shadow) / calc(0.07 * var(--card-depth))),
+      0 24px 48px -14px rgb(var(--shadow) / calc(0.12 * var(--card-depth))),
+      inset 0 1px 0 rgb(255 255 255 / var(--card-highlight-a));
+  }
+
   .stat-tile {
-    @apply relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-paper-200 bg-paper p-4 shadow-sm sm:p-5 xl:p-6;
+    @apply card relative flex min-w-0 flex-col overflow-hidden rounded-2xl bg-paper p-4 sm:p-5 xl:p-6;
   }
 
   .stat-tile[data-alert="true"]::before {
@@ -886,6 +1070,25 @@
   [data-theme="light"] .app-canvas,
   [data-theme="dark"] .app-canvas {
     background-color: rgb(var(--paper-50));
+  }
+
+  /* Settings -> Appearance -> Glow: a wash of the control colour pooled at the
+     top of the page. --glow is 0 unless the owner raises it. */
+  [data-theme="light"] .app-canvas,
+  [data-theme="dark"] .app-canvas {
+    background-image: radial-gradient(
+      ellipse 90% 55% at 50% -10%,
+      rgb(var(--chart-emphasis) / calc(var(--glow) * 0.28)),
+      transparent 70%
+    );
+  }
+
+  /* Settings -> Appearance -> Style: Glass turns cards into frosted panes over
+     the page (and over the glow, which is what makes it read as glass). */
+  [data-style="glass"] :is(.bg-paper, .stat-tile) {
+    background-color: rgb(var(--paper) / 0.62);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    backdrop-filter: blur(18px) saturate(1.3);
   }
 
   /* ---------------------------------------------------------------
@@ -1099,6 +1302,11 @@
     @apply text-brand-300;
   }
 
+  /* brand-600 is 4.42:1 on Light's paper-50; brand-700 is 6.3:1. */
+  [data-theme="light"] .eyebrow {
+    @apply text-brand-700;
+  }
+
   /* ---------------------------------------------------------------
      The shell measure.
      ---------------------------------------------------------------
@@ -1293,6 +1501,17 @@
    confirmation pop, no meter fill, no skeleton shimmer. Everything stays
    fully functional and fully legible — only the movement goes. Kept as one
    global rule so any animation added later is covered by default. */
+/* Settings -> Appearance -> Motion: Calm is the same switch, chosen in-app. */
+[data-motion="calm"] *,
+[data-motion="calm"] *::before,
+[data-motion="calm"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

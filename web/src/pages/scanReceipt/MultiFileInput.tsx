@@ -53,7 +53,7 @@ export function MultiFileInput({
       disabled={disabled}
       aria-invalid={selectionError ? true : undefined}
       aria-describedby={selectionError ? `${id}-selection-error` : undefined}
-      className="min-w-0 rounded-xl has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-600"
+      className="min-w-0 rounded-xl has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
     >
       <label
         htmlFor={id}
@@ -75,7 +75,7 @@ export function MultiFileInput({
         } ${disabled ? "opacity-60" : ""} ${
           dragging
             ? "border-edge-brand bg-tint-brand text-tone-brand"
-            : "border-ink-200 bg-paper-100 text-ink-600 hover:border-edge-brand hover:bg-tint-brand"
+            : "border-control-edge bg-paper-100 text-ink-600 hover:border-edge-brand hover:bg-tint-brand"
         }`}
       >
         <span
@@ -98,7 +98,7 @@ export function MultiFileInput({
           )}
         </span>
         <span className={`text-sm text-ink-500 [@media(pointer:coarse)]:hidden ${files.length > 0 ? "hidden" : ""}`}>or</span>
-        <span className={`inline-flex min-h-tap items-center rounded-lg bg-accent-400 px-4 py-2.5 text-sm font-semibold text-accent-950 shadow-sm ${
+        <span className={`inline-flex min-h-tap items-center rounded-xl bg-control px-4 py-2.5 text-sm font-semibold text-on-control shadow-sm ${
           files.length > 0 ? "sm:ml-auto" : ""
         }`}>
           {files.length > 0 ? "Choose more photos" : "Choose photos"}

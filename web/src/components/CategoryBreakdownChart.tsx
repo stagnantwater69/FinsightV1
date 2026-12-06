@@ -117,7 +117,7 @@ export function CategoryBreakdownChart({
               contentStyle={{
                 fontSize: 12,
                 borderRadius: 8,
-                fontFamily: "IBM Plex Mono, monospace",
+                fontFamily: "Nunito, system-ui, sans-serif",
                 background: "rgb(var(--paper))",
                 border: "1px solid rgb(var(--paper-200))",
                 color: "rgb(var(--ink-900))",
@@ -137,7 +137,7 @@ export function CategoryBreakdownChart({
                       position: "right",
                       fontSize: 11,
                       fill: "currentColor",
-                      fontFamily: "IBM Plex Mono, monospace",
+                      fontFamily: "Nunito, system-ui, sans-serif",
                       formatter: (v: unknown) => formatMoney(Number(v)),
                     }
               }

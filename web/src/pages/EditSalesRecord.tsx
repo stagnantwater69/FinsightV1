@@ -12,6 +12,7 @@ import { TransactionDateField, useTransactionDate } from "../components/Transact
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../components/AvailableFundsBaselineChoice";
+import { firstInvalidField, validateRecordFields } from "../lib/recordFormValidation";
 
 export function EditSalesRecord() {
   const { selected } = useBusinessProfiles();
@@ -25,10 +26,12 @@ export function EditSalesRecord() {
   const setLoadedDate = dateField.setDate;
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState<number | "">("");
+  const [amountText, setAmountText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
 
   /*
     The read, with both endings handled — see the matching note on EditExpense.
@@ -46,7 +49,7 @@ export function EditSalesRecord() {
         setRecord(data);
         setLoadedDate(data.date.slice(0, 10));
         setDescription(data.description);
-        setAmount(data.amount);
+        setAmount(data.amount); setAmountText("");
         setBaselineFromRecord(
           data.includedInAvailableFundsBaseline ?? null,
           data.availableFundsDeltaBaselineAt,
@@ -60,10 +63,18 @@ export function EditSalesRecord() {
     };
   }, [id, attempt, setLoadedDate, setBaselineFromRecord]);
 
+  const errors = validateRecordFields("sales", { amount, amountText, description, date: dateField.date });
+  const shownErrors = showErrors ? errors : {};
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const first = firstInvalidField({ ...errors, date: errors.date ?? dateField.error ?? undefined });
+    if (first) {
+      setShowErrors(true);
+      document.getElementById(first === "date" ? dateField.id : first)?.focus();
+      return;
+    }
     if (!dateField.check() || !baselineChoice.check()) return;
-    if (amount === "") return;
     setError(null);
     setSubmitting(true);
     try {
@@ -109,22 +120,23 @@ export function EditSalesRecord() {
 
   return (
     <FormPage eyebrow="Records" title="Edit sale">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <TransactionDateField field={dateField} />
-        <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} />
-        <Field label="Description" htmlFor="description" required>
-          <TextInput required value={description} onChange={(e) => setDescription(e.target.value)}
-            maxLength={FIELD_LIMITS.recordDescription}
-          />
-        </Field>
-        <Field label="Amount" htmlFor="amount" required>
+      {/* noValidate: errors show under each field instead of the browser's tooltip. */}
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <Field label="Amount" htmlFor="amount" required error={shownErrors.amount}>
           <MoneyInput
             min={0.01}
             required
             value={amount}
-            onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
+            onChange={(e) => { setAmountText(e.target.value); setAmount(e.target.value === "" ? "" : Number(e.target.value)); }}
           />
         </Field>
+        <Field label="Description" htmlFor="description" required error={shownErrors.description}>
+          <TextInput required value={description} onChange={(e) => setDescription(e.target.value)}
+            maxLength={FIELD_LIMITS.recordDescription}
+          />
+        </Field>
+        <TransactionDateField field={dateField} error={shownErrors.date} />
+        <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} />
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" fullWidth disabled={submitting || dateField.invalid}>
           {submitting ? "Saving…" : "Save changes"}

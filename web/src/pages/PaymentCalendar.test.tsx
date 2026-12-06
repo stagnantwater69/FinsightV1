@@ -186,7 +186,10 @@ describe("Payment calendar", () => {
     expect(await screen.findByText("November 2026")).toBeInTheDocument();
     await waitFor(() => expect(day("2026-11-10")).toHaveAccessibleName("2026-11-10, 1 payment"));
     expect(day("2026-11-12")).toHaveAccessibleName("2026-11-12, 1 payment");
-    await waitFor(() => expect(day("2026-11-01")).toHaveAccessibleName("2026-11-01, closed, nothing due"));
+    await waitFor(() => expect(day("2026-11-01")).toHaveAccessibleName(
+      // Nov 1 is All Saints' Day, which the calendar names before anything else.
+      "2026-11-01, All Saints' Day (special non-working day), closed, nothing due",
+    ));
   });
 
   it("shows a day's details, and lets the owner check a suggestion right there", async () => {
@@ -227,7 +230,7 @@ describe("Payment calendar", () => {
     expect(within(dialog).queryByLabelText("Every")).not.toBeInTheDocument();
     await user.clear(label);
     await user.type(label, "Stall rent (new)");
-    await user.click(within(dialog).getByRole("button", { name: "Monthly" }));
+    await user.click(within(dialog).getByRole("button", { name: "Every 30 days" }));
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(patches[0]?.url).toBe("/insights/recurring-schedules/1"));
@@ -248,7 +251,7 @@ describe("Payment calendar", () => {
     // Custom reveals a day count; a preset hides it again.
     await user.click(within(dialog).getByRole("button", { name: "Custom" }));
     expect(within(dialog).getByLabelText("Every")).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Quarterly" }));
+    await user.click(within(dialog).getByRole("button", { name: "Every 90 days" }));
     expect(within(dialog).queryByLabelText("Every")).not.toBeInTheDocument();
   });
 

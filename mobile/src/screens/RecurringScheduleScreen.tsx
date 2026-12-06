@@ -3,6 +3,8 @@ import { ActivityIndicator, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Button, Callout, Card, CategorySelect, Checkbox, ConfirmSheet, ErrorNote, Field, Screen, T } from "../components/ui";
 import { DateField } from "../components/DateField";
+import { ConnectionNotice } from "../components/ConnectionNotice";
+import { describeLoadFailure, toLoadFailure, type LoadFailure } from "../lib/connectionState";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { api, errorMessage } from "../lib/api";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
@@ -70,6 +72,9 @@ export function RecurringScheduleScreen({ navigation, route }: InsightsScreenPro
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // A request that failed, as opposed to a row that is not there; only this one can be retried.
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
   // What the form held when it opened: the clearDraft defaults, or the row once loaded for editing.
   const [baseline, setBaseline] = useState<string | null>(editing ? null : NEW_SCHEDULE_SNAPSHOT);
   const snapshot = JSON.stringify([label, vendor, categoryId, intervalDays, expectedAmount, nextDueDate, isActive]);
@@ -125,6 +130,7 @@ export function RecurringScheduleScreen({ navigation, route }: InsightsScreenPro
         setLoading(true);
         setLoadedBusinessProfileId(null);
         setError(null);
+        setLoadFailure(null);
         setBusy(false);
         setConfirmDelete(false);
         try {
@@ -154,7 +160,7 @@ export function RecurringScheduleScreen({ navigation, route }: InsightsScreenPro
           setBaseline(JSON.stringify([row.label, row.vendor ?? "", row.categoryId, String(row.intervalDays), String(row.expectedAmount), dueDateISO(row.nextDueDate), row.isActive]));
           setLoadedBusinessProfileId(row.businessProfileId);
         } catch (err) {
-          if (!cancelled) setError(errorMessage(err));
+          if (!cancelled) setLoadFailure(toLoadFailure(err));
         } finally {
           if (!cancelled) setLoading(false);
         }
@@ -162,7 +168,9 @@ export function RecurringScheduleScreen({ navigation, route }: InsightsScreenPro
       return () => {
         cancelled = true;
       };
-    }, [clearDraft, editing, scheduleId, selectedBusinessProfileId]),
+      // reloadCount is the "Try again" trigger: bumping it re-runs this load.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [clearDraft, editing, scheduleId, selectedBusinessProfileId, reloadCount]),
   );
 
   if (!selected) return null;
@@ -280,8 +288,14 @@ export function RecurringScheduleScreen({ navigation, route }: InsightsScreenPro
   return (
     <Screen>
       <FormScreen>
-          {loading || (!formBelongsToSelectedBusiness && !error) ? (
+          {loading || (!formBelongsToSelectedBusiness && !error && !loadFailure) ? (
             <ActivityIndicator color={brand[600]} style={{ marginTop: space.xl }} />
+          ) : loadFailure && !formBelongsToSelectedBusiness ? (
+            <ConnectionNotice
+              notice={describeLoadFailure(loadFailure, { hasData: false, subject: "this payment's details" })}
+              onRetry={() => setReloadCount((count) => count + 1)}
+              busy={loading}
+            />
           ) : !formBelongsToSelectedBusiness ? (
             <Card>
               <T variant="title" style={{ marginBottom: space.sm }}>Repeating payment unavailable</T>

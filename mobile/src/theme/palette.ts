@@ -287,18 +287,19 @@ const LIGHT_PAPER: PaperRamp = {
   200: "#e2e5df",
 };
 
+// Emerald/teal brand: text, icons, headings, washes and chrome. Button fills stay lime (LIGHT_ACCENT).
 const LIGHT_BRAND: BrandRamp = {
-  50: "#f3fae6",
-  100: "#e3f4c6",
-  200: "#cdeb98",
-  300: "#b4e46f",
-  400: "#9be15a", // the lime fill: buttons, the + button, selected marks
-  500: "#7cc23e",
-  600: "#5a9a1f",
-  700: "#3f7a0e", // brand text on white, 5.3:1
-  800: "#2f5e08",
-  900: "#234707",
-  950: "#142a04",
+  50: "#effcf9",
+  100: "#c8f7ec",
+  200: "#92eeda",
+  300: "#5adcc4",
+  400: "#2ec2ac",
+  500: "#149e8d",
+  600: "#0d7f72",
+  700: "#0e655c", // brand text on white, 6.9:1
+  800: "#0f504b",
+  900: "#0f423f",
+  950: "#052624",
 };
 
 const LIGHT_ACCENT: AccentRamp = {
@@ -361,17 +362,17 @@ const DARK_PAPER: PaperRamp = {
  * handles, the tour spotlight all use it against black today.
  */
 const DARK_BRAND: BrandRamp = {
-  50: "#1c2a10", // wash
-  100: "#2c4018", // wash edge
-  200: "#3d5a1f", // stronger edge / inactive track
-  300: "#5f8a2c",
-  400: "#9be15a",
-  500: "#9be15a", // progress fills, gradients
-  600: "#b4e46f", // interactive text/icons/focus
-  700: "#c3f27a", // brand text on #1a1b1a
-  800: "#d6f98a",
-  900: "#eafbc9", // headings with a lime cast
-  950: "#f6fde8",
+  50: "#0f2f2b", // wash
+  100: "#1b4a44", // wash edge
+  200: "#22625a", // stronger edge / inactive track
+  300: "#2a7a70",
+  400: "#2ec2ac",
+  500: "#2ec2ac", // progress fills, gradients
+  600: "#2ec2ac", // interactive text/icons/focus
+  700: "#5adcc4", // brand text on the dark card
+  800: "#92eeda",
+  900: "#d7f5ee", // headings with a teal cast
+  950: "#effcf9",
 };
 
 const DARK_ACCENT: AccentRamp = {
@@ -523,9 +524,9 @@ export const lightPalette: Palette = {
   brandBorder: LIGHT_BRAND[100],
   brandText: LIGHT_BRAND[700],
   brandHeading: LIGHT_BRAND[900],
-  // Lime carries dark ink, never white: #141514 on #9be15a is 11.6:1.
-  brandFill: LIGHT_BRAND[400],
-  brandFillPressed: LIGHT_BRAND[500],
+  // Button fills stay lime and carry dark ink, never white: #141514 on #9be15a is 11.6:1.
+  brandFill: LIGHT_ACCENT[400],
+  brandFillPressed: LIGHT_ACCENT[500],
   onBrandFill: "#141514",
   brandSolid: LIGHT_BRAND[800],
   brandSolidPressed: LIGHT_BRAND[900],
@@ -604,12 +605,11 @@ export const darkPalette: Palette = {
 
   brandSurface: DARK_BRAND[50],
   brandBorder: DARK_BRAND[100],
-  // One step down from 700 so lime figures read clearly without glowing.
-  brandText: "#a6e36b",
+  brandText: DARK_BRAND[700],
   brandHeading: DARK_BRAND[900],
   // Fixed lime with dark ink in both themes; white on lime fails contrast.
-  brandFill: LIGHT_BRAND[400],
-  brandFillPressed: LIGHT_BRAND[500],
+  brandFill: LIGHT_ACCENT[400],
+  brandFillPressed: LIGHT_ACCENT[500],
   onBrandFill: "#141514",
   brandSolid: LIGHT_BRAND[800],
   brandSolidPressed: LIGHT_BRAND[900],

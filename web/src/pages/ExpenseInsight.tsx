@@ -1341,7 +1341,7 @@ function ExpenseInsightPage() {
             className="scroll-mt-6 space-y-5"
           >
             {!showFlaggedPanel && !showUnusualPanel && !showFindingsPanel ? (
-              <div className="flex items-center gap-3 rounded-2xl border border-paper-200 bg-paper px-5 py-4 shadow-sm">
+              <div className="flex items-center gap-3 card rounded-2xl bg-paper px-5 py-4">
                 <IconTile icon={ShieldCheck} />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-ink-900">All clear</p>

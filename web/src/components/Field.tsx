@@ -65,10 +65,10 @@ const FieldContext = createContext<FieldContextValue | null>(null);
  * the one place ink-400 is allowed to sit below 4.5:1.
  */
 const CONTROL_BASE =
-  "min-h-tap min-w-0 w-full rounded-lg border border-ink-200 bg-paper px-3 text-base text-ink-900 placeholder:text-ink-400 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm";
+  "min-h-tap min-w-0 w-full rounded-xl border border-control-edge bg-paper px-3 text-base text-ink-900 placeholder:text-ink-400 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm";
 
 /** A field in an error state states it with a border too, not colour alone. */
-const CONTROL_INVALID = "border-edge-danger";
+const CONTROL_INVALID = "border-tone-danger";
 
 /**
  * Resolves a control's id and ARIA wiring, preferring an explicit prop over the
@@ -287,7 +287,7 @@ export function PasswordInput({
            */
           aria-label={revealed ? "Hide password" : "Show password"}
           aria-pressed={revealed}
-          className="tap-inline absolute right-1 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-md p-2 text-ink-500 hover:text-ink-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+          className="tap-inline absolute right-1 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-md p-2 text-ink-500 hover:text-ink-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
           {revealed ? <IconEyeOff className="h-5 w-5" /> : <IconEye className="h-5 w-5" />}
         </button>
@@ -322,7 +322,7 @@ export function Checkbox({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-4 w-4 shrink-0 rounded border-ink-300 text-brand-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+        className="mt-0.5 h-4 w-4 shrink-0 rounded border-control-edge text-brand-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       />
       <span className="text-sm text-ink-700">
         {label}
@@ -547,7 +547,7 @@ export function FileInput({
           }
           take(e.dataTransfer.files?.[0] ?? null);
         }}
-        className={`cursor-pointer rounded-xl border border-dashed text-center text-sm transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-transparent ${
+        className={`cursor-pointer rounded-xl border border-dashed text-center text-sm transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-focus peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-transparent ${
           presentation === "hero"
             ? "flex min-h-[11rem] flex-col items-center justify-center gap-2 px-5 py-4 sm:min-h-[12rem] sm:py-5"
             : "flex min-h-tap flex-wrap items-center justify-center gap-2 px-4 py-5"
@@ -556,7 +556,7 @@ export function FileInput({
             ? "cursor-not-allowed border-ink-200 bg-paper-100 opacity-60"
             : dragging
               ? "border-edge-brand bg-tint-brand text-tone-brand"
-              : "border-ink-200 bg-paper-100 text-ink-600 hover:border-edge-brand hover:bg-tint-brand"
+              : "border-control-edge bg-paper-100 text-ink-600 hover:border-edge-brand hover:bg-tint-brand"
         }`}
       >
         {presentation === "hero" ? (
@@ -568,7 +568,7 @@ export function FileInput({
               {file ? "Drop a replacement CSV file here" : "Drag and drop your CSV file here"}
             </span>
             <span className="text-xs text-ink-600">or</span>
-            <span className="inline-flex min-h-tap items-center justify-center rounded-lg bg-accent-400 px-5 py-2.5 font-semibold text-accent-950 shadow-sm">
+            <span className="inline-flex min-h-tap items-center justify-center rounded-xl bg-control px-5 py-2.5 font-semibold text-on-control shadow-sm">
               {chooseLabel}
             </span>
           </>

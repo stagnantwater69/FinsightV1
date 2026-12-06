@@ -223,7 +223,7 @@ describe("the ‹ n / N › switcher", () => {
 });
 
 describe("a new answer's reveal", () => {
-  // Long enough (80+ words) that the reveal takes its full 1.5s, so the mid-reveal checks are not racing it.
+  // Looks good (80+ words) that the reveal takes its full 1.5s, so the mid-reveal checks are not racing it.
   const LONG = `Sales rose **twelve percent** this week.\n- Weekday lunch did most of it\n- Weekends were flat\n\n${"Steady ".repeat(80).trim()} end.`;
   const isBold = (_: string, el: Element | null) => el?.tagName === "STRONG" && el.textContent === "twelve percent";
   function answerSend() {

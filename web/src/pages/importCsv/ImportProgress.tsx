@@ -22,7 +22,7 @@ export function ImportProgress({
 
   if (!progress) {
     return (
-      <div aria-busy="true" className="space-y-3 rounded-2xl border border-paper-200 bg-paper p-5 shadow-sm">
+      <div aria-busy="true" className="space-y-3 card rounded-2xl bg-paper p-5">
         <p aria-live="polite" className="text-sm font-medium text-ink-700">
           Importing your records…
         </p>
@@ -36,7 +36,7 @@ export function ImportProgress({
   }
 
   return (
-    <div className="space-y-3 rounded-2xl border border-paper-200 bg-paper p-5 shadow-sm">
+    <div className="space-y-3 card rounded-2xl bg-paper p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p aria-live="polite" className="text-sm font-medium text-ink-700">
           Importing your records…

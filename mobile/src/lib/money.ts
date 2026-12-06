@@ -45,11 +45,19 @@ export function parseAmountInput(raw: string): number | null {
   return AMOUNT_SHAPE.test(cleaned) ? Number(cleaned.replace(/,/g, "")) : null;
 }
 
+/** Mirrors MAX_MONEY_AMOUNT in backend/src/lib/money.ts (a Decimal(12,2) column); keep the two in step. */
+export const MAX_AMOUNT = 9_999_999_999.99;
+
 /** The message a manual amount box shows before saving, or null when the amount is usable (above zero). */
 export function amountInputError(raw: string): string | null {
   const value = parseAmountInput(raw);
   if (value === null && raw.trim() !== "") return "Enter the amount in numbers, like 1250.50.";
-  return value === null || value <= 0 ? "Enter an amount greater than zero." : null;
+  if (value === null || !Number.isFinite(value) || value <= 0) return "Enter an amount greater than zero.";
+  // Counted on the typed text so "1.10" passes and "1.000" does not; Number() would drop the zeros.
+  const decimals = raw.trim().replace(/,/g, "").split(".")[1] ?? "";
+  if (decimals.length > 2) return "Use up to 2 decimal places, like 1250.50.";
+  if (value > MAX_AMOUNT) return "Enter an amount of 9,999,999,999.99 or less.";
+  return null;
 }
 
 /** A short figure for tight spots (calendar cells, slider ends): 4.1k, 1.2M. The full amount is always shown nearby. */

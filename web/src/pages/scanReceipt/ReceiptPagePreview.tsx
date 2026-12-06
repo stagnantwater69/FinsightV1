@@ -480,7 +480,7 @@ export function ReceiptPagePreview({
             role="region"
             tabIndex={0}
             aria-label={`Scrollable ${variantLabel.toLowerCase()}, receipt ${pageLabel.toLowerCase()}`}
-            className="scroll-slim max-h-[70dvh] min-h-52 w-full touch-auto overflow-auto rounded-xl border border-paper-200 bg-paper-100 p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            className="scroll-slim max-h-[70dvh] min-h-52 w-full touch-auto overflow-auto rounded-xl border border-paper-200 bg-paper-100 p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             <ReceiptImageCanvas
               url={selectedUrl}
@@ -591,7 +591,7 @@ export function ReceiptPagePreview({
             role="region"
             tabIndex={0}
             aria-label={`Scrollable enlarged ${variantLabel.toLowerCase()}, receipt ${pageLabel.toLowerCase()}`}
-            className="scroll-slim max-h-[calc(92dvh-5.5rem)] min-h-52 touch-auto overflow-auto rounded-xl bg-paper-100 p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            className="scroll-slim max-h-[calc(92dvh-5.5rem)] min-h-52 touch-auto overflow-auto rounded-xl bg-paper-100 p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             <ReceiptImageCanvas
               url={selectedUrl}

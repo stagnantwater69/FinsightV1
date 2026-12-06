@@ -131,7 +131,7 @@ export function PeriodFilter({
       >
         <SlidingIndicator
           activeKey={`${visibleSelection.kind}:${activeMonth ?? ""}`}
-          className="rounded-lg bg-paper shadow-sm"
+          className="seg-thumb rounded-lg bg-paper shadow-sm"
         />
         <Segment
           active={visibleSelection.kind === "week"}
@@ -218,7 +218,7 @@ export function PeriodFilter({
                       tabIndex={-1}
                       data-position={yearIndex * 12 + column}
                       onClick={() => choose(month)}
-                      className={`flex min-h-tap items-center justify-center rounded-lg text-[13px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                      className={`flex min-h-tap items-center justify-center rounded-lg text-[13px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-focus ${
                         selected
                           ? "bg-brand-600 text-white shadow-sm"
                           : "text-ink-800 hover:bg-tint-brand hover:text-tone-brand focus-visible:bg-tint-brand"

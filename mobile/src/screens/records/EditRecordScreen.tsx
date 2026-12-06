@@ -6,9 +6,9 @@ import { FormScreen } from "../../components/FormScreen";
 import { useImportOperation } from "../../lib/useImportOperation";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
 import { useTheme } from "../../context/ThemeContext";
-import { api } from "../../lib/api";
+import { api, getFieldErrors } from "../../lib/api";
 import { describeActionFailure, saveFailureMessage, toLoadFailure } from "../../lib/connectionState";
-import { DateField } from "../../components/DateField";
+import { DateField, formatDateLabel } from "../../components/DateField";
 import { businessToday } from "../../lib/businessDate";
 import * as haptics from "../../lib/haptics";
 import { RecordOriginPanel, type RecordOrigin } from "../../components/RecordOrigin";
@@ -26,6 +26,8 @@ import { setFlash } from "../../lib/flash";
 import { badges, CategoryPicker } from "./shared";
 import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../../components/AvailableFundsBaselineChoice";
 import type { RecordsScreenProps } from "../../navigation/types";
+
+type FieldErrors = { amount?: string; description?: string; category?: string };
 
 export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"EditRecord">) {
   const { selected, categories, refreshCategories } = useBusinessProfiles();
@@ -48,22 +50,34 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
   const [vendor, setVendor] = useState(record.vendor ?? "");
   const [amount, setAmount] = useState(String(record.amount));
   const [error, setError] = useState<string | null>(null);
+  // Validation messages, each shown on its own field; `error` is for request problems.
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const clearFieldError = (key: keyof FieldErrors) => setFieldErrors((current) => (current[key] ? { ...current, [key]: undefined } : current));
   const [busy, setBusy] = useState(false);
   const operation = useImportOperation(selected?.id);
   useFocusEffect(useCallback(() => () => { operation.cancel(); setBusy(false); }, [operation]));
-  const edited = categoryId !== (record.categoryId ?? null) || date !== record.date.slice(0, 10) || description !== record.description || vendor !== (record.vendor ?? "") || amount !== String(record.amount);
-  const leaving = useDiscardGuard(navigation, false, !busy && edited);
+  // False once the business no longer matches, so the reset below cannot raise a discard prompt.
+  const edited = recordIsInSelectedBusiness && (categoryId !== (record.categoryId ?? null) || date !== record.date.slice(0, 10) || description !== record.description || vendor !== (record.vendor ?? "") || amount !== String(record.amount));
+  // Leaving mid-save would cancel the PATCH through the focus cleanup above and leave its outcome unknown.
+  const leaving = useDiscardGuard(navigation, busy, !busy && edited);
+  useEffect(() => {
+    navigation.setOptions?.({ title: isExpense ? "Edit expense" : "Edit sale" });
+  }, [isExpense, navigation]);
   /*
-   * Vendor only exists on an expense — a sales record has no such field
-   * server-side, so it is not rendered at all. The chain therefore has to be
-   * decided at hand-off time rather than written down once: on an expense
-   * Description goes to Vendor, on a sales record it goes straight to Amount.
-   * A chain hard-wired to `vendorRef` would simply dead-end on half the
-   * records this screen opens, with the return key doing nothing.
+   * Same order as Add: Amount, Description, then Vendor on an expense. Vendor
+   * only exists on an expense (a sales record has no such field server-side),
+   * so on a sales record Description is the last text field and sends the form.
    */
-  const vendorRef = useRef<TextInputInstance>(null);
   const amountRef = useRef<TextInputInstance>(null);
-  const afterDescription = () => (isExpense ? vendorRef : amountRef).current?.focus();
+  const descriptionRef = useRef<TextInputInstance>(null);
+  const vendorRef = useRef<TextInputInstance>(null);
+  // A rejected field is focused once the inputs are editable again.
+  const [focusRequest, setFocusRequest] = useState<"amount" | "description" | null>(null);
+  useEffect(() => {
+    if (!focusRequest || busy) return;
+    (focusRequest === "amount" ? amountRef : descriptionRef).current?.focus();
+    setFocusRequest(null);
+  }, [focusRequest, busy]);
 
   /**
    * Where this record came from.
@@ -93,6 +107,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
     setOrigin(null);
     setLoadingOrigin(false);
     setError(null);
+    setFieldErrors({});
     setBusy(false);
   }, [recordIsInSelectedBusiness]);
 
@@ -159,10 +174,18 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
   async function save() {
     if (!recordCanBeMutated()) return;
     const value = parseAmountInput(amount) ?? 0;
-    if (!description.trim()) return setError("Give this record a description.");
-    const amountProblem = amountInputError(amount);
-    if (amountProblem) return setError(amountProblem);
-    if (isExpense && !categoryId) return setError("Choose a category first.");
+    const problems: FieldErrors = {
+      amount: amountInputError(amount) ?? undefined,
+      description: description.trim() ? undefined : "Give this record a description.",
+      category: isExpense && !categoryId ? "Choose a category." : undefined,
+    };
+    setFieldErrors(problems);
+    if (problems.amount || problems.description || problems.category) {
+      // Top to bottom, so the owner lands on the first thing to fix.
+      if (problems.amount) amountRef.current?.focus();
+      else if (problems.description) descriptionRef.current?.focus();
+      return;
+    }
     if (!baselineChoice.check()) return;
     const task = operation.begin();
     if (!task) return;
@@ -193,7 +216,18 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
     } catch (err) {
       // Every edit is still in the fields — this screen only leaves on
       // success — so the message says so, and says nothing about saving later.
-      if (operation.current(task) && !(await baselineChoice.absorb(err))) setError(saveFailureMessage(err, "Save changes"));
+      if (operation.current(task) && !(await baselineChoice.absorb(err)) && operation.current(task)) {
+        const serverFields = getFieldErrors(err);
+        const rendered = isExpense ? ["amount", "description", "categoryId"] : ["amount", "description"];
+        const mapped: FieldErrors = { amount: serverFields.amount, description: serverFields.description, category: isExpense ? serverFields.categoryId : undefined };
+        if (mapped.amount || mapped.description || mapped.category) {
+          setFieldErrors(mapped);
+          if (mapped.amount || mapped.description) setFocusRequest(mapped.amount ? "amount" : "description");
+        }
+        // The general note stays unless every rejected field is already shown on the form.
+        const keys = Object.keys(serverFields);
+        if (keys.length === 0 || !keys.every((key) => rendered.includes(key) && serverFields[key])) setError(saveFailureMessage(err, "Save changes"));
+      }
     } finally {
       if (operation.current(task)) setBusy(false);
       operation.finish(task);
@@ -289,14 +323,13 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
   }
 
   return (
-    <FormScreen>
+    <FormScreen
+      footer={<Button title="Save changes" variant="primary" onPress={() => void save()} loading={busy} />}
+    >
       <Card>
-        <T variant="title" style={{ marginBottom: 4 }}>
-          {isExpense ? "Edit expense" : "Edit sales"}
-        </T>
         <T variant="caption" style={{ marginBottom: space.md }}>
           {RECORD_SOURCE_LABELS[record.source as RecordSource] ?? record.source} ·{" "}
-          {record.date.slice(0, 10)}
+          {formatDateLabel(record.date.slice(0, 10), businessToday(selected.timezone))}
         </T>
 
         {badges(record)}
@@ -317,61 +350,74 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
         ) : null}
 
         <View style={{ marginTop: space.md }}>
-          {isExpense ? (
-            <CategoryPicker
-              categories={categories}
-              value={categoryId}
-              onChange={setCategoryId}
-              onCreated={refreshCategories}
-            />
-          ) : null}
-          <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={setDate} />
-          <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy} />
-          <Field
-            label="Description"
-            value={description}
-            maxLength={FIELD_LIMITS.recordDescription}
-            onChangeText={setDescription}
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={afterDescription}
-          />
-          {isExpense ? (
-            <Field
-              ref={vendorRef}
-              label="Vendor"
-              value={vendor}
-              maxLength={FIELD_LIMITS.vendor}
-              onChangeText={setVendor}
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => amountRef.current?.focus()}
-            />
-          ) : null}
-          {/* Decimal keypad: the return key exists on Android only. */}
+          {/* Decimal keypad: the return key exists on Android only; on iOS the pinned Save button sends the form. */}
           <Field
             ref={amountRef}
             label="Amount (PHP)"
+            editable={!busy}
             value={amount}
-            onChangeText={setAmount}
+            error={fieldErrors.amount}
+            onChangeText={(value) => { setAmount(value); clearFieldError("amount"); }}
             keyboardType="decimal-pad"
-            returnKeyType="done"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => { if (!busy) descriptionRef.current?.focus(); }}
+          />
+          <Field
+            ref={descriptionRef}
+            label="Description"
+            editable={!busy}
+            value={description}
+            error={fieldErrors.description}
+            maxLength={FIELD_LIMITS.recordDescription}
+            onChangeText={(value) => { setDescription(value); clearFieldError("description"); }}
+            returnKeyType={isExpense ? "next" : "done"}
+            submitBehavior={isExpense ? "submit" : undefined}
             onSubmitEditing={() => {
-              if (!busy) save();
+              if (busy) return;
+              if (isExpense) vendorRef.current?.focus();
+              else void save();
             }}
           />
+          {isExpense ? (
+            <>
+              <Field
+                ref={vendorRef}
+                label="Vendor (optional)"
+                editable={!busy}
+                value={vendor}
+                maxLength={FIELD_LIMITS.vendor}
+                onChangeText={setVendor}
+                returnKeyType="done"
+                // Mirrors the button's own `loading` guard, so a return key
+                // pressed twice cannot send the edit twice.
+                onSubmitEditing={() => {
+                  if (!busy) void save();
+                }}
+              />
+              <CategoryPicker
+                disabled={busy}
+                categories={categories}
+                value={categoryId}
+                error={fieldErrors.category}
+                onChange={(value) => { setCategoryId(value); clearFieldError("category"); }}
+                onCreated={refreshCategories}
+              />
+            </>
+          ) : null}
+          <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={setDate} disabled={busy} />
+          <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy} />
         </View>
 
         {error ? <ErrorNote>{error}</ErrorNote> : null}
 
-        <Button title="Save changes" variant="primary" onPress={save} loading={busy} style={{ marginTop: space.md }} />
         {/*
           Offered only when there is something to clear — the badges above
           are what it answers, and with none of them showing the button
           would be a control for a state the record is not in.
         */}
         {needsResolving ? (
-          <Button title="Looks right — mark reviewed" variant="ghost" onPress={resolve} disabled={busy} />
+          <Button title="Looks right — mark reviewed" variant="ghost" onPress={resolve} disabled={busy} style={{ marginTop: space.md }} />
         ) : null}
         {/* Set apart and in the danger style, so it never reads as one more safe action. */}
         <View style={{ height: 1, backgroundColor: t.border, marginTop: space.lg, marginBottom: space.md }} />

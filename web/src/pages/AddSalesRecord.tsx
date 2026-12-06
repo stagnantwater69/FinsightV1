@@ -13,6 +13,7 @@ import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from ".
 import { useAuth } from "../context/AuthContext";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
 import { ManualCreateRecovery } from "../components/ManualCreateRecovery";
+import { firstInvalidField, validateRecordFields } from "../lib/recordFormValidation";
 
 interface DuplicateSalesState {
   description: string;
@@ -35,8 +36,10 @@ function AddSalesRecordForm() {
   const baselineChoice = useAvailableFundsBaselineChoice(dateField.date);
   const [description, setDescription] = useState(duplicateFrom?.description ?? "Daily sales");
   const [amount, setAmount] = useState<number | "">(duplicateFrom?.amount ?? "");
+  const [amountText, setAmountText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
   const recovery = useManualRecordCreate(selected?.id, "sales");
   const savePending = useRef(false);
   const confirmedSave = useRef(false);
@@ -49,15 +52,26 @@ function AddSalesRecordForm() {
   const setTransactionDate = dateField.setDate;
   useEffect(() => {
     if (!frozenBody) return;
-    setTransactionDate(frozenBody.date); setDescription(frozenBody.description); setAmount(frozenBody.amount);
+    setTransactionDate(frozenBody.date); setDescription(frozenBody.description); setAmount(frozenBody.amount); setAmountText("");
   }, [frozenBody, setTransactionDate]);
 
   if (!selected) return <NoBusinessProfile />;
 
+  const errors = validateRecordFields("sales", { amount, amountText, description, date: dateField.date });
+  const shownErrors = showErrors ? errors : {};
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (confirmedSave.current || savePending.current || recovery.busy || recovery.loading) return;
-    if (!recovery.pending && (amount === "" || !dateField.check() || !baselineChoice.check())) return;
+    if (!recovery.pending) {
+      const first = firstInvalidField({ ...errors, date: errors.date ?? dateField.error ?? undefined });
+      if (first) {
+        setShowErrors(true);
+        document.getElementById(first === "date" ? dateField.id : first)?.focus();
+        return;
+      }
+      if (!dateField.check() || !baselineChoice.check()) return;
+    }
     savePending.current = true;
     const requestScope = formScope;
     const isCurrent = () => mounted.current && currentScope.current === requestScope;
@@ -89,24 +103,25 @@ function AddSalesRecordForm() {
 
   return (
     <FormPage eyebrow="Records" title="Add sale">
-      <form onSubmit={handleSubmit} className="space-y-4">
+      {/* noValidate: errors show under each field instead of the browser's tooltip. */}
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <ManualCreateRecovery recovery={recovery} />
         <fieldset className="min-w-0 space-y-4" disabled={submitting || recovery.loading || recovery.frozen}>
-        <TransactionDateField field={dateField} />
-        {!recovery.pending ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} /> : null}
-        <Field label="Description" htmlFor="description" required>
-          <TextInput required value={description} onChange={(e) => setDescription(e.target.value)}
-            maxLength={FIELD_LIMITS.recordDescription}
-          />
-        </Field>
-        <Field label="Amount" htmlFor="amount" required>
+        <Field label="Amount" htmlFor="amount" required error={shownErrors.amount}>
           <MoneyInput
             min={0.01}
             required
             value={amount}
-            onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
+            onChange={(e) => { setAmountText(e.target.value); setAmount(e.target.value === "" ? "" : Number(e.target.value)); }}
           />
         </Field>
+        <Field label="Description" htmlFor="description" required error={shownErrors.description}>
+          <TextInput required value={description} onChange={(e) => setDescription(e.target.value)}
+            maxLength={FIELD_LIMITS.recordDescription}
+          />
+        </Field>
+        <TransactionDateField field={dateField} error={shownErrors.date} />
+        {!recovery.pending ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} /> : null}
         </fieldset>
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" fullWidth disabled={confirmedSave.current || submitting || recovery.busy || recovery.loading || recovery.corrupt || (!recovery.pending && dateField.invalid)}>

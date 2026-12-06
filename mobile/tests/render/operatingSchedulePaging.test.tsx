@@ -7,6 +7,8 @@ import * as fixtures from './support/fixtures';
 const apiGet = vi.fn();
 const business = { ...fixtures.businessProfile, timezone: 'Asia/Manila' };
 vi.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ dispatch: vi.fn() }),
+  usePreventRemove: () => {},
   useFocusEffect: (effect: () => void | (() => void)) => React.useEffect(effect, [effect]),
 }));
 vi.mock('../../src/lib/api', () => ({

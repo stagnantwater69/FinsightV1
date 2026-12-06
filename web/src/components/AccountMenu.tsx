@@ -5,7 +5,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useNotifications } from "../context/NotificationContext";
 import { useTourOptional } from "../context/TourContext";
-import { THEMES, THEME_LABELS, useTheme } from "../context/ThemeContext";
+import { THEMES, useTheme } from "../context/ThemeContext";
+import { THEME_LABELS } from "../lib/appearance";
 import { useDismiss } from "../lib/hooks";
 import { STATUS_TEXT_COLORS } from "../lib/chartPalette";
 import {
@@ -17,6 +18,7 @@ import {
   IconProfile,
   IconSettings,
   IconSparkle,
+  IconTheme,
 } from "./icons";
 
 /** Initials for the avatar. Falls back to "?" rather than rendering empty. */
@@ -113,7 +115,7 @@ export function AccountMenu() {
           // scrolling inside itself: on a 568px-tall phone (or any phone held
           // sideways) the full menu is taller than that space, and Log out
           // ended up hidden behind the bottom nav.
-          className={`scroll-slim absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-8rem-env(safe-area-inset-bottom))] w-64 max-w-[calc(100vw-1.5rem)] ${presence.leaving ? "animate-pop-out" : "animate-pop-down"} overflow-y-auto overscroll-contain rounded-2xl border border-paper-200 bg-paper p-1.5 shadow-lg lg:max-h-[calc(100dvh-5rem)]`}
+          className={`scroll-slim absolute right-0 top-full z-50 mt-2 max-h-[calc(100dvh-10.5rem-env(safe-area-inset-bottom))] w-64 max-w-[calc(100vw-1.5rem)] ${presence.leaving ? "animate-pop-out" : "animate-pop-down"} overflow-y-auto overscroll-contain rounded-2xl border border-paper-200 bg-paper p-1.5 shadow-lg lg:max-h-[calc(100dvh-5rem)]`}
         >
           {/* Identity header — confirms WHICH account, which matters as soon
               as someone has a personal and a work login. */}
@@ -138,6 +140,10 @@ export function AccountMenu() {
             <Link to="/account-settings" onClick={() => setOpen(false)} className={item}>
               <IconSettings aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
               Account settings
+            </Link>
+            <Link to="/settings/appearance" onClick={() => setOpen(false)} className={item}>
+              <IconTheme aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
+              Appearance
             </Link>
             <Link to="/notifications" onClick={() => setOpen(false)} className={item}>
               <IconBell aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
@@ -167,7 +173,7 @@ export function AccountMenu() {
               aria-label="Theme"
               className="relative mx-1.5 mb-1 flex gap-1 rounded-xl bg-paper-100 p-1"
             >
-              <SlidingIndicator activeKey={theme} className="rounded-lg bg-paper shadow-sm" />
+              <SlidingIndicator activeKey={theme} className="seg-thumb rounded-lg bg-paper shadow-sm" />
               {THEMES.map((option) => (
                 <button
                   key={option}

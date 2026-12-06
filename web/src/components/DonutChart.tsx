@@ -117,7 +117,7 @@ export function DonutChart({ breakdown }: { breakdown: { categoryName: string; t
 
   return (
     <div
-      className="grid items-center gap-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-8"
+      className="flex flex-wrap items-center gap-6 sm:gap-8"
       onMouseLeave={() => setActive(null)}
     >
       <div className="relative mx-auto shrink-0" style={{ width: SIZE, height: SIZE }}>
@@ -172,7 +172,10 @@ export function DonutChart({ breakdown }: { breakdown: { categoryName: string; t
       {/* The legend is the accessible reading of the chart, and doubles as the
           data table: name, share and value for every slice. Each row also
           points at its slice, by pointer or keyboard focus. */}
-      <ul className="w-full min-w-0 divide-y divide-paper-200">
+      {/* Wraps under the donut when the card is too narrow for a readable name
+          column: in the half-width dashboard card the fixed share and amount
+          columns left the name track at 0px, so names vanished. */}
+      <ul className="min-w-0 grow basis-72 divide-y divide-paper-200">
         {slices.map((d) => {
           const share = (d.total / total) * 100;
           const isActive = active === d.name;
@@ -183,7 +186,7 @@ export function DonutChart({ breakdown }: { breakdown: { categoryName: string; t
               onMouseEnter={() => setActive(d.name)}
               onFocus={() => setActive(d.name)}
               onBlur={() => setActive(null)}
-              className={`grid cursor-default grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-md px-2 py-2.5 text-[13px] outline-none transition-[background-color,opacity] focus-visible:ring-2 focus-visible:ring-brand-500 ${
+              className={`grid cursor-default grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-md px-2 py-2.5 text-[13px] outline-none transition-[background-color,opacity] focus-visible:ring-2 focus-visible:ring-focus ${
                 isActive ? "bg-paper-100" : ""
               } ${active && !isActive ? "opacity-50" : ""}`}
             >

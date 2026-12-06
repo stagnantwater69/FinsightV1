@@ -17,7 +17,7 @@ export function TourInvite() {
   return (
     <section
       aria-labelledby="tour-invite-title"
-      className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-paper-200 bg-paper p-4 shadow-sm"
+      className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 card rounded-2xl bg-paper p-4"
     >
       <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
         <TourMascot mascot={{ pose: POSE_FALLBACK }} size="sm" />

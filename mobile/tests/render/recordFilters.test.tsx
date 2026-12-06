@@ -247,3 +247,59 @@ describe('Records filters', () => {
     await waitFor(() => expect(searchCalls().at(-1)?.[1]).toEqual(expect.objectContaining({ type: 'sales' })));
   });
 });
+
+describe('Records empty states', () => {
+  beforeEach(() => {
+    apiGet.mockImplementation(async (path: string) => {
+      if (path === '/records/search') return { items: [], nextCursor: null };
+      if (path === '/records/flagged/count') return { expenses: 0, sales: 0, total: 0 };
+      if (path.includes('import')) return [];
+      throw new Error(`Unexpected path ${path}`);
+    });
+  });
+
+  it('shows the first-record state only when nothing narrows the list', async () => {
+    const queries = await renderScreen();
+    expect(await queries.findByText("You haven't added any records yet")).toBeTruthy();
+    expect(queries.getByRole('button', { name: 'Add your first expense' })).toBeTruthy();
+    expect(queries.queryByText('No records match these filters')).toBeNull();
+  });
+
+  it('says the type filter matched nothing, and Clear filters returns to every record', async () => {
+    const queries = await renderScreen();
+    await queries.findByText("You haven't added any records yet");
+    await fireEvent.press(queries.getByRole('radio', { name: 'Sales' }));
+    expect(await queries.findByText('No records match these filters')).toBeTruthy();
+    expect(queries.queryByText("You haven't added any records yet")).toBeNull();
+    await fireEvent.press(queries.getByRole('button', { name: 'Clear filters' }));
+    // The unfiltered query is served from the cache, so the reset is read off the controls rather than a new request.
+    await waitFor(() => expect(queries.getByRole('radio', { name: 'All' }).props.accessibilityState).toEqual(expect.objectContaining({ checked: true })));
+    expect(await queries.findByText("You haven't added any records yet")).toBeTruthy();
+  });
+
+  it('says a sheet filter matched nothing, and Clear filters removes it and the search', async () => {
+    const queries = await renderScreen();
+    await queries.findByText("You haven't added any records yet");
+    await fireEvent.changeText(queries.getByLabelText('Search descriptions'), 'rent');
+    await fireEvent.press(queries.getByRole('button', { name: 'Filters' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Receipt' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Show results' }));
+    expect(await queries.findByText('No records match these filters')).toBeTruthy();
+    await fireEvent.press(queries.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(queries.queryByRole('button', { name: 'Remove filter: Receipt' })).toBeNull());
+    expect(queries.getByRole('button', { name: 'Filters' })).toBeTruthy();
+    expect(queries.getByLabelText('Search descriptions').props.value).toBe('');
+    expect(await queries.findByText("You haven't added any records yet")).toBeTruthy();
+  });
+
+  it('says a search alone matched nothing and offers Clear search', async () => {
+    const queries = await renderScreen();
+    await queries.findByText("You haven't added any records yet");
+    await fireEvent.changeText(queries.getByLabelText('Search descriptions'), 'zzzz');
+    expect(await queries.findByText('No records match that search')).toBeTruthy();
+    expect(queries.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    await fireEvent.press(queries.getByRole('button', { name: 'Clear search' }));
+    expect(queries.getByLabelText('Search descriptions').props.value).toBe('');
+    expect(await queries.findByText("You haven't added any records yet")).toBeTruthy();
+  });
+});

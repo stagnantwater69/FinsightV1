@@ -7,7 +7,7 @@ import { type TextInputInstance, ActivityIndicator, FlatList, KeyboardAvoidingVi
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { errorMessage } from "../lib/api";
-import { Button, Card, EmptyState, ErrorNote, Field, Screen, ScreenHeader, SelectChip, T } from "../components/ui";
+import { Button, Card, EmptyState, ErrorNote, Field, Screen, SelectChip, T } from "../components/ui";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { TAP_FLOOR } from "../components/touchTarget";
 import { useTheme } from "../context/ThemeContext";
@@ -141,11 +141,9 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
         keyboardDismissMode="on-drag"
         ListHeaderComponent={<>
 
-        <ScreenHeader
-          eyebrow="Management"
-          title="Expense categories"
-          subtitle="How your spending is grouped. Every insight in FinSight is built on these."
-        />
+        <T variant="caption" style={{ marginBottom: space.md }}>
+          How your spending is grouped. Every insight in FinSight is built on these.
+        </T>
 
         {!adding ? (
           <Button

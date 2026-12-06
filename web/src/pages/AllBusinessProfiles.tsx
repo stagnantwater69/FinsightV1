@@ -138,7 +138,7 @@ export function AllBusinessProfiles() {
           Show archived businesses
         </button>
       ) : (
-        <div className="animate-slide-up rounded-2xl border border-paper-200 bg-paper p-5 shadow-sm">
+        <div className="animate-slide-up card rounded-2xl bg-paper p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-ink-800">
               Archived businesses

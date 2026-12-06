@@ -21,6 +21,7 @@ import { TransactionDateField, useTransactionDate } from "../components/Transact
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../components/AvailableFundsBaselineChoice";
+import { firstInvalidField, validateRecordFields } from "../lib/recordFormValidation";
 
 export function EditExpense() {
   const { selected } = useBusinessProfiles();
@@ -36,10 +37,12 @@ export function EditExpense() {
   const [description, setDescription] = useState("");
   const [vendor, setVendor] = useState("");
   const [amount, setAmount] = useState<number | "">("");
+  const [amountText, setAmountText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
 
   /*
     The read, with both endings handled.
@@ -62,7 +65,7 @@ export function EditExpense() {
         setLoadedDate(data.date.slice(0, 10));
         setDescription(data.description);
         setVendor(data.vendor ?? "");
-        setAmount(data.amount);
+        setAmount(data.amount); setAmountText("");
         setBaselineFromRecord(
           data.includedInAvailableFundsBaseline ?? null,
           data.availableFundsDeltaBaselineAt,
@@ -108,10 +111,18 @@ export function EditExpense() {
     };
   }, [twinId]);
 
+  const errors = validateRecordFields("expense", { amount, amountText, description, categoryId, date: dateField.date });
+  const shownErrors = showErrors ? errors : {};
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const first = firstInvalidField({ ...errors, date: errors.date ?? dateField.error ?? undefined });
+    if (first) {
+      setShowErrors(true);
+      document.getElementById(first === "date" ? dateField.id : first)?.focus();
+      return;
+    }
     if (!dateField.check() || !baselineChoice.check()) return;
-    if (!categoryId || amount === "") return;
     setError(null);
     setSubmitting(true);
     try {
@@ -207,7 +218,8 @@ export function EditExpense() {
         </div>
       ) : undefined}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      {/* noValidate: errors show under each field instead of the browser's tooltip. */}
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {record.duplicateStatus === "Flagged" || record.reviewStatus === "Needs Review" ? (
           <Callout tone="warn">
             <b className="block font-semibold">
@@ -252,12 +264,15 @@ export function EditExpense() {
             )}
           </Callout>
         ) : null}
-        <Field label="Category" htmlFor="category" required>
-          <CategorySelect id="category" value={categoryId} onChange={setCategoryId} />
+        <Field label="Amount" htmlFor="amount" required error={shownErrors.amount}>
+          <MoneyInput
+            min={0.01}
+            required
+            value={amount}
+            onChange={(e) => { setAmountText(e.target.value); setAmount(e.target.value === "" ? "" : Number(e.target.value)); }}
+          />
         </Field>
-        <TransactionDateField field={dateField} />
-        <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} />
-        <Field label="Description" htmlFor="description" required>
+        <Field label="Description" htmlFor="description" required error={shownErrors.description}>
           <TextInput required value={description} onChange={(e) => setDescription(e.target.value)}
             maxLength={FIELD_LIMITS.recordDescription}
           />
@@ -267,14 +282,11 @@ export function EditExpense() {
             maxLength={FIELD_LIMITS.vendor}
           />
         </Field>
-        <Field label="Amount" htmlFor="amount" required>
-          <MoneyInput
-            min={0.01}
-            required
-            value={amount}
-            onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
-          />
+        <Field label="Category" htmlFor="category" required error={shownErrors.category}>
+          <CategorySelect id="category" value={categoryId} onChange={setCategoryId} />
         </Field>
+        <TransactionDateField field={dateField} error={shownErrors.date} />
+        <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} />
         {amountDrifted ? (
           <Callout tone="warn">
             This no longer matches the receipt breakdown, which comes to{" "}
