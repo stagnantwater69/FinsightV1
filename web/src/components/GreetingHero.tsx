@@ -256,7 +256,7 @@ export function GreetingHero({
   return (
     <section
       aria-label="Greeting"
-      className="mb-6 overflow-hidden rounded-2xl border border-paper-200 bg-paper shadow-sm"
+      className="summary-wash mb-6 overflow-hidden card rounded-2xl bg-paper"
     >
       <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-5 sm:px-6">
         {/* Fin is left out on phones so the first screen reaches the figures. */}
@@ -278,7 +278,7 @@ export function GreetingHero({
             {greeting}
             {firstName ? (
               <>
-                , <span className="font-extrabold">{firstName}</span>
+                , <span className="font-bold">{firstName}</span>
               </>
             ) : null}
             !

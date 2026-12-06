@@ -207,7 +207,7 @@ export function ChatMessages({
                     key={s}
                     type="button"
                     onClick={() => onStarter(s)}
-                    className="group flex min-h-tap items-center gap-3 rounded-2xl border border-paper-200 bg-paper px-4 py-3 text-left text-sm font-medium text-ink-900 shadow-sm transition hover:border-brand-200 hover:shadow-md"
+                    className="group flex min-h-tap items-center gap-3 card rounded-2xl bg-paper px-4 py-3 text-left text-sm font-medium text-ink-900 transition hover:border-brand-200 hover:shadow-md"
                   >
                     <span className="flex-1">{s}</span>
                     {/* An up arrow, the composer's own send mark: pressing this asks it. */}

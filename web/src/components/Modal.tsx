@@ -21,12 +21,15 @@ export function Modal({
   onClose,
   title,
   size = "default",
+  busy = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   size?: "default" | "wide";
+  /** While true (a save in flight), Escape, the backdrop and Close do nothing. */
+  busy?: boolean;
   children: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -54,13 +57,13 @@ export function Modal({
       // `open` state in sync with what's actually on screen.
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        if (!busy) onClose();
       }}
       // A click that lands on the <dialog> element itself (not on the content
       // div inside it) is a click on the ::backdrop — the pseudo-element
       // isn't a separate DOM node, so this is the standard way to detect it.
       onClick={(e) => {
-        if (e.target === dialogRef.current) onClose();
+        if (e.target === dialogRef.current && !busy) onClose();
       }}
       // `open:flex`, never plain `flex`: a display value on the closed dialog
       // would override the browser's `display: none` and show it. As a column
@@ -83,8 +86,9 @@ export function Modal({
         <button
           type="button"
           onClick={onClose}
+          disabled={busy}
           aria-label="Close"
-          className="tap flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-ink-500 transition hover:bg-paper-100 hover:text-ink-800"
+          className="tap flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-ink-500 transition hover:bg-paper-100 hover:text-ink-800 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
         >
           ×
         </button>

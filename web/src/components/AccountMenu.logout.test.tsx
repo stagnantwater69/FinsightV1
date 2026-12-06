@@ -26,13 +26,8 @@ vi.mock("../context/TourContext", () => ({
 }));
 
 vi.mock("../context/ThemeContext", () => ({
-  THEMES: ["classic", "light", "dark"],
-  THEME_LABELS: {
-    classic: { label: "Classic" },
-    light: { label: "Light" },
-    dark: { label: "Dark" },
-  },
-  useTheme: () => ({ theme: "classic", setTheme: vi.fn() }),
+  THEMES: ["light", "dark"],
+  useTheme: () => ({ theme: "light", setTheme: vi.fn() }),
 }));
 
 function CurrentPath() {

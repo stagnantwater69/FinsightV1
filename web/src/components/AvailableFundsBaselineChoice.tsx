@@ -50,11 +50,12 @@ export function useAvailableFundsBaselineChoice(date: string, baselineIdentity?:
     document.getElementById(`${groupId}-yes`)?.focus();
   }
 
+  /** Returns the decision it applied, so a form can record it as its loaded state. */
   const setFromRecord = useCallback((value: AvailableFundsBaselineDecision, baselineAt?: string | null) => {
-    setDecisionValue(
-      baselineAt && baselineAt === selectedBaselineAt.current ? value : null,
-    );
+    const applied = baselineAt && baselineAt === selectedBaselineAt.current ? value : null;
+    setDecisionValue(applied);
     setError(null);
+    return applied;
   }, []);
 
   return {

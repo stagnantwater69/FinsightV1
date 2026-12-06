@@ -48,7 +48,7 @@ export function RecoveryFocus({ summary, needsSetup, action }: {
   const todayPercent = hasTodayTarget ? Math.min((recovery.todaysSales / recovery.todaysTarget) * 100, 100) : 0;
 
   return (
-    <section aria-labelledby="dashboard-recovery" data-tour="dashboard-summary" className="flex min-w-0 flex-col rounded-2xl border border-paper-200 bg-paper p-5 shadow-sm lg:col-span-12">
+    <section aria-labelledby="dashboard-recovery" data-tour="dashboard-summary" className="flex min-w-0 flex-col card rounded-2xl bg-paper p-5 lg:col-span-12">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
           <IconTile icon={Target} />

@@ -202,7 +202,7 @@ function OpportunityRow({
         role="list"
         aria-label={`Reduction opportunities, ${count} in all`}
         tabIndex={0}
-        className="scroll-none relative flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain scroll-smooth rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 [&>li]:shrink-0 [&>li]:grow [&>li]:basis-[min(20rem,88%)] [&>li]:snap-start"
+        className="scroll-none relative flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain scroll-smooth rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus [&>li]:shrink-0 [&>li]:grow [&>li]:basis-[min(20rem,88%)] [&>li]:snap-start"
       >
         {children}
       </ul>
@@ -235,7 +235,7 @@ function OpportunityRow({
 }
 
 const OPPORTUNITY_ACTION =
-  "tap flex min-h-tap items-center justify-center rounded-lg border font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+  "tap flex min-h-tap items-center justify-center rounded-lg border font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 // Icon over label keeps three tiles side by side even in the narrowest card.
 const OPPORTUNITY_TILE = `${OPPORTUNITY_ACTION} flex-col gap-1 border-paper-200 bg-paper px-1.5 py-2 text-xs leading-tight text-ink-700 hover:border-edge-brand hover:bg-tint-brand hover:text-tone-brand`;
 

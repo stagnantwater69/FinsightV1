@@ -198,8 +198,9 @@ export function AskFinSightDrawer() {
         role="dialog"
         aria-modal="true"
         aria-label="Ask FinSight"
-        className={`fixed inset-0 z-50 flex flex-col bg-paper-50 shadow-lg transition-transform duration-[360ms] ease-out sm:inset-y-0 sm:left-auto sm:right-0 sm:w-full sm:max-w-md ${
-          open ? "translate-x-0" : "translate-x-full"
+        className={`fixed inset-0 z-50 flex flex-col bg-paper-50 transition-transform duration-[360ms] ease-out sm:inset-y-0 sm:left-auto sm:right-0 sm:w-full sm:max-w-md ${
+          // Shadow only when open: a closed panel's shadow bled a strip onto the page's right edge.
+          open ? "translate-x-0 shadow-lg" : "translate-x-full"
         }`}
       >
         {/*
@@ -356,7 +357,7 @@ export function AskFinSightDrawer() {
             used here fires on click as well as on Tab: it has to be something
             that looks deliberate at every focus, not only at a keyboard one.
           */}
-          <div className="flex items-end gap-2 rounded-[26px] border border-ink-200 bg-paper p-1.5 pl-4 shadow-md transition-colors focus-within:border-brand-600 focus-within:ring-1 focus-within:ring-brand-600 focus-within:ring-offset-0">
+          <div className="flex items-end gap-2 rounded-[26px] border border-control-edge bg-paper p-1.5 pl-4 shadow-md transition-colors focus-within:border-focus focus-within:ring-1 focus-within:ring-focus focus-within:ring-offset-0">
             <label className="sr-only" htmlFor="ai-chat-question">
               Ask about your numbers
             </label>

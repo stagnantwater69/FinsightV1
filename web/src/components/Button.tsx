@@ -5,20 +5,12 @@ import { Link } from "react-router-dom";
  * Buttons, with the accent rule and the 44px tap floor built in.
  *
  * Variants:
- *   primary  — amber fill + DARK ink. The accent colour, so it is rare by
- *              construction: landing CTAs and Save/Confirm actions only.
- *              Dark ink rather than white because white on amber measures
- *              2.04:1 and fails — see ACCENT in lib/chartPalette.ts.
- *
- *              The foreground is `accent-950`, a FIXED step, not `ink-900`.
- *              The `ink` scale inverts per theme — ink-900 is the near-white
- *              headings step in Dark — so pairing it with a fill that does NOT
- *              invert produced exactly the failure this comment warns about:
- *              measured 8.08:1 Classic and 8.75:1 Light, but 1.87:1 in Dark,
- *              on every amber CTA in the app. accent-950 is 7.57:1 in all
- *              three. Rule: a fixed-colour fill takes a fixed-colour
- *              foreground. (Same defect shape as the Toast bg-ink-900 one.)
- *   brand    — teal fill + white ink. The everyday affirmative action.
+ *   primary  — dark teal control fill + fixed white `on-control` ink. Save,
+ *              submit, confirm, retry. The ink is a FIXED token, not `ink-900`:
+ *              the ink scale inverts in Dark, and a fixed fill needs a fixed
+ *              foreground (it shipped once at 1.87:1).
+ *   brand    — the same dark teal fill, with a lighter weight, for everyday
+ *              affirmative actions and primary navigation.
  *   secondary— outlined. Neutral alternatives.
  *   ghost    — text only. Tertiary / dismissive.
  *   danger   — outlined red. Destructive-ish (archive), never a plain fill,
@@ -29,9 +21,9 @@ type Size = "sm" | "md" | "lg";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    "bg-accent-400 text-accent-950 font-semibold hover:bg-accent-500 active:bg-accent-500 shadow-sm disabled:bg-paper-200 disabled:text-ink-500 disabled:shadow-none",
-  brand: "bg-brand-600 text-white font-medium hover:bg-brand-700 active:bg-brand-800",
-  secondary: "border border-ink-200 bg-paper text-ink-700 font-medium hover:bg-paper-100 active:bg-paper-200",
+    "bg-control text-on-control font-semibold hover:bg-control-strong active:bg-control-strong shadow-sm disabled:bg-paper-200 disabled:text-ink-500 disabled:shadow-none",
+  brand: "bg-control text-on-control font-medium hover:bg-control-strong active:bg-control-strong",
+  secondary: "border border-control-edge bg-paper text-ink-700 font-medium hover:bg-paper-100 active:bg-paper-200",
   ghost: "text-ink-500 font-medium hover:text-ink-800 hover:bg-paper-100",
   danger: "border border-edge-danger bg-paper text-tone-danger font-medium hover:bg-tint-danger",
 };
@@ -47,7 +39,7 @@ const SIZES: Record<Size, string> = {
 // The press scale confirms a click registered before the request returns.
 // `:not(:disabled)` rather than `enabled:` so ButtonLink's <a> gets it too.
 const BASE =
-  "inline-flex items-center justify-center gap-2 rounded-lg transition duration-150 motion-safe:[&:active:not(:disabled)]:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 rounded-xl transition duration-150 motion-safe:[&:active:not(:disabled)]:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
 
 /** Exported so a rare non-`<button>`/non-`<Link>` element (an in-page `<a href="#…">`
  *  scroll anchor, e.g. Recovery Target's state-specific primary action) can still

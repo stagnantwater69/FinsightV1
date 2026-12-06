@@ -299,7 +299,7 @@ export function OperatingSchedule() {
                       onClick={() => toggleDay(w.weekday)}
                       // flex-col over `.tap`'s inline-flex row: stacked, the
                       // day and its state no longer run together as "MonOpen".
-                      className={`tap flex-col rounded-xl border px-2 py-2.5 text-sm font-semibold sm:py-3.5 transition motion-safe:active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+                      className={`tap flex-col rounded-xl border px-2 py-2.5 text-sm font-semibold sm:py-3.5 transition motion-safe:active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                         isOpen
                           ? "border-edge-brand bg-tint-brand text-tone-brand"
                           : "border-paper-200 bg-paper-100 text-ink-600 hover:text-ink-700"

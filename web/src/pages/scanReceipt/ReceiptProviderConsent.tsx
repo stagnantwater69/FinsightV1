@@ -342,7 +342,7 @@ export function ReceiptProviderConsent({
               checked={accepted}
               onChange={(event) => setAccepted(event.target.checked)}
               aria-describedby={disclosureId}
-              className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             />
             <span className="min-w-0 leading-relaxed">
               I allow FinSight to send these receipt images to {provider.label} only for the purpose and terms shown above (policy {provider.policyVersion}).

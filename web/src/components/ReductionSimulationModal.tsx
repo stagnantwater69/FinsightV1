@@ -227,7 +227,7 @@ export function ReductionSimulationModal({
               className={`tap rounded-lg px-3 text-sm font-semibold transition ${
                 kind === "percent"
                   ? "bg-brand-600 text-white"
-                  : "border border-ink-200 bg-paper text-ink-700 hover:bg-paper-100"
+                  : "border border-control-edge bg-paper text-ink-700 hover:bg-paper-100"
               }`}
             >
               Percent
@@ -243,7 +243,7 @@ export function ReductionSimulationModal({
               className={`tap rounded-lg px-3 text-sm font-semibold transition ${
                 kind === "amount"
                   ? "bg-brand-600 text-white"
-                  : "border border-ink-200 bg-paper text-ink-700 hover:bg-paper-100"
+                  : "border border-control-edge bg-paper text-ink-700 hover:bg-paper-100"
               }`}
             >
               Peso amount

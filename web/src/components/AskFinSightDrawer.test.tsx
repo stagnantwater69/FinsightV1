@@ -222,6 +222,16 @@ describe("the drawer's open flag is not a conversation lifecycle", () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it("casts no shadow while closed, so nothing bleeds onto the page's right edge", async () => {
+    renderApp();
+    const shadow = /(?<![\w:-])shadow(?:-\w+)?(?![\w-])/;
+    expect(drawer().className).not.toMatch(shadow);
+    await open();
+    expect(drawer().className).toMatch(shadow);
+    await userEvent.click(screen.getByRole("button", { name: "Close Ask FinSight" }));
+    expect(drawer().className).not.toMatch(shadow);
+  });
+
   it("opening and closing writes nothing and refetches nothing", async () => {
     renderApp();
     await open();

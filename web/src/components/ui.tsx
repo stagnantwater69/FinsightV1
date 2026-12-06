@@ -1,3 +1,5 @@
+import { SettingsTabs } from "./SettingsTabs";
+import { useInSettings } from "../lib/settingsNav";
 import type { FormEventHandler, ReactNode } from "react";
 
 /**
@@ -87,7 +89,7 @@ export function Card({
   onSubmit?: FormEventHandler<HTMLFormElement>;
   children: ReactNode;
 }) {
-  const classes = `rounded-2xl border border-paper-200 bg-paper shadow-sm ${className}`;
+  const classes = `card rounded-2xl bg-paper ${className}`;
   if (as === "form") {
     return (
       <form className={classes} onSubmit={onSubmit}>
@@ -299,8 +301,9 @@ export function PageHead({
   subtitle?: ReactNode;
   actions?: ReactNode;
 }) {
-  return (
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+  const inSettings = useInSettings();
+  const head = (
+    <div className={`flex flex-wrap items-start justify-between gap-3 ${inSettings ? "" : "mb-5"}`}>
       <div className="min-w-0">
         {eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}
         <h1 className="text-xl font-bold text-ink-900 sm:text-2xl">{title}</h1>
@@ -312,6 +315,15 @@ export function PageHead({
         <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>
       ) : null}
     </div>
+  );
+  // The settings pages share a tab strip under their own title.
+  return inSettings ? (
+    <div className="mb-6">
+      {head}
+      <SettingsTabs />
+    </div>
+  ) : (
+    head
   );
 }
 

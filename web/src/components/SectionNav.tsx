@@ -59,7 +59,7 @@ export function SectionNav({
                   href={item.href}
                   onClick={item.onClick}
                   aria-current={isCurrent ? "location" : undefined}
-                  className={`tap inline-flex shrink-0 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+                  className={`tap inline-flex shrink-0 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                     isCurrent
                       ? "bg-brand-800 text-white shadow-sm"
                       : "text-ink-600 hover:bg-tint-brand hover:text-tone-brand"

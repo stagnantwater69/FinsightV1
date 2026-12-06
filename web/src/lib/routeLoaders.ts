@@ -10,6 +10,7 @@ export const loadPrivacyRoute = () => import("../pages/Privacy");
 export const loadTermsRoute = () => import("../pages/Terms");
 export const loadProfileRoute = () => import("../pages/Profile");
 export const loadAccountSettingsRoute = () => import("../pages/AccountSettings");
+export const loadAppearanceRoute = () => import("../pages/Appearance");
 export const loadBusinessProfilesRoute = () => import("../pages/BusinessProfiles");
 export const loadAllBusinessProfilesRoute = () => import("../pages/AllBusinessProfiles");
 export const loadCreateBusinessProfileRoute = () => import("../pages/CreateBusinessProfile");
@@ -72,6 +73,7 @@ const protectedRouteLoaders: Array<{
   { matches: (path) => /^\/insights\/recurring-schedules\/(new|[^/]+\/edit)$/.test(path), load: loadRecurringScheduleRoute },
   { matches: (path) => path === "/profile", load: loadProfileRoute },
   { matches: (path) => path === "/account-settings", load: loadAccountSettingsRoute },
+  { matches: (path) => path === "/settings/appearance", load: loadAppearanceRoute },
   { matches: (path) => path === "/notifications", load: loadNotificationsRoute },
   { matches: (path) => path === "/business-profiles", load: loadBusinessProfilesRoute },
   { matches: (path) => path === "/business-profiles/all", load: loadAllBusinessProfilesRoute },

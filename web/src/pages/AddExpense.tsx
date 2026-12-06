@@ -20,6 +20,7 @@ import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from ".
 import { useAuth } from "../context/AuthContext";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
 import { ManualCreateRecovery } from "../components/ManualCreateRecovery";
+import { firstInvalidField, validateRecordFields } from "../lib/recordFormValidation";
 
 interface DuplicateExpenseState {
   description: string;
@@ -48,8 +49,10 @@ function AddExpenseForm() {
   const [description, setDescription] = useState(duplicateFrom?.description ?? "");
   const [vendor, setVendor] = useState(duplicateFrom?.vendor ?? "");
   const [amount, setAmount] = useState<number | "">(duplicateFrom?.amount ?? "");
+  const [amountText, setAmountText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
   // Peak-End: the first expense a business ever records is the moment the
   // product becomes true for this owner. It earns a real confirmation screen
   // rather than a silent redirect back to an empty list.
@@ -72,7 +75,7 @@ function AddExpenseForm() {
     if (!frozenBody) return;
     setCategoryId(frozenBody.categoryId ?? "");
     setTransactionDate(frozenBody.date);
-    setDescription(frozenBody.description); setVendor(frozenBody.vendor ?? ""); setAmount(frozenBody.amount);
+    setDescription(frozenBody.description); setVendor(frozenBody.vendor ?? ""); setAmount(frozenBody.amount); setAmountText("");
   }, [frozenBody, setTransactionDate]);
 
   useEffect(() => {
@@ -108,10 +111,21 @@ function AddExpenseForm() {
 
   if (!selected) return <NoBusinessProfile />;
 
+  const errors = validateRecordFields("expense", { amount, amountText, description, categoryId, date: dateField.date });
+  const shownErrors = showErrors ? errors : {};
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (confirmedSave.current || savePending.current || recovery.busy || recovery.loading) return;
-    if (!recovery.pending && (!categoryId || amount === "" || !dateField.check() || !baselineChoice.check())) return;
+    if (!recovery.pending) {
+      const first = firstInvalidField({ ...errors, date: errors.date ?? dateField.error ?? undefined });
+      if (first) {
+        setShowErrors(true);
+        document.getElementById(first === "date" ? dateField.id : first)?.focus();
+        return;
+      }
+      if (!dateField.check() || !baselineChoice.check()) return;
+    }
     const requestScope = formScope;
     const isCurrent = () => mounted.current && currentScope.current === requestScope;
     savePending.current = true;
@@ -177,8 +191,8 @@ function AddExpenseForm() {
                 See your dashboard
               </ButtonLink>
               <Button type="button" variant="secondary" onClick={() => {
-                confirmedSave.current = false; setFirstRecord(null); setCategoryId(""); setDescription("");
-                setVendor(""); setAmount(""); setError(null); dateField.setDate(dateField.today); baselineChoice.setDecision(null);
+                confirmedSave.current = false; setFirstRecord(null); setShowErrors(false); setCategoryId(""); setDescription("");
+                setVendor(""); setAmount(""); setAmountText(""); setError(null); dateField.setDate(dateField.today); baselineChoice.setDecision(null);
               }}>
                 Add another
               </Button>
@@ -202,15 +216,19 @@ function AddExpenseForm() {
 
   return (
     <FormPage eyebrow="Records" title="Add expense">
-      <form onSubmit={handleSubmit} className="space-y-4">
+      {/* noValidate: errors show under each field instead of the browser's tooltip. */}
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <ManualCreateRecovery recovery={recovery} />
         <fieldset className="min-w-0 space-y-4" disabled={submitting || recovery.loading || recovery.frozen}>
-        <Field label="Category" htmlFor="category" required>
-          <CategorySelect id="category" value={categoryId} onChange={setCategoryId} />
+        <Field label="Amount" htmlFor="amount" required error={shownErrors.amount}>
+          <MoneyInput
+            min={0.01}
+            required
+            value={amount}
+            onChange={(e) => { setAmountText(e.target.value); setAmount(e.target.value === "" ? "" : Number(e.target.value)); }}
+          />
         </Field>
-        <TransactionDateField field={dateField} />
-        {!recovery.pending ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} /> : null}
-        <Field label="Description" htmlFor="description" required>
+        <Field label="Description" htmlFor="description" required error={shownErrors.description}>
           <TextInput
             required
             value={description}
@@ -223,6 +241,9 @@ function AddExpenseForm() {
           <TextInput value={vendor} onChange={(e) => setVendor(e.target.value)}
             maxLength={FIELD_LIMITS.vendor}
           />
+        </Field>
+        <Field label="Category" htmlFor="category" required error={shownErrors.category}>
+          <CategorySelect id="category" value={categoryId} onChange={setCategoryId} />
         </Field>
         {description.trim() ? (
           <div className="space-y-1 text-sm text-ink-700">
@@ -243,14 +264,8 @@ function AddExpenseForm() {
             {suggestionError ? <p role="status" className="text-xs text-ink-500">{suggestionError}</p> : null}
           </div>
         ) : null}
-        <Field label="Amount" htmlFor="amount" required>
-          <MoneyInput
-            min={0.01}
-            required
-            value={amount}
-            onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
-          />
-        </Field>
+        <TransactionDateField field={dateField} error={shownErrors.date} />
+        {!recovery.pending ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} /> : null}
         </fieldset>
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" fullWidth disabled={confirmedSave.current || submitting || recovery.busy || recovery.loading || recovery.corrupt || (!recovery.pending && dateField.invalid)}>

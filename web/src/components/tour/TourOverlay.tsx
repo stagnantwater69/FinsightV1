@@ -357,7 +357,7 @@ export function TourOverlay() {
                     // change unmounts the overlay. ButtonLink takes no onClick,
                     // so this is a Link wearing the secondary button classes.
                     onClick={() => tour.stop("completed")}
-                    className="inline-flex min-h-tap items-center justify-center gap-2 rounded-lg border border-ink-200 bg-paper px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-100 active:bg-paper-200"
+                    className="inline-flex min-h-tap items-center justify-center gap-2 rounded-lg border border-control-edge bg-paper px-3 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-100 active:bg-paper-200"
                   >
                     {action.label}
                   </Link>

@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthenticatedLayout, OnboardingLayout } from "./components/AuthenticatedLayout";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { SettingsLayout } from "./components/SettingsTabs";
 import { ToastProvider } from "./components/Toast";
 import { ConfirmProvider } from "./components/ConfirmDialog";
 import { landingRouteTarget } from "./lib/landingRoute";
@@ -36,6 +37,7 @@ const Privacy = lazy(() => route.loadPrivacyRoute().then((m) => ({ default: m.Pr
 const Terms = lazy(() => route.loadTermsRoute().then((m) => ({ default: m.Terms })));
 const Profile = lazy(() => route.loadProfileRoute().then((m) => ({ default: m.Profile })));
 const AccountSettings = lazy(() => route.loadAccountSettingsRoute().then((m) => ({ default: m.AccountSettings })));
+const Appearance = lazy(() => route.loadAppearanceRoute().then((m) => ({ default: m.Appearance })));
 const BusinessProfiles = lazy(() => route.loadBusinessProfilesRoute().then((m) => ({ default: m.BusinessProfiles })));
 const AllBusinessProfiles = lazy(() => route.loadAllBusinessProfilesRoute().then((m) => ({ default: m.AllBusinessProfiles })));
 const CreateBusinessProfile = lazy(() => route.loadCreateBusinessProfileRoute().then((m) => ({ default: m.CreateBusinessProfile })));
@@ -146,10 +148,15 @@ function App() {
                 </Route>
 
                 <Route element={<AuthenticatedLayout />}>
-                  <Route path="/profile" element={<Profile />} />
-                  <Route path="/account-settings" element={<AccountSettings />} />
+                  {/* The gear's tabbed Settings area (components/SettingsTabs). */}
+                  <Route element={<SettingsLayout />}>
+                    <Route path="/profile" element={<Profile />} />
+                    <Route path="/business-profiles" element={<BusinessProfiles />} />
+                    <Route path="/account-settings" element={<AccountSettings />} />
+                    <Route path="/settings/appearance" element={<Appearance />} />
+                  </Route>
+                  <Route path="/settings" element={<Navigate to="/settings/appearance" replace />} />
                   <Route path="/notifications" element={<Notifications />} />
-                  <Route path="/business-profiles" element={<BusinessProfiles />} />
                   <Route path="/business-profiles/all" element={<AllBusinessProfiles />} />
                   <Route path="/business-profiles/new" element={<CreateBusinessProfile />} />
                   <Route path="/business-profiles/:id/edit" element={<EditBusinessProfile />} />

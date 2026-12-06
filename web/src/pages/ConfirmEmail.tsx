@@ -17,7 +17,7 @@ import type { Profile } from "../lib/types";
 
 type State = "checking" | "email" | "code" | "confirmed" | "failed";
 
-/** Long enough for "you're confirmed" to be read, short enough not to be a wait. */
+/** Looks good for "you're confirmed" to be read, short enough not to be a wait. */
 const HANDOFF_TO_APP_DELAY_MS = 900;
 
 /** Codes are verified on an isolated client; backend approval precedes session adoption.

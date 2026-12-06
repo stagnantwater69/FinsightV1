@@ -69,7 +69,7 @@ export function ReceiptReviewTabs({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(id)}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            className={`relative z-10 flex min-h-tap min-w-tap items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+            className={`relative z-10 flex min-h-tap min-w-tap items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
               selected
                 ? "text-tone-brand"
                 : "text-ink-600 hover:text-ink-900"

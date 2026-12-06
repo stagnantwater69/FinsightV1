@@ -85,9 +85,9 @@ export function useTransactionDate(initial?: string) {
 
 export type TransactionDate = ReturnType<typeof useTransactionDate>;
 
-export function TransactionDateField({ field, label = "Date", disabled }: { field: TransactionDate; label?: string; disabled?: boolean }) {
+export function TransactionDateField({ field, label = "Date", disabled, error }: { field: TransactionDate; label?: string; disabled?: boolean; error?: string }) {
   return (
-    <Field label={label} htmlFor={field.id} required error={field.error}>
+    <Field label={label} htmlFor={field.id} required error={field.error ?? error}>
       <TextInput
         type="date"
         required

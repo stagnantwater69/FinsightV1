@@ -55,8 +55,8 @@ const EMPTY: FormValues = {
 const REPEAT_PRESETS: { days: number; label: string }[] = [
   { days: 7, label: "Weekly" },
   { days: 14, label: "Every 2 weeks" },
-  { days: 30, label: "Monthly" },
-  { days: 90, label: "Quarterly" },
+  { days: 30, label: "Every 30 days" },
+  { days: 90, label: "Every 90 days" },
 ];
 
 /*
@@ -209,7 +209,7 @@ function RepeatOption({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`tap flex-1 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+      className={`tap flex-1 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
         active ? "bg-paper text-tone-brand shadow-sm" : "text-ink-600 hover:text-tone-brand"
       }`}
     >

@@ -325,7 +325,7 @@ function DashboardPage() {
         <SetupProgress
           steps={[
             { label: "Set up your business profile", done: !!selected, href: "/onboarding" },
-            { label: "Add an expense category", done: categories.length > 0, href: selected ? "/categories" : undefined },
+            { label: "Add an expense category", done: categories.length > 0, href: selected ? "/records/categories" : undefined },
             { label: "Record your first expense or sale", done: hasAnyRecords, onClick: selected ? addRecord.openExpense : undefined },
             {
               label: "Set your expected monthly expenses",

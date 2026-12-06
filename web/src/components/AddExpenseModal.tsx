@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
 import { useToast } from "./Toast";
+import { useConfirm } from "./ConfirmDialog";
 import { Callout } from "./ui";
 import { Field, FormError, MoneyInput, TextInput } from "./Field";
 import { CategorySelect } from "./CategorySelect";
@@ -14,34 +15,26 @@ import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "./AvailableFundsBaselineChoice";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
 import { ManualCreateRecovery } from "./ManualCreateRecovery";
+import { firstInvalidField, validateRecordFields, type RecordFieldErrors } from "../lib/recordFormValidation";
 
-interface FieldErrors {
-  category?: string;
-  date?: string;
-  description?: string;
-  amount?: string;
-}
+type FieldErrors = RecordFieldErrors;
 
-/**
- * Messages name the fix, not the rule — "Enter an amount greater than 0"
- * rather than "Invalid amount", so the owner knows what to do next.
- */
 function validate(values: {
+  amountText: string;
   categoryId: number | "";
   date: string;
   description: string;
   amount: number | "";
   today: string;
 }): FieldErrors {
-  const errors: FieldErrors = {};
-  if (!values.categoryId) errors.category = "Choose a category for this expense.";
-  if (!values.date) errors.date = "Enter the date of this expense.";
-  else errors.date = futureDateError(values.date, values.today) ?? undefined;
-  if (!values.description.trim()) errors.description = "Describe what this expense was for.";
-  if (values.amount === "" || Number.isNaN(values.amount)) errors.amount = "Enter the amount.";
-  else if (values.amount <= 0) errors.amount = "Enter an amount greater than 0.";
+  const errors = validateRecordFields("expense", values);
+  if (!errors.date) errors.date = futureDateError(values.date, values.today) ?? undefined;
   return errors;
 }
+
+// Compared against the opened/loaded values so an untouched form never asks before closing.
+const snapshot = (v: { categoryId: number | ""; date: string; description: string; vendor: string; amount: number | ""; decision?: boolean | null }) =>
+  JSON.stringify([v.categoryId, v.date, v.description, v.vendor, v.amount, v.decision ?? null]);
 
 export interface DuplicateExpenseSeed {
   description: string;
@@ -84,6 +77,7 @@ export function AddExpenseModal({
   title?: string;
 }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const { selected } = useBusinessProfiles();
   const today = () => todayIso(selected?.timezone);
   const editing = recordId !== undefined;
@@ -93,11 +87,18 @@ export function AddExpenseModal({
   const [description, setDescription] = useState("");
   const [vendor, setVendor] = useState("");
   const [amount, setAmount] = useState<number | "">("");
+  const [amountText, setAmountText] = useState("");
   const [origin, setOrigin] = useState<RecordDetail["origin"]>(null);
   const [originAmount, setOriginAmount] = useState(0);
   const [loading, setLoading] = useState(false);
+  // Edit mode: nothing can be changed or saved until the record has loaded.
+  const [loaded, setLoaded] = useState(!editing);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  // Bumped on every open, so a request from an earlier open never counts as current.
+  const [session, setSession] = useState(0);
+  const [submittingScope, setSubmittingScope] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   // The server's refusal of the date, kept until the date is changed.
   const [serverDateError, setServerDateError] = useState<string | null>(null);
@@ -105,9 +106,13 @@ export function AddExpenseModal({
   // form doesn't turn red under a cursor that is still on the first input.
   const [touched, setTouched] = useState<Partial<Record<keyof FieldErrors, boolean>>>({});
   const recovery = useManualRecordCreate(businessProfileId, "expense", open && !editing);
-  const savePending = useRef(false);
+  const savePending = useRef<string | null>(null);
   const confirmedSave = useRef(false);
-  const formScope = `${recovery.ownerId}:${businessProfileId}:${open}:${recordId}`;
+  const blank = () => ({ categoryId: "" as const, date: today(), description: "", vendor: "", amount: "" as const });
+  const pristine = useRef(snapshot(blank()));
+  const closing = useRef(false);
+  const formScope = `${recovery.ownerId}:${businessProfileId}:${open}:${recordId}:${session}`;
+  const submitting = submittingScope === formScope;
   const currentScope = useRef(formScope);
   currentScope.current = formScope;
   const mounted = useRef(true);
@@ -116,7 +121,7 @@ export function AddExpenseModal({
   useEffect(() => {
     if (!frozenBody) return;
     setCategoryId(frozenBody.categoryId ?? ""); setDate(frozenBody.date); setDescription(frozenBody.description);
-    setVendor(frozenBody.vendor ?? ""); setAmount(frozenBody.amount); setFieldErrors({}); setTouched({}); setServerDateError(null);
+    setVendor(frozenBody.vendor ?? ""); setAmount(frozenBody.amount); setAmountText(""); setFieldErrors({}); setTouched({}); setServerDateError(null);
   }, [frozenBody]);
 
   function reset() {
@@ -124,7 +129,7 @@ export function AddExpenseModal({
     setDate(today());
     setDescription("");
     setVendor("");
-    setAmount("");
+    setAmount(""); setAmountText("");
     setOrigin(null);
     setOriginAmount(0);
     setError(null);
@@ -140,37 +145,52 @@ export function AddExpenseModal({
   // previous open's fields on its own.
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     confirmedSave.current = false;
+    setSession((n) => n + 1);
     reset();
+    setLoadError(null);
+    setLoaded(!editing);
+    pristine.current = snapshot(blank());
     if (editing && recordId !== undefined) {
       setLoading(true);
       api
         .get<RecordDetail>(`/records/expenses/${recordId}`)
         .then(({ data }) => {
+          if (cancelled) return;
           setCategoryId(data.categoryId ?? "");
           setDate(data.date.slice(0, 10));
           setDescription(data.description);
           setVendor(data.vendor ?? "");
-          setAmount(data.amount);
+          setAmount(data.amount); setAmountText("");
           setOrigin(data.origin);
           setOriginAmount(data.amount);
-          baselineChoice.setFromRecord(
+          const decision = baselineChoice.setFromRecord(
             data.includedInAvailableFundsBaseline ?? null,
             data.availableFundsDeltaBaselineAt,
           );
+          pristine.current = snapshot({
+            categoryId: data.categoryId ?? "", date: data.date.slice(0, 10), description: data.description, vendor: data.vendor ?? "", amount: data.amount, decision,
+          });
+          setLoaded(true);
         })
-        .catch((err) => setError(getErrorMessage(err)))
-        .finally(() => setLoading(false));
-    } else if (duplicateFrom) {
-      setCategoryId(duplicateFrom.categoryId);
-      setDescription(duplicateFrom.description);
-      setVendor(duplicateFrom.vendor);
-      setAmount(duplicateFrom.amount);
+        .catch((err) => { if (!cancelled) setLoadError(getErrorMessage(err)); })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    } else {
+      setLoading(false);
+      if (duplicateFrom) {
+        setCategoryId(duplicateFrom.categoryId);
+        setDescription(duplicateFrom.description);
+        setVendor(duplicateFrom.vendor);
+        setAmount(duplicateFrom.amount); setAmountText("");
+        pristine.current = snapshot({ ...duplicateFrom, date: today() });
+      }
     }
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, recordId]);
+  }, [open, recordId, businessProfileId, loadAttempt]);
 
-  const errors = validate({ categoryId, date, description, amount, today: today() });
+  const errors = validate({ amountText, categoryId, date, description, amount, today: today() });
   // A future date is shown as soon as it is entered, not on blur: the save
   // button is disabled because of it, and a disabled button needs its reason.
   const futureDate = futureDateError(date, today());
@@ -190,6 +210,24 @@ export function AddExpenseModal({
     reset();
   }
 
+  async function requestClose() {
+    if (submitting || closing.current) return;
+    // A recovery body is already stored durably, so closing loses nothing; once it clears, the
+    // fields it filled count as changes against the opening values.
+    if (!recovery.pending && snapshot({ categoryId, date, description, vendor, amount, decision: baselineChoice.decision }) !== pristine.current) {
+      closing.current = true;
+      const discard = await confirm({
+        title: "Discard changes?",
+        body: "What you entered in this form will not be saved.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep editing",
+      });
+      closing.current = false;
+      if (!discard) return;
+    }
+    handleClose();
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     /*
@@ -198,20 +236,21 @@ export function AddExpenseModal({
      * browser would have caught is now caught here instead, because the native
      * tooltip is unstyled, untranslated, and vanishes on the next keystroke.
      */
-    if (confirmedSave.current || savePending.current || recovery.busy || (!editing && recovery.loading)) return;
-    if (!recovery.pending && Object.values(errors).some(Boolean)) {
+    if (confirmedSave.current || savePending.current === formScope || recovery.busy || (!editing && recovery.loading) || !loaded) return;
+    const firstInvalid = recovery.pending ? undefined : firstInvalidField(errors);
+    if (firstInvalid) {
       setFieldErrors(errors);
       setTouched({ category: true, date: true, description: true, amount: true });
-      if (errors.date) document.getElementById(dateFieldId)?.focus();
+      document.getElementById({ amount: amountFieldId, description: descriptionFieldId, category: categoryFieldId, date: dateFieldId }[firstInvalid])?.focus();
       return;
     }
     if (!recovery.pending && !baselineChoice.check()) return;
-    savePending.current = true;
     const requestScope = formScope;
+    savePending.current = requestScope;
     const isCurrent = () => mounted.current && currentScope.current === requestScope;
     setFieldErrors({});
     setError(null);
-    setSubmitting(true);
+    setSubmittingScope(requestScope);
     try {
       const payload = {
         categoryId,
@@ -249,8 +288,9 @@ export function AddExpenseModal({
         setError(getErrorMessage(err));
       }
     } finally {
-      savePending.current = false;
-      if (isCurrent()) setSubmitting(false);
+      // Request-owned: a forced close or reopen must not leave the form stuck on "Saving…".
+      if (savePending.current === requestScope) savePending.current = null;
+      if (mounted.current) setSubmittingScope((s) => (s === requestScope ? null : s));
     }
   }
 
@@ -273,14 +313,45 @@ export function AddExpenseModal({
   // every label point at whichever control came first in the document.
   const categoryFieldId = useId();
   const dateFieldId = useId();
+  const amountFieldId = useId();
+  const descriptionFieldId = useId();
 
   return (
-    <Modal open={open} onClose={handleClose} title={title ?? (editing ? "Edit expense" : "Add expense")}>
+    <Modal open={open} onClose={() => void requestClose()} busy={submitting} title={title ?? (editing ? "Edit expense" : "Add expense")}>
       {/* noValidate hands validation to the code above; see handleSubmit. */}
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {!editing ? <ManualCreateRecovery recovery={recovery} /> : null}
         {loading ? <p className="text-sm text-ink-500">Loading…</p> : null}
-        <fieldset className="min-w-0 space-y-4" disabled={submitting || (!editing && (recovery.loading || recovery.frozen))}>
+        {loadError ? (
+          <FormError>
+            {loadError}
+            <div className="mt-2">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setLoadAttempt((n) => n + 1)}>
+                Try again
+              </Button>
+            </div>
+          </FormError>
+        ) : null}
+        <fieldset className="min-w-0 space-y-4" disabled={submitting || !loaded || (!editing && (recovery.loading || recovery.frozen))}>
+        <Field label="Amount" htmlFor={amountFieldId} required error={shownErrors.amount}>
+          <MoneyInput
+            min={0.01}
+            value={amount}
+            onChange={(e) => { setAmountText(e.target.value); setAmount(e.target.value === "" ? "" : Number(e.target.value)); }}
+            onBlur={() => markTouched("amount")}
+          />
+        </Field>
+        <Field label="Description" htmlFor={descriptionFieldId} required error={shownErrors.description}>
+          <TextInput
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onBlur={() => markTouched("description")}
+            placeholder="e.g. Rice sacks"
+          />
+        </Field>
+        <Field label="Vendor" optional>
+          <TextInput value={vendor} onChange={(e) => setVendor(e.target.value)} />
+        </Field>
         <Field label="Category" htmlFor={categoryFieldId} required error={shownErrors.category}>
           <CategorySelect
             id={categoryFieldId}
@@ -301,26 +372,7 @@ export function AddExpenseModal({
             onBlur={() => markTouched("date")}
           />
         </Field>
-        <Field label="Amount" required error={shownErrors.amount}>
-          <MoneyInput
-            min={0.01}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value === "" ? "" : Number(e.target.value))}
-            onBlur={() => markTouched("amount")}
-          />
-        </Field>
         {!recovery.pending ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting || loading} /> : null}
-        <Field label="Description" required error={shownErrors.description}>
-          <TextInput
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            onBlur={() => markTouched("description")}
-            placeholder="e.g. Rice sacks"
-          />
-        </Field>
-        <Field label="Vendor" optional>
-          <TextInput value={vendor} onChange={(e) => setVendor(e.target.value)} />
-        </Field>
         {/*
           A condensed stand-in for the full-page RecordOriginPanel — this
           modal has no room for the item table or the receipt photo, but
@@ -360,10 +412,10 @@ export function AddExpenseModal({
         ) : null}
         </fieldset>
         {error ? <FormError>{error}</FormError> : null}
-        <Button type="submit" variant="primary" fullWidth disabled={confirmedSave.current || submitting || recovery.busy || recovery.corrupt || loading || (!editing && recovery.loading) || (!recovery.pending && futureDate !== null)}>
+        <Button type="submit" variant="primary" fullWidth disabled={confirmedSave.current || submitting || !loaded || recovery.busy || recovery.corrupt || loading || (!editing && recovery.loading) || (!recovery.pending && futureDate !== null)}>
           {submitting ? "Saving…" : editing ? "Save changes" : recovery.pending?.confirmedRecord ? "Finish recovery" : recovery.pending ? "Retry original save" : "Save expense"}
         </Button>
-        <Button type="button" variant="ghost" fullWidth onClick={handleClose} disabled={submitting}>
+        <Button type="button" variant="ghost" fullWidth onClick={() => void requestClose()} disabled={submitting}>
           Cancel
         </Button>
       </form>

@@ -5,7 +5,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useNotifications } from "../context/NotificationContext";
 import { useTourOptional } from "../context/TourContext";
-import { THEMES, THEME_LABELS, useTheme } from "../context/ThemeContext";
+import { THEMES, useTheme } from "../context/ThemeContext";
+import { THEME_LABELS } from "../lib/appearance";
 import { useDismiss } from "../lib/hooks";
 import { STATUS_TEXT_COLORS } from "../lib/chartPalette";
 import {
@@ -17,6 +18,7 @@ import {
   IconProfile,
   IconSettings,
   IconSparkle,
+  IconTheme,
 } from "./icons";
 
 /** Initials for the avatar. Falls back to "?" rather than rendering empty. */
@@ -139,6 +141,10 @@ export function AccountMenu() {
               <IconSettings aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
               Account settings
             </Link>
+            <Link to="/settings/appearance" onClick={() => setOpen(false)} className={item}>
+              <IconTheme aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
+              Appearance
+            </Link>
             <Link to="/notifications" onClick={() => setOpen(false)} className={item}>
               <IconBell aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
               Notifications
@@ -167,7 +173,7 @@ export function AccountMenu() {
               aria-label="Theme"
               className="relative mx-1.5 mb-1 flex gap-1 rounded-xl bg-paper-100 p-1"
             >
-              <SlidingIndicator activeKey={theme} className="rounded-lg bg-paper shadow-sm" />
+              <SlidingIndicator activeKey={theme} className="seg-thumb rounded-lg bg-paper shadow-sm" />
               {THEMES.map((option) => (
                 <button
                   key={option}

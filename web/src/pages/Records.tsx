@@ -1095,7 +1095,7 @@ export function Records() {
             {flaggedCount > 0 ? (
               <Link
                 to="/records/flagged"
-                className="tap gap-2 rounded-xl border border-ink-200 bg-paper px-3 text-sm font-semibold text-ink-700 transition hover:bg-paper-100"
+                className="tap gap-2 rounded-xl border border-control-edge bg-paper px-3 text-sm font-semibold text-ink-700 transition hover:bg-paper-100"
               >
                 Review flagged
                 <Pill tone="warn">{flaggedCount}</Pill>
@@ -1130,7 +1130,7 @@ export function Records() {
                   <MoreActions
                     trigger={<>More ▾</>}
                     label="More ways to add records"
-                    triggerClassName="tap rounded-xl border border-ink-200 bg-paper px-3 text-sm font-medium text-ink-700 transition hover:bg-paper-100"
+                    triggerClassName="tap rounded-xl border border-control-edge bg-paper px-3 text-sm font-medium text-ink-700 transition hover:bg-paper-100"
                     actions={[
                       { label: "Add sales", onSelect: () => setAddSalesOpen(true) },
                       { label: "Scan receipt", to: "/records/receipts/new" },

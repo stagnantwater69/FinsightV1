@@ -151,7 +151,7 @@ export function DailySpendChart({ daily, bucket = "day" }: { daily: DailyExpense
                   position: "insideTopRight",
                   fill: "rgb(var(--sev-warning-ink))",
                   fontSize: 10.5,
-                  fontFamily: "IBM Plex Mono, monospace",
+                  fontFamily: "Nunito, system-ui, sans-serif",
                 }}
               />
             ) : null}

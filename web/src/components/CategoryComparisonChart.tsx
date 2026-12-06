@@ -62,7 +62,7 @@ export function CategoryComparisonChart({
           return (
             <li
               key={t.categoryId}
-              className={`relative grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[minmax(4.5rem,7rem)_1fr_8.75rem] sm:gap-3 rounded-lg px-1 py-0.5 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-brand-500 ${dimmed ? "opacity-50" : ""}`}
+              className={`relative grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[minmax(4.5rem,7rem)_1fr_8.75rem] sm:gap-3 rounded-lg px-1 py-0.5 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-focus ${dimmed ? "opacity-50" : ""}`}
               onMouseEnter={() => setHovered(t.categoryId)}
               onMouseLeave={() => setHovered(null)}
               onFocus={() => setHovered(t.categoryId)}

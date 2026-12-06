@@ -1,3 +1,4 @@
+import { SlidingIndicator } from "./SlidingIndicator";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
@@ -18,9 +19,12 @@ import {
   IconInsights,
   IconProfile,
   IconRecords,
-  IconSearch,
+  IconSettings,
   IconSidebar,
 } from "./icons";
+import { SETTINGS_TABS } from "../lib/settingsNav";
+
+const SETTINGS_PATHS: string[] = SETTINGS_TABS.map((tab) => tab.to);
 
 /**
  * The authenticated shell.
@@ -138,6 +142,7 @@ const NAV_GROUPS: NavGroup[] = [
 // falling back to the generic "FinSight".
 const EXTRA_PAGE_TITLES: Record<string, string> = {
   "/notifications": "Notifications",
+  "/settings/appearance": "Appearance",
   "/records/expenses/new": "Add expense",
   "/records/expenses": "Edit expense",
   "/records/sales/new": "Add sale",
@@ -250,7 +255,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const [collapsed, setCollapsed] = usePersistentState("finsight.sidebarCollapsed", false, isBool);
   const [insightsOpen, setInsightsOpen] = useState(location.pathname.startsWith("/insights"));
-  const [mobileSearch, setMobileSearch] = useState(false);
   // The topbar floats on the canvas at rest; once content scrolls under it,
   // a blur keeps the breadcrumb legible over cards.
   const [scrolled, setScrolled] = useState(false);
@@ -276,7 +280,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Close transient chrome on navigation, or a menu lingers over the new page.
   useEffect(() => {
-    setMobileSearch(false);
     if (location.pathname.startsWith("/insights")) setInsightsOpen(true);
   }, [location.pathname]);
 
@@ -422,7 +425,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-hidden
                 className="h-11 w-11 shrink-0 rounded-xl object-contain"
               />
-              <span className="font-display text-xl font-extrabold tracking-[-0.02em] text-sidebar-ink">
+              <span className="font-wordmark text-xl font-extrabold tracking-[-0.02em] text-sidebar-ink">
                 Fin<span className="text-sidebar-accent">Sight</span>
               </span>
             </Link>
@@ -459,8 +462,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           // edge. The collapsed rail is a fixed, short list (seven icons and
           // three rules, well under 400px), so there is nothing to scroll
           // anyway. Expanded, the labels are inline and scrolling is free.
-          className={`min-h-0 flex-1 ${railCollapsed ? "overflow-visible" : "scroll-slim overflow-y-auto"}`}
+          className={`relative min-h-0 flex-1 ${railCollapsed ? "overflow-visible" : "scroll-slim overflow-y-auto"}`}
         >
+          <SlidingIndicator
+            activeKey={`${location.pathname}:${railCollapsed}:${insightsOpen}`}
+            className="sidebar-pill rounded-xl"
+          />
           {NAV_GROUPS.map((group, groupIndex) => (
             <div key={group.heading} className="mb-1.5">
               {/* Collapsed, the headings become a hairline: the grouping is
@@ -641,31 +648,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               </ol>
             </nav>
 
-            {/* ---- global search ----
-                The fastest route to any record in the app. Sits with the
-                actions on the right at a fixed width so the breadcrumb, not
-                the field, absorbs spare room on a wide monitor. */}
-            {selected ? (
-              <GlobalSearch className="hidden min-w-0 md:ml-auto md:block md:w-72 lg:w-80 xl:w-[22rem]" />
-            ) : null}
-
             {/* `shrink-0` stays: the search field is the flex item that should
                 give way first. `max-w-full` + `flex-wrap` only bind once the
                 row itself has wrapped, so nothing moves above ~360px. */}
             <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-              {/* Search collapses to an icon below `md`, where a full field
-                  would crowd out everything else in the row. */}
-              {selected ? (
-                <button
-                  type="button"
-                  onClick={() => setMobileSearch((v) => !v)}
-                  aria-expanded={mobileSearch}
-                  aria-label="Search"
-                  className="tap h-11 w-11 min-h-0 min-w-0 rounded-xl border border-paper-200/70 bg-paper/70 text-ink-600 shadow-sm backdrop-blur transition hover:bg-paper hover:text-ink-900 md:hidden"
-                >
-                  <IconSearch className="h-[18px] w-[18px]" />
-                </button>
-              ) : null}
+              {/* One trigger at every width: an icon below `md`, a field-shaped
+                  button above it. Either opens the ⌘K palette. */}
+              {selected ? <GlobalSearch className="md:w-72 lg:w-80 xl:w-[22rem]" /> : null}
 
               {/* Beside the bell: both answer "what needs me soon?" — the
                   bell with what already happened, the calendar with what is
@@ -685,18 +674,26 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
               ) : null}
               {selected ? <NotificationBell /> : null}
-              <ThemeSwitcher compact />
+              <ThemeSwitcher />
+              {/* Settings & appearance: profile, business, account and the
+                  Appearance tab (components/SettingsTabs). */}
+              <Link
+                to="/settings/appearance"
+                aria-label="Settings and appearance"
+                title="Settings & appearance"
+                aria-current={location.pathname === "/settings/appearance" ? "page" : undefined}
+                className={`tap flex h-11 w-11 items-center justify-center rounded-xl border bg-paper/70 shadow-sm backdrop-blur transition hover:bg-paper hover:text-ink-900 ${
+                  SETTINGS_PATHS.includes(location.pathname)
+                    ? "border-control-edge text-ink-900"
+                    : "border-paper-200/70 text-ink-600"
+                }`}
+              >
+                <IconSettings className="h-[18px] w-[18px]" />
+              </Link>
               <AccountMenu />
             </div>
           </div>
 
-          {/* Expanded mobile search — a second row rather than a modal, so the
-              page stays visible behind the results. */}
-          {mobileSearch && selected ? (
-            <div className="shell animate-slide-up pb-3 md:hidden">
-              <GlobalSearch />
-            </div>
-          ) : null}
         </header>
 
         {/* `pb-24` keeps the bottom nav from covering the last element on
@@ -741,8 +738,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   to={item.to}
                   data-tour={item.tour}
                   aria-current={active ? "page" : undefined}
-                  className={`flex min-h-tap flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors short:flex-row short:gap-1.5 short:py-0 short:text-xs ${
-                    active ? "text-brand-700" : "text-ink-500"
+                  className={`flex min-h-tap flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] transition-colors short:flex-row short:gap-1.5 short:py-0 short:text-xs ${
+                    active ? "font-bold text-tone-brand" : "font-medium text-ink-500"
                   }`}
                 >
                   <item.Icon className="h-[18px] w-[18px]" />
@@ -769,7 +766,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 export function InsightsTabs() {
   const location = useLocation();
   return (
-    <div className="scroll-slim -mx-4 mb-5 overflow-x-auto px-4 sm:-mx-6 sm:px-6 md:hidden">
+    <div className="scroll-slim -mx-4 mb-5 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:hidden">
       <div className="flex w-max gap-1 rounded-xl border border-paper-200 bg-paper-100 p-1">
         {INSIGHTS_LINKS.map((link) => {
           const active = location.pathname === link.to;

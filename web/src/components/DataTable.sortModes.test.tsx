@@ -123,3 +123,28 @@ describe("DataTable server-side sorting", () => {
     expect(amountHeader).toHaveAttribute("aria-sort", "descending");
   });
 });
+
+describe("DataTable sort control for small screens", () => {
+  it("offers only server-sortable columns and reports a choice and a flip", async () => {
+    const user = userEvent.setup();
+    const onSortChange = vi.fn();
+    renderTable(serverColumns, { sort: { key: "amount", direction: "desc" }, onSortChange });
+
+    const select = screen.getByLabelText("Sort by");
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Amount"]);
+
+    await user.click(screen.getByRole("button", { name: /Descending, switch order/ }));
+    expect(onSortChange).toHaveBeenLastCalledWith({ key: "amount", direction: "asc" });
+  });
+
+  it("sorts a client table from the select and can return to the default order", async () => {
+    const user = userEvent.setup();
+    renderTable(clientColumns);
+
+    await user.selectOptions(screen.getByLabelText("Sort by"), "amount");
+    expect(order()).toEqual(["Alpha", "Beta", "Gamma"]);
+
+    await user.selectOptions(screen.getByLabelText("Sort by"), "");
+    expect(order()).toEqual(["Beta", "Alpha", "Gamma"]);
+  });
+});

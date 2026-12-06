@@ -134,9 +134,8 @@ describe("Account settings", () => {
     expect(screen.getByRole("heading", { name: "Guided Tour" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Daily Mascot Message" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
-    // The theme control is the existing switcher, not a second copy of the
-    // choice — three themes, one component.
-    await waitFor(() => expect(screen.getByRole("button", { name: /^Theme —/ })).toBeInTheDocument());
+    // The theme control is the top bar's own switch, not a second copy of it.
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Theme: / })).toBeInTheDocument());
   });
 
   it("reflects the preference the account came back with", async () => {

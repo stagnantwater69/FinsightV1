@@ -133,7 +133,7 @@ export function AvatarUpload({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="tap inline-flex items-center justify-center gap-2 rounded-lg border border-ink-200 bg-paper px-3 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-60"
+          className="tap inline-flex items-center justify-center gap-2 rounded-lg border border-control-edge bg-paper px-3 text-sm font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {uploading ? null : buttonIcon}
           {uploading ? "Uploading…" : changeLabel}

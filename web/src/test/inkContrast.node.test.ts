@@ -63,6 +63,36 @@ const THEMES = {
   dark: themeTokens('[data-theme="dark"] {'),
 };
 
+/**
+ * Every RGB custom property each theme ends up with on <html>: the Classic
+ * block is also `:root`, so Light and Dark inherit anything they don't redeclare
+ * (the control tokens, for one), and `var(--x)` aliases are followed the way the
+ * browser computes them on that element.
+ */
+function resolvedTheme(selector: string): Record<string, Rgb> {
+  const raw = (sel: string) => {
+    const at = CSS.indexOf(sel);
+    expect(at, `${sel} block missing from index.css`).toBeGreaterThan(-1);
+    const block = CSS.slice(at, CSS.indexOf("\n  }", at));
+    return Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  };
+  const merged: Record<string, string> = { ...raw('[data-theme="classic"] {'), ...raw(selector) };
+  const out: Record<string, Rgb> = {};
+  for (const name of Object.keys(merged)) {
+    let value: string | undefined = merged[name];
+    for (let hop = 0; value?.startsWith("var(") && hop < 5; hop++) value = merged[value.slice(6, -1).trim()];
+    const rgb = value?.match(/^(\d+) (\d+) (\d+)$/);
+    if (rgb) out[name] = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  }
+  return out;
+}
+
+const RESOLVED = {
+  classic: resolvedTheme('[data-theme="classic"] {'),
+  light: resolvedTheme('[data-theme="light"] {'),
+  dark: resolvedTheme('[data-theme="dark"] {'),
+};
+
 /** The surfaces text is set on. `paper`/`paper-50` are cards and the page. */
 const FLAT_SURFACES = ["paper", "paper-50"] as const;
 /** Sunken surfaces: wells, table headers, chips, and every status wash. */
@@ -115,6 +145,80 @@ describe("ink token contrast", () => {
     // shaded panel is common and should never need a special rule.
     for (const surface of ["paper", "paper-50", "paper-100", "paper-200"] as const) {
       expect(contrast(THEMES.light["ink-500"], THEMES.light[surface]), surface).toBeGreaterThanOrEqual(AA);
+    }
+  });
+});
+
+/**
+ * Control boundaries and focus (WCAG 1.4.11, 3:1 for non-text UI).
+ *
+ * Input borders used ink-200, which measured 1.40 / 1.28 / 1.21:1 against the
+ * page in Classic / Light / Dark, so an empty field had no visible edge. The
+ * themed `--control-edge` and `--focus` tokens replace it; these numbers are
+ * computed from index.css so a retuned ladder can't quietly undo that.
+ */
+describe("control boundaries, focus and brand text on the retuned surfaces", () => {
+  const NON_TEXT = 3;
+
+  for (const [name, t] of Object.entries(RESOLVED)) {
+    it(`${name}: control-edge clears 3:1 on paper, paper-50 and paper-100`, () => {
+      expect(t["control-edge"], "--control-edge missing").toBeDefined();
+      for (const surface of ["paper", "paper-50", "paper-100"]) {
+        expect(contrast(t["control-edge"], t[surface]), `control-edge on ${surface} in ${name}`).toBeGreaterThanOrEqual(NON_TEXT);
+      }
+    });
+
+    it(`${name}: the focus colour clears 3:1 on every paper step`, () => {
+      expect(t.focus, "--focus missing").toBeDefined();
+      for (const surface of ["paper", "paper-50", "paper-100", "paper-200"]) {
+        expect(contrast(t.focus, t[surface]), `focus on ${surface} in ${name}`).toBeGreaterThanOrEqual(NON_TEXT);
+      }
+    });
+  }
+
+  it("inputs draw their border, and the global focus ring, from those tokens", () => {
+    const field = fs.readFileSync(path.join(SRC, "components/Field.tsx"), "utf8");
+    const base = field.match(/const CONTROL_BASE =\s*"([^"]+)"/)?.[1];
+    expect(base, "could not read CONTROL_BASE").toBeTruthy();
+    expect(base).toMatch(/(?<![\w:-])border-control-edge(?![\w-])/);
+    expect(base).not.toMatch(/(?<![\w:-])border-ink-200(?![\w-])/);
+    expect(CSS).toMatch(/:focus-visible\s*\{[^}]*ring-focus(?![\w-])/);
+  });
+
+  it("the .eyebrow label clears AA on the page and on cards in every theme", () => {
+    // 11px bold uppercase is small text, so 4.5:1. Read from the rules themselves;
+    // `brand-*` is themed (--brand-N in index.css), so each theme's own step is used.
+    const step = (selector: string) => CSS.match(new RegExp(`${selector}\\s*\\{[^}]*text-brand-(\\d+)`))?.[1];
+    const base = step("\\n  \\.eyebrow");
+    expect(base, ".eyebrow rule").toBeTruthy();
+    for (const [name, t] of Object.entries(RESOLVED)) {
+      // A theme's own override wins; otherwise the base rule applies.
+      const fg = t[`brand-${step(`\\[data-theme="${name}"\\] \\.eyebrow`) ?? base!}`];
+      expect(fg, `brand step for .eyebrow in ${name}`).toBeDefined();
+      for (const surface of ["paper", "paper-50"]) {
+        expect(contrast(fg, t[surface]), `.eyebrow on ${surface} in ${name}`).toBeGreaterThanOrEqual(AA);
+      }
+    }
+  });
+
+  it("Light's summary wash keeps its text at AA across the whole gradient", () => {
+    const rule = CSS.match(/\[data-theme="light"\] \.summary-wash[^{]*\{([^}]*)\}/)?.[1] ?? "";
+    const stops = [...rule.matchAll(/#([0-9a-f]{6})/gi)].map((m) => [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) as Rgb);
+    expect(stops.length, "summary wash gradient stops").toBeGreaterThanOrEqual(3);
+    const light = RESOLVED.light;
+    const text: Record<string, Rgb> = {
+      "ink-900": light["ink-900"],
+      "ink-600": light["ink-600"],
+      // GreetingHero's date line sits on the wash in ink-500.
+      "ink-500": light["ink-500"],
+      "summary muted #4a504a": [74, 80, 74],
+      "summary title #141514": [20, 21, 20],
+      "brand-700 #0e655c": [14, 101, 92],
+    };
+    for (const stop of stops) {
+      for (const [label, fg] of Object.entries(text)) {
+        expect(contrast(fg, stop), `${label} on wash rgb(${stop.join(",")})`).toBeGreaterThanOrEqual(AA);
+      }
     }
   });
 });
@@ -296,37 +400,54 @@ describe("ink-500 stays off the sunken surfaces", () => {
  * were invisible to every other test in the suite.
  */
 describe("fixed brand fills take fixed foregrounds", () => {
-  /** Literal brand values from tailwind.config.js — these do NOT vary by theme. */
-  const FIXED_FILLS: Record<string, Rgb> = {
-    "accent-400": [245, 165, 36],
-    "accent-500": [224, 140, 11],
-    "brand-600": [13, 127, 114],
-    "brand-700": [14, 101, 92],
+  const CONFIG = fs.readFileSync(path.resolve(SRC, "../tailwind.config.js"), "utf8");
+
+  /** A literal hex step from one of tailwind.config.js's fixed ramps (`accent`, `brand`). */
+  function fixedStep(ramp: string, step: number): Rgb {
+    const block = CONFIG.slice(CONFIG.indexOf(`${ramp}: {`));
+    const hex = block.slice(0, block.indexOf("}")).match(new RegExp(`\\b${step}:\\s*"#([0-9a-f]{6})"`, "i"))?.[1];
+    expect(hex, `${ramp}-${step} missing from tailwind.config.js`).toBeTruthy();
+    return [0, 2, 4].map((i) => parseInt(hex!.slice(i, i + 2), 16)) as Rgb;
+  }
+
+  /** The Tailwind colour name → CSS variable mapping for the control tokens. */
+  const CONTROL_VARS: Record<string, string> = {
+    control: /control:\s*\{\s*DEFAULT:\s*"rgb\(var\(--([\w-]+)\)/.exec(CONFIG)?.[1] ?? "",
+    "control-strong": /control:\s*\{[^}]*strong:\s*"rgb\(var\(--([\w-]+)\)/.exec(CONFIG)?.[1] ?? "",
+    "on-control": /"on-control":\s*"rgb\(var\(--([\w-]+)\)/.exec(CONFIG)?.[1] ?? "",
   };
 
-  it("the primary button's amber fill clears AA in every theme", () => {
+  it("the primary and brand buttons are control fills with on-control ink that clears AA in every theme", () => {
     const button = fs.readFileSync(path.join(SRC, "components/Button.tsx"), "utf8");
-    const primary = button.match(/primary:\s*\n?\s*"([^"]+)"/)?.[1];
-    expect(primary, "could not read the primary variant's classes").toBeTruthy();
+    for (const variant of ["primary", "brand"]) {
+      const classes = button.match(new RegExp(`${variant}:\\s*\\n?\\s*"([^"]+)"`))?.[1];
+      expect(classes, `could not read the ${variant} variant's classes`).toBeTruthy();
+      // The regression this block exists for: a theme-inverting ink foreground on a
+      // fill that does not invert (the amber primary shipped at 1.87:1 in Dark).
+      expect(classes, `${variant} pairs an ink foreground with a fixed fill`).not.toMatch(/(?<![\w:-])text-ink-\d+/);
+      expect(classes).toMatch(/(?<![\w:-])bg-control(?![\w-])/);
+      expect(classes).toMatch(/(?<![\w:-])text-on-control(?![\w-])/);
+      expect(classes).toMatch(/hover:bg-control-strong(?![\w-])/);
+    }
 
-    // The regression: an `ink-*` foreground on a fill that does not invert.
-    expect(
-      primary,
-      "primary uses a theme-inverting ink token on a fixed amber fill — " +
-        "in the Dark theme ink-900 is near-white, giving 1.87:1. Use a fixed " +
-        "step such as accent-950.",
-    ).not.toMatch(/(?<!disabled:)text-ink-\d+/);
+    for (const [name, vars] of Object.entries(CONTROL_VARS)) {
+      expect(vars, `tailwind.config.js should map ${name} to a CSS variable`).toMatch(/^[\w-]+$/);
+    }
+    for (const [theme, t] of Object.entries(RESOLVED)) {
+      const ink = t[CONTROL_VARS["on-control"]];
+      for (const fill of ["control", "control-strong"]) {
+        expect(
+          contrast(ink, t[CONTROL_VARS[fill]]),
+          `on-control on ${fill} in ${theme}`,
+        ).toBeGreaterThanOrEqual(AA);
+      }
+    }
+  });
 
-    const fg = primary!.match(/text-(accent|brand)-(\d+)/);
-    expect(fg, "primary should carry a fixed accent/brand foreground").toBeTruthy();
-    // accent-950 from tailwind.config.js.
-    const FG: Record<string, Rgb> = { "accent-950": [60, 28, 4] };
-    const fgRgb = FG[`${fg![1]}-${fg![2]}`];
-    expect(fgRgb, `add ${fg![1]}-${fg![2]} to this test's literal table`).toBeTruthy();
-
-    // One measurement covers all three themes precisely because neither
-    // colour is theme-dependent — which is the property being enforced.
-    expect(contrast(fgRgb, FIXED_FILLS["accent-400"])).toBeGreaterThanOrEqual(AA);
+  it("amber, still used for the Recovery Meter and warnings, keeps its fixed dark foreground", () => {
+    // Any amber fill takes accent-950, never an ink step (see the sweep below).
+    expect(contrast(fixedStep("accent", 950), fixedStep("accent", 400))).toBeGreaterThanOrEqual(AA);
+    expect(contrast(fixedStep("accent", 950), fixedStep("accent", 500))).toBeGreaterThanOrEqual(AA);
   });
 
   it("no source pairs an ink foreground with a fixed brand fill", () => {
@@ -341,7 +462,7 @@ describe("fixed brand fills take fixed foregrounds", () => {
         // ink-400/ink-500 sweeps above also do.
         for (const m of line.matchAll(/class(?:Name)?="([^"]*)"/g)) {
           const cls = m[1];
-          const fill = cls.match(/(?<![\w:-])bg-(?:accent|brand)-\d+/);
+          const fill = cls.match(/(?<![\w:-])bg-(?:(?:accent|brand)-\d+|control(?:-strong)?(?![\w-]))/);
           const ink = cls.match(/(?<![\w:-])text-ink-\d+/);
           if (fill && ink) offenders.push(`${name}:${i + 1} — ${fill[0]} with ${ink[0]}`);
         }

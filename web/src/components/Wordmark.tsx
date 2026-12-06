@@ -4,13 +4,10 @@
  * Sora rather than a display serif: Cinzel's Roman serifs and high stroke
  * contrast thin out badly at the 16px the sidebar renders this at, where the
  * light strokes half-disappear into the dark rail. Sora at 800 holds its
- * weight at that size, and it is already the app's display face, so the mark
- * and the headings under it now belong to the same family.
+ * weight at that size.
  *
- * DELIBERATE EXCEPTION to the "Sora at 18px and above only" rule: that rule
- * is about running heading text, where Sora's width hurts readability. This
- * is a tracked, uppercase, 800-weight brand mark of eight letters — a shape
- * to recognise, not a line to read.
+ * The app UI is Nunito; Sora (`font-wordmark`) is kept for this mark only,
+ * as a tracked, uppercase, 800-weight shape to recognise, not a line to read.
  *
  * `sightClassName` is optional and paints the second half of the mark only —
  * the two-tone "Fin/Sight" treatment the sidebar has always used. It is a
@@ -27,7 +24,7 @@ export function Wordmark({
   sightClassName?: string;
 }) {
   return (
-    <span className={`font-display font-extrabold uppercase tracking-[0.08em] whitespace-nowrap ${className}`}>
+    <span className={`font-wordmark font-extrabold uppercase tracking-[0.08em] whitespace-nowrap ${className}`}>
       Fin{sightClassName ? <span className={sightClassName}>Sight</span> : "Sight"}
     </span>
   );
