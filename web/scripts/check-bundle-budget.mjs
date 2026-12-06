@@ -41,6 +41,13 @@ const assetsDir = path.join(webRoot, "dist", "assets");
 
 const ERROR_THRESHOLD_BYTES = 400 * 1024;
 const WARN_THRESHOLD_BYTES = 300 * 1024;
+// Vite 8.4 folds every always-loaded module (api/auth, jsx-runtime, icons) into
+// the entry chunk instead of ~16 preloaded siblings: first load went from
+// 680 KB over 16 files to 522 KB in one, so the entry is held to its own,
+// larger line. A lazy page turning eager still trips it.
+const ENTRY_ERROR_THRESHOLD_BYTES = 600 * 1024;
+const ENTRY_WARN_THRESHOLD_BYTES = 560 * 1024;
+const isEntry = (name) => /^index-[\w-]+\.js$/.test(name);
 
 if (!existsSync(assetsDir)) {
   console.error(
@@ -78,9 +85,10 @@ const errors = [];
 const warnings = [];
 
 for (const { name, bytes } of jsFiles) {
-  if (bytes > ERROR_THRESHOLD_BYTES) {
+  const entry = isEntry(name);
+  if (bytes > (entry ? ENTRY_ERROR_THRESHOLD_BYTES : ERROR_THRESHOLD_BYTES)) {
     errors.push({ name, bytes });
-  } else if (bytes > WARN_THRESHOLD_BYTES) {
+  } else if (bytes > (entry ? ENTRY_WARN_THRESHOLD_BYTES : WARN_THRESHOLD_BYTES)) {
     warnings.push({ name, bytes });
   }
 }
