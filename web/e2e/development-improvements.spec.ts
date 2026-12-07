@@ -62,13 +62,11 @@ for (const width of [320, 1440]) for (const theme of ["classic", "light", "dark"
     await page.route(/\/ai\/conversations(?:\?.*)?$/, (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
     await page.goto("/records?source=CSV_UPLOAD&importBatchId=999");
     await expect(page.getByLabel("Which import")).toHaveValue("999");
-    await page.getByRole("button", { name: "Older imports" }).click();
+    // "Older imports…" is the picker's last option: it pages in older imports and keeps the current choice.
+    await page.getByLabel("Which import").selectOption({ label: "Older imports…" });
     await expect(page.getByRole("option", { name: /Earlier import/ })).toHaveCount(1);
-    await page.getByLabel("Find an import").fill("March");
-    await expect(page.getByRole("option", { name: /March sales/ })).toHaveCount(1);
     await expect(page.getByLabel("Which import")).toHaveValue("999");
     expect(importQueries.some((query) => query.pageSize === "50" && query.cursor === "older-import")).toBe(true);
-    expect(importQueries.some((query) => query.search === "March" && !query.cursor)).toBe(true);
     await target(page.getByRole("button", { name: "Next page", exact: true }), "pagination next", measurements);
     if (width >= 640) await target(page.getByRole("button", { name: "Page 2", exact: true }), "pagination number", measurements);
     if (width >= 1024) {

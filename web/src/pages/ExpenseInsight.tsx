@@ -930,13 +930,11 @@ function ExpenseInsightPage() {
     <div>
       <PageHead
         eyebrow="Insights"
-        title={
-          <span className="inline-flex items-center gap-2">
-            Expense insight
-            <InfoTip title="What FinSight watches" label="What FinSight watches in your spending">
-              <SpendingChecksGuide />
-            </InfoTip>
-          </span>
+        title="Expense insight"
+        info={
+          <InfoTip title="What FinSight watches" label="What FinSight watches in your spending">
+            <SpendingChecksGuide />
+          </InfoTip>
         }
         actions={<PeriodFilter showAllTime={false} />}
       />

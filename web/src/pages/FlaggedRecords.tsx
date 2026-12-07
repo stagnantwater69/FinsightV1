@@ -650,13 +650,11 @@ export function FlaggedRecords() {
     <div>
       <PageHead
         eyebrow="Records management"
-        title={
-          <span className="inline-flex items-center gap-2">
-            Needs review
-            <InfoTip title="How FinSight checks your records" label="How FinSight checks your records">
-              <ReviewChecksGuide />
-            </InfoTip>
-          </span>
+        title="Needs review"
+        info={
+          <InfoTip title="How FinSight checks your records" label="How FinSight checks your records">
+            <ReviewChecksGuide />
+          </InfoTip>
         }
         subtitle={
           flaggedRecordCount === null

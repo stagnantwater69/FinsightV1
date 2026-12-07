@@ -293,11 +293,14 @@ export function Callout({
 export function PageHead({
   eyebrow,
   title,
+  info,
   subtitle,
   actions,
 }: {
   eyebrow?: string;
   title: ReactNode;
+  /** An (i) after the title, outside the <h1> so its label stays out of the heading's name. */
+  info?: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
 }) {
@@ -306,7 +309,10 @@ export function PageHead({
     <div className={`flex flex-wrap items-start justify-between gap-3 ${inSettings ? "" : "mb-5"}`}>
       <div className="min-w-0">
         {eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}
-        <h1 className="text-xl font-bold text-ink-900 sm:text-2xl">{title}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-bold text-ink-900 sm:text-2xl">{title}</h1>
+          {info}
+        </div>
         {subtitle ? <p className="mt-1 max-w-2xl text-sm text-ink-500">{subtitle}</p> : null}
       </div>
       {/* `min-w-0` lets the group shrink to the column, so an action row that

@@ -390,13 +390,11 @@ function RecoveryInsightContent() {
     <div>
       <PageHead
         eyebrow="Insights"
-        title={
-          <span className="inline-flex items-center gap-2">
-            Recovery target
-            <InfoTip title="How the recovery target works" label="How the recovery target works">
-              <RecoveryTargetGuide />
-            </InfoTip>
-          </span>
+        title="Recovery target"
+        info={
+          <InfoTip title="How the recovery target works" label="How the recovery target works">
+            <RecoveryTargetGuide />
+          </InfoTip>
         }
         subtitle={selected ? selected.name : undefined}
         actions={<PeriodFilter showAllTime={false} />}

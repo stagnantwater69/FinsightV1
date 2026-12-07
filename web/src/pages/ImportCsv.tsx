@@ -96,6 +96,8 @@ function ImportCsvForm() {
   const [typeCol, setTypeCol] = useState("");
   const [title, setTitle] = useState("");
   const [columns, setColumns] = useState<ColumnChoice>(NO_COLUMNS);
+  // Every column matched hides the panel; the owner can still open it to fix a wrong match.
+  const [showColumns, setShowColumns] = useState(false);
   /** The owner's edits, keyed by spreadsheet row number. Sent as `corrections`. */
   const [corrections, setCorrections] = useState<Record<number, RowCorrection>>({});
   /**
@@ -692,7 +694,13 @@ function ImportCsvForm() {
               </Card>
             ) : null}
 
-            {mappingIsValid ? null : <DetectedColumns
+            {mappingIsValid && !showColumns ? (
+              <div>
+                <button type="button" onClick={() => setShowColumns(true)} className="tap-inline text-sm font-semibold link-action">
+                  Change columns
+                </button>
+              </div>
+            ) : <DetectedColumns
               headers={preview.headers}
               choice={columns}
               onChange={(field, header) => setColumns((current) => ({ ...current, [field]: header }))}

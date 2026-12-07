@@ -23,16 +23,8 @@ export function ExpenseSubpageHead({
     <>
       <PageHead
         eyebrow="Expense insight"
-        title={
-          info ? (
-            <span className="inline-flex items-center gap-2">
-              {title}
-              {info}
-            </span>
-          ) : (
-            title
-          )
-        }
+        title={title}
+        info={info}
         subtitle={subtitle}
         actions={actions}
       />
