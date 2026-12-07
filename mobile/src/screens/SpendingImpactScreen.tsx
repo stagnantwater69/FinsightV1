@@ -487,7 +487,7 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
   function askAboutScenario() {
     if (!preparedQuestion) return;
     haptics.tapped();
-    chat.setInput(preparedQuestion);
+    chat.prepareQuestion(preparedQuestion, undefined, undefined, "Spending Impact");
     setAskOpen(true);
   }
 
@@ -815,8 +815,10 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
                   <SlipLine label="With this purchase" value={formatMoney(data.periodExpenses.after, { decimals: true })} />
                   <Disclosure title="How impact is judged">
                     <T variant="caption" style={{ lineHeight: 17 }}>
-                      That uses {percentOfFundsText(data.percentOfFunds)} of your available funds. You treat anything
-                      above {data.thresholdPercent}% as high impact.
+                      That uses {percentOfFundsText(data.percentOfFunds)} of your available funds. Under{" "}
+                      {Number((data.thresholdPercent * 0.4).toFixed(1))}% is low impact, up to {data.thresholdPercent}% is
+                      noticeable, and above {data.thresholdPercent}% is high. {data.thresholdPercent}% is your
+                      large-expense percentage, applied to your funds.
                     </T>
                   </Disclosure>
                   {/* Thin evidence, explained rather than left to look like a result. */}

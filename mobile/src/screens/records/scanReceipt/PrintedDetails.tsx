@@ -2,14 +2,16 @@ import { View } from "react-native";
 import { T } from "../../../components/ui";
 import { ResultDetails } from "../../../components/ResultDetails";
 import type { ReceiptScanResult } from "./types";
+import { useTheme } from "../../../context/ThemeContext";
+import { space } from "../../../theme/tokens";
 
-/** Receipt facts read off the paper that are not form fields, shown only when any were found. */
+/** Receipt facts read off the paper that are not form fields, shown only when any were found. Sits at the foot of the receipt-totals card. */
 export function PrintedDetails({ details }: { details: ReceiptScanResult["receiptDetails"] }) {
+  const { border } = useTheme();
   if (!details || !Object.values(details).some((value) => value !== null)) return null;
   return (
-    <View>
-    <T variant="heading">As printed on the receipt</T>
-    <ResultDetails label="as printed on the receipt">
+    <View style={{ marginTop: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: border }}>
+    <ResultDetails label="as printed on the receipt" title="As printed on the receipt">
       {([
         ["Currency", details.currency],
         ["Time", details.transactionTime],

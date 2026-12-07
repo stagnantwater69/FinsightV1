@@ -77,7 +77,8 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
                   width: 52,
                   height: 52,
                   borderRadius: 18,
-                  backgroundColor: t.ACCENT.fill,
+                  // The panel's own tint: the button fill matches the panel in Light (black) and Classic (green).
+                  backgroundColor: HERO.washStrong,
                   alignItems: "center",
                   justifyContent: "center",
                   overflow: "hidden",
@@ -86,7 +87,7 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
                 {profile.avatarUrl ? (
                   <Image source={{ uri: profile.avatarUrl }} style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors />
                 ) : (
-                  <T style={{ color: t.ACCENT.onFill, fontSize: typeScale.title, fontFamily: font.displayBold }}>
+                  <T style={{ color: HERO.ink, fontSize: typeScale.title, fontFamily: font.displayBold }}>
                     {initials(profile.firstName, profile.lastName)}
                   </T>
                 )}
@@ -119,7 +120,7 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
               })}
             >
               <View style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center" }}>
-                <Ionicons name="storefront-outline" size={18} color={t.textMuted} />
+                <Ionicons name="storefront-outline" size={18} color={HERO.muted} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T style={{ fontSize: typeScale.micro, color: HERO.muted }}>Current business</T>

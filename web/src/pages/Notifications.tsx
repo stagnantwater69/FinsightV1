@@ -149,7 +149,7 @@ export function Notifications() {
           <div>
             {groups.map((group) => (
               <section key={group.label} aria-label={group.label}>
-                <h2 className="border-b border-paper-200 bg-paper-100 px-4 py-3 text-xs font-semibold text-ink-600 sm:px-6">
+                <h2 className="px-4 pb-1 pt-5 text-xs font-semibold text-ink-500 sm:px-6">
                   {group.label}
                 </h2>
                 <ul className="divide-y divide-paper-200">

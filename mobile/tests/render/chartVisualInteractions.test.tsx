@@ -13,7 +13,7 @@ import { expenseSummaryFigures, expenseSummaryPoints } from '../../src/lib/expen
 import { LIGHT_HERO } from '../../src/theme/hero';
 import { chartReadout, hoverChart, queryChartReadout, tapChart } from './support/chartInteractions';
 import { chartCategories, chartCheckpoints, chartCoverage, chartDays, chartPeriod, chartRecovery, chartTrends } from './support/chartFixtures';
-const mount = (node: React.ReactNode) => render(<ThemeProvider initialMode="light">{node}</ThemeProvider>);
+const mount = (node: React.ReactNode) => render(<ThemeProvider initialMode="classic">{node}</ThemeProvider>);
 const summary = expenseSummaryFigures({ totals: { current: 1001, previous: 801 }, categoryTrends: chartTrends, dailyTotals: chartDays }, 2000.5);
 
 describe('Expense chart exploration', () => {
@@ -114,15 +114,15 @@ describe('Near-100 coverage never reads as 100', () => {
   it('recovery meter', async () => {
     const q = await mount(<RecoveryMeter data={nearToday} />);
     expect(q.getByText(/needed this month \(<100%\)$/)).toBeTruthy();
-    expect(q.getByRole('progressbar', { name: 'Costs paid by sales so far' }).props.accessibilityValue.now).toBe(99);
+    expect(q.getByRole('progressbar', { name: 'Expenses paid by sales so far' }).props.accessibilityValue.now).toBe(99);
   });
   it.each([
-    ['hero', () => <RecoveryCoachCard data={chartRecovery} period={nearPeriod} isCurrentMonth />, 'Costs paid by sales', 'Costs paid by sales'],
+    ['hero', () => <RecoveryCoachCard data={chartRecovery} period={nearPeriod} isCurrentMonth />, 'Expenses paid by sales', 'Expenses paid by sales'],
     ["today's goal", () => <TodayGoalCard data={nearToday} />, "Today's goal", "Today's goal"],
     ['progress bar default', () => <ProgressBar percent={99.96} color="#000" label="Plain progress" />, 'Plain progress', 'Plain progress'],
-    ['pace card', () => <RecoveryPaceCard period={nearPeriod} />, 'Costs paid by sales this period', 'Costs paid by sales this period'],
+    ['pace card', () => <RecoveryPaceCard period={nearPeriod} />, 'Expenses paid by sales this period', 'Expenses paid by sales this period'],
     ['today card', () => <RecoveryTodayCard data={nearToday} />, "Today's sales coverage", "Today's sales coverage"],
-    ['meter', () => <RecoveryMeter data={nearToday} />, 'Costs paid by sales so far', 'Costs paid by sales so far'],
+    ['meter', () => <RecoveryMeter data={nearToday} />, 'Expenses paid by sales so far', 'Expenses paid by sales so far'],
     ['home today', () => <TodayGoalSummary recovery={nearToday} statusLabel="Below target" tone="critical" basisNote={null} onOpenRecovery={vi.fn()} action={null} />, "Today's sales goal", 'Sales goals'],
     ['home month', () => <TodayGoalSummary recovery={nearToday} statusLabel="Below target" tone="critical" basisNote={null} onOpenRecovery={vi.fn()} action={null} />, 'Monthly expenses covered by sales', 'Sales goals'],
   ] as const)('%s readout says under 100, never 100.0', async (_name, node, plot, readout) => {
@@ -174,7 +174,7 @@ describe('Home chart exploration', () => {
     expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain('Sales recorded: PHP 0.00');
     expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain("Today's target: PHP 150.75");
     await tapChart(q, 'Monthly expenses covered by sales');
-    expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain('Monthly costs: PHP 1,000.50');
+    expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain('Monthly expenses: PHP 1,000.50');
     expect(open).not.toHaveBeenCalled();
   });
   it('maps spending segments by amount and retains navigation actions', async () => {
@@ -190,9 +190,9 @@ describe('Home chart exploration', () => {
 describe('Recovery chart exploration', () => {
   it('explores coverage and current day, retaining progressbar summaries', async () => {
     const q = await mount(<><RecoveryCoachCard data={chartRecovery} period={chartPeriod} isCurrentMonth /><TodayGoalCard data={chartRecovery} /></>);
-    await tapChart(q, 'Costs paid by sales');
-    expect(chartReadout(q, 'Costs paid by sales').props.accessibilityLabel).toContain('Sales recorded: PHP 400.25');
-    expect(chartReadout(q, 'Costs paid by sales').props.accessibilityLabel).toContain('Sales coverage target: PHP 1,000.50');
+    await tapChart(q, 'Expenses paid by sales');
+    expect(chartReadout(q, 'Expenses paid by sales').props.accessibilityLabel).toContain('Sales recorded: PHP 400.25');
+    expect(chartReadout(q, 'Expenses paid by sales').props.accessibilityLabel).toContain('Sales coverage target: PHP 1,000.50');
     await tapChart(q, "Today's goal");
     expect(chartReadout(q, "Today's goal").props.accessibilityLabel).toContain('Sales recorded: PHP 0.00');
     expect(q.getAllByRole('progressbar')).toHaveLength(2);
@@ -290,7 +290,7 @@ describe('Recovery chart exploration', () => {
   });
   it('explores legacy meter, pace, today and target breakdown charts', async () => {
     const q = await mount(<><RecoveryMeter data={chartRecovery} /><RecoveryPaceCard period={chartPeriod} /><RecoveryTodayCard data={chartRecovery} /><RecoveryTargetBreakdown sales={400.25} target={1000.50} /></>);
-    for (const [label, amount] of [['Costs paid by sales so far', '400.25'], ["Today's progress", '150.75'], ['Costs paid by sales this period', '1,000.50'], ["Today's sales coverage", '150.75'], ['Target breakdown', '600.25']]) {
+    for (const [label, amount] of [['Expenses paid by sales so far', '400.25'], ["Today's progress", '150.75'], ['Expenses paid by sales this period', '1,000.50'], ["Today's sales coverage", '150.75'], ['Target breakdown', '600.25']]) {
       // RecoveryMeter is not on any screen and keeps its link; the Recovery target cards open on a tap.
       const explore = q.queryByRole('button', { name: `Explore ${label} values` });
       if (explore) await fireEvent.press(explore); else await tapChart(q, label!);
@@ -299,8 +299,8 @@ describe('Recovery chart exploration', () => {
   });
   it('resets a recovery value when period boundaries change with equal totals', async () => {
     const q = await mount(<RecoveryCoachCard data={chartRecovery} period={chartPeriod} isCurrentMonth />);
-    await tapChart(q, 'Costs paid by sales');
-    await q.rerender(<ThemeProvider initialMode="light"><RecoveryCoachCard data={chartRecovery} period={{ ...chartPeriod, start: '2026-09-01', end: '2026-09-05' }} isCurrentMonth={false} /></ThemeProvider>);
-    expect(queryChartReadout(q, 'Costs paid by sales')).toBeNull();
+    await tapChart(q, 'Expenses paid by sales');
+    await q.rerender(<ThemeProvider initialMode="classic"><RecoveryCoachCard data={chartRecovery} period={{ ...chartPeriod, start: '2026-09-01', end: '2026-09-05' }} isCurrentMonth={false} /></ThemeProvider>);
+    expect(queryChartReadout(q, 'Expenses paid by sales')).toBeNull();
   });
 });

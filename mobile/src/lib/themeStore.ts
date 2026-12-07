@@ -50,7 +50,8 @@ const KEY = "finsight.appearance";
 export const DEFAULT_THEME: ThemeMode = "light";
 
 /** The preference form of the same default. */
-export const DEFAULT_THEME_PREFERENCE: ThemePreference = DEFAULT_THEME;
+// Auto (Classic, the mint look) — web's default is Classic too, and an owner who never chose keeps today's look.
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = "system";
 
 const MODES: readonly ThemeMode[] = ["light", "dark"];
 const PREFERENCES: readonly ThemePreference[] = ["light", "dark", "system"];

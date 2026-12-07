@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { RecoveryTargetGuide } from "../lib/figureGuides";
 import { useListDisclosure } from "../components/ListDisclosure";
 import { Link } from "react-router-dom";
 import {
@@ -388,7 +390,14 @@ function RecoveryInsightContent() {
     <div>
       <PageHead
         eyebrow="Insights"
-        title="Recovery target"
+        title={
+          <span className="inline-flex items-center gap-2">
+            Recovery target
+            <InfoTip title="How the recovery target works" label="How the recovery target works">
+              <RecoveryTargetGuide />
+            </InfoTip>
+          </span>
+        }
         subtitle={selected ? selected.name : undefined}
         actions={<PeriodFilter showAllTime={false} />}
       />
@@ -607,7 +616,7 @@ function RecoveryInsightContent() {
                 tone="neutral"
                 label={
                   reportingPeriod.kind === "month"
-                    ? "Monthly costs"
+                    ? "Monthly expenses"
                     : "This week's target"
                 }
                 value={formatMoney(reportingPeriod.target)}
@@ -741,7 +750,7 @@ function RecoveryInsightContent() {
                 <RemainingTargetVisual
                   targetLabel={
                     reportingPeriod.kind === "month"
-                      ? "Monthly costs"
+                      ? "Monthly expenses"
                       : "This week's target"
                   }
                   target={reportingPeriod.target}

@@ -124,6 +124,19 @@ describe("notification archive actions", () => {
     expect(screen.queryByRole("button", { name: /^Mark read/ })).not.toBeInTheDocument();
   });
 
+  it("sends alerts without a single record to the page they are about", () => {
+    notificationState.notifications = [
+      notification({ id: 1, expenseRecordId: null, type: "Needs Review", message: "CSV import done." }),
+      notification({ id: 2, expenseRecordId: null, type: "Weekly Summary", message: "Last week." }),
+      notification({ id: 3, expenseRecordId: null, type: "Something else", message: "Plain info." }),
+    ];
+    page();
+
+    expect(screen.getByRole("link", { name: /Open Needs review/ })).toHaveAttribute("href", "/records/flagged");
+    expect(screen.getByRole("link", { name: /Open dashboard/ })).toHaveAttribute("href", "/dashboard");
+    expect(screen.queryByRole("link", { name: /Plain info/ })).not.toBeInTheDocument();
+  });
+
   it("filters read items and restores them when All is selected", async () => {
     const user = userEvent.setup();
     const earlier = notification({ id: 8, readStatus: true, message: "An earlier reviewed expense." });

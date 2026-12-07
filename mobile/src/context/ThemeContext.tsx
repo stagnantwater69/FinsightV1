@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Appearance } from "react-native";
 
-import { palettes, resolveThemeMode, type Palette, type ThemeMode, type ThemePreference } from "../theme/palette";
-import { DEFAULT_THEME, DEFAULT_THEME_PREFERENCE, readThemePreference, writeThemePreference } from "../lib/themeStore";
+import { palettes, resolveThemeMode, type Palette, type ThemeMode, type ThemeName, type ThemePreference } from "../theme/palette";
+import { DEFAULT_THEME_PREFERENCE, readThemePreference, writeThemePreference } from "../lib/themeStore";
 
 /**
  * The one place a colour is chosen.
@@ -26,25 +25,15 @@ import { DEFAULT_THEME, DEFAULT_THEME_PREFERENCE, readThemePreference, writeThem
  * in between. Rendering a default-Light tree first and correcting it a beat
  * later is precisely the flash this avoids.
  *
- * THREE CHOICES, TWO PALETTES. "Use device setting" is a PREFERENCE, not a
- * palette — there is no third set of colours. It is resolved against
- * `Appearance` here and nowhere else, so every consumer keeps receiving one of
- * the two real palettes and no component has to know the option exists. The
- * device's scheme is subscribed to rather than sampled once: a phone that goes
- * dark on a schedule has to repaint the running app, not the next launch.
- *
- * The NATIVE side of the same decision is `userInterfaceStyle: "automatic"` in
- * app.config.ts, which is what themes the keyboard and native alerts. The two
- * can legitimately disagree — an owner may pin Light on a dark phone — and
- * that is the owner's call, not a bug.
+ * THREE PALETTES. Light and Dark copy web's Light and Dark; Auto (stored as
+ * "system") paints Classic, the mint look, and does not follow the phone.
  */
 
 export interface ThemeContextValue {
   /**
-   * Which theme is in force — always a real palette, never "system".
-   * Everything that paints reads this.
+   * Which palette is in force — light, dark or classic, never "system".
    */
-  mode: ThemeMode;
+  mode: ThemeName;
   /**
    * What the owner CHOSE, which is what the Appearance control has to show
    * selected. With "Use device setting" picked this is `"system"` while `mode`
@@ -68,18 +57,6 @@ export interface ThemeContextValue {
   ready: boolean;
 }
 
-/**
- * What the phone is doing right now.
- *
- * `getColorScheme()` returns null when the platform has no opinion (and in
- * some simulators), which is not "dark" — falling back to the app's own
- * default keeps an unknown system scheme looking like an app nobody has
- * configured, rather than like a choice the owner did not make.
- */
-function systemMode(): ThemeMode {
-  return Appearance.getColorScheme() === "dark" ? "dark" : DEFAULT_THEME;
-}
-
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({
@@ -92,28 +69,10 @@ export function ThemeProvider({
   initialMode,
 }: {
   children: ReactNode;
-  initialMode?: ThemeMode;
+  initialMode?: ThemeName;
 }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>(initialMode ?? DEFAULT_THEME_PREFERENCE);
+  const [preference, setPreferenceState] = useState<ThemePreference>(initialMode === "classic" ? "system" : initialMode ?? DEFAULT_THEME_PREFERENCE);
   const [ready, setReady] = useState(initialMode !== undefined);
-
-  /**
-   * The device's scheme, mirrored into state so a change repaints.
-   *
-   * `Appearance.getColorScheme()` is a read, not a subscription — without the
-   * listener below, an owner on "Use device setting" whose phone switches to
-   * Dark on a schedule would keep the Light app until the next cold start.
-   * Tracked even when the preference is Light or Dark, because switching TO
-   * "system" has to have an answer ready rather than a frame of the wrong one.
-   */
-  const [scheme, setScheme] = useState<ThemeMode>(systemMode);
-
-  useEffect(() => {
-    const subscription = Appearance.addChangeListener(({ colorScheme }) => {
-      setScheme(colorScheme === "dark" ? "dark" : DEFAULT_THEME);
-    });
-    return () => subscription.remove();
-  }, []);
 
   useEffect(() => {
     if (initialMode !== undefined) return;
@@ -141,7 +100,7 @@ export function ThemeProvider({
 
   const setMode = useCallback((next: ThemeMode) => setPreference(next), [setPreference]);
 
-  const mode = resolveThemeMode(preference, scheme);
+  const mode = resolveThemeMode(preference);
 
   const value = useMemo<ThemeContextValue>(
     () => ({ mode, preference, palette: palettes[mode], setPreference, setMode, ready }),
@@ -152,7 +111,7 @@ export function ThemeProvider({
 }
 
 /**
- * Paints its children in Light whatever the owner chose. The signed-out
+ * Paints its children in Classic (the mint look) whatever the owner chose. The signed-out
  * screens use it: the theme is a signed-in preference, and Dark picked on the
  * dashboard should not follow the owner out to the log-in form. The stored
  * choice is untouched, so it returns as soon as they sign back in.
@@ -160,7 +119,7 @@ export function ThemeProvider({
 export function LightTheme({ children }: { children: ReactNode }) {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error("LightTheme must be used inside a ThemeProvider");
-  const value = useMemo<ThemeContextValue>(() => ({ ...ctx, mode: "light", palette: palettes.light }), [ctx]);
+  const value = useMemo<ThemeContextValue>(() => ({ ...ctx, mode: "classic", palette: palettes.classic }), [ctx]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

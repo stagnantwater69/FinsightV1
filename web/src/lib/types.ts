@@ -82,7 +82,10 @@ export interface BusinessProfile {
   /** Business-local YYYY-MM-DD cutoff paired with the opening amount. */
   availableFundsBaselineDate?: string;
   /** Owner-entered fallback used until the previous month is confirmed complete. */
-  expectedMonthlyExpenses: number;
+  /** Null when the owner chose "I'm not sure yet". */
+  expectedMonthlyExpenses: number | null;
+  /** YYYY-MM whose confirmed expenses became the estimate; null when the owner typed it. */
+  expectedMonthlyExpensesSourceMonth?: string | null;
   /** Latest YYYY-MM whose expense-record coverage the owner confirmed, or null. */
   expenseRecordsCompleteThroughMonth?: string | null;
   /** When the current coverage confirmation was saved, or null when cleared. */
@@ -102,7 +105,8 @@ export interface BusinessProfileInput {
   name: string;
   type: string;
   availableFunds: number;
-  expectedMonthlyExpenses: number;
+  /** Null when the owner chose "I'm not sure yet". */
+  expectedMonthlyExpenses: number | null;
   operatingDays: number;
   largeExpenseThresholdPercent: number;
 }
@@ -120,7 +124,7 @@ export interface AvailableFundsCalculation {
   asOfDate: string;
 }
 
-/** The amount currently used as the monthly costs, with its source. */
+/** The amount currently used as the monthly expenses, with its source. */
 export interface MonthlyExpenseBasis {
   amount: number;
   source: "owner_estimate" | "previous_complete_month";
@@ -137,6 +141,18 @@ export interface PreviousMonthExpenses {
   recordedAmount: number;
   recordCount: number;
   awaitingReviewCount: number;
+  /** Monthly bills recorded the three months before but not in this one. A reminder, never a block. */
+  missingBills: { label: string; monthsRecorded: number }[];
+}
+
+/** Extra fields for PUT /business-profiles/:id/expense-records-completeness. */
+export interface CompletenessOptions {
+  /** The owner's separate acknowledgement that a month with no expense records had none. */
+  noExpensesConfirmed?: boolean;
+  /** Undo: the marker being replaced; the server refuses if it has changed since. */
+  replacing?: string;
+  /** Undo: when the restored marker was first confirmed. */
+  restoreConfirmedAt?: string;
 }
 
 export interface FinancialPosition {
@@ -144,7 +160,24 @@ export interface FinancialPosition {
   availableFunds: AvailableFundsCalculation;
   monthlyExpenseBasis: MonthlyExpenseBasis;
   previousMonth: PreviousMonthExpenses;
+  /** The owner's own estimate and where it came from: typed, or a month's confirmed expenses. */
+  ownerEstimate: { amount: number | null; sourceMonth: string | null };
+  /** The latest finished month with confirmed expenses, offered as the estimate. */
+  estimateCandidate: EstimateCandidate | null;
 }
+
+export interface EstimateCandidate {
+  month: string;
+  amount: number;
+  recordCount: number;
+  /** Records still on hold in the month; the offer waits until this is 0. */
+  heldCount: number;
+}
+
+/** PUT /business-profiles/:id/monthly-estimate: adopt a month, or undo an adoption. */
+export type MonthlyEstimateRequest =
+  | { month: string; includesAllExpenses: true; expectedAmount: number; noExpensesConfirmed?: boolean }
+  | { restore: { replacingSourceMonth: string; amount: number | null; sourceMonth: string | null } };
 
 /**
  * Owner-controlled cost-behavior classification on `ExpenseCategory` — plan

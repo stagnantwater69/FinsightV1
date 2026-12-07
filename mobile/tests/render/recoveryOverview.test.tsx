@@ -45,7 +45,7 @@ describe('Recovery overview', () => {
       <RecoveryNextGoal period={period} />
     </>));
     expect(q.getByText('47% reached')).toBeTruthy();
-    const progress = q.getByRole('progressbar', { name: "Costs paid by sales: PHP 18,000 recorded against PHP 40,000 target. Today's pace: PHP 24,000" });
+    const progress = q.getByRole('progressbar', { name: "Expenses paid by sales: PHP 18,000 recorded against PHP 40,000 target. Today's pace: PHP 24,000" });
     expect(progress.props.accessibilityValue.now).toBe(47);
     expect(q.getByText("Today's pace · PHP 24,000")).toBeTruthy();
     expect(q.getByText('PHP 2,200 / day')).toBeTruthy();
@@ -71,7 +71,7 @@ describe('Recovery overview', () => {
       <RecoveryCoachCard data={insight} period={period} isCurrentMonth={false} />
       <RecoveryNextGoal period={period} />
     </>));
-    expect(q.getByText('Add a monthly expense estimate to calculate your target.')).toBeTruthy();
+    expect(q.getByText('Add a monthly expense estimate, or record a complete month, then choose whether to use its confirmed expenses as your estimate.')).toBeTruthy();
     expect(q.queryByRole('progressbar')).toBeNull();
     expect(q.queryByRole('header', { name: 'What to aim for next' })).toBeNull();
   });

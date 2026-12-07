@@ -84,33 +84,23 @@
 export type ThemeMode = "light" | "dark";
 
 /**
- * What the OWNER chose, which is not the same thing as what is PAINTED.
- *
- * `ThemeMode` is a resolved answer — there is a Light palette and a Dark one
- * and nothing else, so every component that reads a colour keeps taking a
- * `ThemeMode`. `ThemePreference` adds the one thing a person can pick that is
- * not a palette: "whatever this phone is doing". That resolves to a
- * `ThemeMode` at read time (see context/ThemeContext.tsx) and re-resolves when
- * the phone changes its mind at sunset.
- *
- * KEPT AS TWO TYPES rather than widening `ThemeMode` to three values: widening
- * it would put `"system"` into `palettes[...]`, which has no entry for it, and
- * into every component that switches on the mode. The split is what makes
- * "there is no system palette" a typecheck failure instead of a runtime hole.
+ * What the OWNER chose. "system" is stored for the Auto option, which paints
+ * Classic (it no longer follows the phone); the stored value kept its name so
+ * existing installs need no migration.
  */
 export type ThemePreference = ThemeMode | "system";
 
 /**
- * The preference, against what the device is currently doing, as the palette
- * to paint.
- *
- * LIVES HERE rather than in context/ThemeContext.tsx — which is where it is
- * used — because that file imports React Native's `Appearance`, and the test
- * runner has no React Native. This module is plain data, so the one branch
- * worth pinning ("system" defers, an explicit choice does not) can be pinned.
+ * Which palette is painted. Light and Dark copy web's Light and Dark
+ * (monochrome); Classic is the mint/teal look with lime fills, and is what
+ * "Auto" shows. `Palette.mode` stays light/dark: it is the paint flag the
+ * components branch on, and Classic paints as light.
  */
-export function resolveThemeMode(preference: ThemePreference, deviceScheme: ThemeMode): ThemeMode {
-  return preference === "system" ? deviceScheme : preference;
+export type ThemeName = ThemeMode | "classic";
+
+/** The preference as the palette to paint: Auto ("system") is Classic. */
+export function resolveThemeMode(preference: ThemePreference): ThemeName {
+  return preference === "system" ? "classic" : preference;
 }
 
 export type StatusKey = "good" | "warning" | "serious" | "critical";
@@ -126,6 +116,7 @@ export type BrandRamp = Record<BrandStep, string>;
 export type AccentRamp = Record<AccentStep, string>;
 
 export interface Palette {
+  name: ThemeName;
   mode: ThemeMode;
 
   // ---------------------------------------------------------------- ramps
@@ -255,13 +246,16 @@ export interface Palette {
   cardHighlight: string;
   /** The faint wash on key summary cards; drawn at low opacity over `surface`. */
   cardWash: string;
+  /** The selected chip, page number or option: ink in Light/Dark, the deep brand in Classic. */
+  selectFill: string;
+  onSelectFill: string;
 
   /** What `expo-status-bar` should draw — dark glyphs on Light, light on Dark. */
   statusBarStyle: "dark" | "light";
 }
 
 /* ==================================================================
-   LIGHT
+   CLASSIC (shown by Auto): fresh green brand, green fills with white ink
    ==================================================================
    White reading surfaces sit above mint-neutral backgrounds; the ink ramp
    keeps secondary text readable even on the strongest neutral fill.
@@ -280,39 +274,41 @@ const LIGHT_INK: InkRamp = {
   900: "#141514",
 };
 
+// White cards on a faint mint page.
 const LIGHT_PAPER: PaperRamp = {
   DEFAULT: "#ffffff",
-  50: "#f3f4f0",
-  100: "#eef0eb",
-  200: "#e2e5df",
+  50: "#f1f7f2",
+  100: "#e7f1e9",
+  200: "#d9e7dc",
 };
 
-// Emerald/teal brand: text, icons, headings, washes and chrome. Button fills stay lime (LIGHT_ACCENT).
+// Fresh green brand: text, icons, headings, washes and chrome.
 const LIGHT_BRAND: BrandRamp = {
-  50: "#effcf9",
-  100: "#c8f7ec",
-  200: "#92eeda",
-  300: "#5adcc4",
-  400: "#2ec2ac",
-  500: "#149e8d",
-  600: "#0d7f72",
-  700: "#0e655c", // brand text on white, 6.9:1
-  800: "#0f504b",
-  900: "#0f423f",
-  950: "#052624",
+  50: "#effbf3",
+  100: "#d3f5df",
+  200: "#a8ebc0",
+  300: "#6fdc98",
+  400: "#34c46f",
+  500: "#1fa855",
+  600: "#15913f",
+  700: "#0e7a3a", // brand text: 5.4:1 on white, 5.0:1 on the mint page
+  800: "#0b6b33",
+  900: "#0a5a2b",
+  950: "#053d1d",
 };
 
+// Button fills: the brightest green that still holds white ink at AA (4.8:1); vivid #22c55e is only 2.3:1.
 const LIGHT_ACCENT: AccentRamp = {
-  50: "#f3fae6",
-  100: "#e3f4c6",
-  200: "#cdeb98",
-  300: "#b4e46f",
-  400: "#9be15a",
-  500: "#7cc23e",
-  600: "#5a9a1f",
-  700: "#3f7a0e",
-  800: "#2f5e08",
-  900: "#234707",
+  50: "#effbf3",
+  100: "#d3f5df",
+  200: "#a8ebc0",
+  300: "#5fd18d",
+  400: "#11843f",
+  500: "#0f7a3a",
+  600: "#0b6b33",
+  700: "#0a5a2b",
+  800: "#084a24",
+  900: "#053d1d",
 };
 
 /* ==================================================================
@@ -321,71 +317,58 @@ const LIGHT_ACCENT: AccentRamp = {
    Mirrored from web's [data-theme="dark"] block in web/src/index.css, so the
    same account looks like the same product on a laptop and on a phone.
 
-   Surfaces are LIFTED rather than pure black: #0e1415 page, #172219 green-tinted cards.
+   Surfaces are LIFTED rather than pure black: #121211 page, #1b1b1a neutral cards.
    Pure black plus a bright card is a harsher edge than the OLED saving is
    worth, and the near-black keeps the shadow from disappearing entirely.
    ------------------------------------------------------------------ */
 
 const DARK_INK: InkRamp = {
-  50: "#0a0a0a",
-  100: "#1c1d1c",
-  200: "#2a2c2a",
-  300: "#444744",
-  400: "#7d817d", // decorative / placeholder only, same as Light's 400
-  500: "#9fa29f",
-  600: "#b8bbb8",
-  700: "#d0d3d0",
-  800: "#e6e8e6",
-  900: "#f5f5f5",
+  50: "#090909",
+  100: "#1b1b1a",
+  200: "#2d2d2a",
+  300: "#464642",
+  400: "#80807a", // decorative / placeholder only, same as Light's 400
+  500: "#a9a9a2",
+  600: "#bebeb8",
+  700: "#d3d3cf",
+  800: "#e4e4e1",
+  900: "#eeeeec",
 };
 
-// Green-tinted elevation ladder: page, card, nested tile, edge. Each layer is one step lighter.
+// Neutral elevation ladder from web Dark: page, card, nested tile, edge.
 const DARK_PAPER: PaperRamp = {
-  DEFAULT: "#172219",
-  50: "#0e1415",
-  100: "#213023",
-  200: "#2c3b2e",
+  DEFAULT: "#1b1b1a",
+  50: "#121211",
+  100: "#252522",
+  200: "#2d2d2a",
 };
 
-/**
- * The brand ramp in Dark.
- *
- * NOT a straight inversion. The teal's identity steps — 400/500/600, the ones
- * used as fills and as brand-on-dark accents — either stay put or move by one
- * step, because those are the colour people recognise as FinSight. What
- * inverts is the two ENDS: the washes (50–200), which have to become deep
- * teals to sit under light text, and the text steps (700–950), which have to
- * become light teals to sit on a dark card.
- *
- * 400 is unchanged at #2ec2ac and that is not an accident: it was already the
- * app's "brand on a dark surface" step — the receipt camera's guide, the crop
- * handles, the tour spotlight all use it against black today.
- */
+// Neutral, in this app's Dark sense: 50–200 are washes under light text, 700+ are light text.
 const DARK_BRAND: BrandRamp = {
-  50: "#0f2f2b", // wash
-  100: "#1b4a44", // wash edge
-  200: "#22625a", // stronger edge / inactive track
-  300: "#2a7a70",
-  400: "#2ec2ac",
-  500: "#2ec2ac", // progress fills, gradients
-  600: "#2ec2ac", // interactive text/icons/focus
-  700: "#5adcc4", // brand text on the dark card
-  800: "#92eeda",
-  900: "#d7f5ee", // headings with a teal cast
-  950: "#effcf9",
+  50: "#252522",
+  100: "#3c3c3b",
+  200: "#464642",
+  300: "#5a5a55",
+  400: "#aeaea7",
+  500: "#c8c8c1",
+  600: "#e9e9e7",
+  700: "#e9e9e7",
+  800: "#eeeeec",
+  900: "#f8f8f6",
+  950: "#fafaf5",
 };
 
 const DARK_ACCENT: AccentRamp = {
-  50: "#1c2a10",
-  100: "#2c4018",
-  200: "#3d5a1f",
-  300: "#b4e46f",
-  400: "#9be15a",
-  500: "#7cc23e",
-  600: "#9be15a",
-  700: "#c3f27a",
-  800: "#d6f98a",
-  900: "#eafbc9",
+  50: "#252522",
+  100: "#3c3c3b",
+  200: "#464642",
+  300: "#80807a",
+  400: "#e9e9e7",
+  500: "#c8c8c7",
+  600: "#e9e9e7",
+  700: "#d3d3cf",
+  800: "#e4e4e1",
+  900: "#eeeeec",
 };
 
 /* ------------------------------------------------------------------
@@ -490,7 +473,8 @@ const CAMERA_SURFACE = "#1a2022";
  */
 const MASCOT_PLATE = "#fdfdfd";
 
-export const lightPalette: Palette = {
+export const classicPalette: Palette = {
+  name: "classic",
   mode: "light",
 
   ink: LIGHT_INK,
@@ -500,8 +484,8 @@ export const lightPalette: Palette = {
   ACCENT: {
     fill: LIGHT_ACCENT[400],
     fillStrong: LIGHT_ACCENT[500],
-    onFill: "#141514",
-    text: LIGHT_ACCENT[700],
+    onFill: "#ffffff",
+    text: LIGHT_BRAND[700],
     surface: LIGHT_ACCENT[50],
   },
 
@@ -524,10 +508,10 @@ export const lightPalette: Palette = {
   brandBorder: LIGHT_BRAND[100],
   brandText: LIGHT_BRAND[700],
   brandHeading: LIGHT_BRAND[900],
-  // Button fills stay lime and carry dark ink, never white: #141514 on #9be15a is 11.6:1.
+  // Green fills with white ink: 4.8:1 on #11843f.
   brandFill: LIGHT_ACCENT[400],
   brandFillPressed: LIGHT_ACCENT[500],
-  onBrandFill: "#141514",
+  onBrandFill: "#ffffff",
   brandSolid: LIGHT_BRAND[800],
   brandSolidPressed: LIGHT_BRAND[900],
   onBrandSolid: "#ffffff",
@@ -563,12 +547,120 @@ export const lightPalette: Palette = {
   shadowStrength: 1,
   cardEdge: "rgba(20,21,20,0.07)",
   cardHighlight: "rgba(255,255,255,0.9)",
-  cardWash: LIGHT_BRAND[400],
+  // No wash, as in Light and Dark: key cards are plain white, colour lives on the panels and buttons.
+  cardWash: "#ffffff",
+  selectFill: LIGHT_BRAND[800],
+  onSelectFill: "#ffffff",
 
   statusBarStyle: "dark",
 };
 
+
+/* ==================================================================
+   LIGHT (web's Light: monochrome)
+   ==================================================================
+   Mirrored from web's [data-theme="light"] block: warm-grey page, near-white
+   cards, near-black controls with light ink. Colour is kept for status only.
+   ------------------------------------------------------------------ */
+
+const MONO_INK: InkRamp = {
+  50: "#f7f7f5",
+  100: "#ecece8",
+  200: "#e0e0da",
+  300: "#c4c4bd",
+  400: "#96968e", // decorative / placeholder only
+  500: "#606059",
+  600: "#505049",
+  700: "#33332e",
+  800: "#242420",
+  900: "#171714",
+};
+
+// Pure white cards: web's #fbfbfa on the #f2f2f0 page was too close to separate on a phone.
+const MONO_PAPER: PaperRamp = {
+  DEFAULT: "#ffffff",
+  50: "#f2f2f0",
+  100: "#ecece8",
+  200: "#e0e0da",
+};
+
+const MONO_BRAND: BrandRamp = {
+  50: "#f7f7f5",
+  100: "#ecece8",
+  200: "#deded8",
+  300: "#c8c8c1",
+  400: "#a0a099",
+  500: "#787871",
+  600: "#33332e",
+  700: "#262622",
+  800: "#1e1e1b",
+  900: "#171714",
+  950: "#0e0e0c",
+};
+
+// Fills are web's `control` (#161616) with light ink, so the ramp's fill steps are near-black.
+const MONO_ACCENT: AccentRamp = {
+  50: "#f2f2f0",
+  100: "#e0e0da",
+  200: "#d2d2cd",
+  300: "#c4c4bd",
+  400: "#161616",
+  500: "#373737",
+  600: "#33332e",
+  700: "#33332e",
+  800: "#1e1e1b",
+  900: "#171714",
+};
+
+export const lightPalette: Palette = {
+  ...classicPalette,
+  name: "light",
+  ink: MONO_INK,
+  paper: MONO_PAPER,
+  brand: MONO_BRAND,
+  accent: MONO_ACCENT,
+  ACCENT: { fill: "#161616", fillStrong: "#373737", onFill: "#fafaf8", text: MONO_INK[700], surface: MONO_PAPER[50] },
+
+  surface: MONO_PAPER.DEFAULT,
+  surfaceRaised: MONO_PAPER.DEFAULT,
+  surfaceSunken: MONO_PAPER[50],
+  surfaceMuted: MONO_PAPER[100],
+  surfaceStrong: MONO_PAPER[200],
+
+  textPrimary: MONO_INK[900],
+  textSecondary: MONO_INK[700],
+  textMuted: MONO_INK[500],
+  textFaint: MONO_INK[400],
+
+  border: MONO_PAPER[200],
+  borderStrong: "#d2d2cd",
+
+  brandSurface: "#e9e9e6",
+  brandBorder: "#d2d2cd",
+  brandText: MONO_INK[900],
+  brandHeading: MONO_INK[900],
+  brandFill: "#161616",
+  brandFillPressed: "#373737",
+  onBrandFill: "#fafaf8",
+  brandSolid: "#161616",
+  brandSolidPressed: "#373737",
+  onBrandSolid: "#ffffff",
+  onBrandSolidMuted: MONO_INK[300],
+
+  statusSurface: { good: "#eafaf1", warning: "#fdeedd", serious: "#fdeee4", critical: "#fbe4e1" },
+  statusBorder: { good: "#c8ecd8", warning: "#f6debe", serious: "#f8d8c4", critical: "#f5cdc8" },
+
+  shadow: "#161614",
+  cardEdge: "rgba(22,22,20,0.08)",
+  cardHighlight: "rgba(255,255,255,0.9)",
+  // No wash: a grey wash on white reads as a smudge.
+  cardWash: "#ffffff",
+  selectFill: MONO_INK[900],
+  onSelectFill: "#ffffff",
+};
+
 export const darkPalette: Palette = {
+  name: "dark",
   mode: "dark",
 
   ink: DARK_INK,
@@ -576,10 +668,10 @@ export const darkPalette: Palette = {
   brand: DARK_BRAND,
   accent: DARK_ACCENT,
   ACCENT: {
-    // The CTA rule survives the theme: amber fill, dark ink, never white.
-    fill: LIGHT_ACCENT[400],
-    fillStrong: LIGHT_ACCENT[500],
-    onFill: "#141514",
+    // Web Dark's control: near-white fill, dark ink.
+    fill: DARK_ACCENT[400],
+    fillStrong: DARK_ACCENT[500],
+    onFill: "#141414",
     text: DARK_ACCENT[700],
     surface: DARK_ACCENT[50],
   },
@@ -588,13 +680,13 @@ export const darkPalette: Palette = {
   // A sheet sits above the page, so it lifts one step rather than matching
   // the cards it covers — the same job the shadow does in Light, done with
   // lightness instead, because a shadow on a near-black page reads as nothing.
-  surfaceRaised: "#1c2620",
+  surfaceRaised: "#222220",
   surfaceSunken: DARK_PAPER[50],
   surfaceMuted: DARK_PAPER[100],
   surfaceStrong: DARK_PAPER[200],
 
   // Slightly off-white: pure #f5f5f5 glares on a dark page.
-  textPrimary: "#ecefea",
+  textPrimary: DARK_INK[900],
   textSecondary: DARK_INK[700],
   textMuted: DARK_INK[500],
   textFaint: DARK_INK[400],
@@ -607,14 +699,15 @@ export const darkPalette: Palette = {
   brandBorder: DARK_BRAND[100],
   brandText: DARK_BRAND[700],
   brandHeading: DARK_BRAND[900],
-  // Fixed lime with dark ink in both themes; white on lime fails contrast.
-  brandFill: LIGHT_ACCENT[400],
-  brandFillPressed: LIGHT_ACCENT[500],
-  onBrandFill: "#141514",
-  brandSolid: LIGHT_BRAND[800],
-  brandSolidPressed: LIGHT_BRAND[900],
+  // Web Dark's near-white controls carry dark ink.
+  brandFill: DARK_ACCENT[400],
+  brandFillPressed: DARK_ACCENT[500],
+  onBrandFill: "#141414",
+  // The raised chrome (+ button, Ask FinSight) stays a dark plane with white ink, one step above the card.
+  brandSolid: "#3c3c3b",
+  brandSolidPressed: "#464642",
   onBrandSolid: "#ffffff",
-  onBrandSolidMuted: LIGHT_BRAND[100],
+  onBrandSolidMuted: DARK_INK[600],
 
   status: STATUS,
   /**
@@ -624,23 +717,23 @@ export const darkPalette: Palette = {
    * end of the scale carries the text job. Mirrored from web's --sev-*-ink.
    */
   statusText: {
-    good: "#6edb6e",
-    warning: "#f0c55a",
+    good: "#7fd49b",
+    warning: "#f5b961",
     serious: "#f6a88c",
-    critical: "#f89191",
+    critical: "#ff9c92",
   },
   statusSolid: STATUS_SOLID,
   statusSurface: {
     good: "#12331b",
-    warning: "#33280c",
+    warning: "#36260f",
     serious: "#371e14",
-    critical: "#3a1616",
+    critical: "#3a1a17",
   },
   statusBorder: {
     good: "#24512f",
-    warning: "#544114",
+    warning: "#5a421e",
     serious: "#583222",
-    critical: "#5c2626",
+    critical: "#5c2824",
   },
 
   categorical: CATEGORICAL_DARK,
@@ -660,14 +753,17 @@ export const darkPalette: Palette = {
   // every card already carries.
   shadow: "#000000",
   shadowStrength: 2,
-  cardEdge: "rgba(255,255,255,0.06)",
-  cardHighlight: "rgba(255,255,255,0.06)",
+  cardEdge: "rgba(255,255,255,0.07)",
+  cardHighlight: "rgba(255,255,255,0.05)",
   cardWash: DARK_BRAND[400],
+  selectFill: DARK_INK[900],
+  onSelectFill: DARK_PAPER.DEFAULT,
 
   statusBarStyle: "light",
 };
 
-export const palettes: Record<ThemeMode, Palette> = {
+export const palettes: Record<ThemeName, Palette> = {
   light: lightPalette,
   dark: darkPalette,
+  classic: classicPalette,
 };

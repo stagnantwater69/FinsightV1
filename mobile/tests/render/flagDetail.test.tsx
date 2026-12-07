@@ -137,7 +137,7 @@ describe('FlagDetailScreen', () => {
     await fireEvent.press(queries.getByRole('button', { name: 'Mark as reviewed' }));
     await waitFor(() => expect(apiPatch).toHaveBeenCalledExactlyOnceWith(
       '/records/expenses/203',
-      { duplicateStatus: 'Not a Duplicate', reviewStatus: 'Reviewed' },
+      { duplicateStatus: 'Not a Duplicate', reviewStatus: 'Reviewed', largeExpenseFlag: false },
       { cacheScope: { businessProfileId: fixtures.businessProfile.id } },
     ));
   });

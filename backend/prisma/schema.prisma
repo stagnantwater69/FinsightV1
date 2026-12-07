@@ -580,7 +580,10 @@ model BusinessProfile {
   /// Business-local cutoff date persisted separately so a later timezone change cannot move it.
   availableFundsBaselineDate               DateTime  @default(now()) @map("BusinessProfile_AvailableFundsBaselineDate") @db.Date
   /// Owner-entered fallback retained after complete records become the active monthly-expense source.
-  expectedMonthlyExpenses                  Decimal   @map("BusinessProfile_ExpectedMonthlyExpenses") @db.Decimal(12, 2)
+  /// Null: the owner chose "I'm not sure yet". Treated as no estimate everywhere.
+  expectedMonthlyExpenses                  Decimal?  @map("BusinessProfile_ExpectedMonthlyExpenses") @db.Decimal(12, 2)
+  /// First day of the month whose confirmed expenses the owner adopted as the estimate; null when typed.
+  expectedMonthlyExpensesSourceMonth       DateTime? @map("BusinessProfile_ExpectedMonthlyExpensesSourceMonth") @db.Date
   /// First day of the latest month through which the owner confirms expense records are complete.
   expenseRecordsCompleteThroughMonth       DateTime? @map("BusinessProfile_ExpenseRecordsCompleteThroughMonth") @db.Date
   /// Time of the current completeness confirmation; null whenever no month is confirmed.

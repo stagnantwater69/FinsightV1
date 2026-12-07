@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Image, Pressable, ScrollView, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Card, T } from "../../../components/ui";
@@ -6,14 +7,14 @@ import { font, radius, space, typeScale } from "../../../theme/tokens";
 import type { CapturedPage } from "./types";
 
 /** The review's opening card: every page that was read, each opening the evidence viewer. */
-export function ReviewPhotos({ pages, onInspect }: { pages: CapturedPage[]; onInspect: (pageIndex: number) => void }) {
+export function ReviewPhotos({ pages, onInspect, children }: { pages: CapturedPage[]; onInspect: (pageIndex: number) => void; children?: ReactNode }) {
   const { ink, paper } = useTheme();
   return (
     pages.length > 0 ? (
       <Card>
         <T variant="title" style={{ marginBottom: 2 }}>Check the details</T>
         <T variant="caption" style={{ marginBottom: space.md }}>
-          Receipt scanned. Open each page to check the source image and any edited version before saving.
+          {pages.length === 1 ? "Tap the photo to compare it with what FinSight read." : "Tap a page to compare it with what FinSight read."}
         </T>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View style={{ flexDirection: "row", gap: space.sm }}>
@@ -24,8 +25,9 @@ export function ReviewPhotos({ pages, onInspect }: { pages: CapturedPage[]; onIn
                 accessibilityLabel={pages.length === 1 ? "Inspect receipt image" : `Inspect receipt page ${i + 1} of ${pages.length}`}
                 onPress={() => onInspect(i)}
                 style={{
-                  width: 96,
-                  height: 128,
+                  // One page gets room to be read at a glance; several stay a strip.
+                  width: pages.length === 1 ? 132 : 96,
+                  height: pages.length === 1 ? 176 : 128,
                   borderRadius: radius.sm,
                   overflow: "hidden",
                   backgroundColor: paper[100],
@@ -66,6 +68,7 @@ export function ReviewPhotos({ pages, onInspect }: { pages: CapturedPage[]; onIn
             ))}
           </View>
         </ScrollView>
+        {children}
       </Card>
     ) : (
       <Card>
@@ -73,6 +76,7 @@ export function ReviewPhotos({ pages, onInspect }: { pages: CapturedPage[]; onIn
         <T variant="caption">
           Receipt scanned. Review the details before saving.
         </T>
+        {children}
       </Card>
     )
   );

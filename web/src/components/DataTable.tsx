@@ -65,6 +65,8 @@ export interface Column<T> {
   width?: "content" | "grow";
   /** For an actions column, where a visible header would just be clutter. */
   headerSrOnly?: boolean;
+  /** Shown after the header text, outside the sort button (an InfoTip). */
+  headerInfo?: ReactNode;
 }
 
 type SortDirection = "asc" | "desc";
@@ -383,6 +385,11 @@ export function DataTable<T>({
                         {column.header}
                         <SortGlyph state={active} />
                       </button>
+                    ) : column.headerInfo ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        {column.header}
+                        {column.headerInfo}
+                      </span>
                     ) : (
                       column.header
                     )}

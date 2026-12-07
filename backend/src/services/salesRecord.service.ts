@@ -278,6 +278,8 @@ export interface BulkSalesRow extends AvailableFundsBaselineInput {
   date: string;
   description: string;
   amount: number;
+  /** The owner said on the import review that this row is not a duplicate. */
+  notDuplicate?: boolean;
 }
 
 /**
@@ -344,9 +346,12 @@ export async function bulkCreateSalesRecords(
         repairedCandidateIds.add(existing.id);
       }
     }
-    const existingId = existing?.id;
+    const existingId = row.notDuplicate ? undefined : existing?.id;
     const earlierIndex = firstIndexByKey.get(key);
-    if (existingId === undefined && earlierIndex === undefined) {
+    if (row.notDuplicate) {
+      // Kept as its own record; an earlier row stays the original for later ones.
+      if (earlierIndex === undefined) firstIndexByKey.set(key, i);
+    } else if (existingId === undefined && earlierIndex === undefined) {
       firstIndexByKey.set(key, i);
     } else if (existingId === undefined) {
       duplicatesEarlierRow.set(i, earlierIndex!);
@@ -360,7 +365,7 @@ export async function bulkCreateSalesRecords(
       source: "CSV_UPLOAD" as const,
       importBatchId,
       reviewStatus: "Reviewed",
-      duplicateStatus: existingId !== undefined || earlierIndex !== undefined ? "Flagged" : "Not a Duplicate",
+      duplicateStatus: !row.notDuplicate && (existingId !== undefined || earlierIndex !== undefined) ? "Flagged" : "Not a Duplicate",
       duplicateOfRecordId: existingId,
       ...classification,
     };

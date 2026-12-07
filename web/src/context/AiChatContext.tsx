@@ -420,6 +420,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   }, [open, listLoaded, loadConversations]);
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
+  const activeOriginModule = active?.originModule ?? null;
 
   const clearExchangeState = useCallback(() => {
     setError(null);
@@ -451,9 +452,11 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       pendingFocusRef.current = focus ?? null;
       // A question about one specific flag belongs in a thread of its own:
       // continuing whatever was open would answer it with the old thread's
-      // focus and history. Without a focus, opening never disturbs the
-      // open conversation.
-      if (focus) {
+      // focus and history. A card's question from another page does too: a
+      // follow-up is answered with its thread's own page context, so asking
+      // Spending Impact's question in an Expense Insights thread loses the
+      // scenario figures. Otherwise opening never disturbs the open conversation.
+      if (focus || (initialQuestion && activeId !== null && activeOriginModule !== originModule)) {
         selectionRevisionRef.current += 1;
         messageRequestRef.current?.abort();
         setActiveId(null);
@@ -468,7 +471,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       }
       setOpen(true);
     },
-    [setInput],
+    [setInput, activeId, activeOriginModule],
   );
 
   // Closing mid-reveal settles the answer, so reopening shows it whole.

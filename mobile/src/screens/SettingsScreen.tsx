@@ -17,8 +17,8 @@ import { openInTab } from "../navigation/openInTab";
 /** Appearance is device-local; account switches save immediately. */
 export function SettingsScreen({ navigation }: MoreScreenProps<"Settings">) {
   const { preferences, updatePreferences } = useAuth();
-  const { mode, preference, setPreference } = useThemeControl();
-  const { textSecondary, textMuted, brandText } = useTheme();
+  const { preference, setPreference } = useThemeControl();
+  const { textSecondary, brandText } = useTheme();
   const tour = useTourOptional();
   const greetingPaused = useGreetingPaused();
   const insets = useSafeAreaInsets();
@@ -65,13 +65,8 @@ export function SettingsScreen({ navigation }: MoreScreenProps<"Settings">) {
               onChange={setPreference}
             />
             <T style={{ color: textSecondary, fontSize: typeScale.bodySm, lineHeight: 20 }}>
-              Auto follows your phone&apos;s appearance.
+              Auto is the classic mint look.
             </T>
-            {preference === "system" ? (
-              <T style={{ color: textMuted, fontSize: typeScale.bodySm, lineHeight: 20 }}>
-                Your phone is set to {mode === "dark" ? "Dark" : "Light"} right now.
-              </T>
-            ) : null}
           </View>
         </SubpageCard>
 

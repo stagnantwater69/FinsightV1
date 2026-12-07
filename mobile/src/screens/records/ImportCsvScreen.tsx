@@ -36,7 +36,7 @@ import {
   type RowCorrection,
   type RowProblem,
 } from "../../lib/csvImport";
-import { DATE_FORMAT_LABELS, parseCsvDate, type ChosenDateFormat, type CsvDateFormat } from "../../lib/csvDates";
+import { DATE_FORMAT_LABELS, type ChosenDateFormat, type CsvDateFormat } from "../../lib/csvDates";
 import { SkeletonList } from "../../components/Skeleton";
 import { radius, space, typeScale } from "../../theme/tokens";
 import { useTheme } from "../../context/ThemeContext";
@@ -54,7 +54,6 @@ import { csvFileError } from "../../lib/importFiles";
 import { csvUploadForm, releaseCsvObjectUrl } from "../../lib/csvUploadForm";
 import { useImportOperation } from "../../lib/useImportOperation";
 import { invalidateRecordDerivedServerState } from "../../lib/serverStateCache";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../../components/AvailableFundsBaselineChoice";
 import { TAP_FLOOR } from "../../components/touchTarget";
 import { HeaderBackButton } from "../../components/HeaderBackButton";
 import { CsvKeyboardFrame } from "./importCsv/CsvKeyboardFrame";
@@ -97,7 +96,6 @@ interface ImportPreview {
   validation?: ImportValidation;
   categorySuggestions?: ImportCategorySuggestion[];
   categorySuggestionsTruncated?: boolean;
-  availableFundsBaseline?: AvailableFundsBaselineSummary | null;
   reviewRows?: { row: number; values: Record<string, string> }[];
   reviewRowsTruncated?: boolean;
   categorySummary?: {
@@ -118,11 +116,6 @@ interface ImportValidation {
   duplicateRowsTruncated?: boolean;
 }
 interface ImportCategorySuggestion { row: number; categoryId: number; categoryName: string; source: "rule" | "history" }
-interface AvailableFundsBaselineSummary {
-  baselineAt: string;
-  baselineDate: string;
-  matchingRowCount: number;
-}
 
 function withCheckedDateProblems(rows: AnalysedRow[], validation: ImportValidation | null): AnalysedRow[] {
   const futureDates = new Map((validation?.skipped ?? []).filter((entry) => entry.reason.startsWith("Future date:")).map((entry) => [entry.row, entry.reason]));
@@ -130,20 +123,6 @@ function withCheckedDateProblems(rows: AnalysedRow[], validation: ImportValidati
     const reason = futureDates.get(row.rowNumber);
     return reason && !row.excluded ? { ...row, problem: { field: "date" as const, reason } } : row;
   });
-}
-
-function withoutBaselineOverrides(corrections: Corrections): Corrections {
-  let changed = false;
-  const next: Corrections = {};
-  for (const [rawRow, fields] of Object.entries(corrections)) {
-    const nextFields = { ...fields };
-    if (nextFields.includedInAvailableFundsBaseline !== undefined) {
-      delete nextFields.includedInAvailableFundsBaseline;
-      changed = true;
-    }
-    if (Object.keys(nextFields).length > 0) next[Number(rawRow)] = nextFields;
-  }
-  return changed ? next : corrections;
 }
 
 export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"ImportCsv">) {
@@ -228,17 +207,6 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
   const [validation, setValidation] = useState<ImportValidation | null>(null);
   const [categorySuggestions, setCategorySuggestions] = useState<ImportCategorySuggestion[]>([]);
   const [categorySuggestionsTruncated, setCategorySuggestionsTruncated] = useState(false);
-  const [availableFundsBaseline, setAvailableFundsBaseline] = useState<AvailableFundsBaselineSummary | null>(null);
-  const baselineChoice = useAvailableFundsBaselineChoice(
-    availableFundsBaseline?.baselineDate ?? "",
-    availableFundsBaseline
-      ? {
-          availableFundsBaselineAt: availableFundsBaseline.baselineAt,
-          availableFundsBaselineDate: availableFundsBaseline.baselineDate,
-        }
-      : undefined,
-  );
-  const setBaselineDecision = baselineChoice.setDecision;
   const dateSemanticsKey = `${mapping.date}\u0000${dateFormat ?? detectedFormat}`;
   const previousDateSemantics = useRef(dateSemanticsKey);
   const automaticCheckKey = useRef<string | null>(null);
@@ -279,8 +247,6 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
     dateAmbiguous,
     corrections,
     title,
-    includedInAvailableFundsBaseline: baselineChoice.decision,
-    availableFundsBaselineAt: availableFundsBaseline?.baselineAt,
   });
   const latestReviewSignature = useRef(reviewSignature);
   latestReviewSignature.current = reviewSignature;
@@ -339,10 +305,8 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
     setValidation(null);
     setCategorySuggestions([]);
     setCategorySuggestionsTruncated(false);
-    setAvailableFundsBaseline(null);
-    setBaselineDecision(null);
     setConfirmOpen(false);
-  }, [setBaselineDecision, discardAbandonedStage]);
+  }, [discardAbandonedStage]);
   useEffect(() => { reset(); setBusy(false); }, [selected?.id, reset]);
   useEffect(() => () => discardAbandonedStage(), [selected?.id, discardAbandonedStage]);
   useEffect(() => {
@@ -352,12 +316,9 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
   useEffect(() => {
     if (previousDateSemantics.current === dateSemanticsKey) return;
     previousDateSemantics.current = dateSemanticsKey;
-    setBaselineDecision(null);
-    setCorrections((current) => withoutBaselineOverrides(current));
-    setAvailableFundsBaseline(null);
     setValidation(null);
     setConfirmOpen(false);
-  }, [dateSemanticsKey, setBaselineDecision]);
+  }, [dateSemanticsKey]);
   const interruptConfirmation = useCallback(() => {
     if (!confirming.current || confirming.current.businessId !== profileRef.current) return false;
     recoveringRef.current = true;
@@ -461,7 +422,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
     if (row.excluded) return false;
     if (reviewFilter === "problems") return row.problem !== null;
     if (reviewFilter === "duplicates") return duplicateRows.has(row.rowNumber);
-    if (reviewFilter === "edited") return Object.keys(corrections[row.rowNumber] ?? {}).some((field) => field !== "exclude");
+    if (reviewFilter === "edited") return Object.keys(corrections[row.rowNumber] ?? {}).some((field) => field !== "exclude" && field !== "notDuplicate");
     return row.rowNumber < previewRows.length + 2;
   }), [reviewRows, reviewFilter, duplicateRows, previewRows.length, corrections]);
   const mappingCheck = checkMapping(mapping, recordType, mixedStrategy);
@@ -626,7 +587,6 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
       setError("Details changed. Check the rows again before importing.");
       return;
     }
-    if (availableFundsBaseline && !baselineChoice.check()) return;
     const task = operation.begin();
     if (!task) return;
     setConfirmOpen(false);
@@ -645,7 +605,6 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
         corrections: correctionsPayload(corrections),
         idempotencyKey,
         ...(dateAmbiguous && dateFormat ? { dateFormat } : {}),
-        ...(baselineChoice.required && baselineChoice.decision !== null ? baselineChoice.requestFields() : {}),
       };
       const bodyError = csvReviewBodyError(body);
       if (bodyError) throw new Error(bodyError);
@@ -681,13 +640,6 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
       }
     } catch (err) {
       if (!operation.current(task)) return;
-      if (await baselineChoice.absorb(err)) {
-        setConfirmRecovery(false);
-        setValidation(null);
-        setAvailableFundsBaseline(null);
-        setError("The recorded balance changed. Review this import again using the latest balance.");
-        return;
-      }
       /*
         THE MAPPING AND THE CORRECTIONS SURVIVE, and the message says so.
 
@@ -731,7 +683,6 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
         corrections: correctionsPayload(corrections),
         ...(recordType === "mixed" ? { mixedStrategy } : {}),
         ...(dateFormat ? { dateFormat } : {}),
-        ...(baselineChoice.required && baselineChoice.decision !== null ? baselineChoice.requestFields() : {}),
       };
       const bodyError = csvReviewBodyError(body);
       if (bodyError) throw new Error(bodyError);
@@ -748,20 +699,6 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
         setError(preview.dateFormatAmbiguous ? "Choose how to read these dates, then check again." : "Check the detected columns and date format, then try again.");
         return;
       }
-      const nextBaseline = preview.availableFundsBaseline ?? null;
-      const baselineIdentityChanged = Boolean(
-        nextBaseline
-        && (
-          !availableFundsBaseline
-          || nextBaseline.baselineAt !== availableFundsBaseline.baselineAt
-          || nextBaseline.baselineDate !== availableFundsBaseline.baselineDate
-        ),
-      );
-      if (baselineIdentityChanged || !nextBaseline) {
-        baselineChoice.setDecision(null);
-        setCorrections((previous) => withoutBaselineOverrides(previous));
-      }
-
       setValidation(preview.validation);
       const nextExtras = new Map((preview.reviewRows ?? []).slice(0, 200).map((entry) => [entry.row, entry.values]));
       for (const [number, values] of extraRows) {
@@ -777,35 +714,22 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
       setRowCategories(new Map((preview.rowCategories ?? []).map((entry) => [entry.row, entry])));
       setCategorySuggestions(preview.categorySuggestions ?? []);
       setCategorySuggestionsTruncated(preview.categorySuggestionsTruncated === true);
-      setAvailableFundsBaseline(nextBaseline);
       setReviewOrder(problemsFirst(nextAnalysed).map((row) => row.rowNumber));
-      if (baselineIdentityChanged && availableFundsBaseline) {
-        setError("The recorded balance changed. Choose again before importing.");
-      }
       if (
         openConfirmation
         && preview.validation.validRows > 0
-        && (!nextBaseline || (!baselineIdentityChanged && baselineChoice.decision !== null))
       ) {
         checkedSignature.current = reviewSignature;
         reviewScrollRestore.current = reviewScrollOffset.current;
         reviewListLaidOut.current = false;
         reviewContentMeasured.current = false;
         setConfirmOpen(true);
-      } else if (openConfirmation && nextBaseline && baselineChoice.decision === null) {
-        baselineChoice.check();
       }
     } catch (err) {
       if (operation.current(task)) {
-        if (await baselineChoice.absorb(err)) {
-          setValidation(null);
-          setAvailableFundsBaseline(null);
-          setError("The recorded balance changed. Review this import again using the latest balance.");
-        } else {
-          const stageCode = (err as { code?: string }).code;
-          if (["CSV_STAGE_EXPIRED", "CSV_STAGE_STALE", "CSV_STAGE_NOT_FOUND"].includes(stageCode ?? "")) setStageExpired(true);
-          setError(describeActionFailure(toLoadFailure(err), "Your column choices and row changes are still here.", "local"));
-        }
+        const stageCode = (err as { code?: string }).code;
+        if (["CSV_STAGE_EXPIRED", "CSV_STAGE_STALE", "CSV_STAGE_NOT_FOUND"].includes(stageCode ?? "")) setStageExpired(true);
+        setError(describeActionFailure(toLoadFailure(err), "Your column choices and row changes are still here.", "local"));
       }
     } finally {
       if (operation.current(task)) setBusy(false);
@@ -847,20 +771,8 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
     openEditor(number);
   }, [openEditor]);
   const updateDraft = useCallback((field: CorrectableField, value: string) => {
-    setDraft((current) => {
-      const next = { ...current, [field]: value };
-      if (field === "date") delete next.includedInAvailableFundsBaseline;
-      return next;
-    });
+    setDraft((current) => ({ ...current, [field]: value }));
     setDraftError(null);
-  }, []);
-  const updateDraftBaseline = useCallback((value: boolean | undefined) => {
-    setDraft((current) => {
-      const next = { ...current };
-      if (value === undefined) delete next.includedInAvailableFundsBaseline;
-      else next.includedInAvailableFundsBaseline = value;
-      return next;
-    });
   }, []);
   const closeEditor = useCallback(() => {
     editorRef.current = null;
@@ -890,6 +802,20 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
       return next;
     });
     AccessibilityInfo.announceForAccessibility(`Row ${number} restored to this import.`);
+  }, [invalidateReview]);
+  const setNotDuplicate = useCallback((number: number, notDuplicate: boolean) => {
+    if (recoveringRef.current) return;
+    invalidateReview();
+    setCorrections((current) => {
+      const next = { ...current };
+      const fields = { ...next[number] };
+      if (notDuplicate) fields.notDuplicate = true;
+      else delete fields.notDuplicate;
+      if (Object.keys(fields).length) next[number] = fields;
+      else delete next[number];
+      return next;
+    });
+    AccessibilityInfo.announceForAccessibility(notDuplicate ? `Row ${number} will be imported as its own record.` : `Row ${number} is a possible duplicate again.`);
   }, [invalidateReview]);
   function saveDraft() {
     const number = editorRef.current;
@@ -964,7 +890,6 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
   />;
   const reviewOptions = (
     <View style={{ gap: space.md, marginTop: space.lg, paddingTop: space.md, borderTopWidth: 1, borderTopColor: t.border }}>
-      {mappingCheck.ready ? detectedColumns : null}
       <ResultDetails label="import settings" title="Import settings">
         <T variant="caption">Detected as {recordType === "sales" ? "sales" : recordType === "expense" ? "expenses" : mixedStrategy === "sign" ? "sales and expenses, using the amount sign" : `sales and expenses, using ${mapping.recordType || "a type column"}`}.</T>
         <Field label="What to call this import" value={title} onChangeText={setTitle} maxLength={FIELD_LIMITS.importTitle} editable={!busy && editingRow === null && !selecting && !confirmRecovery} />
@@ -1264,11 +1189,6 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
                   </View>
                 ) : null}
                 {!mappingCheck.ready ? detectedColumns : null}
-                {availableFundsBaseline ? (
-                  <View style={{ gap: space.sm, marginVertical: space.sm }}>
-                    <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy || editingRow !== null || confirmRecovery} question="Were these rows already included in the recorded balance?" help={`${availableFundsBaseline.matchingRowCount} valid rows use the balance date. Choose the default answer; edit a row to override it.`} />
-                  </View>
-                ) : null}
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
                   {([
                     ["preview", `Preview (${previewRows.length})`],
@@ -1285,6 +1205,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
                     }} />
                   ))}
                 </View>
+                {counts.problems > 0 && reviewFilter !== "problems" ? <T variant="caption" style={{ color: statusText.warning }}>{counts.problems === 1 ? "Fix the row marked below, or it will be skipped." : `Fix the ${counts.problems.toLocaleString()} rows marked below, or they will be skipped.`}</T> : null}
                 {reviewRowsTruncated || validation?.duplicateRowsTruncated || validation?.skippedTruncated ? <T variant="caption" style={{ color: statusText.warning }}>Limited row details. Fix remaining issues in the CSV.</T> : null}
                 {lastExcluded.length > 0 ? (
                   <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
@@ -1293,7 +1214,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
                   </View>
                 ) : null}
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm }}>
-                  <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <T variant="heading" accessibilityRole="header">{selecting ? `${selectedRows.size} selected` : "Records"}</T>
                     <T variant="caption">{selecting ? "Tap rows to leave out" : "Tap a row to edit"}</T>
                   </View>
@@ -1318,6 +1239,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
               onEdit={requestEditor}
               onSelect={toggleSelection}
               onRestore={restoreRow}
+              onSetNotDuplicate={setNotDuplicate}
             /></View>}
             ListEmptyComponent={<Callout tone="info">{reviewFilter === "excluded" ? "No rows are excluded." : reviewFilter === "problems" ? "No shown rows need fixing." : reviewFilter === "duplicates" ? "No duplicate details are available in this list." : reviewFilter === "edited" ? "No included edited rows remain." : "No included sample rows remain. Check the file before continuing."}</Callout>}
             ListFooterComponent={reviewOptions}
@@ -1346,11 +1268,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
           draftError={draftError}
           signedAmounts={recordType === "mixed" && mixedStrategy === "sign"}
           sourceRow={editingRow === null ? undefined : sourceRows.get(editingRow)}
-          baselineDate={availableFundsBaseline?.baselineDate}
-          baselineDecision={baselineChoice.decision}
-          rowDate={editingRow === null ? null : parseCsvDate(draft.date ?? analysed.find((row) => row.rowNumber === editingRow)?.values.date ?? "", dateRules.dateFormat)}
           onDraftChange={updateDraft}
-          onDraftBaseline={updateDraftBaseline}
           onCancel={closeEditor}
           onSave={saveDraft}
         />

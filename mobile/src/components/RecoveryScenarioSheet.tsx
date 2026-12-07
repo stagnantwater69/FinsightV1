@@ -137,7 +137,7 @@ export function RecoveryScenarioSheet({
                   Hypothetical recovery target
                 </T>
                 <T variant="caption" style={{ marginTop: 2 }}>
-                  What if the monthly costs were different?
+                  What if the monthly expenses were different?
                 </T>
               </View>
               <Pressable
@@ -165,7 +165,7 @@ export function RecoveryScenarioSheet({
 
               <View>
                 <T variant="label" style={{ marginBottom: 4 }}>
-                  Assumed monthly costs (PHP)
+                  Assumed monthly expenses (PHP)
                 </T>
                 <TextInput
                   value={rawValue}
@@ -179,7 +179,7 @@ export function RecoveryScenarioSheet({
                   keyboardType="decimal-pad"
                   placeholder={`e.g. ${Math.round(currentExpectedMonthlyExpenses)}`}
                   placeholderTextColor={ink[400]}
-                  accessibilityLabel="Assumed monthly costs, in Philippine pesos"
+                  accessibilityLabel="Assumed monthly expenses, in Philippine pesos"
                   style={{
                     minHeight: TAP_FLOOR,
                     borderWidth: 1,
@@ -262,12 +262,12 @@ function RecoveryScenarioResult({ result }: { result: RecoveryScenario }) {
       </T>
 
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
-        <T style={{ fontSize: typeScale.bodySm }}>Assumed monthly costs:</T>
+        <T style={{ fontSize: typeScale.bodySm }}>Assumed monthly expenses:</T>
         <Money value={result.assumedExpectedMonthlyExpenses} size={typeScale.bodySm} weight="semibold" />
       </View>
 
       <ScenarioRow
-        label="Monthly costs"
+        label="Monthly expenses"
         current={result.current.expectedMonthlyExpenses}
         hypothetical={result.hypothetical.expectedMonthlyExpenses}
         delta={result.delta?.totalCoverageGoal}

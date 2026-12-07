@@ -8,7 +8,9 @@ vi.mock("../../src/config/supabase", async (importOriginal) => {
 import request from "supertest";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
-import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
+import { createExpenseRecord } from "../../src/services/expenseRecord.service";
+import { getRecoveryInsight } from "../../src/services/insights.service";
+import { disconnectDb, makeCategory, makeOwnerWithProfile, resetDb } from "../setup/testDb";
 
 const AUTH = ["Authorization", "Bearer synthetic-token"] as const;
 const BASE = "/api/v1/business-profiles";
@@ -34,7 +36,7 @@ describe("business profile money over HTTP", () => {
       expect(updated.status).toBe(400);
       expect(updated.body.details.fieldErrors[field]).toBeTruthy();
       const stored = await prisma.businessProfile.findUniqueOrThrow({ where: { id: ctx.profile.id } });
-      expect(stored[field].toString()).toBe(initial[field].toString());
+      expect(stored[field]!.toString()).toBe(initial[field]!.toString());
     }
   });
 
@@ -43,13 +45,13 @@ describe("business profile money over HTTP", () => {
     expect(created.status).toBe(201);
     const newProfile = await prisma.businessProfile.findUniqueOrThrow({ where: { id: created.body.id } });
     expect(newProfile.availableFunds.toString()).toBe(String(amount));
-    expect(newProfile.expectedMonthlyExpenses.toString()).toBe(String(amount));
+    expect(newProfile.expectedMonthlyExpenses!.toString()).toBe(String(amount));
     const updated = await request(app).patch(`${BASE}/${ctx.profile.id}`).set(...AUTH)
       .send({ availableFunds: amount, expectedMonthlyExpenses: amount });
     expect(updated.status).toBe(200);
     const stored = await prisma.businessProfile.findUniqueOrThrow({ where: { id: ctx.profile.id } });
     expect(stored.availableFunds.toString()).toBe(String(amount));
-    expect(stored.expectedMonthlyExpenses.toString()).toBe(String(amount));
+    expect(stored.expectedMonthlyExpenses!.toString()).toBe(String(amount));
   });
 
   it("rejects threshold rounding and preserves the existing stored percentage", async () => {
@@ -59,5 +61,46 @@ describe("business profile money over HTTP", () => {
     expect(updated.body.details.fieldErrors.largeExpenseThresholdPercent).toBeTruthy();
     expect((await prisma.businessProfile.findUniqueOrThrow({ where: { id: ctx.profile.id } })).largeExpenseThresholdPercent.toString())
       .toBe(initial.largeExpenseThresholdPercent.toString());
+  });
+});
+
+describe("\"I'm not sure yet\" monthly expense estimate", () => {
+  it("stores an explicit unknown, not 0, and builds no figure on it", async () => {
+    const created = await request(app).post(BASE).set(...AUTH).send({ ...body, expectedMonthlyExpenses: null });
+    expect(created.status).toBe(201);
+    expect(created.body.expectedMonthlyExpenses).toBeNull();
+    expect((await prisma.businessProfile.findUniqueOrThrow({ where: { id: created.body.id } })).expectedMonthlyExpenses).toBeNull();
+
+    const recovery = await getRecoveryInsight(ctx.user.id, created.body.id, 14);
+    expect(recovery.status).toBe("needs_setup");
+    expect(recovery.setupIssues).toContain("expected_expenses_missing");
+
+    const expense = await createExpenseRecord(ctx.user.id, {
+      businessProfileId: created.body.id,
+      categoryId: (await makeCategory(created.body.id, "Stock")).id,
+      date: new Date().toISOString().slice(0, 10),
+      description: "Anything",
+      amount: 999_999,
+    });
+    expect(expense.largeExpenseFlag).toBe(false);
+  });
+
+  it("switching to not sure clears existing large-expense flags, and a number can be set again", async () => {
+    const expense = await createExpenseRecord(ctx.user.id, {
+      businessProfileId: ctx.profile.id,
+      categoryId: ctx.categories.Inventory!,
+      date: new Date().toISOString().slice(0, 10),
+      description: "Freezer",
+      amount: 900_000,
+    });
+    expect(expense.largeExpenseFlag).toBe(true);
+
+    const unsure = await request(app).patch(`${BASE}/${ctx.profile.id}`).set(...AUTH).send({ expectedMonthlyExpenses: null });
+    expect(unsure.status).toBe(200);
+    expect(unsure.body.expectedMonthlyExpenses).toBeNull();
+    expect((await prisma.expenseRecord.findUniqueOrThrow({ where: { id: expense.id } })).largeExpenseFlag).toBe(false);
+
+    const set = await request(app).patch(`${BASE}/${ctx.profile.id}`).set(...AUTH).send({ expectedMonthlyExpenses: 40_000 });
+    expect(set.body.expectedMonthlyExpenses).toBe(40_000);
   });
 });

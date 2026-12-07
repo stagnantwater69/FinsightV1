@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { SpendingChecksGuide } from "../lib/figureGuides";
 import { IconTile } from "../components/IconTile";
 import { Link } from "react-router-dom";
 import {
@@ -928,7 +930,14 @@ function ExpenseInsightPage() {
     <div>
       <PageHead
         eyebrow="Insights"
-        title="Expense insight"
+        title={
+          <span className="inline-flex items-center gap-2">
+            Expense insight
+            <InfoTip title="What FinSight watches" label="What FinSight watches in your spending">
+              <SpendingChecksGuide />
+            </InfoTip>
+          </span>
+        }
         actions={<PeriodFilter showAllTime={false} />}
       />
 

@@ -110,8 +110,8 @@ export function reportingPeriodBasisSource(
 
   if (!basis) {
     return period.targetBasis === "prorated_monthly_expenses"
-      ? "Prorated from monthly costs"
-      : "Monthly costs";
+      ? "Prorated from monthly expenses"
+      : "Monthly expenses";
   }
 
   if (basis.source === "previous_complete_month") {

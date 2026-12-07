@@ -15,13 +15,28 @@ export function relativeTime(iso: string) {
   return new Date(iso).toLocaleDateString();
 }
 
+/** Where a notification without a single record goes, keyed by NOTIFICATION_TYPES. */
+const TYPE_TARGETS: Record<string, { to: string; label: string }> = {
+  "anomaly finding": { to: "/insights/expense-behavior/findings", label: "See findings" },
+  "recurring schedule": { to: "/calendar", label: "Open calendar" },
+  "recovery target": { to: "/insights/recovery", label: "Open recovery" },
+  "weekly summary": { to: "/dashboard", label: "Open dashboard" },
+};
+
 export function notificationTarget(notification: Notification) {
-  if (!notification.expenseRecordId) return null;
-  const duplicate = alertKindFromType(notification.type) === "duplicate";
-  return {
-    to: `/records?${duplicate ? "reviewDuplicateId" : "highlightRecordId"}=${notification.expenseRecordId}`,
-    label: duplicate ? "Review duplicate" : "Review record",
-  };
+  const kind = alertKindFromType(notification.type);
+  if (notification.expenseRecordId) {
+    const duplicate = kind === "duplicate";
+    return {
+      to: `/records?${duplicate ? "reviewDuplicateId" : "highlightRecordId"}=${notification.expenseRecordId}`,
+      label: duplicate ? "Review duplicate" : "Review record",
+    };
+  }
+  // Batch alerts (a CSV import's duplicates, sales duplicates) all wait in one queue.
+  if (kind === "duplicate" || kind === "needs-review" || kind === "large-expense") {
+    return { to: "/records/flagged", label: "Open Needs review" };
+  }
+  return TYPE_TARGETS[notification.type.toLowerCase()] ?? null;
 }
 
 export function dayLabel(iso: string) {

@@ -54,7 +54,7 @@ import type {
  * own vocabulary rather than invented alongside it, so a flag reads the same
  * here as it does in the notification list.
  */
-export const REVIEW_CATEGORIES = ["duplicate", "unusual", "scan-issue"] as const;
+export const REVIEW_CATEGORIES = ["duplicate", "unusual", "scan-issue", "large-expense"] as const;
 export type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
 export type ReviewFilter = "all" | ReviewCategory;
 
@@ -63,6 +63,7 @@ export const CATEGORY_LABELS: Record<ReviewFilter, string> = {
   duplicate: "Duplicate",
   unusual: "Unusual",
   "scan-issue": "Scan issue",
+  "large-expense": "Large expense",
 };
 
 /**
@@ -315,6 +316,8 @@ function legacyTitle(record: RecordItem): string {
 
 function legacyCategory(record: RecordItem): ReviewCategory {
   if (record.duplicateStatus === "Flagged") return "duplicate";
+  // Advice only: the record already counts, nothing is waiting on the owner.
+  if (record.largeExpenseFlag && record.reviewStatus !== "Needs Review") return "large-expense";
   if (record.largeExpenseFlag) return "unusual";
   return record.source === "RECEIPT_SCAN" ? "scan-issue" : "unusual";
 }
@@ -486,6 +489,7 @@ export function buildReviewQueue({ findings, records, batches }: ReviewQueueInpu
     duplicate: groups.length + items.filter((i) => i.category === "duplicate").length,
     unusual: items.filter((i) => i.category === "unusual").length,
     "scan-issue": items.filter((i) => i.category === "scan-issue").length,
+    "large-expense": items.filter((i) => i.category === "large-expense").length,
   };
 
   return { groups, items, counts };

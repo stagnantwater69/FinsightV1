@@ -120,7 +120,8 @@ export type MappedField = "Date" | "Description" | "Category" | "Vendor" | "Amou
 /** The owner's edits to one row, keyed by spreadsheet row number. */
 export type RowCorrection = Partial<Record<MappedField, string>> & {
   exclude?: boolean;
-  includedInAvailableFundsBaseline?: boolean;
+  /** The owner said this possible duplicate is a separate record. */
+  notDuplicate?: boolean;
 };
 
 /** Which CSV heading feeds each FinSight field; "" when none does. */

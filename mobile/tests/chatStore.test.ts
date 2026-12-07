@@ -516,6 +516,21 @@ describe("Explain this flag — the focus", () => {
     expect(store.getState().pendingFocus).toEqual({ kind: "finding", findingId: 51 });
   });
 
+  it("starts a fresh thread for another screen's question, but keeps the open thread for its own screen", async () => {
+    const transport = fakeTransport();
+    const store = ready(transport);
+    await store.send("an earlier, unrelated question");
+    expect(store.getState().activeId).toBe(7);
+
+    store.prepareQuestion("Why is this a high impact?", undefined, undefined, "Dashboard");
+    expect(store.getState().activeId).toBe(7);
+
+    store.prepareQuestion("Why is this a high impact?", undefined, undefined, "Spending Impact");
+    expect(store.getState().activeId).toBeNull();
+    expect(store.getState().seedModule).toBe("Spending Impact");
+    expect(store.getState().input).toBe("Why is this a high impact?");
+  });
+
   it("never carries a focus into a plain prepared question", () => {
     const store = ready(fakeTransport());
     store.prepareQuestion("Why was this flagged?", undefined, { kind: "finding", findingId: 51 });

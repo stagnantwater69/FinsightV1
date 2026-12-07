@@ -235,7 +235,9 @@ export const uploadPhoto = multer({
     fileSize: 5 * 1024 * 1024,
     files: 1,
     fields: 0,
-    parts: 0,
+    // The most parts accepted: the one file. 0 rejected every photo (multer 2.5
+    // passes busboy parts + 1, and busboy fires on reaching it).
+    parts: 1,
     fieldNameSize: 100,
   },
   fileFilter: (_req, file, cb) => {

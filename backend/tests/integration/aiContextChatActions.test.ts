@@ -130,7 +130,7 @@ describe("Ask FinSight what-ifs", () => {
   it("runs a monthly-costs what-if through the Recovery Target simulator", async () => {
     const { context } = await contextFor(alice, "what if my monthly costs were 80,000?", "Recovery Target");
 
-    expect(context).toContain("=== RECOVERY WHAT-IF: if monthly costs were PHP 80,000.00 ===");
+    expect(context).toContain("=== RECOVERY WHAT-IF: if monthly expenses were PHP 80,000.00 ===");
     expect(context).toContain("New daily goal in this what-if:");
   });
 

@@ -309,6 +309,25 @@ export async function resolveDuplicates(req: Request, res: Response) {
   res.status(200).json({ action: body.action, resolved: expenses + sales, expenses, sales });
 }
 
+const profileQuerySchema = z.object({ businessProfileId: z.coerce.number().int().positive().max(2147483647) });
+
+/** What "Confirm all large expenses" would confirm: count, total and the exact ids. */
+export async function heldLargeExpenses(req: Request, res: Response) {
+  const query = profileQuerySchema.parse(req.query);
+  res.status(200).json(await expenseRecordService.previewHeldLargeExpenses(req.user!.id, query.businessProfileId));
+}
+
+const confirmHeldLargeSchema = z.object({
+  businessProfileId: z.coerce.number().int().positive().max(2147483647),
+  expenseIds: z.array(z.number().int().positive().max(2147483647)).min(1).max(MAX_BULK_IDS),
+});
+
+export async function confirmHeldLargeExpenses(req: Request, res: Response) {
+  const body = confirmHeldLargeSchema.parse(req.body);
+  const confirmed = await expenseRecordService.confirmHeldLargeExpenses(req.user!.id, body.businessProfileId, body.expenseIds);
+  res.status(200).json({ confirmed });
+}
+
 export async function flagged(req: Request, res: Response) {
   const query = flaggedQuerySchema.parse(req.query);
   const userId = req.user!.id;

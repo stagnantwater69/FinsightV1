@@ -83,11 +83,11 @@ export function RecoveryMeter({
       )}
       {needsSetupNow ? (
         <T variant="caption" style={{ marginBottom: space.sm }}>
-          Add a starting monthly expense estimate to calculate your target.
+          Add a monthly expense estimate, or record a complete month, then choose whether to use its confirmed expenses as your estimate.
         </T>
       ) : null}
 
-      <Bar ratio={monthRatio} color={monthFill} height={12} label="Costs paid by sales so far" detail={{ key: data.asOfDate ?? "month", label: "Costs paid by sales so far", values: [{ label: "Sales recorded", value: data.salesThisMonth }, { label: "Monthly costs", value: needsSetupNow ? null : data.expectedMonthlyExpenses, unavailableLabel: "Needs setup" }, { label: "Share paid by sales", value: needsSetupNow ? null : data.monthCoveragePercent, display: needsSetupNow ? undefined : `${checkpointPercentText(data.monthCoveragePercent)}%`, unavailableLabel: "Needs setup" }], note: monthStatus.copy }} />
+      <Bar ratio={monthRatio} color={monthFill} height={12} label="Expenses paid by sales so far" detail={{ key: data.asOfDate ?? "month", label: "Expenses paid by sales so far", values: [{ label: "Sales recorded", value: data.salesThisMonth }, { label: "Monthly expenses", value: needsSetupNow ? null : data.expectedMonthlyExpenses, unavailableLabel: "Needs setup" }, { label: "Share paid by sales", value: needsSetupNow ? null : data.monthCoveragePercent, display: needsSetupNow ? undefined : `${checkpointPercentText(data.monthCoveragePercent)}%`, unavailableLabel: "Needs setup" }], note: monthStatus.copy }} />
       <T variant="caption" style={{ marginTop: 6 }}>
         <Money value={data.salesThisMonth} size={12} weight="regular" color={ink[500]} /> of{" "}
         <Money value={data.expectedMonthlyExpenses} size={12} weight="regular" color={ink[500]} /> needed this month (

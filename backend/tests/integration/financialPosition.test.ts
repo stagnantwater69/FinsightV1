@@ -499,7 +499,7 @@ describe("expense-record completeness", () => {
       source: "CSV_UPLOAD",
       importBatchId: processing.id,
     });
-    await expense({
+    const duplicate = await expense({
       amount: 800,
       date: new Date("2026-09-12T00:00:00.000Z"),
       duplicateStatus: "Flagged",
@@ -510,6 +510,7 @@ describe("expense-record completeness", () => {
       owned,
       new Date("2026-10-01T00:00:00.000Z"),
     );
+    // Records alone never set monthly costs; the owner marks the month complete first.
     expect(fallback).toMatchObject({
       amount: 5_000,
       source: "owner_estimate",
@@ -519,6 +520,14 @@ describe("expense-record completeness", () => {
     });
 
     await prisma.cSVImportBatch.update({ where: { id: processing.id }, data: { processingStatus: "FAILED" } });
+    // A possible duplicate is a hold: the month waits until the owner decides it.
+    const held = await request(app)
+      .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
+      .set(...AUTH)
+      .send({ completeThroughMonth: "2026-09" });
+    expect(held).toMatchObject({ status: 409, body: { code: "EXPENSE_RECORDS_MONTH_HAS_HOLDS" } });
+    await prisma.expenseRecord.delete({ where: { id: duplicate.id } });
+
     const response = await request(app)
       .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
       .set(...AUTH)
@@ -554,6 +563,7 @@ describe("expense-record completeness", () => {
       recordedAmount: 1_400,
       recordCount: 2,
       awaitingReviewCount: 1,
+      missingBills: [],
     });
   });
 
@@ -561,7 +571,7 @@ describe("expense-record completeness", () => {
     const response = await request(app)
       .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
       .set(...AUTH)
-      .send({ completeThroughMonth: "2026-09" });
+      .send({ completeThroughMonth: "2026-09", noExpensesConfirmed: true });
 
     expect(response.status).toBe(200);
     expect(response.body.monthlyExpenseBasis).toMatchObject({
@@ -581,8 +591,106 @@ describe("expense-record completeness", () => {
     expect(recovery.setupIssues).not.toContain("expected_expenses_missing");
   });
 
-  it("clears the marker and restores the owner estimate", async () => {
+  it("refuses an empty month without the owner's separate no-expenses acknowledgement", async () => {
+    const response = await request(app)
+      .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
+      .set(...AUTH)
+      .send({ completeThroughMonth: "2026-09" });
+    expect(response).toMatchObject({ status: 409, body: { code: "EXPENSE_RECORDS_MONTH_EMPTY" } });
+    const profile = await prisma.businessProfile.findUniqueOrThrow({ where: { id: ctx.profile.id } });
+    expect(profile.expenseRecordsCompleteThroughMonth).toBeNull();
+  });
+
+  it("accepts a single small expense without the acknowledgement", async () => {
+    await expense({ amount: 1, date: new Date("2026-09-03T00:00:00.000Z") });
+    const response = await request(app)
+      .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
+      .set(...AUTH)
+      .send({ completeThroughMonth: "2026-09" });
+    expect(response.status).toBe(200);
+    expect(response.body.monthlyExpenseBasis).toMatchObject({ amount: 1, sourceMonth: "2026-09" });
+  });
+
+  it("does not let large-expense advice hold a month", async () => {
+    await prisma.expenseRecord.update({
+      where: { id: (await expense({ amount: 4_000, date: new Date("2026-09-03T00:00:00.000Z") })).id },
+      data: { largeExpenseFlag: true },
+    });
+    const response = await request(app)
+      .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
+      .set(...AUTH)
+      .send({ completeThroughMonth: "2026-09" });
+    expect(response.status).toBe(200);
+  });
+
+  it("undo restores the earlier marker exactly and never overwrites a later one", async () => {
+    const earlierAt = "2026-09-02T03:04:05.000Z";
+    await prisma.businessProfile.update({
+      where: { id: ctx.profile.id },
+      data: {
+        expenseRecordsCompleteThroughMonth: new Date("2026-08-01T00:00:00.000Z"),
+        expenseRecordsCompleteThroughConfirmedAt: new Date(earlierAt),
+      },
+    });
+    await expense({ amount: 900, date: new Date("2026-09-03T00:00:00.000Z") });
     await businessProfiles.updateExpenseRecordsCompleteness(ctx.user.id, ctx.profile.id, "2026-09");
+
+    // Stale: a request naming a marker that is no longer saved changes nothing.
+    const stale = await request(app)
+      .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
+      .set(...AUTH)
+      .send({ completeThroughMonth: "2026-08", replacing: "2026-07", restoreConfirmedAt: earlierAt });
+    expect(stale).toMatchObject({ status: 409, body: { code: "EXPENSE_RECORDS_MARKER_CHANGED" } });
+
+    const undo = await request(app)
+      .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
+      .set(...AUTH)
+      .send({ completeThroughMonth: "2026-08", replacing: "2026-09", restoreConfirmedAt: earlierAt });
+    expect(undo.status).toBe(200);
+    expect(undo.body.monthlyExpenseBasis).toMatchObject({
+      recordsCompleteThroughMonth: "2026-08",
+      recordsCompleteThroughConfirmedAt: earlierAt,
+    });
+
+    const again = await request(app)
+      .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
+      .set(...AUTH)
+      .send({ completeThroughMonth: null, replacing: "2026-09" });
+    expect(again).toMatchObject({ status: 409, body: { code: "EXPENSE_RECORDS_MARKER_CHANGED" } });
+  });
+
+  it("reminds about a monthly bill recorded the last three months but not this one, without blocking", async () => {
+    await prisma.recurringSchedule.create({
+      data: {
+        businessProfileId: ctx.profile.id,
+        categoryId: ctx.categories.Inventory!,
+        label: "Stall rent",
+        intervalDays: 30,
+        expectedAmount: 3_000,
+        nextDueDate: new Date("2026-10-05T00:00:00.000Z"),
+      },
+    });
+    for (const month of ["06", "07", "08"]) {
+      await expense({ amount: 3_000, description: "Stall rent", date: new Date(`2026-${month}-05T00:00:00.000Z`) });
+    }
+    await expense({ amount: 200, description: "Ice", date: new Date("2026-09-05T00:00:00.000Z") });
+
+    const position = await request(app).get(`${ENDPOINT}/${ctx.profile.id}/financial-position`).set(...AUTH);
+    expect(position.body.previousMonth.missingBills).toEqual([{ label: "Stall rent", monthsRecorded: 3 }]);
+
+    await expense({ amount: 3_000, description: "Stall rent", date: new Date("2026-09-05T00:00:00.000Z") });
+    const paid = await request(app).get(`${ENDPOINT}/${ctx.profile.id}/financial-position`).set(...AUTH);
+    expect(paid.body.previousMonth.missingBills).toEqual([]);
+
+    // Two months of history is not enough to remind.
+    await prisma.expenseRecord.deleteMany({ where: { businessProfileId: ctx.profile.id, date: new Date("2026-06-05T00:00:00.000Z") } });
+    await prisma.expenseRecord.deleteMany({ where: { businessProfileId: ctx.profile.id, description: "Stall rent", date: new Date("2026-09-05T00:00:00.000Z") } });
+    const short = await request(app).get(`${ENDPOINT}/${ctx.profile.id}/financial-position`).set(...AUTH);
+    expect(short.body.previousMonth.missingBills).toEqual([]);
+  });
+
+  it("clears the marker and restores the owner estimate", async () => {
+    await businessProfiles.updateExpenseRecordsCompleteness(ctx.user.id, ctx.profile.id, "2026-09", { noExpensesConfirmed: true });
 
     const response = await request(app)
       .put(`${ENDPOINT}/${ctx.profile.id}/expense-records-completeness`)
@@ -652,6 +760,86 @@ describe("expense-record completeness", () => {
       .send({ completeThroughMonth: "2026-09" });
 
     expect(response).toMatchObject({ status: 404, body: { error: "Business profile not found" } });
+  });
+});
+
+describe("using a confirmed month as the estimate", () => {
+  const put = (body: object) => request(app)
+    .put(`${ENDPOINT}/${ctx.profile.id}/monthly-estimate`)
+    .set(...AUTH)
+    .send(body);
+
+  it("offers the latest month with confirmed expenses, adopts it, and never marks the gap month complete", async () => {
+    // Incident shape: August recorded, September empty, today in October.
+    await expense({ amount: 30_000, date: new Date("2026-08-03T00:00:00.000Z") });
+    await expense({ amount: 28_494, date: new Date("2026-08-20T00:00:00.000Z") });
+
+    const position = await request(app).get(`${ENDPOINT}/${ctx.profile.id}/financial-position`).set(...AUTH);
+    expect(position.body.estimateCandidate).toEqual({ month: "2026-08", amount: 58_494, recordCount: 2, heldCount: 0 });
+    expect(position.body.ownerEstimate).toEqual({ amount: 5_000, sourceMonth: null });
+
+    const adopted = await put({ month: "2026-08", includesAllExpenses: true, expectedAmount: 58_494 });
+    expect(adopted.status).toBe(200);
+    expect(adopted.body.ownerEstimate).toEqual({ amount: 58_494, sourceMonth: "2026-08" });
+    // The adopted amount becomes the estimate; no month is marked complete.
+    expect(adopted.body.monthlyExpenseBasis).toMatchObject({ source: "owner_estimate", amount: 58_494, recordsCompleteThroughMonth: null });
+    const stored = await prisma.businessProfile.findUniqueOrThrow({ where: { id: ctx.profile.id } });
+    expect(stored.expenseRecordsCompleteThroughMonth).toBeNull();
+
+    // A later edit to August does not silently rewrite the estimate.
+    await expense({ amount: 1_000, date: new Date("2026-08-25T00:00:00.000Z") });
+    const later = await request(app).get(`${ENDPOINT}/${ctx.profile.id}/financial-position`).set(...AUTH);
+    expect(later.body.ownerEstimate.amount).toBe(58_494);
+
+    // Undo restores the earlier amount and source exactly, once.
+    const undo = await put({ restore: { replacingSourceMonth: "2026-08", amount: 5_000, sourceMonth: null } });
+    expect(undo.body.ownerEstimate).toEqual({ amount: 5_000, sourceMonth: null });
+    const again = await put({ restore: { replacingSourceMonth: "2026-08", amount: 1, sourceMonth: null } });
+    expect(again).toMatchObject({ status: 409, body: { code: "ESTIMATE_CHANGED" } });
+  });
+
+  it("refuses a stale total, a month on hold, an unfinished month and a missing yes", async () => {
+    await expense({ amount: 900, date: new Date("2026-09-03T00:00:00.000Z") });
+    expect(await put({ month: "2026-09", includesAllExpenses: true, expectedAmount: 800 }))
+      .toMatchObject({ status: 409, body: { code: "ESTIMATE_MONTH_CHANGED" } });
+    expect((await put({ month: "2026-09", includesAllExpenses: false, expectedAmount: 900 })).status).toBe(400);
+    expect(await put({ month: "2026-10", includesAllExpenses: true, expectedAmount: 0 }))
+      .toMatchObject({ status: 400, body: { code: "ESTIMATE_MONTH_NOT_FINISHED" } });
+
+    await expense({ amount: 50, date: new Date("2026-09-04T00:00:00.000Z"), reviewStatus: "Needs Review" });
+    const position = await request(app).get(`${ENDPOINT}/${ctx.profile.id}/financial-position`).set(...AUTH);
+    expect(position.body.estimateCandidate).toMatchObject({ month: "2026-09", heldCount: 1 });
+    expect(await put({ month: "2026-09", includesAllExpenses: true, expectedAmount: 900 }))
+      .toMatchObject({ status: 409, body: { code: "ESTIMATE_MONTH_HAS_HOLDS" } });
+    const stored = await prisma.businessProfile.findUniqueOrThrow({ where: { id: ctx.profile.id } });
+    expect(Number(stored.expectedMonthlyExpenses)).toBe(5_000);
+  });
+
+  it("adopts a genuinely empty month as 0 only with the no-expenses acknowledgement", async () => {
+    expect(await put({ month: "2026-09", includesAllExpenses: true, expectedAmount: 0 }))
+      .toMatchObject({ status: 409, body: { code: "ESTIMATE_MONTH_EMPTY" } });
+    const zero = await put({ month: "2026-09", includesAllExpenses: true, expectedAmount: 0, noExpensesConfirmed: true });
+    expect(zero.body.ownerEstimate).toEqual({ amount: 0, sourceMonth: "2026-09" });
+  });
+
+  it("forgets the source when the owner types a different estimate, but not when they resave the same one", async () => {
+    await expense({ amount: 900, date: new Date("2026-09-03T00:00:00.000Z") });
+    await put({ month: "2026-09", includesAllExpenses: true, expectedAmount: 900 });
+    await request(app).patch(`${ENDPOINT}/${ctx.profile.id}`).set(...AUTH).send({ expectedMonthlyExpenses: 900, name: "Same" });
+    expect((await prisma.businessProfile.findUniqueOrThrow({ where: { id: ctx.profile.id } })).expectedMonthlyExpensesSourceMonth)
+      .not.toBeNull();
+    await request(app).patch(`${ENDPOINT}/${ctx.profile.id}`).set(...AUTH).send({ expectedMonthlyExpenses: 12_000 });
+    expect((await prisma.businessProfile.findUniqueOrThrow({ where: { id: ctx.profile.id } })).expectedMonthlyExpensesSourceMonth)
+      .toBeNull();
+  });
+
+  it("does not let one owner adopt or undo for another owner's business", async () => {
+    const other = await makeOwnerWithProfile();
+    const response = await request(app)
+      .put(`${ENDPOINT}/${other.profile.id}/monthly-estimate`)
+      .set(...AUTH)
+      .send({ month: "2026-09", includesAllExpenses: true, expectedAmount: 0, noExpensesConfirmed: true });
+    expect(response.status).toBe(404);
   });
 });
 

@@ -8,7 +8,7 @@ import { TAP_FLOOR } from "./touchTarget";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum } from "./ChartInteraction";
 import { SectionTitle as CoachSectionTitle, TealPanel } from "./CoachKit";
 import { useHero } from "../theme/hero";
-import { lightPalette, type Palette } from "../theme/palette";
+import type { Palette } from "../theme/palette";
 import { useTheme } from "../context/ThemeContext";
 import { formatMoney, roundMoneyToCentavos } from "../lib/money";
 import { font, radius, space, typeScale } from "../theme/tokens";
@@ -25,9 +25,10 @@ const exact = (value: number) => formatMoney(value, { decimals: true });
 
 function expenseColors(t: Palette) {
   return {
-    hero: lightPalette.brandHeading,
-    primary: t.mode === "dark" ? t.brandHeading : lightPalette.brandHeading,
-    mint: lightPalette.brand[300],
+    hero: t.brandHeading,
+    primary: t.brandHeading,
+    // Classic keeps its mint bars in every case; Light/Dark get web's grey context bars.
+    mint: t.brand[300],
     other: t.chartOther,
   };
 }

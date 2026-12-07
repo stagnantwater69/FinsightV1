@@ -29,7 +29,7 @@ export function ImportSteps({ current }: { current: 0 | 1 | 2 }) {
         const active = i === current;
         return (
           <View key={label} style={{ flex: 1, minWidth: 0, gap: 6 }}>
-            <View style={{ height: 4, borderRadius: radius.sm, backgroundColor: i <= current ? t.brandFill : t.border }} />
+            <View style={{ height: 4, borderRadius: radius.sm, backgroundColor: i <= current ? t.brandSolid : t.border }} />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               {done ? <Ionicons name="checkmark" size={14} color={t.brandText} accessible={false} /> : null}
               <T variant="caption" numberOfLines={1} style={{ flexShrink: 1, color: active ? t.textPrimary : done ? t.brandText : t.textMuted, fontFamily: active ? font.sansSemibold : undefined }}>{label}</T>

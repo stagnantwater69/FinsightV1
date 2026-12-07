@@ -31,7 +31,7 @@ export function CsvImportStepper({ current }: { current: CsvImportStep }) {
   return (
     <div>
       <p className="sr-only" aria-live="polite">Step {current} of 3: {activeStep.label}</p>
-      <ol aria-label="CSV import progress" className="flex w-full items-start">
+      <ol aria-label="CSV import progress" className="mx-auto flex w-full max-w-5xl items-start">
       {STEPS.map((step, index) => {
         const complete = step.number < current;
         const active = step.number === current;
@@ -39,7 +39,10 @@ export function CsvImportStepper({ current }: { current: CsvImportStep }) {
           <li
             key={step.number}
             aria-current={active ? "step" : undefined}
-            className="relative flex min-w-0 flex-1 flex-col items-center text-center sm:flex-row sm:text-left"
+            // Wider: the last step takes only its own width, so the row ends at "Import" and centres.
+            className={`relative flex min-w-0 flex-1 flex-col items-center text-center sm:flex-row sm:text-left ${
+              index === STEPS.length - 1 ? "sm:flex-none" : ""
+            }`}
           >
             <span
               aria-hidden

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Button } from "../../components/Button";
-import { SelectInput, TextInput } from "../../components/Field";
-import { IconEdit, IconTrash } from "../../components/icons";
+import { Field, SelectInput, TextInput } from "../../components/Field";
+import { IconCheck, IconEdit, IconTrash } from "../../components/icons";
+import { Modal } from "../../components/Modal";
 import { Money } from "../../components/Money";
 import { Pill, Tag } from "../../components/ui";
 import { FIELD_LIMITS } from "../../lib/fieldLimits";
@@ -17,13 +18,13 @@ export interface ReviewRow {
   recordType?: RowRecordType | null;
   excluded: boolean;
   duplicate: boolean;
+  /** The owner said this possible duplicate is a separate record. */
+  notDuplicate: boolean;
   /** FinSight's category for the row (expense rows only). */
   category: RowCategory | null;
   /** The owner chose the category themselves. */
   categoryEdited: boolean;
   edited: boolean;
-  baselineDateMatch: boolean;
-  includedInAvailableFundsBaseline?: boolean;
 }
 
 const PAGE = 25;
@@ -36,6 +37,7 @@ function statusOf(row: ReviewRow, isExpense: boolean): Status {
   if (row.recordType === null) return { label: "Type unknown", tone: "danger" };
   if (row.problem) return { label: row.problem.reason, tone: "danger" };
   if (row.duplicate) return { label: "Possible duplicate", tone: "warn" };
+  if (row.notDuplicate) return { label: "Not a duplicate", tone: "ok" };
   if (isExpense && !row.categoryEdited && row.category?.source === "none") return { label: "No category", tone: "warn" };
   return { label: "Ready", tone: "ok" };
 }
@@ -89,7 +91,9 @@ function CategoryCell({
   }
   const choices = current && !options.includes(current) ? [current, ...options] : options;
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
+    // Badge beside the select, not under it, so the row keeps one line's height.
+    <div className="flex min-w-0 items-center gap-1.5">
+      <div className="min-w-0 flex-1">
       <SelectInput
         aria-label={label}
         title={current || undefined}
@@ -108,6 +112,7 @@ function CategoryCell({
         ))}
         <option value={OTHER}>Other…</option>
       </SelectInput>
+      </div>
       <CategoryBadge row={row} />
     </div>
   );
@@ -144,8 +149,7 @@ export function ReviewTable({
   categoryOptions,
   onEdit,
   onToggleExclude,
-  baselineDefault,
-  onBaselineDecision,
+  onSetNotDuplicate,
 }: {
   rows: ReviewRow[];
   totalRows: number;
@@ -154,13 +158,13 @@ export function ReviewTable({
   categoryOptions: string[];
   onEdit: (rowNumber: number, field: MappedField, value: string) => void;
   onToggleExclude: (rowNumber: number) => void;
-  baselineDefault: boolean | null;
-  onBaselineDecision: (rowNumber: number, value: boolean | undefined) => void;
+  onSetNotDuplicate: (rowNumber: number, notDuplicate: boolean) => void;
 }) {
   const [filter, setFilter] = useState<"all" | "review">("all");
   const [limit, setLimit] = useState(PAGE);
   const [editing, setEditing] = useState<number | null>(null);
 
+  const editingRow = editing === null ? undefined : rows.find((row) => row.rowNumber === editing);
   const isExpenseRow = (row: ReviewRow) => showExpenseFields && (!mixed || row.recordType === "expense");
   const flagged = rows.filter((row) => needsReview(row, isExpenseRow(row)));
   const listed = filter === "review" ? flagged : rows;
@@ -168,58 +172,53 @@ export function ReviewTable({
   const editableFields: MappedField[] = showExpenseFields
     ? ["Date", "Description", "Vendor", "Amount"]
     : ["Date", "Description", "Amount"];
-  const showBalanceColumn = baselineDefault !== null && rows.some((row) => row.baselineDateMatch);
 
   function field(row: ReviewRow, name: MappedField) {
-    const id = `csv-row-${row.rowNumber}-${name.toLowerCase()}`;
     const invalid = row.problem?.field === name;
-    if (editing === row.rowNumber) {
-      return (
-        <TextInput
-          id={id}
-          aria-label={`${name}, row ${row.rowNumber}`}
-          value={row.values[name]}
-          aria-invalid={invalid || undefined}
-          maxLength={name === "Description" ? FIELD_LIMITS.recordDescription : name === "Vendor" ? FIELD_LIMITS.vendor : 100}
-          inputMode={name === "Amount" ? "decimal" : undefined}
-          onChange={(event) => onEdit(row.rowNumber, name, event.target.value)}
-        />
-      );
-    }
     if (name === "Amount") return <AmountText value={row.values.Amount} />;
     const text = row.values[name];
     return text ? <span className={invalid ? "text-tone-danger" : ""}>{text}</span> : <span className={invalid ? "text-tone-danger" : "text-ink-600"}>Empty</span>;
   }
 
-  /** Plain Edit and Remove are icons so every column fits; Fix and Done stay words. */
+  /** Plain Edit and Remove are icons so every column fits; Fix stays a word. */
   function actions(row: ReviewRow) {
-    const isEditing = editing === row.rowNumber;
-    const verb = isEditing ? "Done editing" : row.problem ? "Fix" : "Edit";
+    const verb = row.problem ? "Fix" : "Edit";
     const iconEdit = verb === "Edit";
     const iconRemove = !row.excluded;
     return (
       <div className="flex justify-end gap-1">
+        {!row.excluded && (row.duplicate || row.notDuplicate) ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => onSetNotDuplicate(row.rowNumber, !row.notDuplicate)}
+            aria-pressed={row.notDuplicate}
+            aria-label={`Not a duplicate, row ${row.rowNumber}`}
+            title={row.notDuplicate ? "Undo: not a duplicate" : "Not a duplicate"}
+            className={`min-w-tap px-0 ${row.notDuplicate ? "text-tone-brand" : ""}`}
+          >
+            <IconCheck className="h-4 w-4" />
+          </Button>
+        ) : null}
         {!row.excluded ? (
           <Button
             type="button"
             size="sm"
-            variant={row.problem && !isEditing ? "brand" : "ghost"}
-            onClick={() => setEditing(isEditing ? null : row.rowNumber)}
+            variant={row.problem ? "brand" : "ghost"}
+            onClick={() => setEditing(row.rowNumber)}
             aria-label={`${verb} row ${row.rowNumber}`}
             title={iconEdit ? "Edit" : undefined}
             className={iconEdit ? "min-w-tap px-0" : ""}
           >
-            {iconEdit ? <IconEdit className="h-4 w-4" /> : isEditing ? "Done" : verb}
+            {iconEdit ? <IconEdit className="h-4 w-4" /> : verb}
           </Button>
         ) : null}
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          onClick={() => {
-            if (isEditing) setEditing(null);
-            onToggleExclude(row.rowNumber);
-          }}
+          onClick={() => onToggleExclude(row.rowNumber)}
           aria-label={`${row.excluded ? "Restore" : "Remove"} row ${row.rowNumber}`}
           title={iconRemove ? "Remove" : undefined}
           className={iconRemove ? "min-w-tap px-0" : ""}
@@ -286,7 +285,6 @@ export function ReviewTable({
                     </th>
                   ))}
                   {showExpenseFields ? <th scope="col" className="px-2.5 py-2.5 text-xs font-semibold text-ink-600">Category</th> : null}
-                  {showBalanceColumn ? <th scope="col" className="px-2.5 py-2.5 text-xs font-semibold text-ink-600">Recorded balance</th> : null}
                   <th scope="col" className="px-2.5 py-2.5 text-xs font-semibold text-ink-600">Status</th>
                   <th scope="col" className="px-2.5 py-2.5 text-right text-xs font-semibold text-ink-600"><span className="sr-only">Actions</span></th>
                 </tr>
@@ -315,32 +313,11 @@ export function ReviewTable({
                         </td>
                       ))}
                       {showExpenseFields ? (
-                        <td className="w-[11rem] min-w-[10rem] px-2.5 py-1.5">
+                        <td className="w-[15rem] min-w-[14rem] px-2.5 py-1.5">
                           {isExpenseRow(row) ? (
                             <CategoryCell row={row} options={categoryOptions} onChange={(value) => onEdit(row.rowNumber, "Category", value)} />
                           ) : (
                             <span className="text-xs text-ink-600">Not used for sales</span>
-                          )}
-                        </td>
-                      ) : null}
-                      {showBalanceColumn ? (
-                        <td className="min-w-[12rem] px-2.5 py-1.5">
-                          {row.baselineDateMatch ? (
-                            <SelectInput
-                              aria-label={`Recorded balance inclusion for row ${row.rowNumber}`}
-                              value={row.includedInAvailableFundsBaseline === undefined ? "default" : row.includedInAvailableFundsBaseline ? "included" : "after"}
-                              disabled={row.excluded}
-                              onChange={(event) => onBaselineDecision(
-                                row.rowNumber,
-                                event.target.value === "default" ? undefined : event.target.value === "included",
-                              )}
-                            >
-                              <option value="default">Use import answer ({baselineDefault ? "included" : "after balance"})</option>
-                              <option value="included">Already included</option>
-                              <option value="after">After the balance</option>
-                            </SelectInput>
-                          ) : (
-                            <span className="text-xs text-ink-600">Not the balance date</span>
                           )}
                         </td>
                       ) : null}
@@ -370,6 +347,35 @@ export function ReviewTable({
           Showing {rows.length} of {totalRows.toLocaleString()} rows. Every row is checked on import.
         </p>
       ) : null}
+
+      {/* Edits apply as they are typed, the same as the table did inline; Done only closes. */}
+      <Modal open={editingRow !== undefined} onClose={() => setEditing(null)} title={editingRow ? `Edit row ${editingRow.rowNumber}` : "Edit row"}>
+        {editingRow ? (
+          <div className="space-y-4">
+            {editableFields.map((name) => {
+              const id = `csv-row-${editingRow.rowNumber}-${name.toLowerCase()}`;
+              const invalid = editingRow.problem?.field === name;
+              return (
+                <Field key={name} label={name} htmlFor={id} error={invalid ? editingRow.problem!.reason : undefined}>
+                  <TextInput
+                    id={id}
+                    value={editingRow.values[name]}
+                    aria-invalid={invalid || undefined}
+                    maxLength={name === "Description" ? FIELD_LIMITS.recordDescription : name === "Vendor" ? FIELD_LIMITS.vendor : 100}
+                    inputMode={name === "Amount" ? "decimal" : undefined}
+                    onChange={(event) => onEdit(editingRow.rowNumber, name, event.target.value)}
+                  />
+                </Field>
+              );
+            })}
+            <div className="flex justify-end">
+              <Button type="button" variant="primary" onClick={() => setEditing(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </section>
   );
 }

@@ -237,7 +237,7 @@ export function GreetingHero({
   const greeting = greetingFor(now.getHours());
   const firstName = profile?.firstName?.trim();
   const headline = summary && summary.recordsNeedingReview === 0 && summary.recoveryStatus.status === "needs_setup"
-    ? { text: "Add your monthly expense estimate to start tracking recovery.", tone: "plain" as const }
+    ? { text: "Add a monthly expense estimate, or record a complete month, then choose whether to use its confirmed expenses as your estimate.", tone: "plain" as const }
     : summary && summary.recordsNeedingReview === 0 && summary.recoveryStatus.status === "data_incomplete"
       ? { text: "Review your records before relying on this month’s recovery target.", tone: "warn" as const }
       : summary && summary.recordsNeedingReview === 0 && summary.recoveryStatus.status === "no_current_month_data"

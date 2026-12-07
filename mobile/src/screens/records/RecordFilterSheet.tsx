@@ -41,8 +41,6 @@ export function RecordFilterSheet({
   values,
   categories,
   importBatches,
-  importSearch = "",
-  onImportSearch,
   importLoading = false,
   importError = null,
   hasMoreImports = false,
@@ -62,8 +60,6 @@ export function RecordFilterSheet({
   values: RecordFilterValues;
   categories: readonly { id: number; name: string }[];
   importBatches: readonly ImportBatchSummary[];
-  importSearch?: string;
-  onImportSearch?: (value: string) => void;
   importLoading?: boolean;
   importError?: string | null;
   hasMoreImports?: boolean;
@@ -273,10 +269,9 @@ export function RecordFilterSheet({
                   {values.source === "CSV_UPLOAD" ? (
                     <View>
                       {sectionLabel("Which import")}
-                      {onImportSearch ? <TextInput accessibilityLabel="Search imports" placeholder="Search import titles" placeholderTextColor={t.textMuted} value={importSearch} onChangeText={onImportSearch} style={{ minHeight: TAP_FLOOR, color: t.textPrimary, fontFamily: font.sans, fontSize: typeScale.body, borderWidth: 1, borderColor: t.borderStrong, borderRadius: radius.md, paddingHorizontal: space.md, marginBottom: space.sm }} /> : null}
                       {importLoading ? <T variant="caption">Loading imports…</T> : null}
                       {importError ? <View style={{ gap: space.sm }}><ErrorNote>{importError}</ErrorNote>{onRetryImports ? <Button title="Retry imports" variant="secondary" onPress={onRetryImports} /> : null}</View> : null}
-                      {!importLoading && !importError && importBatches.length === 0 ? <T variant="caption">{importSearch.trim() ? "No imports match that title." : "No CSV imports for this business yet."}</T> : null}
+                      {!importLoading && !importError && importBatches.length === 0 ? <T variant="caption">"No CSV imports for this business yet."</T> : null}
                       <View>
                         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
                           <SelectChip label="All imports" selected={values.importBatchId === null} onPress={() => onImportBatch(null)} />
@@ -289,8 +284,8 @@ export function RecordFilterSheet({
                               onPress={() => onImportBatch(values.importBatchId === b.id ? null : b.id)}
                             />
                           ))}
+                          {hasMoreImports && onMoreImports ? <SelectChip label={importLoading ? "Loading…" : "Older imports…"} selected={false} onPress={importLoading ? () => {} : onMoreImports} /> : null}
                         </View>
-                        {hasMoreImports && onMoreImports ? <Button title="Load older imports" variant="secondary" loading={importLoading} onPress={onMoreImports} style={{ marginTop: space.sm }} /> : null}
                       </View>
                     </View>
                   ) : null}

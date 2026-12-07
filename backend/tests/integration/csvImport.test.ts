@@ -382,13 +382,13 @@ describe("imported rows still go through the normal flagging rules", () => {
 
     const record = await prisma.expenseRecord.findFirstOrThrow({ where: { businessProfileId: ctx.profile.id } });
     expect(record.largeExpenseFlag).toBe(true);
-    expect(record.reviewStatus).toBe("Needs Review");
+    // Size is advice: the row counts straight away.
+    expect(record.reviewStatus).toBe("Reviewed");
   });
 
   it("marks the batch Needs Review when its only flag is a large expense", async () => {
-    // Regression guard. The batch status previously considered duplicates only,
-    // so a batch of large expenses reported "Completed" while every record in
-    // it was queued for review.
+    // The rows count, but their large-expense advice sits in the review queue,
+    // so the batch still points the owner there.
     const result = await importExpenses(csv([`${utcDayString(-1)},Bulk delivery,20000,Inventory`]));
     expect(result.skipped).toEqual([]);
     expect(result.flagged).toBe(0);
@@ -458,6 +458,30 @@ describe("imported rows still go through the normal flagging rules", () => {
     expect(records[1]!.duplicateStatus).toBe("Not a Duplicate");
     expect(records[2]!.duplicateStatus).toBe("Flagged");
     expect(records[2]!.duplicateOfRecordId).toBe(records[0]!.id);
+  });
+
+  it("imports a row the owner marked not a duplicate as its own record, against the file and saved records", async () => {
+    const day = utcDayString(-1);
+    await importExpenses(csv([`${day},Supplier stocks,1400,Inventory`]), "First batch");
+    const result = await importExpenses(
+      csv([
+        `${day},Supplier stocks,1400,Inventory`,
+        `${day},Supplier stocks,1400,Inventory`,
+      ]),
+      "Second batch",
+      { "2": { notDuplicate: true } },
+    );
+
+    expect(result.imported).toBe(2);
+    expect(result.flagged).toBe(1);
+    const records = await prisma.expenseRecord.findMany({
+      where: { businessProfileId: ctx.profile.id },
+      orderBy: { id: "asc" },
+    });
+    expect(records[1]!.duplicateStatus).toBe("Not a Duplicate");
+    expect(records[1]!.duplicateOfRecordId).toBeNull();
+    // A row the owner did not answer is still flagged.
+    expect(records[2]!.duplicateStatus).toBe("Flagged");
   });
 
   /**
@@ -771,11 +795,11 @@ describe("import notifications are summarised, not per-row", () => {
     expect(notifications).toHaveLength(1);
     expect(notifications[0]!.message).toContain("CSV import");
 
-    // The records themselves still carry the flag and still need review, which
-    // is what the review queue reads.
+    // The records themselves still carry the flag, which is what the review
+    // queue reads; size alone no longer holds them.
     expect(
       await prisma.expenseRecord.count({
-        where: { businessProfileId: ctx.profile.id, largeExpenseFlag: true, reviewStatus: "Needs Review" },
+        where: { businessProfileId: ctx.profile.id, largeExpenseFlag: true, reviewStatus: "Reviewed" },
       }),
     ).toBe(12);
   });

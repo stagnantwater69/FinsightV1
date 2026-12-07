@@ -28,7 +28,7 @@ export function LargeExpenseFlags({
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  profile: { expectedMonthlyExpenses: number; largeExpenseThresholdPercent: number };
+  profile: { expectedMonthlyExpenses: number | null; largeExpenseThresholdPercent: number };
   categories: readonly ExpenseCategory[];
   /** Records flagged in total, from /records/flagged/count; null when that count failed. */
   flaggedTotal: number | null;

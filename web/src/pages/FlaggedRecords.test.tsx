@@ -263,6 +263,47 @@ describe("the unified review queue", () => {
     expect(screen.queryByRole("button", { name: /^Discard all/ })).not.toBeInTheDocument();
   });
 
+  it("files large-expense advice under its own chip, and the normal answer clears it", async () => {
+    getHandlers["/records/flagged"] = ok(
+      flaggedPage([record({ id: 4, description: "Freezer", amount: 9000, largeExpenseFlag: true, reviewStatus: "Reviewed" })]),
+    );
+    renderPage();
+
+    await screen.findByText(/"Freezer" is large for your business/);
+    const filters = screen.getByRole("group", { name: "Filter the review queue" });
+    expect(within(filters).getByRole("button", { name: /^Large expense/ })).toHaveTextContent("1");
+
+    await userEvent.click(screen.getByRole("button", { name: "This is normal for my business" }));
+    expect(patched).toEqual([
+      {
+        url: "/records/expenses/4",
+        body: { duplicateStatus: "Not a Duplicate", reviewStatus: "Reviewed", largeExpenseFlag: false },
+      },
+    ]);
+  });
+
+  it("confirms every large expense on hold in one decision, sending the previewed ids", async () => {
+    getHandlers["/records/flagged"] = ok(
+      flaggedPage([record({ id: 5, description: "Freezer", amount: 9000, largeExpenseFlag: true })]),
+    );
+    getHandlers["/records/large-expenses/held"] = ok({
+      count: 2,
+      total: 15000,
+      ids: [5, 6],
+      sample: [
+        { id: 5, date: "2026-03-04", description: "Freezer", amount: 9000 },
+        { id: 6, date: "2026-03-05", description: "Oven", amount: 6000 },
+      ],
+    });
+    renderPage();
+
+    expect(await screen.findByText("2 large expenses aren't counted yet")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm all 2 large expenses" }));
+    await waitFor(() =>
+      expect(posted).toEqual([{ url: "/records/large-expenses/confirm", body: { businessProfileId: 1, expenseIds: [5, 6] } }]),
+    );
+  });
+
   it("makes all five feedback values reachable, and sends the right status with each", async () => {
     getHandlers["/insights/findings"] = ok({ items: [outlier], nextCursor: null });
     renderPage();

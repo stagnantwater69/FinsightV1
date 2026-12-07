@@ -143,12 +143,13 @@ const checks = () => previews().filter((post) => post.transport === "json");
 const confirms = () => posts.filter((post) => post.url.endsWith("/confirm"));
 
 /** Uploads a file and waits for the review and its first full-file check. */
-async function reachReview(user: ReturnType<typeof userEvent.setup>) {
+async function reachReview(user: ReturnType<typeof userEvent.setup>, { checked = true } = {}) {
   const file = new File(["date,description,amount,category\n"], "march.csv", { type: "text/csv" });
   await user.upload(screen.getByLabelText(/CSV file/i), file);
   await user.click(screen.getByRole("button", { name: "Upload and review" }));
   await screen.findByRole("heading", { level: 1, name: "Review import" });
-  await waitFor(() => expect(checks().length).toBeGreaterThan(0));
+  // No check runs while a required column is missing or used twice.
+  if (checked) await waitFor(() => expect(checks().length).toBeGreaterThan(0));
 }
 
 function importButton() {
@@ -199,25 +200,36 @@ describe("CSV import: upload, review, import", () => {
     expect(previews().filter((post) => post.fields.file !== undefined)).toHaveLength(1);
   });
 
-  it("shows the detected columns, names the ones it will not import, and lets the owner correct one", async () => {
+  it("hides the detected columns when every field matched", async () => {
     const user = userEvent.setup();
     renderPage();
     await reachReview(user);
 
-    expect(screen.getByRole("combobox", { name: "Date" })).toHaveValue("date");
-    expect(screen.getByRole("combobox", { name: /^Amount/ })).toHaveValue("amount");
+    expect(screen.queryByText("Detected columns")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Date" })).not.toBeInTheDocument();
+  });
+
+  it("shows the columns when one is missing, names the ones it will not import, and lets the owner pick it", async () => {
+    const user = userEvent.setup();
+    stagedExtra = { suggestedMapping: { description: "description", amount: "amount", category: "category" } };
+    renderPage();
+    await reachReview(user, { checked: false });
+
+    expect(screen.getByText("Not found")).toBeInTheDocument();
     expect(screen.getByText(/payment \(Payment method\)/)).toBeInTheDocument();
+    expect(importButton()).toBeDisabled();
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Date" }), "posted");
     await waitFor(() => expect(JSON.parse(checks().at(-1)!.fields.columnMapping!).date).toBe("posted"), { timeout: 3000 });
+    expect(screen.queryByText("Detected columns")).not.toBeInTheDocument();
   });
 
   it("will not import while two fields use the same column", async () => {
     const user = userEvent.setup();
+    stagedExtra = { suggestedMapping: { date: "date", description: "description", amount: "description", category: "category" } };
     renderPage();
-    await reachReview(user);
+    await reachReview(user, { checked: false });
 
-    await user.selectOptions(screen.getByRole("combobox", { name: /^Amount/ }), "description");
     expect(screen.getAllByText("Used twice")).toHaveLength(2);
     expect(importButton()).toBeDisabled();
 
@@ -266,32 +278,7 @@ describe("CSV import: upload, review, import", () => {
     expect(posts.filter((post) => post.fields.file !== undefined)).toHaveLength(1);
   });
 
-  it("uses the reviewed preview token instead of the selected profile token", async () => {
-    const user = userEvent.setup();
-    const previewToken = "2026-04-13T02:00:00.000Z";
-    stagedExtra = {
-      availableFundsBaseline: {
-        baselineAt: previewToken,
-        baselineDate: "2026-04-13",
-        matchingRowCount: 1,
-      },
-    };
-    confirmResponses = [() => ({ status: 201, data: COMPLETE })];
-    renderPage();
-    await reachReview(user);
-
-    await user.click(screen.getByRole("radio", { name: "No, apply it after the balance" }));
-    await waitFor(() => expect(importButton()).toBeEnabled());
-    await user.click(importButton());
-    await screen.findByText("Import complete");
-
-    expect(confirms()[0]!.fields).toMatchObject({
-      includedInAvailableFundsBaseline: "false",
-      availableFundsBaselineAt: previewToken,
-    });
-  });
-
-  it("treats a reviewed null baseline summary as authoritative", async () => {
+  it("never asks or sends a recorded-balance answer, even on the balance date", async () => {
     const user = userEvent.setup();
     stagedExtra = {
       availableFundsBaseline: {
@@ -300,12 +287,12 @@ describe("CSV import: upload, review, import", () => {
         matchingRowCount: 1,
       },
     };
-    checkExtra = { availableFundsBaseline: null };
     confirmResponses = [() => ({ status: 201, data: COMPLETE })];
     renderPage();
     await reachReview(user);
 
     expect(screen.queryByRole("radio", { name: "No, apply it after the balance" })).not.toBeInTheDocument();
+    await waitFor(() => expect(importButton()).toBeEnabled());
     await user.click(importButton());
     await screen.findByText("Import complete");
     expect(confirms()[0]!.fields).not.toHaveProperty("includedInAvailableFundsBaseline");
@@ -378,8 +365,6 @@ describe("CSV import: upload, review, import", () => {
     await reachReview(user);
 
     await user.click(importButton());
-    const dateColumn = screen.getByRole("combobox", { name: "Date" });
-    expect(dateColumn).toBeDisabled();
     for (const remove of screen.getAllByRole("button", { name: "Remove row 2" })) expect(remove).toBeDisabled();
     expectCurrentStep("Import");
 
@@ -404,7 +389,10 @@ describe("CSV import: editing the rows", () => {
 
     await user.click(screen.getAllByRole("button", { name: "Fix row 2" })[0]!);
     checkExtra = {};
-    await user.type(screen.getAllByRole("textbox", { name: "Amount, row 2" })[0]!, "500");
+    const dialog = screen.getByRole("dialog", { name: "Edit row 2" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Amount" }), "500");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() => expect(JSON.parse(checks().at(-1)!.fields.corrections ?? "{}")).toEqual({ "2": { amount: "500" } }), { timeout: 3000 });
     await waitFor(() => expect(importButton()).toBeEnabled());
 
@@ -455,6 +443,20 @@ describe("CSV import: editing the rows", () => {
     await reachReview(user);
     expect(screen.getAllByText("Possible duplicate").length).toBeGreaterThan(0);
     expect(confirms()).toHaveLength(0);
+  });
+
+  it("lets the owner mark a possible duplicate as not a duplicate, and undo it", async () => {
+    const user = userEvent.setup();
+    checkExtra = { validation: { ...VALID, possibleDuplicateRows: 1, duplicateRows: [2] } };
+    renderPage();
+    await reachReview(user);
+
+    await user.click(screen.getAllByRole("button", { name: "Not a duplicate, row 2" })[0]!);
+    expect(screen.getAllByText("Not a duplicate").length).toBeGreaterThan(0);
+    await waitFor(() => expect(JSON.parse(checks().at(-1)!.fields.corrections ?? "{}")).toEqual({ "2": { notDuplicate: true } }), { timeout: 3000 });
+
+    await user.click(screen.getAllByRole("button", { name: "Not a duplicate, row 2" })[0]!);
+    await waitFor(() => expect(checks().at(-1)!.fields.corrections).toBeUndefined(), { timeout: 3000 });
   });
 
   it("offers rows past the sample that need review", async () => {
@@ -528,7 +530,6 @@ describe("CSV import: sales", () => {
     await reachReview(user);
 
     expect(screen.queryByRole("combobox", { name: /Category for row/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/customer \(Customer\)/)).toBeInTheDocument();
     expect(checks()[0]!.fields.recordType).toBe("sales");
   });
 });

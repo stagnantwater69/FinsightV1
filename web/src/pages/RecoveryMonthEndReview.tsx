@@ -229,7 +229,7 @@ function MonthEndReview() {
             </div>
             {data.monthlyExpenseBasis ? (
               <div className="border-t border-paper-200 pt-4 md:border-l md:border-t-0 md:pl-8 md:pt-0">
-                <p className="text-xs font-semibold text-ink-500">Monthly costs</p>
+                <p className="text-xs font-semibold text-ink-500">Monthly expenses</p>
                 <p className="figure mt-1 text-lg font-semibold text-ink-900">
                   {formatMoney(data.monthlyExpenseBasis.amount)}
                 </p>

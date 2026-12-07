@@ -194,6 +194,6 @@ describe("no persistence occurs", () => {
     expect(response.status).toBe(200);
 
     const after = await prisma.businessProfile.findUniqueOrThrow({ where: { id: ctx.profile.id } });
-    expect(after.expectedMonthlyExpenses.toString()).toBe(before.expectedMonthlyExpenses.toString());
+    expect(after.expectedMonthlyExpenses!.toString()).toBe(before.expectedMonthlyExpenses!.toString());
   });
 });

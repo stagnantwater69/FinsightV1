@@ -101,7 +101,7 @@ describe("CSV automatic review matches web", () => {
     expect(q.container.queryAll((node) => typeof node.props.onChangeText === "function")).toHaveLength(0);
     expect(q.getByLabelText("Ready to import: 1")).toBeTruthy();
     expect(q.getByLabelText("Will be skipped: 0")).toBeTruthy();
-    expect(q.getByRole("button", { name: "Show more, detected columns" })).toBeEnabled();
+    expect(q.queryByText("Detected columns")).toBeNull();
     expect(post.mock.calls[0]).toEqual([
       "/records/csv-imports/preview",
       { stagedUploadId: stage.stagedUploadId, businessProfileId: 1, recordType: "expense", columnMapping: mapping, corrections: {} },

@@ -1035,6 +1035,8 @@ describe('Reduction opportunities — populated', () => {
     expect(prepareQuestion).toHaveBeenCalledWith(
       REDUCTION_OPPORTUNITY_QUESTION,
       target,
+      undefined,
+      'Expense Insights',
     );
     // Not the other card's opportunity.
     expect(prepareQuestion).not.toHaveBeenCalledWith(

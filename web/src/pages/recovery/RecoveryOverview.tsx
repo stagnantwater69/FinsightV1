@@ -304,7 +304,7 @@ export function RecoveryHero({
 
           {period.status === "needs_setup" ? (
             <p className="mt-4 max-w-md text-sm text-brand-100">
-              Add a starting monthly expense estimate to calculate your target.
+              Add a monthly expense estimate, or record a complete month, then choose whether to use its confirmed expenses as your estimate.
             </p>
           ) : showDailyAsk ? (
             <>
@@ -374,7 +374,7 @@ export function RecoveryHero({
           aria-valuemax={100}
           aria-label={
             isCurrentMonth
-              ? "Monthly costs paid by sales so far"
+              ? "Monthly expenses paid by sales so far"
               : `${recoveryPeriodLabel(period)} sales coverage of the recovery target`
           }
         >

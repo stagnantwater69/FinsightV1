@@ -1,4 +1,6 @@
 import { useEffect, useId, useState } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { ReviewChecksGuide } from "../lib/figureGuides";
 import { Link } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { api } from "../lib/api";
@@ -75,6 +77,109 @@ function chunk<T>(list: T[], size: number): T[][] {
 }
 
 /** How sure FinSight is, as words. Never a raw score — see ADR-4. */
+/** GET /records/large-expenses/held: the exact records "Confirm all" would confirm. */
+interface HeldLargeExpenses {
+  count: number;
+  total: number;
+  ids: number[];
+  sample: { id: number; date: string; description: string; amount: number }[];
+}
+
+/**
+ * Large expenses saved while size still held a record for review. They stay out
+ * of every total until confirmed, and one decision is what an owner with a
+ * whole imported year of them needs. Refetched whenever the queue reloads.
+ */
+function HeldLargeExpensesBanner({
+  businessProfileId,
+  refreshKey,
+  onConfirmed,
+}: {
+  businessProfileId: number;
+  refreshKey: unknown;
+  onConfirmed: () => Promise<void>;
+}) {
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [held, setHeld] = useState<HeldLargeExpenses | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get<HeldLargeExpenses>("/records/large-expenses/held", { signal: controller.signal, params: { businessProfileId } })
+      .then(({ data }) => setHeld(data))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [businessProfileId, refreshKey]);
+
+  if (!held || held.count === 0) return null;
+  const { count, total, ids, sample } = held;
+  const plural = count === 1 ? "" : "s";
+
+  async function confirmAll() {
+    const ok = await confirm({
+      title: `Confirm ${count} large expense${plural}?`,
+      body: (
+        <>
+          <ul className="space-y-1">
+            {sample.map((r) => (
+              <li key={r.id} className="flex justify-between gap-3">
+                <span className="min-w-0 truncate">{r.description} · {formatCalendarDate(r.date)}</span>
+                <Money value={r.amount} />
+              </li>
+            ))}
+          </ul>
+          {count > sample.length ? <p className="mt-1">and {count - sample.length} more.</p> : null}
+          <p className="mt-2">
+            Together <Money value={total} />. They will count in your totals. Any that now look like a
+            duplicate stay here for you to decide.
+          </p>
+        </>
+      ),
+      confirmLabel: `Confirm ${count}`,
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      let confirmed = 0;
+      for (const part of chunk(ids, BULK_RESOLVE_CHUNK)) {
+        const res = await api.post<{ confirmed: number }>("/records/large-expenses/confirm", {
+          businessProfileId,
+          expenseIds: part,
+        });
+        confirmed += res.data.confirmed;
+      }
+      await onConfirmed();
+      toast(`Confirmed ${confirmed} large expense${confirmed === 1 ? "" : "s"}`);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-4">
+      <Callout tone="warn">
+        <p className="font-semibold text-ink-900">
+          {count} large expense{plural} {count === 1 ? "isn't" : "aren't"} counted yet
+        </p>
+        <p className="mt-1 text-sm">
+          {count === 1 ? "It was" : "They were"} held because of {count === 1 ? "its" : "their"} size, together{" "}
+          <Money value={total} />. Large expenses now count straight away.
+        </p>
+        {error ? <div className="mt-2"><FormError>{error}</FormError></div> : null}
+        <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={busy} onClick={() => void confirmAll()}>
+          Confirm all {count} large expense{plural}
+        </Button>
+      </Callout>
+    </div>
+  );
+}
+
 function SignalBadge({ signal }: { signal: ReviewItem["signal"] }) {
   const copy = SIGNAL_COPY[signal];
   const tone = copy.tone === "info" ? "info" : copy.tone === "warn" ? "warn" : "danger";
@@ -377,7 +482,12 @@ export function FlaggedRecords() {
     if (!record) return;
     setBusyKey(item.key);
     try {
-      await api.patch(path(record), { duplicateStatus: "Not a Duplicate", reviewStatus: "Reviewed" });
+      await api.patch(path(record), {
+        duplicateStatus: "Not a Duplicate",
+        reviewStatus: "Reviewed",
+        // Answers the large-expense advice too, so the record leaves the queue.
+        ...(record.type === "expense" && record.largeExpenseFlag ? { largeExpenseFlag: false } : {}),
+      });
       await load();
       toast(
         intent === "normal"
@@ -540,7 +650,14 @@ export function FlaggedRecords() {
     <div>
       <PageHead
         eyebrow="Records management"
-        title="Needs review"
+        title={
+          <span className="inline-flex items-center gap-2">
+            Needs review
+            <InfoTip title="How FinSight checks your records" label="How FinSight checks your records">
+              <ReviewChecksGuide />
+            </InfoTip>
+          </span>
+        }
         subtitle={
           flaggedRecordCount === null
             ? "Duplicates, unusual spending and unclear scans."
@@ -559,6 +676,10 @@ export function FlaggedRecords() {
           <p role="status">{supplementErrors.findings ? "Some spending checks couldn't load. Available record flags are still shown." : "Import names couldn't load. Available review items are still shown."}</p>
           <Button type="button" variant="secondary" size="sm" disabled={loading} className="mt-2" onClick={() => void load()}>Retry review checks</Button>
         </Callout></div>
+      ) : null}
+
+      {!loading && selected ? (
+        <HeldLargeExpensesBanner businessProfileId={selected.id} refreshKey={records} onConfirmed={() => load()} />
       ) : null}
 
       {/*

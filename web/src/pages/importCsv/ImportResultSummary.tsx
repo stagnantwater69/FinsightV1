@@ -51,48 +51,49 @@ export function ImportResultSummary({
         </Celebration>
       ) : null}
 
-      <dl className={`space-y-2 text-sm ${clean ? "mt-6" : ""}`}>
-        <div className="flex justify-between gap-3">
-          <dt className="text-ink-500">Rows in file</dt>
-          <dd className="figure font-medium text-ink-900">{result.totalRows}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-ink-500">Imported</dt>
-          <dd className="figure font-medium text-ink-900">{result.imported}</dd>
-        </div>
-        {/*
-          Broken out only when the file actually held both. A single-type
-          import already said what it was on the previous screen, and
-          repeating "0 sales" there would be noise.
-        */}
-        {result.importedExpenses !== undefined &&
-        result.importedSales !== undefined &&
-        result.importedExpenses > 0 &&
-        result.importedSales > 0 ? (
-          <>
-            <div className="flex justify-between gap-3 pl-4">
-              <dt className="pl-2 text-ink-500">Expenses</dt>
-              <dd className="figure font-medium text-ink-900">{result.importedExpenses}</dd>
-            </div>
-            <div className="flex justify-between gap-3 pl-4">
-              <dt className="pl-2 text-ink-500">Sales</dt>
-              <dd className="figure font-medium text-ink-900">{result.importedSales}</dd>
-            </div>
-          </>
-        ) : null}
-        <div className="flex justify-between gap-3">
-          <dt className="text-ink-500">Skipped</dt>
-          <dd className="figure font-medium text-ink-900">{skippedTotal}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-ink-500">Possible duplicates</dt>
-          <dd className="figure font-medium text-ink-900">{result.flagged}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-ink-500">Large expenses</dt>
-          <dd className="figure font-medium text-ink-900">{result.largeExpenseFlagged ?? 0}</dd>
-        </div>
-      </dl>
+      {/*
+        A clean import already got its Celebration above; the figures are for
+        an import that left something to look at. The headline is what landed,
+        and each count that needs attention carries its own way to it.
+      */}
+      {clean ? (
+        <p className="mt-4 text-center text-sm text-ink-600">
+          All {result.totalRows.toLocaleString()} rows imported. Nothing needs review.
+        </p>
+      ) : (
+        <>
+          <div className="summary-wash rounded-xl bg-paper-100 p-5">
+            <p className="text-sm font-medium text-ink-600">{failed ? "Saved before it stopped" : "Imported"}</p>
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+              <span className="figure text-4xl font-bold text-ink-900">{result.imported.toLocaleString()}</span>
+              <span className="text-sm text-ink-600">of {result.totalRows.toLocaleString()} rows</span>
+            </p>
+            {/*
+              Broken out only when the file actually held both. A single-type
+              import already said what it was on the previous screen.
+            */}
+            {result.importedExpenses !== undefined &&
+            result.importedSales !== undefined &&
+            result.importedExpenses > 0 &&
+            result.importedSales > 0 ? (
+              <p className="figure mt-1 text-xs text-ink-600">
+                {result.importedExpenses.toLocaleString()} expenses · {result.importedSales.toLocaleString()} sales
+              </p>
+            ) : null}
+            {result.title ? <p className="mt-2 truncate text-xs text-ink-600" title={result.title}>{result.title}</p> : null}
+          </div>
+
+          {/*
+            The flag counts used to be dead numbers. A count of things needing
+            review, with no way to reach them, is worse than no count.
+          */}
+          <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <ResultTile label="Skipped" value={skippedTotal} tone="danger" />
+            <ResultTile label="Possible duplicates" value={result.flagged} tone="warn" reviewTo="/records/flagged" />
+            <ResultTile label="Large expenses" value={result.largeExpenseFlagged ?? 0} tone="warn" reviewTo="/records/flagged" />
+          </dl>
+        </>
+      )}
 
       {/*
         THE SAME FILE, IMPORTED TWICE.
@@ -116,25 +117,6 @@ export function ImportResultSummary({
               className="tap-inline font-semibold text-tone-accent underline underline-offset-2"
             >
               Review duplicates
-            </Link>
-          </Callout>
-        </div>
-      ) : null}
-
-      {/*
-        The flag counts used to be dead numbers. A count of things needing
-        review, with no way to reach them, is worse than no count — it tells
-        the owner there is a problem and then leaves them to find it.
-      */}
-      {hasReviewFlags ? (
-        <div className="mt-4">
-          <Callout tone="warn">
-            <b className="font-semibold">Some records need review.</b>{" "}
-            <Link
-              to="/records/flagged"
-              className="tap-inline font-semibold text-tone-accent underline underline-offset-2"
-            >
-              Review
             </Link>
           </Callout>
         </div>
@@ -219,5 +201,39 @@ export function ImportResultSummary({
         </ButtonLink>
       </div>
     </FormPage>
+  );
+}
+
+/** One count; a non-zero one is tinted by what it means and, where there is a queue, links to it. */
+function ResultTile({
+  label,
+  value,
+  tone,
+  reviewTo,
+}: {
+  label: string;
+  value: number;
+  tone: "danger" | "warn";
+  reviewTo?: string;
+}) {
+  const active = value > 0;
+  const surface = !active
+    ? "bg-paper ring-paper-200"
+    : tone === "danger"
+      ? "bg-tint-danger ring-edge-danger"
+      : "bg-tint-accent ring-edge-accent";
+  const ink = !active ? "text-ink-900" : tone === "danger" ? "text-tone-danger" : "text-tone-accent";
+  return (
+    <div className={`rounded-xl p-3 ring-1 ${surface}`}>
+      <dt className={`text-xs font-medium ${active ? ink : "text-ink-500"}`}>{label}</dt>
+      <dd className="mt-1 flex items-baseline justify-between gap-2">
+        <span className={`figure text-2xl font-semibold ${ink}`}>{value.toLocaleString()}</span>
+        {active && reviewTo ? (
+          <Link to={reviewTo} className={`tap-inline text-xs font-semibold underline underline-offset-2 ${ink}`}>
+            Review
+          </Link>
+        ) : null}
+      </dd>
+    </div>
   );
 }

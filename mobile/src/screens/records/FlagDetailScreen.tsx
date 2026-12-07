@@ -78,7 +78,12 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
       if (decision === "reviewed") {
         await api.patch(
           recordUpdatePath(record.type, record.id),
-          { duplicateStatus: "Not a Duplicate", reviewStatus: "Reviewed" },
+          {
+            duplicateStatus: "Not a Duplicate",
+            reviewStatus: "Reviewed",
+            // Answers the large-expense advice too, so the record leaves the queue.
+            ...(record.type === "expense" && record.largeExpenseFlag ? { largeExpenseFlag: false } : {}),
+          },
           { cacheScope: { businessProfileId: record.businessProfileId } },
         );
       } else {
@@ -102,7 +107,7 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
 
   const line = { fontSize: typeScale.bodySm, color: t.textSecondary };
   const heading = { fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary };
-  const threshold = selected.expectedMonthlyExpenses * (selected.largeExpenseThresholdPercent / 100);
+  const threshold = (selected.expectedMonthlyExpenses ?? 0) * (selected.largeExpenseThresholdPercent / 100);
   const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
   // What the flagged record shares with the one it may copy, once that one has loaded.
   const match: [string, boolean][] | null = duplicate && original.status === "ready" ? [
@@ -193,7 +198,7 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
               ))}
             </View>
           ) : null}
-          {record.largeExpenseFlag ? (
+          {record.largeExpenseFlag && selected.expectedMonthlyExpenses !== null ? (
             <T style={line}>{`It is ${formatMoney(record.amount)}, over your ${formatMoney(threshold)} large-expense limit: ${selected.largeExpenseThresholdPercent}% of the ${formatMoney(selected.expectedMonthlyExpenses)} you expect to spend in a month. You can change the limit in your business profile.`}</T>
           ) : null}
         </Card>

@@ -101,7 +101,7 @@ export function RecoveryPaceCard({ period }: { period: RecoveryReportingPeriod }
           percent={period.coveragePercent}
           color={tone === "critical" ? t.status.critical : t.status.good}
           label={`${checkpointPercentText(period.coveragePercent)}% of this period's target covered`}
-          detail={{ key: `${period.start}:${period.end}`, label: "Costs paid by sales this period", values: [{ label: "Sales recorded", value: period.sales }, { label: "Target", value: period.status === "needs_setup" ? null : period.target, unavailableLabel: "Needs setup" }, { label: "Coverage", value: period.status === "needs_setup" ? null : period.coveragePercent, display: `${checkpointPercentText(period.coveragePercent)}%`, unavailableLabel: "Needs setup" }], note: recoveryPeriodStatusLabel(period) }}
+          detail={{ key: `${period.start}:${period.end}`, label: "Expenses paid by sales this period", values: [{ label: "Sales recorded", value: period.sales }, { label: "Target", value: period.status === "needs_setup" ? null : period.target, unavailableLabel: "Needs setup" }, { label: "Coverage", value: period.status === "needs_setup" ? null : period.coveragePercent, display: `${checkpointPercentText(period.coveragePercent)}%`, unavailableLabel: "Needs setup" }], note: recoveryPeriodStatusLabel(period) }}
         />
       </View>
       <T variant="caption" style={{ marginTop: space.xs }}>{`${checkpointPercentText(period.coveragePercent)}% covered`}</T>
@@ -199,7 +199,7 @@ export function RecoveryRemainingPeriodCard({ period }: { period: RecoveryReport
       </T>
       <T variant="caption" style={{ marginBottom: space.md }}>Worked out again across the open days you have left</T>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
-        <Figure label={period.kind === "month" ? "Monthly costs" : "This week's target"} value={period.target} />
+        <Figure label={period.kind === "month" ? "Monthly expenses" : "This week's target"} value={period.target} />
         <Figure label={period.kind === "month" ? "Sales recorded so far" : "Sales recorded this week"} value={period.sales} />
         <Figure label="Remaining target" value={period.remainingTarget} />
         <Figure

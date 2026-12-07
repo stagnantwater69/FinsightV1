@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { InfoTip } from "./InfoTip";
+import { FinancialPositionGuide, MarkMonthGuide } from "../lib/figureGuides";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { getErrorMessage } from "../lib/errors";
 import { monthLabel } from "../lib/reportingPeriod";
-import type { BusinessProfile, FinancialPosition } from "../lib/types";
+import type { BusinessProfile, CompletenessOptions, FinancialPosition } from "../lib/types";
+import { monthlyCostsSource } from "../lib/monthlyCosts";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
 import { Button } from "./Button";
-import { FormError } from "./Field";
+import { Checkbox, FormError } from "./Field";
 import { formatMoney } from "./Money";
 import { useToast } from "./Toast";
 import { Card } from "./ui";
@@ -32,6 +35,7 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
   const [error, setError] = useState<string | null>(null);
   const [loadVersion, setLoadVersion] = useState(0);
   const localCompletenessWrite = useRef(false);
+  const [noExpenses, setNoExpenses] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,19 +72,19 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
     },
   );
 
-  async function saveCompleteThrough(month: string | null) {
+  async function save(write: () => Promise<FinancialPosition>, done: string) {
     setSaving(true);
     setError(null);
     localCompletenessWrite.current = true;
     try {
-      const next = await setExpenseRecordsCompleteThroughMonth(
-        profile.id,
-        month,
-      );
-      setPosition(next);
-      toast(month ? `${monthLabel(month)} marked complete` : "Complete mark removed");
+      setPosition(await write());
+      toast(done);
+      return true;
     } catch (err) {
       setError(getErrorMessage(err));
+      // A refusal usually means the month changed underneath the panel; show the current facts.
+      setLoadVersion((version) => version + 1);
+      return false;
     } finally {
       setSaving(false);
       queueMicrotask(() => {
@@ -88,6 +92,9 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
       });
     }
   }
+
+  const markComplete = (month: string | null, options: CompletenessOptions, done: string) =>
+    save(() => setExpenseRecordsCompleteThroughMonth(profile.id, month, options), done);
 
   if (loading && !position) {
     return (
@@ -127,13 +134,13 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
   const last = position.previousMonth;
   const lastLabel = monthLabel(last.month);
   const savedMonth = basis.recordsCompleteThroughMonth;
-  // Only the month right before this one feeds Monthly costs, so an older mark no longer counts.
+  // Only the month right before this one feeds Monthly expenses, so an older mark no longer counts.
   const lastMarked = savedMonth !== null && savedMonth >= last.month;
-  const usingRecords = basis.source === "previous_complete_month";
+  const noEstimate = position.ownerEstimate.amount === null;
 
   return (
     <Card className="p-5 shadow-none sm:p-7">
-      <PanelHeading />
+      <PanelHeading position={position} />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2 lg:gap-8">
         <section className="min-w-0">
@@ -143,7 +150,7 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
           <p className="figure mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink-900 [overflow-wrap:anywhere] sm:text-3xl">
             {formatMoney(funds.calculatedAmount)}
           </p>
-          <dl className="mt-4 space-y-2 text-sm">
+          <dl className="mt-4 max-w-sm space-y-2 text-sm">
             <CalculationRow label="Opening balance" amount={funds.baselineAmount} />
             <CalculationRow label="Plus reviewed sales" amount={funds.confirmedSalesAdded} />
             <CalculationRow label="Less reviewed expenses" amount={funds.confirmedExpensesDeducted} />
@@ -156,104 +163,105 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
 
         <section className="min-w-0 border-t border-paper-200 pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
           <h3 className="text-sm font-semibold text-ink-700">
-            Monthly costs
+            Monthly expenses
           </h3>
           <p className="figure mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink-900 [overflow-wrap:anywhere] sm:text-3xl">
-            {formatMoney(basis.amount)}
+            {basis.source === "owner_estimate" && noEstimate ? "Not set yet" : formatMoney(basis.amount)}
           </p>
           <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-ink-600">
-            {usingRecords && basis.sourceMonth
-              ? `Actual costs for ${monthLabel(basis.sourceMonth)}, from ${basis.eligibleRecordCount} reviewed ${basis.eligibleRecordCount === 1 ? "expense" : "expenses"}.`
-              : "Your starting estimate."}
+            {monthlyCostsSource(basis, noEstimate)}
           </p>
+          {last.missingBills.length > 0 ? (
+            <ul className="mt-3 space-y-1 text-sm text-ink-600">
+              {last.missingBills.map((bill) => (
+                <li key={bill.label}>
+                  No {bill.label} recorded in {monthLabel(last.month)}. You recorded it in each of the last{" "}
+                  {bill.monthsRecorded} months.
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <p className="mt-2 max-w-[60ch] text-xs leading-relaxed text-ink-500">
             Used for your Recovery Target.
           </p>
+          {lastMarked ? (
+            <div className="mt-5 flex items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={saving}
+                onClick={() => void markComplete(null, { replacing: savedMonth! }, "Mark removed. Monthly expenses use your starting estimate")}
+              >
+                {saving ? "Saving…" : "Remove mark"}
+              </Button>
+              <InfoTip title={`${lastLabel} is marked complete`} label={`About the ${lastLabel} mark`}>
+                <MarkMonthGuide position={position} marked={lastMarked} />
+              </InfoTip>
+            </div>
+          ) : (
+            <>
+              {last.awaitingReviewCount > 0 ? (
+                <p className="mt-4 text-sm text-tone-accent">
+                  {last.awaitingReviewCount} {lastLabel}{" "}
+                  {last.awaitingReviewCount === 1 ? "expense needs" : "expenses need"} review first.{" "}
+                  <Link to="/records/flagged" className="tap-inline font-semibold link-action">
+                    Review now
+                  </Link>
+                </p>
+              ) : last.recordCount === 0 ? (
+                <div className="mt-4">
+                  <Checkbox
+                    label={`I had no expenses in ${lastLabel}`}
+                    hint={`Only tick this if the month really had none. Monthly expenses would be ${formatMoney(0)}.`}
+                    checked={noExpenses}
+                    onChange={setNoExpenses}
+                  />
+                </div>
+              ) : null}
+              <div className="mt-5 flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="brand"
+                  size="sm"
+                  disabled={saving || last.awaitingReviewCount > 0 || (last.recordCount === 0 && !noExpenses)}
+                  onClick={() =>
+                    void markComplete(
+                      last.month,
+                      last.recordCount === 0 ? { noExpensesConfirmed: true } : {},
+                      `${lastLabel} marked complete`,
+                    )
+                  }
+                >
+                  {saving ? "Saving…" : `Mark ${lastLabel} complete`}
+                </Button>
+                <InfoTip title={`Is ${lastLabel} complete?`} label={`About marking ${lastLabel} complete`}>
+                  <MarkMonthGuide position={position} marked={lastMarked} />
+                </InfoTip>
+              </div>
+            </>
+          )}
         </section>
       </div>
 
-      <section
-        aria-labelledby={`last-month-${profile.id}`}
-        className="mt-7 border-t border-paper-200 pt-6"
-      >
-        <h3 id={`last-month-${profile.id}`} className="font-display text-lg font-semibold text-ink-900">
-          {lastMarked ? `${lastLabel} is marked complete` : `Is ${lastLabel} complete?`}
-        </h3>
-
-        {lastMarked ? (
-          <p className="mt-2 max-w-[70ch] text-sm leading-relaxed text-ink-600">
-            Monthly costs use its actual total. Next month, mark this month complete the same way.
-          </p>
-        ) : (
-          <>
-            <p className="mt-2 max-w-[70ch] text-sm leading-relaxed text-ink-600">
-              Mark it complete once every {lastLabel} expense is entered and
-              reviewed. Monthly costs then use its actual total instead of your estimate.
-            </p>
-            <dl className="mt-4 max-w-md space-y-2 text-sm">
-              <CalculationRow label={`Reviewed expenses in ${lastLabel}`} amount={last.recordedAmount} />
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-baseline gap-4">
-                <dt className="text-ink-500">Monthly costs would change</dt>
-                <dd className="figure text-right font-medium text-ink-700">
-                  {formatMoney(basis.amount)} → {formatMoney(last.recordedAmount)}
-                </dd>
-              </div>
-            </dl>
-            {last.awaitingReviewCount > 0 ? (
-              <p className="mt-3 text-sm text-tone-accent">
-                {last.awaitingReviewCount} {lastLabel}{" "}
-                {last.awaitingReviewCount === 1 ? "expense still needs" : "expenses still need"} review.{" "}
-                <Link to="/records/flagged" className="tap-inline font-semibold link-action">
-                  Review now
-                </Link>
-              </p>
-            ) : last.recordCount === 0 ? (
-              <p className="mt-3 text-sm text-ink-500">No {lastLabel} expenses are recorded yet.</p>
-            ) : null}
-            {savedMonth ? (
-              <p className="mt-2 text-xs text-ink-500">
-                Last marked complete: {monthLabel(savedMonth)}.
-              </p>
-            ) : null}
-          </>
-        )}
-
-        {error ? <div className="mt-3"><FormError>{error}</FormError></div> : null}
-
-        <div className="mt-4">
-          {lastMarked ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={saving}
-              onClick={() => void saveCompleteThrough(null)}
-            >
-              {saving ? "Saving…" : "Undo"}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="brand"
-              size="sm"
-              disabled={saving || last.awaitingReviewCount > 0}
-              onClick={() => void saveCompleteThrough(last.month)}
-            >
-              {saving ? "Saving…" : `Mark ${lastLabel} complete`}
-            </Button>
-          )}
-        </div>
-      </section>
+      {error ? <div className="mt-3"><FormError>{error}</FormError></div> : null}
     </Card>
   );
 }
 
-function PanelHeading() {
+function PanelHeading({ position }: { position?: FinancialPosition }) {
   return (
     <div className="min-w-0">
-      <h2 className="font-display text-lg font-semibold text-ink-900">
-        Recorded financial position
-      </h2>
+      <div className="flex items-center gap-2">
+        <h2 className="font-display text-lg font-semibold text-ink-900">
+          Recorded financial position
+        </h2>
+        {position ? (
+          <InfoTip title="How these figures are worked out" label="How the recorded financial position is worked out">
+            <FinancialPositionGuide position={position} />
+          </InfoTip>
+        ) : null}
+      </div>
       <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-ink-500">
         Your starting figures plus reviewed records.
       </p>

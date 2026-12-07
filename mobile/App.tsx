@@ -515,7 +515,7 @@ function ScanTabButton({
         borderRadius: BAR_HEIGHT / 2,
         alignItems: "center",
         justifyContent: "center",
-        // The lime fill, fixed in both themes, carrying dark ink.
+        // The theme's button fill and its ink.
         backgroundColor: pressed || lit ? t.brandFillPressed : t.brandFill,
         // The "you are here" signal for a quick-add screen: a ring in the
         // brand border colour, where the tabs use a tinted pill.

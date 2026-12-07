@@ -31,7 +31,7 @@ export function availableFundsProvenance(calculation: AvailableFundsCalculation)
   ].join(" ");
 }
 
-/** Explains whether the current monthly figure came from the owner's estimate or complete records. */
+/** Where Monthly expenses came from, in one sentence. Same wording as web lib/monthlyCosts.ts. */
 export function monthlyExpenseBasisProvenance(basis: MonthlyExpenseBasis): string {
   if (basis.source === "previous_complete_month") {
     const recordLabel = basis.eligibleRecordCount === 1 ? "record" : "records";

@@ -150,13 +150,13 @@ function prime(userId = 1) {
 
 const writes = [
   ["post", "/auth/logout-all"], ["patch", "/auth/me"], ["patch", "/auth/me/preferences"],
-  ["post", "/business"], ["patch", "/business/1"], ["put", "/business/1/expense-records-completeness"],
+  ["post", "/business"], ["patch", "/business/1"], ["put", "/business/1/expense-records-completeness"], ["put", "/business/1/monthly-estimate"],
   ["post", "/business/1/logo"], ["post", "/business/1/archive"], ["post", "/business/1/restore"],
   ["put", "/business/1/operating-schedule"], ["post", "/business/1/operating-overrides"], ["delete", "/business/1/operating-overrides/2"],
   ["put", "/business/1/recovery-notification-preferences"], ["put", "/business/1/recovery-plans/2026-10"], ["delete", "/business/1/recovery-plans/2026-10"],
   ["post", "/categories"], ["patch", "/categories/1"], ["post", "/categories/rules"], ["delete", "/categories/rules/1"],
   ["post", "/expenses"], ["patch", "/expenses/1"], ["delete", "/expenses/1"],
-  ["post", "/sales"], ["patch", "/sales/1"], ["delete", "/sales/1"], ["post", "/records/duplicates/resolve"],
+  ["post", "/sales"], ["patch", "/sales/1"], ["delete", "/sales/1"], ["post", "/records/duplicates/resolve"], ["post", "/records/large-expenses/confirm"],
   ["patch", "/notifications/1/read"], ["patch", "/notifications/read-all"],
   ["post", "/ai/ask"], ["post", "/ai/purchase-review"], ["post", "/ai/suggest-category"], ["post", "/ai/conversations"],
   ["patch", "/ai/conversations/1"], ["delete", "/ai/conversations/1"], ["put", "/ai/conversations/1/messages/2/feedback"], ["post", "/ai/conversations/1/messages"],

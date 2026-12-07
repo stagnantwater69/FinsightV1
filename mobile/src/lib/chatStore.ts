@@ -229,7 +229,7 @@ export interface ChatStore {
    * a window where the two could be set in the wrong order, or where a caller
    * sets one and forgets the other.
    */
-  prepareQuestion(question: string, reductionOpportunity?: ReductionOpportunity, focus?: ChatFocus): void;
+  prepareQuestion(question: string, reductionOpportunity?: ReductionOpportunity, focus?: ChatFocus, module?: InteractionModule): void;
 
   /** Fetch the history list once per business profile. Safe to call on every open. */
   ensureList(): void;
@@ -638,13 +638,18 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
       if (value !== state.input) set({ input: value });
     },
 
-    prepareQuestion(question, reductionOpportunity, focus) {
+    prepareQuestion(question, reductionOpportunity, focus, module) {
       if (businessProfileId === null) return;
       draftVersion += 1;
-      if (focus) {
+      const activeModule = state.conversations.find((row) => row.id === state.activeId)?.originModule ?? null;
+      if (focus || (module && state.activeId !== null && activeModule !== module)) {
         // A question about one specific flag gets a thread of its own:
         // continuing whatever was open would answer it with that thread's
-        // history and focus.
+        // history and focus. So does a screen's question asked while another
+        // screen's thread is open: a follow-up is answered with its thread's
+        // own screen context, so Spending Impact's question in an Expense
+        // Insights thread would lose the scenario figures.
+        if (module) set({ seedModule: module });
         saveDraft();
         wanted = null;
         selectionVersion += 1;

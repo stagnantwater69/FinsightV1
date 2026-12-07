@@ -156,6 +156,20 @@ describe("buildReviewQueue — deduplication", () => {
     expect(queue.counts.unusual).toBe(1);
     expect(queue.counts["scan-issue"]).toBe(1);
   });
+
+  it("files large-expense advice apart from records held for confirmation", () => {
+    const queue = buildReviewQueue({
+      findings: [],
+      records: [
+        record({ id: 1, largeExpenseFlag: true, reviewStatus: "Reviewed" }),
+        record({ id: 2, largeExpenseFlag: true, reviewStatus: "Needs Review" }),
+      ],
+      batches,
+    });
+    expect(queue.counts["large-expense"]).toBe(1);
+    expect(queue.counts.unusual).toBe(1);
+    expect(filterQueue(queue, "large-expense").items.map((i) => i.record?.id)).toEqual([1]);
+  });
 });
 
 describe("filterQueue", () => {

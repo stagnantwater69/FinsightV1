@@ -30,6 +30,7 @@ import { BusinessBasicsFields, BusinessNumbersFields } from "../components/Busin
 import { getErrorMessage } from "../lib/errors";
 import {
   EMPTY_DRAFT,
+  applyExpensesUnsure,
   applyFieldUpdate,
   hasErrors,
   toBusinessProfileInput,
@@ -48,7 +49,7 @@ import {
 
 const STEPS = [
   { title: "Your business", detail: "Name and type" },
-  { title: "Starting figures", detail: "Balance and monthly costs" },
+  { title: "Starting figures", detail: "Balance and monthly expenses" },
   { title: "Past records", detail: "Optional CSV import" },
 ] as const;
 const TOTAL_STEPS = STEPS.length;
@@ -143,7 +144,9 @@ function DraftSummary({ draft }: { draft: BusinessProfileDraft }) {
     },
     {
       label: "Daily sales target",
-      value: expenses > 0 && Number.isInteger(days) && days > 0 ? formatMoney(expenses / days) : null,
+      value: draft.expensesUnsure
+        ? "Not set yet"
+        : expenses > 0 && Number.isInteger(days) && days > 0 ? formatMoney(expenses / days) : null,
       figure: true,
     },
   ];
@@ -224,6 +227,11 @@ export function Onboarding() {
   function update(key: BusinessTextField, value: string) {
     setDraft((d) => applyFieldUpdate(d, key, value));
     setFieldErrors((e) => (key in e ? { ...e, [key]: undefined } : e));
+  }
+
+  function setExpensesUnsure(unsure: boolean) {
+    setDraft((d) => applyExpensesUnsure(d, unsure));
+    setFieldErrors((e) => ({ ...e, expectedMonthlyExpenses: undefined }));
   }
 
   async function handleSkip() {
@@ -388,7 +396,7 @@ export function Onboarding() {
                     void handleCreate();
                   }}
                 >
-                  <BusinessNumbersFields draft={draft} errors={fieldErrors} update={update} brief />
+                  <BusinessNumbersFields draft={draft} errors={fieldErrors} update={update} setExpensesUnsure={setExpensesUnsure} brief />
 
                   {error ? <FormError>{error}</FormError> : null}
 

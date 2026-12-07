@@ -47,6 +47,8 @@ interface UpdateInput extends AvailableFundsBaselineInput {
   amount?: number;
   reviewStatus?: "Reviewed" | "Needs Review";
   duplicateStatus?: "Not a Duplicate" | "Flagged";
+  /** Only `false` is accepted: the owner dismissing large-expense advice. */
+  largeExpenseFlag?: false;
 }
 
 export interface SearchFilters {
@@ -300,10 +302,16 @@ async function repairExpenseFollowers(
 // can quietly disagree with this one".
 
 export function largeExpenseThresholdFor(profile: {
-  expectedMonthlyExpenses: Prisma.Decimal | number;
+  /** Null when the owner is not sure yet: no threshold, so nothing is flagged. */
+  expectedMonthlyExpenses: Prisma.Decimal | number | null;
   largeExpenseThresholdPercent: Prisma.Decimal | number;
 }): number {
   return Number(profile.expectedMonthlyExpenses) * (Number(profile.largeExpenseThresholdPercent) / 100);
+}
+
+/** Large-expense advice. No estimate means no threshold, so nothing is large. */
+export function isLargeExpense(amount: Prisma.Decimal | number, threshold: number): boolean {
+  return threshold > 0 && Number(amount) >= threshold;
 }
 
 /** Description-only identity retained for sales records, whose rule has not changed. */
@@ -445,7 +453,7 @@ export async function createExpenseRecordWithin(
     input.receiptScanId,
   );
   duplicate = await ensureValidExpenseDuplicateTarget(db, input.businessProfileId, duplicate);
-  const largeExpenseFlag = input.amount >= largeExpenseThresholdFor(profile);
+  const largeExpenseFlag = isLargeExpense(input.amount, largeExpenseThresholdFor(profile));
 
   const record = await db.expenseRecord.create({
     data: {
@@ -461,7 +469,8 @@ export async function createExpenseRecordWithin(
       receiptScanId: input.receiptScanId,
       importBatchId: input.importBatchId,
       largeExpenseFlag,
-      reviewStatus: largeExpenseFlag ? "Needs Review" : "Reviewed",
+      // Size is advice, not a hold: a large expense still counts.
+      reviewStatus: "Reviewed",
       duplicateStatus: duplicate ? "Flagged" : "Not a Duplicate",
       duplicateOfRecordId: duplicate?.id,
       ...classification,
@@ -504,6 +513,8 @@ export interface BulkExpenseRow extends AvailableFundsBaselineInput {
   description: string;
   amount: number;
   vendor?: string;
+  /** The owner said on the import review that this row is not a duplicate. */
+  notDuplicate?: boolean;
 }
 
 /**
@@ -540,7 +551,7 @@ export type BulkDbClient = Prisma.TransactionClient | typeof prisma;
  */
 export async function bulkCreateExpenseRecords(
   userId: number,
-  profile: { id: number; expectedMonthlyExpenses: Prisma.Decimal; largeExpenseThresholdPercent: Prisma.Decimal },
+  profile: { id: number; expectedMonthlyExpenses: Prisma.Decimal | null; largeExpenseThresholdPercent: Prisma.Decimal },
   importBatchId: number,
   rows: BulkExpenseRow[],
   db: BulkDbClient = prisma,
@@ -619,8 +630,8 @@ export async function bulkCreateExpenseRecords(
         repairedCandidateIds.add(existing.id);
       }
     }
-    const existingId = existing?.id;
-    const earlierIndex = keys
+    const existingId = row.notDuplicate ? undefined : existing?.id;
+    const earlierIndex = row.notDuplicate ? undefined : keys
       .flatMap((key) => firstIndexByKey.get(key) ?? [])
       .sort((left, right) => left - right)[0];
     if (existingId === undefined && earlierIndex !== undefined) {
@@ -630,7 +641,7 @@ export async function bulkCreateExpenseRecords(
       if (!firstIndexByKey.has(key)) firstIndexByKey.set(key, i);
     }
 
-    const largeExpenseFlag = row.amount >= threshold;
+    const largeExpenseFlag = isLargeExpense(row.amount, threshold);
     data.push({
       businessProfileId,
       categoryId: row.categoryId,
@@ -641,7 +652,8 @@ export async function bulkCreateExpenseRecords(
       source: "CSV_UPLOAD" as const,
       importBatchId,
       largeExpenseFlag,
-      reviewStatus: largeExpenseFlag ? "Needs Review" : "Reviewed",
+      // Size is advice, not a hold: a large expense still counts.
+      reviewStatus: "Reviewed",
       duplicateStatus: existingId !== undefined || earlierIndex !== undefined ? "Flagged" : "Not a Duplicate",
       duplicateOfRecordId: existingId ?? null,
       ...classification,
@@ -719,8 +731,8 @@ export async function bulkCreateExpenseRecords(
    * job it exists to do.
    *
    * Nothing becomes unreachable. Every flagged row still carries its
-   * duplicateStatus and largeExpenseFlag, still gets reviewStatus "Needs
-   * Review", and still appears in the review queue — which is the screen built
+   * duplicateStatus and largeExpenseFlag (a duplicate also gets reviewStatus
+   * "Needs Review"), and still appears in the review queue — which is the screen built
    * for working through exactly this, and which handles thousands of rows in a
    * way a notification list never could. The single-record paths
    * (createExpenseRecord / updateExpenseRecord) keep their notifications,
@@ -960,8 +972,8 @@ export async function updateExpenseRecord(userId: number, id: number, input: Upd
     let duplicateOfRecordId = input.duplicateStatus === "Not a Duplicate"
       ? null
       : existing.duplicateOfRecordId;
-    let largeExpenseFlag = existing.largeExpenseFlag;
-    let reviewStatus = input.reviewStatus ?? existing.reviewStatus;
+    let largeExpenseFlag = input.largeExpenseFlag ?? existing.largeExpenseFlag;
+    const reviewStatus = input.reviewStatus ?? existing.reviewStatus;
     const repairsFollowers = valueFieldsChanged || input.duplicateStatus === "Flagged";
     const directFollowers = repairsFollowers
       ? await tx.expenseRecord.findMany({
@@ -992,9 +1004,10 @@ export async function updateExpenseRecord(userId: number, id: number, input: Upd
       );
       duplicateStatus = targetOriginal ? "Flagged" : "Not a Duplicate";
       duplicateOfRecordId = targetOriginal?.id ?? null;
-      largeExpenseFlag = Number(nextAmount) >= largeExpenseThresholdFor(existing.businessProfile);
-      if (input.reviewStatus === undefined) {
-        reviewStatus = largeExpenseFlag ? "Needs Review" : "Reviewed";
+      // Only a new amount re-checks the advice; a dismissal survives other edits.
+      // Review status is never reset here, so an edit cannot confirm a held record.
+      if (input.amount !== undefined && !nextAmount.equals(existing.amount)) {
+        largeExpenseFlag = isLargeExpense(nextAmount, largeExpenseThresholdFor(existing.businessProfile));
       }
     } else if (input.duplicateStatus === "Flagged") {
       targetOriginal = await findDuplicate(
@@ -1200,6 +1213,64 @@ export async function bulkResolveExpenseDuplicates(
   return owned.length;
 }
 
+/**
+ * Records saved before large expenses became advice: held only because of
+ * their size, as far as the data can tell. A duplicate concern keeps a record
+ * out, because confirming it would bury the duplicate question.
+ */
+const HELD_LARGE_EXPENSE_WHERE = {
+  largeExpenseFlag: true,
+  reviewStatus: "Needs Review",
+  duplicateStatus: { not: "Flagged" },
+} satisfies Prisma.ExpenseRecordWhereInput;
+
+/** Ceiling on one preview; a business past it confirms in rounds. */
+export const HELD_LARGE_EXPENSE_PREVIEW_MAX = 5000;
+
+export async function previewHeldLargeExpenses(userId: number, businessProfileId: number) {
+  await requireOwnedBusinessProfile(userId, businessProfileId);
+  const where = { businessProfileId, ...HELD_LARGE_EXPENSE_WHERE };
+  const [records, aggregate] = await Promise.all([
+    prisma.expenseRecord.findMany({
+      where,
+      select: { id: true, date: true, description: true, amount: true },
+      orderBy: [{ amount: "desc" }, { id: "asc" }],
+      take: HELD_LARGE_EXPENSE_PREVIEW_MAX,
+    }),
+    prisma.expenseRecord.aggregate({ where, _count: { _all: true }, _sum: { amount: true } }),
+  ]);
+  return {
+    count: aggregate._count._all,
+    total: Number(aggregate._sum.amount ?? 0),
+    ids: records.map((r) => r.id),
+    sample: records.slice(0, 5).map((r) => ({
+      id: r.id,
+      date: r.date.toISOString().slice(0, 10),
+      description: r.description,
+      amount: Number(r.amount),
+    })),
+  };
+}
+
+/** Confirms only the previewed ids that are still held for size alone. */
+export async function confirmHeldLargeExpenses(
+  userId: number,
+  businessProfileId: number,
+  ids: number[],
+): Promise<number> {
+  if (ids.length === 0) return 0;
+  await requireOwnedBusinessProfile(userId, businessProfileId);
+  return prisma.$transaction(async (tx) => {
+    // Same gate as duplicate writes, so a record cannot become a duplicate mid-confirm.
+    await lockExpenseDuplicateWriteGate(tx, businessProfileId);
+    const { count } = await tx.expenseRecord.updateMany({
+      where: { id: { in: ids }, businessProfileId, ...HELD_LARGE_EXPENSE_WHERE },
+      data: { reviewStatus: "Reviewed" },
+    });
+    return count;
+  });
+}
+
 export function searchExpenseWhere(filters: SearchFilters): Prisma.ExpenseRecordWhereInput {
   const cursorWhere = recordCursorWhere(filters.cursor, filters.sort ?? DEFAULT_RECORD_SORT);
   return {
@@ -1240,9 +1311,12 @@ export async function countSearchExpenseRecords(
   return prisma.expenseRecord.count({ where: searchExpenseWhere({ ...filters, cursor: undefined }) });
 }
 
-/** The one definition of "flagged", shared by the list and the count. */
+/**
+ * The one definition of "flagged", shared by the list and the count. Large-expense
+ * advice is in the queue but is not a hold: the record already counts.
+ */
 const FLAGGED_EXPENSE_WHERE = {
-  OR: [{ reviewStatus: "Needs Review" }, { duplicateStatus: "Flagged" }],
+  OR: [{ reviewStatus: "Needs Review" }, { duplicateStatus: "Flagged" }, { largeExpenseFlag: true }],
 };
 
 export interface FlaggedListOptions {

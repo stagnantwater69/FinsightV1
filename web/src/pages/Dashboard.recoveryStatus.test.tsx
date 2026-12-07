@@ -156,7 +156,7 @@ describe("Dashboard recovery-status KPI — status-driven rendering", () => {
     renderDashboard();
 
     expect(await screen.findByRole("link", { name: "View recovery plan" })).toBeInTheDocument();
-    expect(screen.queryByText(/Add a starting monthly expense estimate/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Add a monthly expense estimate, or record a complete month/)).not.toBeInTheDocument();
   });
 
   it("shows 'Ahead' for ahead", async () => {

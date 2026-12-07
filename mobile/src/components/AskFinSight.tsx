@@ -26,7 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
  */
 const SHEET_HEIGHT = Math.round(Dimensions.get("window").height * 0.88);
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Callout, ErrorNote, RowIcon, ScreenGlow, T } from "./ui";
+import { Button, Callout, ErrorNote, RowIcon, T } from "./ui";
 import { cardSurface, listCard } from "../theme/card";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChatHistoryPanel } from "./ChatHistoryPanel";
@@ -455,7 +455,6 @@ export function AskFinSight({
         }}
       >
         {/* Same light behind the sheet as behind every tab, so the chat reads as part of the app. */}
-        <ScreenGlow mode={t.mode} />
         <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm, borderBottomWidth: 1, borderBottomColor: t.border }}>
           {/*
             The drag handle, and the ONLY part that responds to a drag. Putting

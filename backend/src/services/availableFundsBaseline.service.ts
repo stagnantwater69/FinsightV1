@@ -104,9 +104,11 @@ export function resolveAvailableFundsClassification(
         availableFundsDeltaBaselineAt: existing.availableFundsDeltaBaselineAt,
       };
     }
-    throw new ApiError(400, REQUIRED_MESSAGE, {
-      code: "AVAILABLE_FUNDS_BASELINE_CLASSIFICATION_REQUIRED",
-    });
+    // Unclassified: financialPosition's legacy rule counts it only if entered after the balance was set.
+    return {
+      includedInAvailableFundsBaseline: null,
+      availableFundsDeltaBaselineAt: null,
+    };
   }
 
   return {

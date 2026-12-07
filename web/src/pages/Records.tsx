@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { RecordStatusGuide } from "../lib/figureGuides";
 import { Link, useSearchParams } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useAuth } from "../context/AuthContext";
@@ -33,7 +35,6 @@ import { useDebounced } from "../lib/hooks";
 import { useToast } from "../components/Toast";
 import { ExportCsvButton } from "../components/ExportCsvButton";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
-import { availableFundsBaselineRequest, needsAvailableFundsBaselineDecision } from "../lib/availableFundsBaseline";
 import { AddExpenseModal, type DuplicateExpenseSeed } from "../components/AddExpenseModal";
 import { AddSalesModal, type DuplicateSalesSeed } from "../components/AddSalesModal";
 import { clearPendingManualCreate, performManualRecordCreate, type ManualCreatePayload, type PendingManualCreate } from "../lib/manualRecordCreate";
@@ -63,6 +64,7 @@ function toRecordSort(sort: SortState): RecordSort {
 
 /** What the table starts on, and what the server returns when `sort` is omitted. */
 const DEFAULT_SORT: SortState = { key: "date", direction: "desc" };
+const OLDER_IMPORTS = "__older__";
 
 /**
  * One status per row, not a stack of badges.
@@ -163,12 +165,14 @@ function RecordStatusControl({
       >
         <RecordStatusBadge record={record} />
       </button>
+      {/* whitespace-normal: the Status column is nowrap, which ran the reason off the card. */}
       {open ? (
-        <div className="absolute right-0 z-30 mt-1 w-72 rounded-xl bg-paper p-3 text-left text-sm text-ink-700 shadow-lg ring-1 ring-paper-200">
-          <p className="leading-relaxed">
+        <div className="absolute right-0 top-full z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] animate-pop-down whitespace-normal rounded-2xl border border-paper-200 bg-paper p-4 text-left shadow-lg">
+          <p className="text-xs font-semibold text-ink-500">Why this needs a check</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-700">
             <ReviewReason record={record} profile={profile} />
           </p>
-          <div className="mt-3 flex gap-2">
+          <div className="mt-4 grid grid-cols-2 gap-2">
             <Button
               size="sm"
               variant="brand"
@@ -196,7 +200,10 @@ function RecordStatusControl({
               Edit
             </Button>
           </div>
-          <Link to="/records/flagged" className="tap-inline mt-2 block text-xs link-action">
+          <Link
+            to="/records/flagged"
+            className="tap-inline mt-3 block border-t border-paper-200 pt-3 text-xs link-action"
+          >
             See all notes in Needs review
           </Link>
         </div>
@@ -680,20 +687,12 @@ export function Records() {
         return;
       }
       const recordDate = record.date.slice(0, 10);
-      let baselineFields = {};
-      if (!task.body && needsAvailableFundsBaselineDecision(selected, recordDate)) {
-        if (
-          record.includedInAvailableFundsBaseline == null
-          || record.availableFundsDeltaBaselineAt !== selected?.availableFundsBaselineAt
-        ) {
-          throw new Error("The recorded balance changed. Add this record again so you can choose how it relates to the latest balance.");
-        }
-        baselineFields = availableFundsBaselineRequest(
-          selected,
-          recordDate,
-          record.includedInAvailableFundsBaseline,
-        );
-      }
+      // Restore the same-day balance answer only while it still belongs to the current balance.
+      const baselineFields = record.includedInAvailableFundsBaseline != null
+        && recordDate === selected?.availableFundsBaselineDate
+        && record.availableFundsDeltaBaselineAt === selected?.availableFundsBaselineAt
+        ? { includedInAvailableFundsBaseline: record.includedInAvailableFundsBaseline, availableFundsBaselineAt: record.availableFundsDeltaBaselineAt }
+        : {};
       task.body ??= {
           businessProfileId: record.businessProfileId,
           date: recordDate,
@@ -868,6 +867,11 @@ export function Records() {
     {
       key: "status",
       header: "Status",
+      headerInfo: (
+        <InfoTip title="What the status means" label="About record status">
+          <RecordStatusGuide />
+        </InfoTip>
+      ),
       width: "content",
       cell: (r) => (
         <RecordStatusControl
@@ -989,7 +993,7 @@ export function Records() {
       </div>
 
       {showAdvanced || advancedCount > 0 ? (
-        <div className="relative z-20 mt-3 grid animate-slide-up gap-3 border-t border-paper-200 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative z-20 mt-3 grid animate-slide-up gap-3 border-t border-paper-200 pt-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
           <div>
             <label htmlFor="rec-cat" className="mb-1 block text-xs font-medium text-ink-500">
               Category
@@ -1037,7 +1041,11 @@ export function Records() {
               <SelectInput
                 id="rec-batch"
                 value={filters.importBatchId}
-                onChange={(e) => setFilters((f) => ({ ...f, importBatchId: e.target.value }))}
+                onChange={(e) => {
+                  // The last option pages in older imports instead of filtering.
+                  if (e.target.value === OLDER_IMPORTS) importHistory.loadMore();
+                  else setFilters((f) => ({ ...f, importBatchId: e.target.value }));
+                }}
                 className="px-2"
               >
                 <option value="">All imports</option>
@@ -1047,12 +1055,13 @@ export function Records() {
                     {b.title} · {new Date(b.uploadDate).toLocaleDateString()}
                   </option>
                 ))}
+                {importHistory.nextCursor ? (
+                  <option value={OLDER_IMPORTS} disabled={importHistory.loading || importHistory.loadingMore}>
+                    {importHistory.loadingMore ? "Loading…" : "Older imports…"}
+                  </option>
+                ) : null}
               </SelectInput>
-              <label htmlFor="rec-import-search" className="mb-1 mt-2 block text-xs font-medium text-ink-500">Find an import</label>
-              <TextInput id="rec-import-search" type="search" value={importHistory.search} onChange={(event) => importHistory.setSearch(event.target.value)} placeholder="File or import name" className="px-2" />
-              {importHistory.loading ? <p role="status" className="mt-1 text-xs text-ink-500">Loading imports…</p> : null}
               {importHistory.error ? <div className="mt-2"><p role="alert" className="text-xs text-tone-danger">Couldn't load imports. {importHistory.error}</p><Button type="button" variant="secondary" size="sm" onClick={importHistory.reload}>Retry imports</Button></div> : null}
-              {importHistory.nextCursor ? <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={importHistory.loading || importHistory.loadingMore} onClick={importHistory.loadMore}>{importHistory.loadingMore ? "Loading…" : "Older imports"}</Button> : null}
             </div>
           ) : null}
           <div>

@@ -65,7 +65,6 @@ import { PrintedReceiptDetails } from "./scanReceipt/PrintedReceiptDetails";
 import { ReceiptProviderConsent } from "./scanReceipt/ReceiptProviderConsent";
 import { ReceiptPagePreview } from "./scanReceipt/ReceiptPagePreview";
 import { useConfirm } from "../components/ConfirmDialog";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../components/AvailableFundsBaselineChoice";
 import { IconCamera, IconCheck, IconEdit, IconEye } from "../components/icons";
 import {
   recoveryRowActionId,
@@ -178,7 +177,6 @@ function ScanReceiptForm() {
   const [queueHistory, setQueueHistory] = useState<{ position: number; recordIds: number[] }[]>([]);
 
   const [date, setDate] = useState("");
-  const baselineChoice = useAvailableFundsBaselineChoice(date);
   // The server's refusal of a future date, kept until the date is edited.
   const [dateServerError, setDateServerError] = useState<string | null>(null);
   const [description, setDescription] = useState("");
@@ -1012,10 +1010,6 @@ function ScanReceiptForm() {
       }, 0);
       return;
     }
-    if (!baselineChoice.check()) {
-      setReviewMode("results");
-      return;
-    }
     if (!readyToConfirm) {
       setReviewMode("results");
       setConfirmError(
@@ -1078,7 +1072,6 @@ function ScanReceiptForm() {
             amount: Number(isSplit ? s.amount : amount),
           })),
         }),
-        ...baselineChoice.requestFields(),
       },
       { signal, serverStateScope: { businessProfileId: selected!.id } },
     );
@@ -1097,10 +1090,6 @@ function ScanReceiptForm() {
       const saved = records.data as { id: number }[];
       await finishConfirmedReceipt(saved);
     } catch (err) {
-      if (!signal.aborted && await baselineChoice.absorb(err)) {
-        setReviewMode("results");
-        return;
-      }
       if (!signal.aborted && isFutureDateError(err)) {
         setDateServerError(FUTURE_DATE_MESSAGE);
         setReviewMode("results");
@@ -1150,7 +1139,6 @@ function ScanReceiptForm() {
   /** Clears one review without changing the remaining batch queue. */
   function resetReviewFields() {
     setScan(null);
-    baselineChoice.setDecision(null);
     setPausedScan(null);
     setSplits([{ categoryId: "", amount: "" }]);
     setItemCategories({});
@@ -1889,8 +1877,6 @@ function ScanReceiptForm() {
                 )}
               />
             </ScannedField>
-            <AvailableFundsBaselineChoice choice={baselineChoice} disabled={confirming} />
-
             <ScannedField
               label="Description"
               htmlFor="description"

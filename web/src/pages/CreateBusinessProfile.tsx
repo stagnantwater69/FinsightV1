@@ -19,8 +19,11 @@ export function CreateBusinessProfile() {
   }
 
   return (
-    <FormPage eyebrow="Management" title="Create a business profile" wide>
-      <BusinessProfileForm submitLabel="Create business" onSubmit={handleSubmit} />
-    </FormPage>
+    // Same max width as the wide form card, so heading and card centre together.
+    <div className="mx-auto max-w-4xl">
+      <FormPage eyebrow="Management" title="Create a business profile" wide>
+        <BusinessProfileForm submitLabel="Create business" onSubmit={handleSubmit} onCancel={() => navigate("/business-profiles")} />
+      </FormPage>
+    </div>
   );
 }

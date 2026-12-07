@@ -155,17 +155,19 @@ function ReviewContent({
   const progress = Number.isFinite(data.coveragePercent) ? Math.max(0, Math.min(100, data.coveragePercent)) : 0;
   const circumference = 2 * Math.PI * 50;
   const missing = data.missingOrProvisionalDayCount > 0;
-  const sourceLabel = data.monthlyExpenseBasis?.source === "previous_complete_month" ? "Confirmed expense records" : "Starting estimate";
-  const coverageData: ChartDatum[] = [{ key: data.month, label: `${formatMonthLabel(data.month)} costs paid by sales`, values: [{ label: "Monthly costs", value: data.monthlyExpenseBasis?.amount ?? null, unavailableLabel: "Unavailable" }, { label: "Coverage", value: Number.isFinite(data.coveragePercent) ? data.coveragePercent : null, display: coverage === null ? undefined : `${coverage}%`, unavailableLabel: "Unavailable" }, { label: shortfall ? "Shortfall" : "Above monthly costs", value: Math.abs(surplusOrShortfall) }], note: `${sourceLabel}. Sales above monthly costs are not a measure of profit.${missing ? " Some open days need complete sales records." : ""}` }];
+  const sourceLabel = data.monthlyExpenseBasis?.source === "previous_complete_month"
+    ? "Confirmed expense records"
+    : "Starting estimate";
+  const coverageData: ChartDatum[] = [{ key: data.month, label: `${formatMonthLabel(data.month)} expenses paid by sales`, values: [{ label: "Monthly expenses", value: data.monthlyExpenseBasis?.amount ?? null, unavailableLabel: "Unavailable" }, { label: "Coverage", value: Number.isFinite(data.coveragePercent) ? data.coveragePercent : null, display: coverage === null ? undefined : `${coverage}%`, unavailableLabel: "Unavailable" }, { label: shortfall ? "Shortfall" : "Above monthly expenses", value: Math.abs(surplusOrShortfall) }], note: `${sourceLabel}. Sales above monthly expenses are not a measure of profit.${missing ? " Some open days need complete sales records." : ""}` }];
   const coverageSelection = useChartSelection(coverageData, data.month);
 
   return (
     <Reveal style={{ gap: space.xl }}>
       <View style={{ backgroundColor: t.brandSolidPressed, borderRadius: radius.xl, padding: space.lg, gap: space.md }}>
-        <T accessibilityRole="header" style={{ color: t.onBrandSolid, fontFamily: font.sansSemibold, fontSize: typeScale.bodyLg }}>Costs paid by sales</T>
+        <T accessibilityRole="header" style={{ color: t.onBrandSolid, fontFamily: font.sansSemibold, fontSize: typeScale.bodyLg }}>Expenses paid by sales</T>
         <View style={{ flexDirection: stacked ? "column" : "row", alignItems: "center", gap: space.lg }}>
-          <ChartPlotPressArea selection={coverageSelection} count={1} chartLabel="Costs paid by sales this month" style={{ width: 116, height: 116 }}>
-          <View accessible accessibilityRole="progressbar" accessibilityLabel={`Costs paid by sales for ${formatMonthLabel(data.month)}: ${coverage === null ? "unavailable" : `${coverage}% covered`}`} accessibilityValue={{ min: 0, max: 100, now: progress >= 100 ? 100 : Math.min(99, Math.round(progress)), text: coverage === null ? "Unavailable" : `${coverage}% covered` }} style={{ width: 116, height: 116, alignItems: "center", justifyContent: "center" }}>
+          <ChartPlotPressArea selection={coverageSelection} count={1} chartLabel="Expenses paid by sales this month" style={{ width: 116, height: 116 }}>
+          <View accessible accessibilityRole="progressbar" accessibilityLabel={`Expenses paid by sales for ${formatMonthLabel(data.month)}: ${coverage === null ? "unavailable" : `${coverage}% covered`}`} accessibilityValue={{ min: 0, max: 100, now: progress >= 100 ? 100 : Math.min(99, Math.round(progress)), text: coverage === null ? "Unavailable" : `${coverage}% covered` }} style={{ width: 116, height: 116, alignItems: "center", justifyContent: "center" }}>
             <Svg width={116} height={116} viewBox="0 0 116 116" {...(Platform.OS === "web" ? { "aria-hidden": true } : { accessible: false })} style={{ position: "absolute" }}>
               <Circle cx={58} cy={58} r={50} fill="none" stroke={t.onBrandSolidMuted + "35"} strokeWidth={9} />
               {progress > 0 ? <Circle cx={58} cy={58} r={50} fill="none" stroke={t.onBrandSolidMuted} strokeWidth={9} strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={circumference * (1 - progress / 100)} strokeLinecap="round" transform="rotate(-90 58 58)" /> : null}
@@ -178,11 +180,11 @@ function ReviewContent({
             <Money value={Math.abs(surplusOrShortfall)} decimals size={typeScale.titleLg} weight="semibold" color={t.onBrandSolid} style={{ alignSelf: "stretch", textAlign: stacked ? "center" : "left" }} />
             <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: stacked ? "center" : "flex-start" }}>
               <Ionicons name={shortfall ? "alert-circle" : "checkmark-circle"} size={20} color={shortfall ? t.ACCENT.fill : t.onBrandSolidMuted} accessible={false} />
-              <T style={{ flexShrink: 1, color: t.onBrandSolidMuted, fontFamily: font.sansMedium, fontSize: typeScale.bodyLg, lineHeight: 24 }}>{shortfall ? "still to cover" : aboveBasis ? "Above monthly costs" : "Monthly costs covered"}</T>
+              <T style={{ flexShrink: 1, color: t.onBrandSolidMuted, fontFamily: font.sansMedium, fontSize: typeScale.bodyLg, lineHeight: 24 }}>{shortfall ? "still to cover" : aboveBasis ? "Above monthly expenses" : "Monthly expenses covered"}</T>
             </View>
           </View>
         </View>
-        <ChartValueReadout data={coverageData} selection={coverageSelection} chartLabel="Costs paid by sales this month" />
+        <ChartValueReadout data={coverageData} selection={coverageSelection} chartLabel="Expenses paid by sales this month" />
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: missing ? t.statusSurface.warning : t.surface, borderRadius: radius.md, padding: space.md }}>
@@ -195,7 +197,7 @@ function ReviewContent({
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.md }}>
             <Ionicons name="calculator-outline" size={24} color={t.textSecondary} accessible={false} />
             <View style={{ flex: 1, gap: space.xs }}>
-              <T accessibilityRole="header" style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodyLg }}>Monthly costs</T>
+              <T accessibilityRole="header" style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodyLg }}>Monthly expenses</T>
               <T variant="caption">{sourceLabel}</T>
               <Money value={data.monthlyExpenseBasis.amount} decimals size={typeScale.title} weight="semibold" style={{ flexShrink: 1 }} />
             </View>
@@ -203,7 +205,7 @@ function ReviewContent({
           <Disclosure title="How this is calculated">
             <View style={{ gap: space.sm, paddingTop: space.sm }}>
               <T style={{ color: t.textSecondary, fontSize: typeScale.bodySm, lineHeight: 22 }}>{monthlyExpenseBasisProvenance(data.monthlyExpenseBasis)}</T>
-              <T style={{ color: t.textSecondary, fontSize: typeScale.bodySm, lineHeight: 22 }}>This compares the sales you recorded with these monthly costs. Sales above them are not the same as profit.</T>
+              <T style={{ color: t.textSecondary, fontSize: typeScale.bodySm, lineHeight: 22 }}>This compares the sales you recorded with these monthly expenses. Sales above them are not the same as profit.</T>
             </View>
           </Disclosure>
         </Card>
@@ -239,7 +241,7 @@ function ReviewContent({
         </Card>
       </View>
 
-      {data.baselineAppearsOffFromPattern ? <Callout tone="info">Your monthly costs may not match the sales pattern recorded this month. This note does not change your starting estimate or record coverage.</Callout> : null}
+      {data.baselineAppearsOffFromPattern ? <Callout tone="info">Your monthly expenses may not match the sales pattern recorded this month. This note does not change your starting estimate or record coverage.</Callout> : null}
 
       <View style={{ gap: space.md }}>
         <SectionHeading>Next month: what to check</SectionHeading>

@@ -15,6 +15,7 @@ const refresh = vi.fn();
 const navigate = vi.fn();
 const goBack = vi.fn();
 const apiGet = vi.fn();
+const apiPut = vi.fn();
 type UploadProps = { url: string | null; endpoint: string; label: string; onUploaded(updated: unknown): void };
 let uploadProps: UploadProps | null = null;
 const first: BusinessProfile = { ...fixtures.businessProfile, id: 1, name: 'First store', availableFunds: 17000, expectedMonthlyExpenses: 6400, operatingDays: 22, expenseRecordsCompleteThroughMonth: null };
@@ -35,7 +36,7 @@ vi.mock('../../src/context/BusinessProfileContext', () => ({
 }));
 vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => ({ profile: null }) }));
 vi.mock('../../src/components/PhotoUpload', () => ({ PhotoUpload: (props: UploadProps) => { uploadProps = props; return null; } }));
-vi.mock('../../src/lib/api', () => ({ api: { get: (...args: unknown[]) => apiGet(...args) }, errorMessage: (error: unknown) => error instanceof Error ? error.message : 'Could not finish.' }));
+vi.mock('../../src/lib/api', () => ({ api: { get: (...args: unknown[]) => apiGet(...args), put: (...args: unknown[]) => apiPut(...args) }, ApiError: class ApiError extends Error { code?: string; }, errorMessage: (error: unknown) => error instanceof Error ? error.message : 'Could not finish.' }));
 const { BusinessProfilesScreen: TypedBusinessProfilesScreen, BusinessProfileFormScreen: TypedBusinessProfileFormScreen } = await import('../../src/screens/BusinessScreens');
 const BusinessProfilesScreen = testScreen(TypedBusinessProfilesScreen);
 const BusinessProfileFormScreen = testScreen(TypedBusinessProfileFormScreen);
@@ -47,7 +48,7 @@ beforeEach(() => {
   selectProfile.mockReset(); archiveProfile.mockReset().mockResolvedValue(undefined);
   restoreProfile.mockReset().mockResolvedValue(undefined); listArchived.mockReset().mockResolvedValue([archivedProfile]);
   refresh.mockReset().mockResolvedValue(undefined); navigate.mockReset(); goBack.mockReset();
-  apiGet.mockReset().mockResolvedValue(null); uploadProps = null;
+  apiGet.mockReset().mockResolvedValue(null); apiPut.mockReset(); uploadProps = null;
 });
 afterEach(async () => { await cleanup(); vi.restoreAllMocks(); });
 
@@ -70,6 +71,87 @@ describe('BusinessProfileFormScreen logo upload refresh', () => {
     expect(navigate).not.toHaveBeenCalled();
     if (outcome === 'failure') expect(await screen.findByText('Could not refresh business photos.')).toBeTruthy();
     else expect(screen.queryByText('Could not refresh business photos.')).toBeNull();
+  });
+});
+
+describe('financial position card', () => {
+  const position = (previousMonth: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    asOfDate: '2026-10-15',
+    availableFunds: { calculatedAmount: 1000, baselineAmount: 1000, baselineAt: '2026-09-01T00:00:00.000Z', baselineDate: '2026-09-01', confirmedSalesAdded: 0, confirmedExpensesDeducted: 0, confirmedSalesRecordCount: 0, confirmedExpenseRecordCount: 0, asOfDate: '2026-10-15' },
+    monthlyExpenseBasis: { amount: 1, source: 'owner_estimate', sourceMonth: null, ownerEstimate: 1, eligibleRecordCount: 0, recordsCompleteThroughMonth: null, recordsCompleteThroughConfirmedAt: null },
+    previousMonth: { month: '2026-09', recordedAmount: 0, recordCount: 0, awaitingReviewCount: 0, missingBills: [], ...previousMonth },
+    ownerEstimate: { amount: 1, sourceMonth: null },
+    estimateCandidate: null,
+    ...extra,
+  });
+  const form = () => render(<ThemeProvider initialMode="light"><BusinessProfileFormScreen navigation={{ navigate }} route={{ params: { profile: { ...active, expenseRecordsCompleteThroughMonth: null } } }} /></ThemeProvider>);
+
+  it('keeps the starting estimate when past months have records but none is marked complete', async () => {
+    apiGet.mockImplementation(async (path: string) => path.endsWith('/financial-position')
+      ? position({ missingBills: [{ label: 'Stall rent', monthsRecorded: 3 }] }, {
+        monthlyExpenseBasis: { amount: 55000, source: 'owner_estimate', sourceMonth: null, ownerEstimate: 55000, eligibleRecordCount: 0, recordsCompleteThroughMonth: null, recordsCompleteThroughConfirmedAt: null },
+      })
+      : null);
+    const screen = await form();
+    expect(await screen.findByText('Your starting estimate, until you mark a past month of expenses complete.')).toBeTruthy();
+    expect(screen.getByText('No Stall rent recorded in September 2026. You recorded it in each of the last 3 months.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mark September 2026 complete' })).toBeTruthy();
+  });
+
+  it('marks an empty month only after the owner ticks that it had no expenses', async () => {
+    apiGet.mockImplementation(async (path: string) => path.endsWith('/financial-position') ? position({}) : null);
+    apiPut.mockResolvedValue(position({}));
+    const screen = await form();
+    const mark = await screen.findByRole('button', { name: 'Mark September 2026 complete' });
+    await fireEvent.press(mark);
+    expect(apiPut).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('checkbox', { name: /I had no expenses in September 2026/ }));
+    await fireEvent.press(mark);
+    await waitFor(() => expect(apiPut).toHaveBeenCalledWith(
+      '/business-profiles/2/expense-records-completeness',
+      { completeThroughMonth: '2026-09', noExpensesConfirmed: true },
+      { cacheScope: { businessProfileId: 2 } },
+    ));
+  });
+
+  it('waits for held expenses before a month can be marked', async () => {
+    apiGet.mockImplementation(async (path: string) => path.endsWith('/financial-position')
+      ? position({ recordCount: 4, recordedAmount: 900, awaitingReviewCount: 2 })
+      : null);
+    const screen = await form();
+    expect(await screen.findByText('2 September 2026 expenses need review first, in Records.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mark September 2026 complete' }));
+    expect(apiPut).not.toHaveBeenCalled();
+  });
+
+  it('does not offer to replace the starting estimate with a past month', async () => {
+    apiGet.mockImplementation(async (path: string) => path.endsWith('/financial-position')
+      ? position({ recordCount: 4, recordedAmount: 900 }, { estimateCandidate: { month: '2026-09', amount: 900, recordCount: 4, heldCount: 0 } })
+      : null);
+    const screen = await form();
+    expect(await screen.findByRole('button', { name: 'Mark September 2026 complete' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Use as my estimate' })).toBeNull();
+  });
+
+  it('says monthly expenses are not set yet instead of PHP 0, and clears an old complete mark on request', async () => {
+    apiGet.mockImplementation(async (path: string) => path.endsWith('/financial-position')
+      ? position({}, { ownerEstimate: { amount: null, sourceMonth: null } })
+      : null);
+    const screen = await form();
+    expect(await screen.findByText('Not set yet')).toBeTruthy();
+
+    await cleanup();
+    apiGet.mockImplementation(async (path: string) => path.endsWith('/financial-position')
+      ? position({}, { monthlyExpenseBasis: { amount: 900, source: 'previous_complete_month', sourceMonth: '2026-09', ownerEstimate: 1, eligibleRecordCount: 2, recordsCompleteThroughMonth: '2026-09', recordsCompleteThroughConfirmedAt: '2026-10-01T00:00:00.000Z' } })
+      : null);
+    apiPut.mockResolvedValue(position({}));
+    const marked = await form();
+    await fireEvent.press(await marked.findByRole('button', { name: 'Remove mark' }));
+    await waitFor(() => expect(apiPut).toHaveBeenCalledWith(
+      '/business-profiles/2/expense-records-completeness',
+      { completeThroughMonth: null, replacing: '2026-09' },
+      { cacheScope: { businessProfileId: 2 } },
+    ));
   });
 });
 

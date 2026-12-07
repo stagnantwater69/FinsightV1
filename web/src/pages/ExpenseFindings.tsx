@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { SpendingChecksGuide } from "../lib/figureGuides";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { api } from "../lib/api";
 import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
@@ -83,6 +85,11 @@ export function ExpenseFindingsPage() {
     <div>
       <ExpenseSubpageHead
         title="Findings to review"
+        info={
+          <InfoTip title="What FinSight watches" label="What FinSight watches in your spending">
+            <SpendingChecksGuide />
+          </InfoTip>
+        }
         subtitle="Open findings FinSight wants you to confirm or dismiss."
         backTo="/insights/expense-behavior#expense-review"
       />

@@ -45,6 +45,13 @@ export interface BusinessProfileDraft extends Record<BusinessTextField, string> 
    * reappeared under the cursor.
    */
   thresholdTouched: boolean;
+  /**
+   * "I'm not sure yet" for the monthly expense estimate. Sent as null, never 0:
+   * FinSight then builds no target or threshold on it.
+   */
+  expensesUnsure: boolean;
+  /** The saved percent, kept while unsure so the owner's threshold survives the round trip. */
+  savedThresholdPercent?: number;
 }
 
 export type BusinessFieldErrors = Partial<Record<BusinessTextField, string>>;
@@ -94,6 +101,7 @@ export const EMPTY_DRAFT: BusinessProfileDraft = {
   operatingDays: "26",
   largeExpenseThresholdPesos: "",
   thresholdTouched: false,
+  expensesUnsure: false,
 };
 
 /**
@@ -106,17 +114,21 @@ export const EMPTY_DRAFT: BusinessProfileDraft = {
  * setting the owner had deliberately picked.
  */
 export function draftFromProfile(profile: BusinessProfile | BusinessProfileInput): BusinessProfileDraft {
+  const unsure = profile.expectedMonthlyExpenses === null;
   const expenses = Number(profile.expectedMonthlyExpenses);
   return {
     name: profile.name,
     type: profile.type,
     availableFunds: String(profile.availableFunds),
-    expectedMonthlyExpenses: String(profile.expectedMonthlyExpenses),
+    expectedMonthlyExpenses: unsure ? "" : String(profile.expectedMonthlyExpenses),
     operatingDays: String(profile.operatingDays),
-    largeExpenseThresholdPesos: String(
-      thresholdPercentToPesos(expenses, Number(profile.largeExpenseThresholdPercent)),
-    ),
-    thresholdTouched: true,
+    // No estimate means no peso amount to show; the percent is kept below.
+    largeExpenseThresholdPesos: unsure
+      ? ""
+      : String(thresholdPercentToPesos(expenses, Number(profile.largeExpenseThresholdPercent))),
+    thresholdTouched: !unsure,
+    expensesUnsure: unsure,
+    savedThresholdPercent: Number(profile.largeExpenseThresholdPercent),
   };
 }
 
@@ -146,7 +158,24 @@ export function applyFieldUpdate(
  * the first keystroke it shows exactly what they typed, including nothing at
  * all, because at that point it is their answer and not a suggestion.
  */
+/** Turns "I'm not sure yet" on or off. Turning it on clears the typed estimate. */
+export function applyExpensesUnsure(draft: BusinessProfileDraft, unsure: boolean): BusinessProfileDraft {
+  return unsure
+    ? { ...draft, expensesUnsure: true, expectedMonthlyExpenses: "" }
+    : { ...draft, expensesUnsure: false };
+}
+
+/** Very low but allowed: the form asks once, and never changes the number. */
+export const LOW_ESTIMATE_PESOS = 1000;
+
+export function isVeryLowEstimate(draft: BusinessProfileDraft): boolean {
+  const expenses = Number(draft.expectedMonthlyExpenses);
+  return !draft.expensesUnsure && draft.expectedMonthlyExpenses !== ""
+    && Number.isFinite(expenses) && expenses > 0 && expenses < LOW_ESTIMATE_PESOS;
+}
+
 export function thresholdDisplayValue(draft: BusinessProfileDraft): string {
+  if (draft.expensesUnsure) return "";
   if (draft.thresholdTouched) return draft.largeExpenseThresholdPesos;
   const expenses = Number(draft.expectedMonthlyExpenses);
   if (!Number.isFinite(expenses) || expenses <= 0) return "";
@@ -154,6 +183,16 @@ export function thresholdDisplayValue(draft: BusinessProfileDraft): string {
 }
 
 export function toBusinessProfileInput(draft: BusinessProfileDraft): BusinessProfileInput {
+  if (draft.expensesUnsure) {
+    return {
+      name: draft.name.trim(),
+      type: draft.type.trim(),
+      availableFunds: Number(draft.availableFunds),
+      expectedMonthlyExpenses: null,
+      operatingDays: Number(draft.operatingDays),
+      largeExpenseThresholdPercent: draft.savedThresholdPercent ?? DEFAULT_THRESHOLD_PERCENT,
+    };
+  }
   const expectedMonthlyExpenses = Number(draft.expectedMonthlyExpenses);
   // A box left alone — or cleared out — is not "no threshold". It is the
   // default share, which is what the field has been showing them all along.
@@ -195,8 +234,8 @@ export function validateNumbers(draft: BusinessProfileDraft): BusinessFieldError
   }
 
   const expenses = Number(draft.expectedMonthlyExpenses);
-  if (draft.expectedMonthlyExpenses === "" || !Number.isFinite(expenses) || expenses < 0) {
-    errors.expectedMonthlyExpenses = "Enter your starting estimate for a normal month.";
+  if (!draft.expensesUnsure && (draft.expectedMonthlyExpenses === "" || !Number.isFinite(expenses) || expenses < 0)) {
+    errors.expectedMonthlyExpenses = "Enter your starting estimate for a normal month, or choose I'm not sure yet.";
   }
 
   const days = Number(draft.operatingDays);
@@ -206,7 +245,7 @@ export function validateNumbers(draft: BusinessProfileDraft): BusinessFieldError
 
   // Only checked when they typed something. Left alone — or cleared — it takes
   // the default, which is the whole point of it being optional.
-  if (draft.thresholdTouched && draft.largeExpenseThresholdPesos !== "") {
+  if (!draft.expensesUnsure && draft.thresholdTouched && draft.largeExpenseThresholdPesos !== "") {
     const pesos = Number(draft.largeExpenseThresholdPesos);
     if (!Number.isFinite(pesos) || pesos <= 0) {
       errors.largeExpenseThresholdPesos = "Enter an amount above 0, or leave it blank for the default.";

@@ -7,19 +7,23 @@
  * reworded in one place and not the other is how an owner ends up being told
  * two different stories about the same number.
  */
+import { InfoTip } from "./InfoTip";
+import { LargeExpenseThresholdGuide, MonthlyEstimateGuide } from "../lib/figureGuides";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, Divide, Equal, Target, Wallet } from "lucide-react";
 import { api } from "../lib/api";
 import type { OperatingScheduleEntry, RecoveryInsight } from "../lib/types";
 import { monthLabel } from "../lib/reportingPeriod";
-import { Field, MoneyInput, SelectInput, TextInput } from "./Field";
+import { Checkbox, Field, MoneyInput, SelectInput, TextInput } from "./Field";
+import { Button } from "./Button";
 import { InfoNote } from "./ui";
 import { formatMoney } from "./Money";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import {
   BUSINESS_TYPES,
   OTHER_BUSINESS_TYPE,
+  isVeryLowEstimate,
   matchBusinessType,
   thresholdDisplayValue,
   type BusinessFieldErrors,
@@ -48,7 +52,13 @@ interface NumbersGroupProps extends GroupProps {
   scheduleProfileId?: number;
   /** Settings view mode: the saved values as text, not inputs. */
   readOnly?: boolean;
+  /** "I'm not sure yet" for the monthly expense estimate. Omitted in view mode. */
+  setExpensesUnsure?: (unsure: boolean) => void;
 }
+
+/** Same sentence on web and mobile, wherever the target would otherwise be shown. */
+export const UNSURE_TARGET_COPY =
+  "Record a complete month, then choose whether to use its confirmed expenses as your estimate.";
 
 /** One saved value in a settings card's view mode; the same row My profile uses. */
 export function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -203,8 +213,9 @@ export function BusinessBasicsFields({
 /**
  * What the two figures above actually produce, using the owner's OWN numbers.
  *
- * This preview uses the starting estimate. The active Recovery Target can
- * later use a complete previous month's expense records instead.
+ * This preview uses the starting estimate. The active Recovery Target moves to
+ * monthly expenses worked out from confirmed expenses once there are some
+ * (resolveMonthlyExpenseBasisForOwnedBusiness).
  */
 function DailyTargetNote({
   draft,
@@ -221,12 +232,16 @@ function DailyTargetNote({
     Number.isInteger(days) &&
     days > 0;
 
+  if (draft.expensesUnsure) {
+    return <InfoNote>No daily sales target yet. {UNSURE_TARGET_COPY}</InfoNote>;
+  }
+
   if (!ready) {
     return (
       <InfoNote>
         Your starting monthly estimate divided by operating days gives the
-        initial daily sales target. After you confirm a complete previous
-        month, FinSight uses those expense records instead.
+        initial daily sales target. After you mark a past month of expenses
+        complete, FinSight uses that month's confirmed expenses instead.
       </InfoNote>
     );
   }
@@ -253,16 +268,19 @@ function DailyTargetNote({
 }
 
 /**
- * The daily target, drawn as the sum it is: monthly costs divided by open
+ * The daily target, drawn as the sum it is: monthly expenses divided by open
  * days. Seeing the two inputs turn into the one output explains why the
  * screen asks for them better than a paragraph did.
  */
 function TargetPreview({ draft }: { draft: BusinessProfileDraft }) {
+  if (draft.expensesUnsure) {
+    return <InfoNote>No daily sales target yet. {UNSURE_TARGET_COPY}</InfoNote>;
+  }
   const expenses = Number(draft.expectedMonthlyExpenses);
   const days = Number(draft.operatingDays);
   const ready = expenses > 0 && Number.isInteger(days) && days > 0;
   const cells = [
-    { Icon: Wallet, label: "Monthly costs", value: expenses > 0 ? formatMoney(expenses) : null },
+    { Icon: Wallet, label: "Monthly expenses", value: expenses > 0 ? formatMoney(expenses) : null },
     { Icon: CalendarDays, label: "Open days", value: Number.isInteger(days) && days > 0 ? String(days) : null },
     { Icon: Target, label: "Daily sales target", value: ready ? formatMoney(expenses / days) : null },
   ];
@@ -315,7 +333,10 @@ export function BusinessNumbersFields({
   brief = false,
   scheduleProfileId,
   readOnly = false,
+  setExpensesUnsure,
 }: NumbersGroupProps) {
+  // The low-estimate question is asked once per value; keeping it never changes the number.
+  const [keptLow, setKeptLow] = useState<string | null>(null);
   const scheduled = useHasOperatingSchedule(scheduleProfileId);
   const openDays = useOpenDaysThisMonth(scheduleProfileId, scheduled);
   const scheduleHref = `/business-profiles/${scheduleProfileId}/operating-schedule`;
@@ -324,7 +345,9 @@ export function BusinessNumbersFields({
       <>
         <dl className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-1">
           <DetailRow label="Opening balance">{money(draft.availableFunds)}</DetailRow>
-          <DetailRow label="Monthly expense estimate">{money(draft.expectedMonthlyExpenses)}</DetailRow>
+          <DetailRow label="Monthly expense estimate">
+            {draft.expensesUnsure ? "Not sure yet" : money(draft.expectedMonthlyExpenses)}
+          </DetailRow>
           <DetailRow label="Operating days">
             {scheduled ? (
               <>
@@ -338,7 +361,9 @@ export function BusinessNumbersFields({
               `${draft.operatingDays} days a month`
             )}
           </DetailRow>
-          <DetailRow label="Flag single expenses over">{money(thresholdDisplayValue(draft))}</DetailRow>
+          <DetailRow label="Flag single expenses over">
+            {draft.expensesUnsure ? "Needs a monthly estimate" : money(thresholdDisplayValue(draft))}
+          </DetailRow>
         </dl>
         {scheduled ? null : <DailyTargetNote draft={draft} compact={compact} />}
       </>
@@ -347,7 +372,7 @@ export function BusinessNumbersFields({
   return (
     <>
       {/* These values are starting inputs; records can replace them in active figures. */}
-      <div className={`grid gap-3 sm:grid-cols-2 ${settings ? "xl:grid-cols-1 2xl:grid-cols-2" : ""}`}>
+      <div className={`grid gap-x-6 gap-y-4 sm:grid-cols-2 ${settings ? "xl:grid-cols-1 2xl:grid-cols-2" : ""}`}>
         <Field
           label="Opening balance"
           fillRow
@@ -377,15 +402,30 @@ export function BusinessNumbersFields({
           fillRow
           htmlFor="expectedMonthlyExpenses"
           required
+          labelInfo={
+            <InfoTip title="What the monthly estimate is for" label="About the starting monthly expense estimate">
+              <MonthlyEstimateGuide />
+            </InfoTip>
+          }
           error={errors.expectedMonthlyExpenses}
+          // On the label row, not under the box: below it, fillRow pushed the
+          // Opening balance box down to line up with the checkbox instead.
+          wrapLabelAction
+          labelAction={
+            setExpensesUnsure ? (
+              <div className="-my-1">
+                <Checkbox label="I'm not sure yet" checked={draft.expensesUnsure} onChange={setExpensesUnsure} />
+              </div>
+            ) : undefined
+          }
           hint={
             brief
               ? "Rent, stock, wages and bills in a normal month."
               : compact
               ? undefined
               : settings
-                ? "Used until last month’s expenses are confirmed."
-                : "Enter your best estimate for a normal month. FinSight uses it until the previous month's expense records are confirmed complete."
+                ? "Used until you mark a past month of expenses complete."
+                : "Enter your best estimate for a normal month. FinSight uses it until you mark a past month of expenses complete."
           }
         >
           <MoneyInput
@@ -393,12 +433,22 @@ export function BusinessNumbersFields({
             inputMode="decimal"
             value={draft.expectedMonthlyExpenses}
             onChange={(e) => update("expectedMonthlyExpenses", e.target.value)}
-            placeholder="0"
+            placeholder={draft.expensesUnsure ? "Not sure yet" : "0"}
+            disabled={draft.expensesUnsure}
           />
         </Field>
       </div>
+      {/* Under the row, not inside the field, so it never pushes the boxes out of line. */}
+      {isVeryLowEstimate(draft) && keptLow !== draft.expectedMonthlyExpenses ? (
+        <div className="flex flex-wrap items-center gap-x-2 text-xs leading-relaxed text-tone-accent" role="status">
+          That&rsquo;s very low for rent, stock, wages and bills in a month. Keep it?
+          <Button type="button" variant="ghost" size="sm" onClick={() => setKeptLow(draft.expectedMonthlyExpenses)}>
+            Keep it
+          </Button>
+        </div>
+      ) : null}
 
-      <div className={`grid gap-3 sm:grid-cols-2 ${settings ? "xl:grid-cols-1 2xl:grid-cols-2" : ""}`}>
+      <div className={`grid gap-x-6 gap-y-4 sm:grid-cols-2 ${settings ? "xl:grid-cols-1 2xl:grid-cols-2" : ""}`}>
         {scheduled ? (
           // Laid out like the field beside it (label, hint, box) so the two rows line up.
           <div className="flex flex-col">
@@ -466,6 +516,11 @@ export function BusinessNumbersFields({
           fillRow
           htmlFor="largeExpenseThresholdPesos"
           optional
+          labelInfo={
+            <InfoTip title="What the large-expense flag does" label="About the large-expense flag">
+              <LargeExpenseThresholdGuide />
+            </InfoTip>
+          }
           error={errors.largeExpenseThresholdPesos}
           hint={
             brief
@@ -474,17 +529,18 @@ export function BusinessNumbersFields({
               ? undefined
               : settings
                 ? "Bigger expenses get flagged for review."
-                : "Expenses this big get set aside for review. FinSight suggests an amount from your starting monthly estimate, and you can change it anytime."
+                : "Expenses this big are flagged for a second look; they still count. FinSight suggests an amount from your starting monthly estimate, and you can change it anytime."
           }
         >
           <MoneyInput
             min={0}
             inputMode="decimal"
-            value={thresholdDisplayValue(draft)}
+            disabled={draft.expensesUnsure}
+            value={draft.expensesUnsure ? "" : thresholdDisplayValue(draft)}
             onChange={(e) =>
               update("largeExpenseThresholdPesos", e.target.value)
             }
-            placeholder="0"
+            placeholder={draft.expensesUnsure ? "Needs a monthly estimate" : "0"}
           />
         </Field>
       </div>

@@ -5,7 +5,9 @@ import { useAuth } from "./AuthContext";
 import type {
   BusinessProfile,
   BusinessProfileInput,
+  CompletenessOptions,
   FinancialPosition,
+  MonthlyEstimateRequest,
 } from "../lib/types";
 
 interface BusinessProfileContextValue {
@@ -33,7 +35,10 @@ interface BusinessProfileContextValue {
   setExpenseRecordsCompleteThroughMonth: (
     id: number,
     completeThroughMonth: string | null,
+    options?: CompletenessOptions,
   ) => Promise<FinancialPosition>;
+  /** Adopt a finished month's confirmed expenses as the estimate, or undo that. */
+  setMonthlyEstimate: (id: number, request: MonthlyEstimateRequest) => Promise<FinancialPosition>;
   uploadLogo: (id: number, file: File) => Promise<BusinessProfile>;
   archiveProfile: (id: number) => Promise<void>;
   restoreProfile: (id: number) => Promise<void>;
@@ -115,10 +120,11 @@ export function BusinessProfileProvider({ children }: { children: ReactNode }) {
   async function setExpenseRecordsCompleteThroughMonth(
     id: number,
     completeThroughMonth: string | null,
+    options: CompletenessOptions = {},
   ) {
     const { data } = await api.put<FinancialPosition>(
       `/business-profiles/${id}/expense-records-completeness`,
-      { completeThroughMonth },
+      { completeThroughMonth, ...options },
     );
     setProfiles((prev) =>
       prev.map((profile) =>
@@ -129,6 +135,22 @@ export function BusinessProfileProvider({ children }: { children: ReactNode }) {
                 data.monthlyExpenseBasis.recordsCompleteThroughMonth,
               expenseRecordsCompleteThroughConfirmedAt:
                 data.monthlyExpenseBasis.recordsCompleteThroughConfirmedAt,
+            }
+          : profile,
+      ),
+    );
+    return data;
+  }
+
+  async function setMonthlyEstimate(id: number, request: MonthlyEstimateRequest) {
+    const { data } = await api.put<FinancialPosition>(`/business-profiles/${id}/monthly-estimate`, request);
+    setProfiles((prev) =>
+      prev.map((profile) =>
+        profile.id === id
+          ? {
+              ...profile,
+              expectedMonthlyExpenses: data.ownerEstimate.amount,
+              expectedMonthlyExpensesSourceMonth: data.ownerEstimate.sourceMonth,
             }
           : profile,
       ),
@@ -183,6 +205,7 @@ export function BusinessProfileProvider({ children }: { children: ReactNode }) {
         updateProfile,
         getFinancialPosition,
         setExpenseRecordsCompleteThroughMonth,
+        setMonthlyEstimate,
         uploadLogo,
         archiveProfile,
         restoreProfile,

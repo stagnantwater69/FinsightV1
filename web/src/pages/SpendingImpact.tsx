@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { SpendingImpactGuide } from "../lib/figureGuides";
 import { IconTile } from "../components/IconTile";
 import { Link, useLocation } from "react-router-dom";
 import {
@@ -58,27 +60,35 @@ function ImpactGauge({ data }: { data: SpendingImpactData }) {
   const displayCeiling = Math.max(data.thresholdPercent * 1.35, data.percentOfFunds, 1);
 
   return (
-    <div
-      role="meter"
-      aria-label="Planned expense as a percentage of available funds"
-      aria-valuemin={0}
-      aria-valuemax={Math.ceil(displayCeiling)}
-      aria-valuenow={Math.min(Math.ceil(displayCeiling), Math.round(data.percentOfFunds))}
-      aria-valuetext={`${percentText(data)} of available funds; ${data.impactBand}`}
-    >
-      <div className="flex items-baseline justify-between gap-3 text-xs">
-        <span className="font-semibold text-ink-700">Share of available funds</span>
+    <div>
+      {/* Outside the meter: a meter's children are presentational, which would hide the (i) from screen readers. */}
+      <div className="flex items-center justify-between gap-3 text-xs">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-ink-700">
+          Share of available funds
+          <InfoTip title="How the impact is rated" label="How the impact is rated">
+            <SpendingImpactGuide thresholdPercent={data.thresholdPercent} />
+          </InfoTip>
+        </span>
         <span className="figure text-base font-bold text-ink-900">{percentText(data)}</span>
       </div>
-      <SlipMeter
-        percent={data.percentOfFunds}
-        noticeableAt={data.thresholdPercent * 0.4}
-        highAt={data.thresholdPercent}
-        band={data.impactBand}
-      />
-      <p className="mt-2 text-xs text-ink-500">
-        High impact from {data.thresholdPercent}% (<Money value={data.thresholdAmount} />)
-      </p>
+      <div
+        role="meter"
+        aria-label="Planned expense as a percentage of available funds"
+        aria-valuemin={0}
+        aria-valuemax={Math.ceil(displayCeiling)}
+        aria-valuenow={Math.min(Math.ceil(displayCeiling), Math.round(data.percentOfFunds))}
+        aria-valuetext={`${percentText(data)} of available funds; ${data.impactBand}`}
+      >
+        <SlipMeter
+          percent={data.percentOfFunds}
+          noticeableAt={data.thresholdPercent * 0.4}
+          highAt={data.thresholdPercent}
+          band={data.impactBand}
+        />
+        <p className="mt-2 text-xs text-ink-500">
+          High impact from {data.thresholdPercent}% (<Money value={data.thresholdAmount} />)
+        </p>
+      </div>
     </div>
   );
 }

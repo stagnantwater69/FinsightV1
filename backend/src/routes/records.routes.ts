@@ -21,3 +21,5 @@ recordsRouter.get(
   asyncHandler(recordsController.exportCsv),
 );
 recordsRouter.post("/duplicates/resolve", asyncHandler(recordsController.resolveDuplicates));
+recordsRouter.get("/large-expenses/held", asyncHandler(recordsController.heldLargeExpenses));
+recordsRouter.post("/large-expenses/confirm", asyncHandler(recordsController.confirmHeldLargeExpenses));

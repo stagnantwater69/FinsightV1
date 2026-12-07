@@ -180,17 +180,6 @@ describe.each<Kind>(["expense", "sales"])("%s popup dismissal", (kind) => {
     expect(h.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("asks when only the recorded-balance answer changed", async () => {
-    const user = userEvent.setup();
-    mocks.selected = { id: 1, timezone: TZ, availableFundsBaselineAt: "2026-01-01T00:00:00.000Z", availableFundsBaselineDate: TODAY };
-    const h = harness(kind);
-    render(h.element());
-    await user.click(screen.getByLabelText("Yes, it was already included"));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByText("Discard changes?")).toBeInTheDocument();
-    expect(h.onClose).not.toHaveBeenCalled();
-  });
-
   it("counts fields restored by a recovery as changes once that recovery is cleared", async () => {
     const user = userEvent.setup();
     const body = { businessProfileId: 1, date: TODAY, description: "Restored entry", amount: 310, categoryId: 2, idempotencyKey: "k-1" };

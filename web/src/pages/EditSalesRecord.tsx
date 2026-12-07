@@ -11,7 +11,6 @@ import { Field, FormError, MoneyInput, TextInput } from "../components/Field";
 import { TransactionDateField, useTransactionDate } from "../components/TransactionDateField";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../components/AvailableFundsBaselineChoice";
 import { firstInvalidField, validateRecordFields } from "../lib/recordFormValidation";
 
 export function EditSalesRecord() {
@@ -21,8 +20,6 @@ export function EditSalesRecord() {
   const toast = useToast();
   const [record, setRecord] = useState<RecordItem | null>(null);
   const dateField = useTransactionDate("");
-  const baselineChoice = useAvailableFundsBaselineChoice(dateField.date);
-  const setBaselineFromRecord = baselineChoice.setFromRecord;
   const setLoadedDate = dateField.setDate;
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState<number | "">("");
@@ -50,10 +47,6 @@ export function EditSalesRecord() {
         setLoadedDate(data.date.slice(0, 10));
         setDescription(data.description);
         setAmount(data.amount); setAmountText("");
-        setBaselineFromRecord(
-          data.includedInAvailableFundsBaseline ?? null,
-          data.availableFundsDeltaBaselineAt,
-        );
       })
       .catch((err) => {
         if (!cancelled) setLoadError(getErrorMessage(err));
@@ -61,7 +54,7 @@ export function EditSalesRecord() {
     return () => {
       cancelled = true;
     };
-  }, [id, attempt, setLoadedDate, setBaselineFromRecord]);
+  }, [id, attempt, setLoadedDate]);
 
   const errors = validateRecordFields("sales", { amount, amountText, description, date: dateField.date });
   const shownErrors = showErrors ? errors : {};
@@ -74,19 +67,19 @@ export function EditSalesRecord() {
       document.getElementById(first === "date" ? dateField.id : first)?.focus();
       return;
     }
-    if (!dateField.check() || !baselineChoice.check()) return;
+    if (!dateField.check()) return;
     setError(null);
     setSubmitting(true);
     try {
       await api.patch(
         `/records/sales/${id}`,
-        { date: dateField.date, description, amount, ...baselineChoice.requestFields() },
+        { date: dateField.date, description, amount },
         { serverStateScope: { businessProfileId: selected!.id } },
       );
       toast("Changes saved");
       navigate("/records");
     } catch (err) {
-      if (!dateField.absorb(err) && !(await baselineChoice.absorb(err))) setError(getErrorMessage(err));
+      if (!dateField.absorb(err)) setError(getErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -136,7 +129,6 @@ export function EditSalesRecord() {
           />
         </Field>
         <TransactionDateField field={dateField} error={shownErrors.date} />
-        <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} />
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" fullWidth disabled={submitting || dateField.invalid}>
           {submitting ? "Saving…" : "Save changes"}

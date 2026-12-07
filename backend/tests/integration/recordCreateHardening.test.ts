@@ -659,7 +659,7 @@ describe("a post-commit effect of an update that fails", () => {
       .send({ amount: LARGE_AMOUNT });
 
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ id: created.body.id, largeExpenseFlag: true, reviewStatus: "Needs Review" });
+    expect(res.body).toMatchObject({ id: created.body.id, largeExpenseFlag: true, reviewStatus: "Reviewed" });
     expect(notificationEffect.calls).toBe(1);
 
     const stored = await prisma.expenseRecord.findUniqueOrThrow({ where: { id: created.body.id } });

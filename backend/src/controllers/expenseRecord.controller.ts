@@ -31,6 +31,8 @@ export const updateSchema = z.object({
   amount: moneyAmountSchema.optional(),
   reviewStatus: z.enum(["Reviewed", "Needs Review"]).optional(),
   duplicateStatus: z.enum(["Not a Duplicate", "Flagged"]).optional(),
+  // Dismisses large-expense advice; it can only be cleared, never set by hand.
+  largeExpenseFlag: z.literal(false).optional(),
   includedInAvailableFundsBaseline: z.boolean().optional(),
   availableFundsBaselineAt: z.string().datetime().optional(),
 });

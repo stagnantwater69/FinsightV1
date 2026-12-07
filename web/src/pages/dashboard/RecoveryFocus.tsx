@@ -61,7 +61,7 @@ export function RecoveryFocus({ summary, needsSetup, action }: {
       </div>
       {needsSetup ? (
         <>
-          <p className="my-5 max-w-prose text-sm leading-relaxed text-ink-600">Add a starting monthly expense estimate to get a daily sales target.</p>
+          <p className="my-5 max-w-prose text-sm leading-relaxed text-ink-600">Add a monthly expense estimate, or record a complete month, then choose whether to use its confirmed expenses as your estimate.</p>
           {actions}
         </>
       ) : (
