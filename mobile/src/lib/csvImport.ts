@@ -293,8 +293,9 @@ export interface AnalysedRow {
 }
 
 export type RowCorrection = Partial<Record<CorrectableField, string>> & {
-  includedInAvailableFundsBaseline?: boolean;
   exclude?: boolean;
+  /** The owner said this possible duplicate is a separate record. */
+  notDuplicate?: boolean;
 };
 
 export type Corrections = Record<number, RowCorrection>;
@@ -350,7 +351,7 @@ export function reviewCounts(rows: AnalysedRow[], corrections: Corrections) {
   return {
     total: rows.length,
     problems: rows.filter((r) => r.problem !== null && !r.excluded).length,
-    corrected: Object.values(corrections).filter((fix) => Object.keys(fix).some((field) => field !== "exclude")).length,
+    corrected: Object.values(corrections).filter((fix) => Object.keys(fix).some((field) => field !== "exclude" && field !== "notDuplicate")).length,
   };
 }
 

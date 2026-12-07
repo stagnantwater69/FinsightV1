@@ -159,12 +159,6 @@ describe("confirmReceipt called directly", () => {
       ],
     };
 
-    await expect(confirmReceipt(ctx.user.id, scan.id, input)).rejects.toMatchObject({
-      status: 400,
-      code: "AVAILABLE_FUNDS_BASELINE_CLASSIFICATION_REQUIRED",
-    });
-    await expectNothingWritten(scan.id, 0);
-
     const records = await confirmReceipt(ctx.user.id, scan.id, {
       ...input,
       includedInAvailableFundsBaseline: false,

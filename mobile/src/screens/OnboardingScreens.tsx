@@ -18,18 +18,18 @@ import { ContentScrollView } from "../components/ContentScrollView";
  * same order, same words — while keeping the platform's own shapes: chips
  * rather than a dropdown, a bottom sheet rather than a dialog.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
-import { type TextInputInstance, AppState, BackHandler, KeyboardAvoidingView, Platform, View } from "react-native";
+import { InfoTip } from "../components/InfoTip";
+import { LargeExpenseThresholdGuide, MonthlyEstimateGuide } from "../lib/figureGuides";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type TextInputInstance, Animated, AppState, BackHandler, Easing, KeyboardAvoidingView, Platform, View, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   Button,
-  Callout,
   Card,
   ConfirmSheet,
   ErrorNote,
   Field,
   Screen,
-  ScreenHeader,
   SelectChip,
   T,
 } from "../components/ui";
@@ -39,12 +39,15 @@ import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { errorMessage } from "../lib/api";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { formatMoney, parseAmountInput } from "../lib/money";
-import { radius, space } from "../theme/tokens";
+import { font, radius, space, typeScale } from "../theme/tokens";
+import { useReducedMotion } from "../lib/useReducedMotion";
 import { useTheme } from "../context/ThemeContext";
 import {
   BUSINESS_TYPES,
   EMPTY_DRAFT,
+  applyExpensesUnsure,
   applyFieldUpdate,
+  UNSURE_TARGET_COPY,
   hasErrors,
   matchBusinessType,
   thresholdDisplayValue,
@@ -63,6 +66,7 @@ import {
 } from "../lib/onboardingDraft";
 import type { DashboardScreenProps } from "../navigation/types";
 import { openInTab } from "../navigation/openInTab";
+import { EstimateUnsure } from "../components/EstimateUnsure";
 
 /**
  * The steps, named.
@@ -84,68 +88,171 @@ const TOTAL_STEPS = STEP_NAMES.length;
 export type OnboardingNext = "sale" | "expense" | "scan" | "import";
 
 /**
- * The progress rail: a count to decide by, bars to make finishing feel near.
+ * The progress tracker: the three steps by name, numbered, with done ones
+ * checked — web's step list, laid across the card.
  * Not tappable — jumping to step 2 before step 1 is valid would build a profile
  * that cannot be created, and a control that sometimes refuses is worse than
  * no control.
  *
- * ONE ACCESSIBLE ELEMENT, not five. The label, the counter and the three bars
- * are one fact; read out separately they are "Step 2 of 3", "2/3", and three
- * unnamed views. `accessibilityRole="progressbar"` with the sentence as its
- * label is what a screen reader can actually use.
+ * ONE ACCESSIBLE ELEMENT, not nine. The circles, lines and names are one fact;
+ * `accessibilityRole="progressbar"` with the sentence as its label is what a
+ * screen reader can actually use.
  */
 function StepRail({ step }: { step: number }) {
   const t = useTheme();
-  const { brand, ink } = t;
+  const reached = t.brand[500];
   return (
     <View
       testID={STEP_TEST_IDS[step - 1]}
-      style={{ marginBottom: space.lg }}
+      style={{ flexDirection: "row", marginBottom: space.xl }}
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={`Step ${step} of ${TOTAL_STEPS}: ${STEP_NAMES[step - 1]}`}
       accessibilityValue={{ min: 1, max: TOTAL_STEPS, now: step }}
     >
-      <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6, gap: space.sm }}>
-        <T variant="label" style={{ color: ink[500], flexShrink: 1 }} numberOfLines={1}>
-          Step {step} of {TOTAL_STEPS} · {STEP_NAMES[step - 1]}
-        </T>
-        <T variant="label" style={{ color: brand[700] }}>
-          {step}/{TOTAL_STEPS}
-        </T>
+      {STEP_NAMES.map((name, i) => {
+        const n = i + 1;
+        const done = n < step;
+        const current = n === step;
+        return (
+          <View key={name} style={{ flex: 1, alignItems: "center" }}>
+            {/* The same numbered list as web's sidebar, laid across: the line into a step fills once it is reached. */}
+            <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch" }}>
+              <View style={{ flex: 1, height: 2, backgroundColor: i === 0 ? "transparent" : n <= step ? reached : t.border }} />
+              <View
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: radius.full,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: done ? t.brandSolid : t.surface,
+                  borderWidth: done ? 0 : current ? 2 : 1,
+                  borderColor: current ? reached : t.borderStrong,
+                }}
+              >
+                {done ? (
+                  <Ionicons name="checkmark" size={16} color={t.onBrandSolid} />
+                ) : (
+                  <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.label, color: current ? t.brandText : t.textMuted }}>{n}</T>
+                )}
+              </View>
+              <View style={{ flex: 1, height: 2, backgroundColor: n === TOTAL_STEPS ? "transparent" : done ? reached : t.border }} />
+            </View>
+            <T
+              numberOfLines={2}
+              style={{
+                marginTop: 6,
+                textAlign: "center",
+                fontSize: typeScale.caption,
+                fontFamily: current || done ? font.sansSemibold : font.sans,
+                color: current || done ? t.textPrimary : t.textMuted,
+              }}
+            >
+              {name}
+            </T>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Web's setup header: the mark and wordmark, with the quiet way out on the right. */
+function BrandBar({ action }: { action?: React.ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, marginBottom: space.lg }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexShrink: 1 }}>
+        <Mascot state="brandMark" size={36} />
+        <T style={{ fontFamily: font.displayBold, fontSize: typeScale.title, color: t.brandText }}>FinSight</T>
       </View>
-      <View style={{ flexDirection: "row", gap: 6 }}>
-        {Array.from({ length: TOTAL_STEPS }, (_, i) => (
-          <View
-            key={i}
-            style={{
-              flex: 1,
-              height: 6,
-              borderRadius: radius.full,
-              backgroundColor: i < step ? brand[500] : brand[200],
-            }}
-          />
-        ))}
-      </View>
+      {action}
     </View>
   );
 }
 
 /**
- * WHY a question is being asked, said before it is asked.
- *
- * The figures on step 2 are the ones an owner is most likely to refuse — they
- * are money, and nothing so far has explained what the app does with them.
- * These captions used to sit UNDER their field, which is where an explanation
- * arrives too late to help someone decide whether to answer.
+ * The daily target drawn as the sum it is — monthly expenses ÷ open days — the
+ * same preview web's setup shows, so the two inputs explain themselves.
  */
-function WhyWeAsk({ children }: { children: React.ReactNode }) {
+function TargetPreview({ draft }: { draft: BusinessProfileDraft }) {
   const t = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  if (draft.expensesUnsure) {
+    return (
+      <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, backgroundColor: t.surfaceSunken, padding: space.md, marginBottom: space.md }}>
+        <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>{`No daily sales target yet. ${UNSURE_TARGET_COPY}`}</T>
+      </View>
+    );
+  }
+  const stacked = width < 360 || fontScale > 1.2;
+  const expenses = parseAmountInput(draft.expectedMonthlyExpenses) ?? 0;
+  const days = Number(draft.operatingDays);
+  const hasDays = Number.isInteger(days) && days > 0;
+  const ready = expenses > 0 && hasDays;
+  const cells = [
+    { icon: "wallet-outline" as const, label: "Monthly expenses", value: expenses > 0 ? formatMoney(expenses) : null },
+    { icon: "calendar-outline" as const, label: "Open days", value: hasDays ? String(days) : null },
+    { icon: "flag-outline" as const, label: "Daily target", value: ready ? formatMoney(expenses / days) : null },
+  ];
   return (
-    <T variant="caption" style={{ marginBottom: space.sm, color: t.textMuted }}>
-      {children}
-    </T>
+    <View
+      accessible
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={
+        ready
+          ? `Starting daily sales target ${formatMoney(expenses / days)}, from ${formatMoney(expenses)} over ${days} open days.`
+          : "Enter monthly expenses and open days to see your starting daily sales target."
+      }
+      style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: t.border, backgroundColor: t.surfaceSunken, padding: space.md, marginBottom: space.md }}
+    >
+      <View style={{ flexDirection: stacked ? "column" : "row", alignItems: "center", gap: space.xs }}>
+        {cells.map((cell, i) => {
+          const result = i === 2 && ready;
+          return (
+            <View key={cell.label} style={{ flexDirection: stacked ? "column" : "row", alignItems: "center", gap: space.xs, flex: stacked ? undefined : 1, alignSelf: stacked ? "stretch" : undefined }}>
+              {i > 0 ? <T style={{ color: t.textMuted, fontFamily: font.sansSemibold }}>{i === 1 ? "÷" : "="}</T> : null}
+              <View
+                style={{
+                  flex: stacked ? undefined : 1,
+                  alignSelf: "stretch",
+                  alignItems: "center",
+                  borderRadius: radius.md,
+                  paddingVertical: space.sm,
+                  paddingHorizontal: space.xs,
+                  backgroundColor: result ? t.brandSolid : t.surface,
+                  borderWidth: result ? 0 : 1,
+                  borderColor: t.border,
+                }}
+              >
+                <Ionicons name={cell.icon} size={16} color={result ? t.onBrandSolidMuted : t.textMuted} />
+                <T numberOfLines={1} style={{ marginTop: 2, fontSize: typeScale.micro, color: result ? t.onBrandSolidMuted : t.textMuted }}>
+                  {cell.label}
+                </T>
+                <T
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={{ fontFamily: font.monoSemibold, fontVariant: ["tabular-nums"], fontSize: typeScale.bodySm, color: result ? t.onBrandSolid : cell.value ? t.textPrimary : t.textMuted }}
+                >
+                  {cell.value ?? "?"}
+                </T>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+      <T variant="caption" style={{ marginTop: space.sm, textAlign: "center", color: t.textMuted }}>
+        Your first target. Once a full month of records is in, FinSight uses those instead.
+      </T>
+    </View>
   );
+}
+
+/** The divider above a step's buttons, as web's form footer has. */
+function StepFooter({ children }: { children: React.ReactNode }) {
+  const t = useTheme();
+  return <View style={{ borderTopWidth: 1, borderTopColor: t.border, paddingTop: space.lg, marginTop: space.md }}>{children}</View>;
 }
 
 /** One line of the readiness summary: what was saved, in the owner's own figures. */
@@ -225,7 +332,6 @@ export function OnboardingScreen({
   onDone: (next?: OnboardingNext) => void;
 }) {
   const t = useTheme();
-  const { ink } = t;
   const { profile: user } = useAuth();
   const { createProfile } = useBusinessProfiles();
 
@@ -241,6 +347,33 @@ export function OnboardingScreen({
   const [customType, setCustomType] = useState(false);
 
   const userId = user?.id ?? 0;
+
+  /*
+   * Each step slides in from the side the owner is heading, as web's does.
+   * A layout effect, so the new step never paints at rest before moving.
+   */
+  const reduceMotion = useReducedMotion();
+  const fade = useRef(new Animated.Value(1)).current;
+  const slide = useRef(new Animated.Value(0)).current;
+  const shownStep = useRef(step);
+  useLayoutEffect(() => {
+    const direction = step > shownStep.current ? 1 : -1;
+    shownStep.current = step;
+    if (reduceMotion) return;
+    fade.setValue(0);
+    slide.setValue(direction * 24);
+    const easing = Easing.out(Easing.cubic);
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 1, duration: 260, easing, useNativeDriver: true }),
+      Animated.timing(slide, { toValue: 0, duration: 260, easing, useNativeDriver: true }),
+    ]).start();
+  }, [step, reduceMotion, fade, slide]);
+  useEffect(() => {
+    // Turned on mid-slide: land the step where it belongs rather than finish moving.
+    if (!reduceMotion) return;
+    fade.setValue(1);
+    slide.setValue(0);
+  }, [reduceMotion, fade, slide]);
 
   // Restoring is async here (SecureStore), unlike the web's synchronous
   // localStorage — so the fields fill in a moment after mount rather than on
@@ -377,17 +510,15 @@ export function OnboardingScreen({
     return () => subscription.remove();
   }, [onBack]);
 
+  const businessName = draft.name.trim();
   const heading =
     step === 1
-      ? { title: "Tell us about your business", subtitle: "Two quick questions to get started." }
+      ? { title: "Tell us about your business", subtitle: "Name it and pick the closest fit." }
       : step === 2
-        ? {
-            title: "Starting figures",
-            subtitle: "FinSight keeps these as a baseline, then uses confirmed records.",
-          }
+        ? { title: "Your starting figures", subtitle: "Rough numbers are fine. You can change them later." }
         : {
-            title: "You're ready",
-            subtitle: "Your business is saved. Pick one thing to do first.",
+            title: businessName ? `${businessName} is set up` : "Your business is set up",
+            subtitle: "Your dashboard is ready. Pick one thing to do first.",
           };
 
   return (
@@ -397,16 +528,12 @@ export function OnboardingScreen({
           contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 }}
           keyboardShouldPersistTaps="handled"
         >
-          <ScreenHeader
-            eyebrow="Set up FinSight"
-            title={heading.title}
-            subtitle={heading.subtitle}
-            /*
-              Top-right as asked, and a ghost button on purpose. Skip has to be
-              findable — someone who cannot leave a setup screen is trapped —
-              but it competes with Continue for the same glance, and the quieter
-              of the two should be the one that abandons the task.
-            */
+          {/*
+            Skip is a ghost button on purpose. It has to be findable — someone
+            who cannot leave a setup screen is trapped — but the quieter of the
+            two actions should be the one that abandons the task.
+          */}
+          <BrandBar
             action={
               step < 3 ? (
                 <Button title="Skip for now" variant="ghost" disabled={busy} onPress={() => setConfirmingSkip(true)} />
@@ -417,311 +544,263 @@ export function OnboardingScreen({
           <Card>
             <StepRail step={step} />
 
-            {step === 1 ? (
-              <>
-                {/*
-                  The approved business-setup pose, and the only mascot on the
-                  first two steps. Fin's notepad is literally "tell us about
-                  your business", which is the one place in this wizard where
-                  the art means the same thing the heading does.
-
-                  Step 2 is deliberately mascot-free: it is four money fields,
-                  and a character watching someone type their cash position adds
-                  nothing to it. Step 3 has the completion pose. One focal point
-                  per screen, as the plan requires.
-                */}
-                <View style={{ alignItems: "center", marginBottom: space.md }}>
-                  <Mascot state="businessSetup" size={72} />
+            <Animated.View style={{ opacity: fade, transform: [{ translateX: slide }] }}>
+              {step === 3 ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.lg }}>
+                  <View
+                    style={{ width: 52, height: 52, borderRadius: radius.full, borderWidth: 3, borderColor: t.brandBorder, alignItems: "center", justifyContent: "center" }}
+                  >
+                    <Ionicons name="checkmark" size={26} color={t.textMuted} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T accessibilityRole="header" style={{ fontFamily: font.displayBold, fontSize: typeScale.subpageTitle, lineHeight: 29, color: t.textPrimary }}>
+                      {heading.title}
+                    </T>
+                    <T variant="caption" style={{ marginTop: 2 }}>{heading.subtitle}</T>
+                  </View>
                 </View>
-                <Field
-                  label="Business name"
-                  value={draft.name}
-                  onChangeText={(v) => update("name", v)}
-                  error={fieldErrors.name}
-                  maxLength={FIELD_LIMITS.businessName}
-                  placeholder="e.g. Aling Nena's Store"
-                  autoFocus
-                  returnKeyType="done"
-                />
-
-                <T variant="label" style={{ marginBottom: 4, color: ink[700] }}>
-                  Business type
-                </T>
-                <T variant="caption" style={{ marginBottom: space.sm }}>
-                  Helps FinSight compare you against the right kind of business.
-                </T>
-                {/*
-                  Chips rather than the web's dropdown. A picker wheel on a phone
-                  hides every option but one behind a tap, and with six choices
-                  showing them all costs less space than the control that would
-                  conceal them.
-                */}
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.sm }}>
-                  {BUSINESS_TYPES.map((t) => (
-                    <SelectChip
-                      key={t}
-                      label={t}
-                      // Compared through the same case-insensitive match the
-                      // restore above uses, so a chip is lit for a stored
-                      // "Food Business" rather than none of them being.
-                      selected={!customType && matchBusinessType(draft.type) === t}
-                      onPress={() => {
-                        setCustomType(false);
-                        update("type", t);
-                      }}
-                    />
-                  ))}
-                  <SelectChip
-                    label="Other…"
-                    selected={customType}
-                    onPress={() => {
-                      setCustomType(true);
-                      // Cleared rather than kept: the box below is empty, and
-                      // leaving the old value in state would save a type the
-                      // owner can no longer see.
-                      update("type", "");
-                    }}
-                  />
+              ) : (
+                <View style={{ marginBottom: space.lg }}>
+                  <T accessibilityRole="header" style={{ fontFamily: font.displayBold, fontSize: typeScale.subpageTitle, lineHeight: 29, color: t.textPrimary }}>
+                    {heading.title}
+                  </T>
+                  <T variant="caption" style={{ marginTop: 2 }}>{heading.subtitle}</T>
                 </View>
+              )}
 
-                {customType ? (
+              {step === 1 ? (
+                <>
                   <Field
-                    label="Tell us what kind"
-                    value={draft.type}
-                    onChangeText={(v) => update("type", v)}
-                    maxLength={FIELD_LIMITS.businessType}
-                    placeholder="e.g. Tire shop, laundry, printing"
+                    label="Business name"
+                    value={draft.name}
+                    onChangeText={(v) => update("name", v)}
+                    error={fieldErrors.name}
+                    maxLength={FIELD_LIMITS.businessName}
+                    placeholder="e.g. Aling Nena's Store"
                     autoFocus
                     returnKeyType="done"
                   />
-                ) : null}
 
-                {fieldErrors.type ? <ErrorNote>{fieldErrors.type}</ErrorNote> : null}
+                  <T variant="label" style={{ marginBottom: space.sm, color: t.textSecondary }}>
+                    Business type
+                  </T>
+                  {/*
+                    Chips rather than the web's dropdown. A picker wheel on a phone
+                    hides every option but one behind a tap, and with six choices
+                    showing them all costs less space than the control that would
+                    conceal them.
+                  */}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.md }}>
+                    {BUSINESS_TYPES.map((type) => (
+                      <SelectChip
+                        key={type}
+                        label={type}
+                        // Compared through the same case-insensitive match the
+                        // restore above uses, so a chip is lit for a stored
+                        // "Food Business" rather than none of them being.
+                        selected={!customType && matchBusinessType(draft.type) === type}
+                        onPress={() => {
+                          setCustomType(false);
+                          update("type", type);
+                        }}
+                      />
+                    ))}
+                    <SelectChip
+                      label="Other…"
+                      selected={customType}
+                      onPress={() => {
+                        setCustomType(true);
+                        // Cleared rather than kept: the box below is empty, and
+                        // leaving the old value in state would save a type the
+                        // owner can no longer see.
+                        update("type", "");
+                      }}
+                    />
+                  </View>
 
-                <Button
-                  title="Continue"
-                  variant="primary"
-                  onPress={continueFromBasics}
-                  style={{ marginTop: space.md }}
-                />
-              </>
-            ) : null}
+                  {customType ? (
+                    <Field
+                      label="Tell us what kind"
+                      value={draft.type}
+                      onChangeText={(v) => update("type", v)}
+                      maxLength={FIELD_LIMITS.businessType}
+                      placeholder="e.g. Tire shop, laundry, printing"
+                      autoFocus
+                      returnKeyType="done"
+                    />
+                  ) : null}
 
-            {step === 2 ? (
-              <>
-                {/*
-                  WHAT THE WHOLE STEP IS FOR, before the first money question.
+                  {fieldErrors.type ? <ErrorNote>{fieldErrors.type}</ErrorNote> : null}
 
-                  These three figures are the ones an owner is most likely to
-                  balk at, and the app had been asking for them cold. Naming the
-                  two things they produce — a daily sales target and a large-
-                  expense flag — is the difference between a form and a reason.
-                */}
-                <Callout tone="info">
-                  Enter where the business is starting today. FinSight keeps these values as a reference, then updates
-                  current funds from confirmed records. It uses the monthly estimate only until you confirm a complete
-                  past month.
-                </Callout>
-                <View style={{ height: space.md }} />
+                  <StepFooter>
+                    <Button title="Continue" variant="primary" onPress={continueFromBasics} />
+                  </StepFooter>
+                </>
+              ) : null}
 
-                <WhyWeAsk>
-                  The cash the business has to work with right now. Confirmed sales and expenses recorded from today
-                  will update the current figure. FinSight does not read your bank.
-                </WhyWeAsk>
-                <Field
-                  ref={fundsRef}
-                  label="Opening balance (PHP)"
-                  value={draft.availableFunds}
-                  onChangeText={(v) => update("availableFunds", v)}
-                  error={fieldErrors.availableFunds}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  autoFocus
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => monthlyRef.current?.focus()}
-                />
-
-                <WhyWeAsk>
-                  Your best estimate of a normal month, including rent, stock, wages, and utilities. FinSight uses this
-                  only until you confirm a complete past month of expense records.
-                </WhyWeAsk>
-                <Field
-                  ref={monthlyRef}
-                  label="Starting monthly expense estimate (PHP)"
-                  value={draft.expectedMonthlyExpenses}
-                  onChangeText={(v) => update("expectedMonthlyExpenses", v)}
-                  error={fieldErrors.expectedMonthlyExpenses}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => daysRef.current?.focus()}
-                />
-
-                <WhyWeAsk>
-                  How many days a month you are actually open. A stall that closes on Sundays needs a higher daily
-                  target than one that does not, for the same monthly costs.
-                </WhyWeAsk>
-                <Field
-                  ref={daysRef}
-                  label="Operating days per month"
-                  value={draft.operatingDays}
-                  onChangeText={(v) => update("operatingDays", v)}
-                  error={fieldErrors.operatingDays}
-                  keyboardType="number-pad"
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => thresholdRef.current?.focus()}
-                />
-                <View style={{ height: space.md }} />
-
-                {/*
-                  ASKED IN PESOS, STORED AS A PERCENT — see lib/largeExpenseThreshold.ts.
-                  Labelled optional because it is the one field here that is not
-                  a fact about the business: it is a setting with a sensible
-                  default, and an owner who does not know what to put should be
-                  able to move past it rather than stall on it.
-                */}
-                <Field
-                  ref={thresholdRef}
-                  label="Flag single expenses over (PHP), optional"
-                  value={thresholdDisplayValue(draft)}
-                  onChangeText={(v) => update("largeExpenseThresholdPesos", v)}
-                  error={fieldErrors.largeExpenseThresholdPesos}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  returnKeyType="done"
-                  // Mirrors the button's own `loading` guard: a second submit
-                  // while the first is in flight would create two businesses.
-                  onSubmitEditing={() => {
-                    if (!busy) void create();
-                  }}
-                />
-                <T variant="caption" style={{ marginTop: -space.sm, marginBottom: space.md }}>
-                  Expenses this big get set aside for you to review. Suggested from your monthly
-                  estimate. Change it anytime.
-                </T>
-
-                {error ? <ErrorNote>{error}</ErrorNote> : null}
-
-
-                <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.md }}>
-                  <Button
-                    title="Back"
-                    variant="secondary"
-                    onPress={() => setStep(1)}
-                    disabled={busy}
-                    style={{ flex: 1 }}
+              {step === 2 ? (
+                <>
+                  {/* One line per field, as web's setup has it: what to enter, not an essay on why. */}
+                  <Field
+                    ref={fundsRef}
+                    label="Opening balance (PHP)"
+                    hint="Cash the business has right now."
+                    value={draft.availableFunds}
+                    onChangeText={(v) => update("availableFunds", v)}
+                    error={fieldErrors.availableFunds}
+                    keyboardType="decimal-pad"
+                    placeholder="0"
+                    autoFocus
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => monthlyRef.current?.focus()}
                   />
-                  <Button
-                    title="Continue"
-                    variant="primary"
-                    onPress={() => void create()}
-                    loading={busy}
-                    style={{ flex: 1 }}
+                  <Field
+                    ref={monthlyRef}
+                    label="Starting monthly expense estimate (PHP)"
+                    hint="Rent, stock, wages and bills in a normal month."
+                    labelInfo={
+                      <InfoTip title="What the monthly estimate is for" label="About the starting monthly expense estimate">
+                        <MonthlyEstimateGuide />
+                      </InfoTip>
+                    }
+                    value={draft.expectedMonthlyExpenses}
+                    onChangeText={(v) => {
+                      update("expectedMonthlyExpenses", v);
+                      if (draft.expensesUnsure) setDraft((d) => ({ ...d, expensesUnsure: false }));
+                    }}
+                    error={fieldErrors.expectedMonthlyExpenses}
+                    keyboardType="decimal-pad"
+                    placeholder={draft.expensesUnsure ? "Not sure yet" : "0"}
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => daysRef.current?.focus()}
                   />
-                </View>
-              </>
-            ) : null}
-
-            {step === 3 ? (
-              <>
-                {/*
-                  THE READINESS SUMMARY.
-
-                  This step used to be "Import your past records" — one
-                  optional task, presented as the third of three, which read as
-                  a chore standing between the owner and the app. It is now
-                  what the end of setup should be: a receipt for what was
-                  actually saved, then ONE obvious thing to do next.
-
-                  THE FIGURES ARE ECHOED BACK, not recomputed. Every line below
-                  is a value the owner typed on step 2, formatted; nothing here
-                  works out a target or a threshold, because both of those are
-                  the backend's to derive and a second implementation on this
-                  screen is exactly the drift the working agreement forbids.
-
-                  THE ONE MASCOT ON THIS SCREEN. The approved completion pose,
-                  shown once, after the profile is genuinely created — `created`
-                  is only true past a successful POST. It is static: the plan
-                  allows a one-shot for a milestone, and a one-shot that must
-                  also be suppressed under Reduce Motion is more machinery than
-                  a small celebration is worth.
-                */}
-                <View style={{ alignItems: "center", marginBottom: space.md }}>
-                  <Mascot state="onboardingComplete" size={104} />
-                </View>
-
-                <T accessibilityRole="header" variant="title" style={{ textAlign: "center" }}>
-                  {draft.name.trim() || "Your business"} is set up
-                </T>
-                <T variant="caption" style={{ textAlign: "center", marginTop: 4, marginBottom: space.lg }}>
-                  FinSight saved these starting values. Confirmed records will update the current figures.
-                </T>
-
-                <View style={{ gap: space.sm, marginBottom: space.lg }}>
-                  <ReadyLine label="Business" value={draft.type.trim() || "Type not set"} />
-                  <ReadyLine label="Opening balance" value={pesos(draft.availableFunds)} />
-                  <ReadyLine
-                    label="Starting monthly expense estimate"
-                    value={`${pesos(draft.expectedMonthlyExpenses)} over ${draft.operatingDays || "not set"} operating days`}
+                  <EstimateUnsure
+                    draft={draft}
+                    onUnsureChange={(unsure) => {
+                      touched.current = true;
+                      setDraft((d) => applyExpensesUnsure(d, unsure));
+                      setFieldErrors((e) => ({ ...e, expectedMonthlyExpenses: undefined }));
+                    }}
                   />
-                  <ReadyLine label="Large expenses flagged over" value={pesos(thresholdDisplayValue(draft))} />
-                </View>
-
-                {/*
-                  ONE PRIMARY ACTION, and it is recording a sale.
-
-                  Of the four honest first moves, this is the one an owner does
-                  several times a day and the one that makes the dashboard show
-                  something real fastest. The other three are present and equal
-                  in weight to each other, but quieter than this — a screen with
-                  four primary buttons has no primary action at all.
-                */}
-                <Button title="Add your first sale" variant="primary" onPress={() => onDone("sale")} />
-                <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.sm }}>
-                  <Button
-                    title="Add an expense"
-                    variant="secondary"
-                    onPress={() => onDone("expense")}
-                    style={{ flex: 1 }}
+                  <Field
+                    ref={daysRef}
+                    label="Operating days per month"
+                    hint="Days you are open in a normal month."
+                    value={draft.operatingDays}
+                    onChangeText={(v) => update("operatingDays", v)}
+                    error={fieldErrors.operatingDays}
+                    keyboardType="number-pad"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => thresholdRef.current?.focus()}
                   />
-                  <Button
-                    title="Scan a receipt"
-                    variant="secondary"
-                    onPress={() => onDone("scan")}
-                    style={{ flex: 1 }}
+
+                  {/*
+                    ASKED IN PESOS, STORED AS A PERCENT — see lib/largeExpenseThreshold.ts.
+                    Optional because it is a setting with a sensible default, not
+                    a fact about the business.
+                  */}
+                  <Field
+                    ref={thresholdRef}
+                    label="Flag single expenses over (PHP), optional"
+                    hint="Bigger expenses get a second look. We suggest an amount."
+                    labelInfo={
+                      <InfoTip title="What the large-expense flag does" label="About the large-expense flag">
+                        <LargeExpenseThresholdGuide />
+                      </InfoTip>
+                    }
+                    value={thresholdDisplayValue(draft)}
+                    onChangeText={(v) => update("largeExpenseThresholdPesos", v)}
+                    error={fieldErrors.largeExpenseThresholdPesos}
+                    keyboardType="decimal-pad"
+                    placeholder="0"
+                    returnKeyType="done"
+                    // Mirrors the button's own `loading` guard: a second submit
+                    // while the first is in flight would create two businesses.
+                    onSubmitEditing={() => {
+                      if (!busy) void create();
+                    }}
                   />
-                </View>
-                {/*
-                  The CSV importer keeps its place, one level quieter. It is
-                  still the best first move for an owner who arrives with a
-                  spreadsheet, and it handles preview, column mapping, per-row
-                  correction and the failure report — none of which is worth
-                  reimplementing inside onboarding.
-                */}
-                <Button
-                  title="Import records from a CSV"
-                  variant="ghost"
-                  onPress={() => onDone("import")}
-                  style={{ marginTop: space.sm }}
-                />
-                <Button
-                  title="Not now, take me to Home"
-                  variant="ghost"
-                  testID="onboarding-finish-home"
-                  onPress={() => onDone()}
-                />
-              </>
-            ) : null}
+
+                  <TargetPreview draft={draft} />
+
+                  {error ? <ErrorNote>{error}</ErrorNote> : null}
+
+                  <StepFooter>
+                    <View style={{ flexDirection: "row", gap: space.sm }}>
+                      <Button title="Back" variant="secondary" onPress={() => setStep(1)} disabled={busy} style={{ paddingHorizontal: space.xl }} />
+                      <Button title="Create my business" variant="primary" onPress={() => void create()} loading={busy} style={{ flex: 1 }} />
+                    </View>
+                  </StepFooter>
+                </>
+              ) : null}
+
+              {step === 3 ? (
+                <>
+                  {/*
+                    THE READINESS SUMMARY, in web's tinted completion panel.
+
+                    THE FIGURES ARE ECHOED BACK, not recomputed: every line is a
+                    value the owner typed on step 2, formatted.
+
+                    The approved completion pose, shown once, after the profile is
+                    genuinely created — `created` is only true past a successful POST.
+                  */}
+                  {/* On the card, not the tint: the pose art is opaque on near-white (see MascotState's plate). */}
+                  <View style={{ alignItems: "center", marginBottom: space.md }}>
+                    <Mascot state="onboardingComplete" size={96} />
+                  </View>
+                  <View
+                    style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: t.brandBorder, backgroundColor: t.brandSurface, padding: space.lg }}
+                  >
+                    <View style={{ gap: space.sm }}>
+                      <ReadyLine label="Business" value={draft.type.trim() || "Type not set"} />
+                      <ReadyLine label="Opening balance" value={pesos(draft.availableFunds)} />
+                      <ReadyLine
+                        label="Starting monthly expense estimate"
+                        value={draft.expensesUnsure
+                          ? "Not sure yet"
+                          : `${pesos(draft.expectedMonthlyExpenses)} over ${draft.operatingDays || "not set"} operating days`}
+                      />
+                      <ReadyLine
+                        label="Large expenses flagged over"
+                        value={draft.expensesUnsure ? "Needs a monthly estimate" : pesos(thresholdDisplayValue(draft))}
+                      />
+                    </View>
+                  </View>
+
+                  {/*
+                    ONE PRIMARY ACTION, and it is recording a sale: the move an
+                    owner makes several times a day, and the one that makes the
+                    dashboard show something real fastest.
+                  */}
+                  <StepFooter>
+                    <Button title="Add your first sale" variant="primary" onPress={() => onDone("sale")} />
+                    <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.sm }}>
+                      <Button title="Add an expense" variant="secondary" onPress={() => onDone("expense")} style={{ flex: 1 }} />
+                      <Button title="Scan a receipt" variant="secondary" onPress={() => onDone("scan")} style={{ flex: 1 }} />
+                    </View>
+                    {/* The CSV importer keeps its place, one level quieter. */}
+                    <Button title="Import records from a CSV" variant="ghost" onPress={() => onDone("import")} style={{ marginTop: space.sm }} />
+                    <Button title="Not now, take me to Home" variant="ghost" testID="onboarding-finish-home" onPress={() => onDone()} />
+                  </StepFooter>
+                </>
+              ) : null}
+            </Animated.View>
           </Card>
 
           {step === 3 ? (
             <T variant="caption" style={{ textAlign: "center", marginTop: space.md }}>
               Nothing here is required. Everything above is already saved.
             </T>
-          ) : null}
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: space.md }}>
+              <Ionicons name="shield-checkmark-outline" size={14} color={t.textMuted} accessibilityElementsHidden importantForAccessibility="no" />
+              <T variant="caption" style={{ color: t.textMuted }}>Private to you. No bank connection.</T>
+            </View>
+          )}
         </ContentScrollView>
       </KeyboardAvoidingView>
 

@@ -34,8 +34,6 @@ import type {
   StagedPreviewResult,
 } from "./importCsv/types";
 import { NoBusinessProfile } from "../components/NoBusinessProfile";
-import { parseCsvDate } from "../lib/csvDates";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../components/AvailableFundsBaselineChoice";
 
 const STAGED_UPLOAD_UNAVAILABLE = new Set([
   "CSV_STAGE_EXPIRED",
@@ -57,21 +55,6 @@ const NO_COLUMNS: ColumnChoice = { date: "", description: "", amount: "", catego
 
 /** How long the review waits after an edit before re-checking the whole file. */
 const RECHECK_DELAY_MS = 700;
-
-function withoutBaselineOverrides(corrections: Record<number, RowCorrection>): Record<number, RowCorrection> {
-  let changed = false;
-  const next: Record<number, RowCorrection> = {};
-  for (const [rawRow, fields] of Object.entries(corrections)) {
-    const row = Number(rawRow);
-    const nextFields = { ...fields };
-    if (nextFields.includedInAvailableFundsBaseline !== undefined) {
-      delete nextFields.includedInAvailableFundsBaseline;
-      changed = true;
-    }
-    if (Object.keys(nextFields).length > 0) next[row] = nextFields;
-  }
-  return changed ? next : corrections;
-}
 
 export function ImportCsv() {
   const { selected } = useBusinessProfiles();
@@ -113,6 +96,8 @@ function ImportCsvForm() {
   const [typeCol, setTypeCol] = useState("");
   const [title, setTitle] = useState("");
   const [columns, setColumns] = useState<ColumnChoice>(NO_COLUMNS);
+  // Every column matched hides the panel; the owner can still open it to fix a wrong match.
+  const [showColumns, setShowColumns] = useState(false);
   /** The owner's edits, keyed by spreadsheet row number. Sent as `corrections`. */
   const [corrections, setCorrections] = useState<Record<number, RowCorrection>>({});
   /**
@@ -129,19 +114,6 @@ function ImportCsvForm() {
   const [checkError, setCheckError] = useState<string | null>(null);
   /** Rows past the sample that a check flagged, kept so a fixed row stays on screen. */
   const [extraRows, setExtraRows] = useState<Map<number, Record<string, string>>>(new Map());
-  const availableFundsBaseline = check
-    ? (check.availableFundsBaseline ?? null)
-    : (preview?.availableFundsBaseline ?? null);
-  const baselineChoice = useAvailableFundsBaselineChoice(
-    availableFundsBaseline?.baselineDate ?? "",
-    availableFundsBaseline
-      ? {
-          availableFundsBaselineAt: availableFundsBaseline.baselineAt,
-          availableFundsBaselineDate: availableFundsBaseline.baselineDate,
-        }
-      : undefined,
-  );
-  const setBaselineDecision = baselineChoice.setDecision;
   const dateSemanticsKey = `${columns.date}\u0000${dateFormat}`;
   const previousDateSemantics = useRef(dateSemanticsKey);
 
@@ -178,12 +150,9 @@ function ImportCsvForm() {
   useEffect(() => {
     if (previousDateSemantics.current === dateSemanticsKey) return;
     previousDateSemantics.current = dateSemanticsKey;
-    setBaselineDecision(null);
-    setCorrections((current) => withoutBaselineOverrides(current));
     setCheck(null);
     setCheckedKey(null);
-    setPreview((current) => current ? { ...current, availableFundsBaseline: null } : current);
-  }, [dateSemanticsKey, setBaselineDecision]);
+  }, [dateSemanticsKey]);
 
   const isMixed = recordType === "mixed";
   const usesExpenseFields = recordType !== "sales";
@@ -218,14 +187,10 @@ function ImportCsvForm() {
             Object.fromEntries(
               Object.entries(fields)
                 .filter(([key, value]) => (
-                  key === "exclude"
-                    ? value === true
-                    : key === "includedInAvailableFundsBaseline"
-                      ? typeof value === "boolean"
-                      : typeof value === "string"
+                  key === "exclude" || key === "notDuplicate" ? value === true : typeof value === "string"
                 ))
                 .map(([key, value]) => [
-                  key === "exclude" || key === "includedInAvailableFundsBaseline" ? key : key.toLowerCase(),
+                  key === "exclude" || key === "notDuplicate" ? key : key.toLowerCase(),
                   value,
                 ]),
             ),
@@ -244,14 +209,8 @@ function ImportCsvForm() {
       columnMapping,
       ...(Object.keys(submittedCorrections).length > 0 ? { corrections: submittedCorrections } : {}),
       ...(dateFormat ? { dateFormat } : {}),
-      ...(baselineChoice.required && baselineChoice.decision !== null && availableFundsBaseline
-        ? {
-            includedInAvailableFundsBaseline: baselineChoice.decision,
-            availableFundsBaselineAt: availableFundsBaseline.baselineAt,
-          }
-        : {}),
     }),
-    [stagedUploadId, selected?.id, recordType, isMixed, mixedStrategy, columnMapping, submittedCorrections, dateFormat, baselineChoice.required, baselineChoice.decision, availableFundsBaseline],
+    [stagedUploadId, selected?.id, recordType, isMixed, mixedStrategy, columnMapping, submittedCorrections, dateFormat],
   );
   const inputKey = JSON.stringify(reviewPayload);
   const checkIsCurrent = checkedKey === inputKey;
@@ -266,13 +225,6 @@ function ImportCsvForm() {
     try {
       const { data } = await api.post<PreviewResult>("/records/csv-imports/preview", payload, { signal });
       if (seq !== checkSeq.current) return null;
-      const nextBaseline = data.availableFundsBaseline ?? null;
-      const baselineIdentityChanged = (availableFundsBaseline?.baselineAt ?? null) !== (nextBaseline?.baselineAt ?? null)
-        || (availableFundsBaseline?.baselineDate ?? null) !== (nextBaseline?.baselineDate ?? null);
-      if (baselineIdentityChanged) {
-        setBaselineDecision(null);
-        setCorrections((current) => withoutBaselineOverrides(current));
-      }
       setCheck(data);
       setCheckedKey(key);
       if (data.reviewRows?.length) {
@@ -286,11 +238,6 @@ function ImportCsvForm() {
     } catch (err) {
       if (signal.aborted || seq !== checkSeq.current) return null;
       if (isStagedUploadUnavailable(err)) recoverUnavailableStagedUpload();
-      else if (await baselineChoice.absorb(err)) {
-        setCheck(null);
-        setCheckedKey(null);
-        setCheckError("The recorded balance changed. Review this import again using the latest balance.");
-      }
       else setCheckError(getErrorMessage(err));
       return null;
     } finally {
@@ -356,19 +303,15 @@ function ImportCsvForm() {
           problem: mappingIsValid ? problemWith(values, dateFormat || (preview.detectedDateFormat ?? "iso"), usesSign, today) : null,
           recordType: rowTypeOf(raw, rowNumber),
           excluded: fix.exclude === true,
-          duplicate: duplicateRows.has(rowNumber),
+          duplicate: duplicateRows.has(rowNumber) && fix.notDuplicate !== true,
+          notDuplicate: fix.notDuplicate === true,
           category: rowCategories.get(rowNumber) ?? null,
           categoryEdited: fix.Category !== undefined,
           edited: Object.keys(fix).length > 0,
-          baselineDateMatch: Boolean(
-            availableFundsBaseline
-              && parseCsvDate(values.Date, dateFormat || (preview.detectedDateFormat ?? "iso")) === availableFundsBaseline.baselineDate,
-          ),
-          includedInAvailableFundsBaseline: fix.includedInAvailableFundsBaseline,
         };
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, extraRows, corrections, columns, usesExpenseFields, mappingIsValid, dateFormat, usesSign, today, rowCategories, duplicateRows, isMixed, mixedStrategy, typeCol, availableFundsBaseline]);
+  }, [preview, extraRows, corrections, columns, usesExpenseFields, mappingIsValid, dateFormat, usesSign, today, rowCategories, duplicateRows, isMixed, mixedStrategy, typeCol]);
 
   /** The owner's categories, then the ones this import would create, alphabetically. */
   const categoryOptions = useMemo(() => {
@@ -527,7 +470,6 @@ function ImportCsvForm() {
   async function handleImport(e: FormEvent) {
     e.preventDefault();
     if (!file || !stagedUploadId || !idempotencyKey || !mappingIsValid || dateChoiceNeeded || title.trim() === "" || confirmPending.current) return;
-    if (!baselineChoice.check()) return;
     confirmPending.current = true;
     const signal = requests.current.signal;
     setConfirming(true);
@@ -551,48 +493,9 @@ function ImportCsvForm() {
         return;
       }
 
-      const checkedBaseline = checked.availableFundsBaseline ?? null;
-      if (
-        checkedBaseline
-        && (
-          !availableFundsBaseline
-          || checkedBaseline.baselineAt !== availableFundsBaseline.baselineAt
-          || checkedBaseline.baselineDate !== availableFundsBaseline.baselineDate
-          || baselineChoice.decision === null
-        )
-      ) {
-        setBaselineDecision(null);
-        setConfirmError("The recorded balance changed. Choose again before importing.");
-        return;
-      }
-
-      const correctionsWithoutBaseline = Object.fromEntries(
-        Object.entries(reviewPayload.corrections ?? {})
-          .map(([row, fields]) => {
-            const nextFields = { ...(fields as Record<string, string | boolean>) };
-            delete nextFields.includedInAvailableFundsBaseline;
-            return [row, nextFields];
-          })
-          .filter(([, fields]) => Object.keys(fields).length > 0),
-      );
-      const confirmPayload = checkedBaseline
-        ? {
-            ...reviewPayload,
-            includedInAvailableFundsBaseline: baselineChoice.decision!,
-            availableFundsBaselineAt: checkedBaseline.baselineAt,
-          }
-        : {
-            ...reviewPayload,
-            includedInAvailableFundsBaseline: undefined,
-            availableFundsBaselineAt: undefined,
-            corrections: Object.keys(correctionsWithoutBaseline).length > 0
-              ? correctionsWithoutBaseline
-              : undefined,
-          };
-
       const response = await api.post<ImportResult>(
         "/records/csv-imports/confirm",
-        { ...confirmPayload, title, idempotencyKey },
+        { ...reviewPayload, title, idempotencyKey },
         { signal },
       );
       signal.throwIfAborted();
@@ -615,11 +518,6 @@ function ImportCsvForm() {
     } catch (err) {
       if (!signal.aborted) {
         if (isStagedUploadUnavailable(err)) recoverUnavailableStagedUpload();
-        else if (await baselineChoice.absorb(err)) {
-          setCheck(null);
-          setCheckedKey(null);
-          setConfirmError("The recorded balance changed. Review this import again using the latest balance.");
-        }
         else setConfirmError(getErrorMessage(err));
       }
     } finally {
@@ -703,7 +601,6 @@ function ImportCsvForm() {
   function edit(rowNumber: number, field: MappedField, value: string) {
     setCorrections((previous) => {
       const current = { ...previous[rowNumber], [field]: value };
-      delete current.includedInAvailableFundsBaseline;
       return { ...previous, [rowNumber]: current };
     });
   }
@@ -712,22 +609,14 @@ function ImportCsvForm() {
     setCorrections((previous) => {
       const current = previous[rowNumber] ?? {};
       const next = { ...current, exclude: !current.exclude };
-      delete next.includedInAvailableFundsBaseline;
       return { ...previous, [rowNumber]: next };
     });
   }
 
-  function setRowBaselineDecision(rowNumber: number, value: boolean | undefined) {
+  function setNotDuplicate(rowNumber: number, notDuplicate: boolean) {
     setCorrections((previous) => {
-      const current = { ...(previous[rowNumber] ?? {}) };
-      if (value === undefined) delete current.includedInAvailableFundsBaseline;
-      else current.includedInAvailableFundsBaseline = value;
-      if (Object.keys(current).length === 0) {
-        const next = { ...previous };
-        delete next[rowNumber];
-        return next;
-      }
-      return { ...previous, [rowNumber]: current };
+      const { notDuplicate: _old, ...rest } = previous[rowNumber] ?? {};
+      return { ...previous, [rowNumber]: notDuplicate ? { ...rest, notDuplicate: true } : rest };
     });
   }
 
@@ -805,7 +694,13 @@ function ImportCsvForm() {
               </Card>
             ) : null}
 
-            <DetectedColumns
+            {mappingIsValid && !showColumns ? (
+              <div>
+                <button type="button" onClick={() => setShowColumns(true)} className="tap-inline text-sm font-semibold link-action">
+                  Change columns
+                </button>
+              </div>
+            ) : <DetectedColumns
               headers={preview.headers}
               choice={columns}
               onChange={(field, header) => setColumns((current) => ({ ...current, [field]: header }))}
@@ -814,16 +709,7 @@ function ImportCsvForm() {
                 (entry) => !Object.values(columns).includes(entry.header) && entry.header !== typeCol,
               )}
               typeColumn={isMixed && mixedStrategy === "column" ? typeCol : ""}
-            />
-
-            {availableFundsBaseline ? (
-              <AvailableFundsBaselineChoice
-                choice={baselineChoice}
-                disabled={confirming}
-                question="Were these rows already included in the recorded balance?"
-                help={`${availableFundsBaseline.matchingRowCount.toLocaleString()} valid row${availableFundsBaseline.matchingRowCount === 1 ? " uses" : "s use"} the same date as the latest balance you recorded. Choose the answer that applies by default, then change any exception in the row table.`}
-              />
-            ) : null}
+            />}
 
             <Card className="p-5">
               <dl aria-live="polite" className={`grid grid-cols-2 gap-4 sm:grid-cols-4 ${stale && validation ? "opacity-60" : ""}`}>
@@ -888,8 +774,7 @@ function ImportCsvForm() {
                 categoryOptions={categoryOptions}
                 onEdit={edit}
                 onToggleExclude={toggleExclude}
-                baselineDefault={baselineChoice.decision}
-                onBaselineDecision={setRowBaselineDecision}
+                onSetNotDuplicate={setNotDuplicate}
               />
             </Card>
 

@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { NetGuide } from "../lib/figureGuides";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
@@ -86,8 +88,10 @@ function KpiCell({
   delta = null,
   valueTone,
   className = "",
+  info,
 }: {
   label: string;
+  info?: ReactNode;
   icon: LucideIcon;
   tone: KpiTone;
   value: string;
@@ -110,7 +114,10 @@ function KpiCell({
   return (
     <div data-alert={tone === "danger" || undefined} className={`stat-tile [container-type:inline-size] ${className}`}>
       <div className="flex items-center justify-between gap-3">
-        <p className={KPI_LABEL}>{label}</p>
+        <div className="flex items-center gap-1.5">
+          <p className={KPI_LABEL}>{label}</p>
+          {info}
+        </div>
         <IconTile icon={Icon} size="md" />
       </div>
       <p
@@ -512,6 +519,11 @@ function DashboardPage() {
             />
             <KpiCell
               label="Net"
+              info={
+                <InfoTip title="What Net means" label="About Net">
+                  <NetGuide sales={summary.overview.totalSalesReference} expenses={summary.overview.totalExpenses} net={net} />
+                </InfoTip>
+              }
               icon={Scale}
               tone={net < 0 ? "danger" : "brand"}
               value={formatMoney(net, { signed: true })}

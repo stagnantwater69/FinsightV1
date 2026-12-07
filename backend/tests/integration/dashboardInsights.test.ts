@@ -412,15 +412,15 @@ describe("dashboard cashflow — monthly", () => {
 });
 
 describe("records needing review", () => {
-  it("counts both flagged duplicates and large expenses", async () => {
-    // 31,250+ is over 25% of 125,000 -> large expense -> Needs Review.
+  it("counts flagged duplicates but not large-expense advice", async () => {
+    // 31,250+ is over 25% of 125,000 -> large expense, which is advice only.
     await addExpense("Inventory", "Big one", 40000, -1);
     // An exact repeat -> flagged duplicate.
     await addExpense("Utilities", "Electric", 1000, -1);
     await addExpense("Utilities", "Electric", 1000, -1);
 
     const s = await getDashboardSummary(ctx.user.id, ctx.profile.id, 30);
-    expect(s.recordsNeedingReview).toBe(2);
+    expect(s.recordsNeedingReview).toBe(1);
   });
 
   it("surfaces alerts for this business profile", async () => {

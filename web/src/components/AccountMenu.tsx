@@ -13,7 +13,6 @@ import {
   IconBell,
   IconBusiness,
   IconChevronDown,
-  IconHelp,
   IconLogout,
   IconProfile,
   IconSettings,
@@ -219,10 +218,6 @@ export function AccountMenu() {
                 Restart product tour
               </button>
             ) : null}
-            <Link to="/contact" onClick={() => setOpen(false)} className={item}>
-              <IconHelp aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
-              Help &amp; support
-            </Link>
             {logoutError ? (
               <p role="alert" className="mx-2.5 my-1.5 text-xs leading-relaxed text-tone-danger">
                 {logoutError}

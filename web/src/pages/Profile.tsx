@@ -19,6 +19,7 @@ import {
   digitsOnly,
   isValid,
   validateChangePassword,
+  validateResetPassword,
   validateProfileDetails,
   MIN_PASSWORD_LENGTH,
   MAX_NAME_LENGTH,
@@ -725,14 +726,29 @@ function SecurityPanel() {
   const [success, setSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  // Google-created accounts have no password yet; they set one without a current password.
+  const [hasPassword, setHasPassword] = useState(true);
   const changePasswordButtonRef = useRef<HTMLButtonElement>(null);
   const passwordFormRef = useRef<HTMLFormElement>(null);
   const restoreTriggerFocusRef = useRef(false);
 
   useEffect(() => {
+    let alive = true;
+    api
+      .get<{ hasPassword: boolean }>("/auth/password")
+      .then(({ data }) => {
+        if (alive) setHasPassword(data.hasPassword);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (isEditing) {
       passwordFormRef.current
-        ?.querySelector<HTMLInputElement>("#currentPassword")
+        ?.querySelector<HTMLInputElement>(hasPassword ? "#currentPassword" : "#newPassword")
         ?.focus();
       return;
     }
@@ -741,7 +757,7 @@ function SecurityPanel() {
       restoreTriggerFocusRef.current = false;
       changePasswordButtonRef.current?.focus();
     }
-  }, [isEditing]);
+  }, [isEditing, hasPassword]);
 
   function beginEditing() {
     setSuccess(false);
@@ -779,7 +795,7 @@ function SecurityPanel() {
       length rule entirely, which meant a seven-character password cost a
       round trip that re-verifies the CURRENT password before failing.
     */
-    const invalid = validateChangePassword(form);
+    const invalid = hasPassword ? validateChangePassword(form) : validateResetPassword(form);
     if (!isValid(invalid)) {
       setFieldErrors(invalid);
       return;
@@ -788,10 +804,15 @@ function SecurityPanel() {
 
     setSubmitting(true);
     try {
-      await api.post("/auth/change-password", {
-        currentPassword: form.currentPassword,
-        newPassword: form.newPassword,
-      });
+      if (hasPassword) {
+        await api.post("/auth/change-password", {
+          currentPassword: form.currentPassword,
+          newPassword: form.newPassword,
+        });
+      } else {
+        await api.post("/auth/set-password", { newPassword: form.newPassword });
+        setHasPassword(true);
+      }
       setForm(emptyPasswordForm);
       setSuccess(true);
       restoreTriggerFocusRef.current = true;
@@ -818,7 +839,9 @@ function SecurityPanel() {
           <div>
             <h3 className="text-lg font-semibold text-ink-900">Password</h3>
             <p className="mt-1 text-sm leading-relaxed text-ink-500">
-              Change your password securely using your current password.
+              {hasPassword
+                ? "Change your password securely using your current password."
+                : "You sign in with Google. Set a password to also sign in with your email."}
             </p>
           </div>
         </div>
@@ -827,11 +850,11 @@ function SecurityPanel() {
       {success ? (
         <div className="mt-5">
           <Callout tone="brand">
-            Password changed. You're still signed in here, and any other devices
+            Password saved. You're still signed in here, and any other devices
             have been signed out.
           </Callout>
           <span className="sr-only" aria-live="polite">
-            Password changed successfully.
+            Password saved successfully.
           </span>
         </div>
       ) : null}
@@ -839,11 +862,12 @@ function SecurityPanel() {
       {!isEditing && !success ? (
         <div className="mt-5 rounded-xl bg-paper-100 p-4">
           <p className="text-sm font-medium text-ink-800">
-            Password protection
+            {hasPassword ? "Password protection" : "No password yet"}
           </p>
           <p className="mt-1 text-sm leading-relaxed text-ink-600">
-            Changing your password keeps this browser signed in and signs out
-            your other devices.
+            {hasPassword
+              ? "Changing your password keeps this browser signed in and signs out your other devices."
+              : "Google sign-in keeps working after you add a password. Setting one signs out your other devices."}
           </p>
         </div>
       ) : null}
@@ -856,7 +880,7 @@ function SecurityPanel() {
             variant="secondary"
             onClick={beginEditing}
           >
-            Change password
+            {hasPassword ? "Change password" : "Set a password"}
           </Button>
         </div>
       ) : null}
@@ -867,19 +891,21 @@ function SecurityPanel() {
           onSubmit={handleSubmit}
           className="mt-6 flex flex-col gap-5 border-t border-paper-200 pt-6"
         >
-          <Field
-            label="Current password"
-            htmlFor="currentPassword"
-            required
-            error={fieldErrors.currentPassword}
-          >
-            <PasswordInput
-              id="currentPassword"
-              autoComplete="current-password"
-              value={form.currentPassword}
-              onChange={(e) => update("currentPassword", e.target.value)}
-            />
-          </Field>
+          {hasPassword ? (
+            <Field
+              label="Current password"
+              htmlFor="currentPassword"
+              required
+              error={fieldErrors.currentPassword}
+            >
+              <PasswordInput
+                id="currentPassword"
+                autoComplete="current-password"
+                value={form.currentPassword}
+                onChange={(e) => update("currentPassword", e.target.value)}
+              />
+            </Field>
+          ) : null}
           <Field
             label="New password"
             htmlFor="newPassword"
@@ -925,7 +951,7 @@ function SecurityPanel() {
               disabled={submitting}
               className="w-full sm:w-auto"
             >
-              {submitting ? "Changing…" : "Change password"}
+              {submitting ? "Saving…" : hasPassword ? "Change password" : "Set password"}
             </Button>
           </div>
         </form>

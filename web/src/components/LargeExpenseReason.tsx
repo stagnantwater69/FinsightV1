@@ -51,7 +51,7 @@ export function LargeExpenseReason({ record, profile }: { record: RecordItem; pr
     <>
       <Money value={record.amount} /> is at or above your large-expense threshold of{" "}
       <Money value={threshold} />. That is {profile.largeExpenseThresholdPercent}% of your{" "}
-      <Money value={profile.expectedMonthlyExpenses} /> starting monthly estimate.{" "}
+      <Money value={Number(profile.expectedMonthlyExpenses)} /> starting monthly estimate.{" "}
       <Link to="/business-profiles" className="tap-inline link-action">
         Change the threshold
       </Link>{" "}

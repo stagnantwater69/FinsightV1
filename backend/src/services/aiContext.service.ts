@@ -257,7 +257,13 @@ function profileLines(profile: BusinessProfile): string[] {
     "=== BUSINESS PROFILE ===",
     `Name: ${profile.name} (${profile.type})`,
     `Opening balance: ${peso(Number(profile.availableFunds))} (baseline date ${utcDateKey(profile.availableFundsBaselineDate)})`,
-    `Starting monthly expense estimate: ${peso(Number(profile.expectedMonthlyExpenses))}`,
+    profile.expectedMonthlyExpenses === null
+      ? "Starting monthly expense estimate: not set (the owner chose \"I'm not sure yet\"). Do not state or assume a monthly expense figure."
+      : `Starting monthly expense estimate: ${peso(Number(profile.expectedMonthlyExpenses))}${
+        profile.expectedMonthlyExpensesSourceMonth
+          ? ` (the owner adopted their ${profile.expectedMonthlyExpensesSourceMonth.toISOString().slice(0, 7)} confirmed expenses as this estimate)`
+          : ""
+      }`,
     `Operating days per month: ${profile.operatingDays}`,
     `Owner's large-expense threshold: ${Number(profile.largeExpenseThresholdPercent)}%`,
   ];
@@ -423,12 +429,24 @@ export async function buildFinancialSnapshot(
     }
   }
 
+  if (recovery.status === "needs_setup") {
+    // No estimate: every target would be built on zero, so none is given.
+    lines.push(
+      "",
+      "Recovery status (month to date):",
+      "- Monthly expenses: not set yet, so there is no daily target or remaining target.",
+      `- Sales recorded this month: ${peso(recovery.salesThisMonth)}`,
+      `- Overall: ${recoveryStatusPhrase(recovery.status)}`,
+    );
+    return lines;
+  }
+
   lines.push(
     "",
     "Recovery status (month to date):",
     recovery.monthlyExpenseBasis.source === "previous_complete_month"
-      ? `- Monthly costs: ${peso(recovery.monthlyExpenseBasis.amount)} from ${recovery.monthlyExpenseBasis.sourceMonth} confirmed expense records (${recovery.monthlyExpenseBasis.eligibleRecordCount} eligible record(s))`
-      : `- Monthly costs: ${peso(recovery.monthlyExpenseBasis.amount)} starting estimate; the preceding month's expense records are not confirmed complete`,
+      ? `- Monthly expenses: ${peso(recovery.monthlyExpenseBasis.amount)} from ${recovery.monthlyExpenseBasis.sourceMonth} confirmed expense records (${recovery.monthlyExpenseBasis.eligibleRecordCount} eligible record(s))`
+      : `- Monthly expenses: ${peso(recovery.monthlyExpenseBasis.amount)} starting estimate; the preceding month's expense records are not confirmed complete`,
     `- Sell this much each day: ${peso(recovery.dailyNeededTarget)} per open day`,
     `- Sales recorded this month: ${peso(recovery.salesThisMonth)} of ${peso(
       recovery.expectedMonthlyExpenses
@@ -651,6 +669,10 @@ export async function spendingImpactLines(
     ...(balanceStateLine ? [balanceStateLine] : []),
     `- Share of available funds used: ${percentText}`,
     thresholdLine,
+    // The screen's gauge shows where Noticeable starts; "why is this noticeable?" answers need it too.
+    ...(impact.funds.before > 0
+      ? [`- Noticeable Impact starts at ${(impact.thresholdPercent * NOTICEABLE_BAND_FRACTION).toFixed(1)}% of available funds, i.e. ${peso(impact.funds.before * impact.thresholdPercent * NOTICEABLE_BAND_FRACTION / 100)}`]
+      : []),
     `- Recorded expenses this period before: ${peso(impact.periodExpenses.before)}`,
     `- Recorded expenses this period if this is included: ${peso(impact.periodExpenses.after)}`,
     impact.exceedsFunds
@@ -884,7 +906,7 @@ async function focusLines(
     `- Duplicate check: ${record.duplicateStatus}`
   );
   if ("largeExpenseFlag" in record && record.largeExpenseFlag) {
-    lines.push(`- It is above the owner's large-expense threshold of ${Number(profile.largeExpenseThresholdPercent)}% of available funds.`);
+    lines.push(`- It is above the owner's large-expense threshold of ${Number(profile.largeExpenseThresholdPercent)}% of expected monthly expenses. That is advice; the record still counts.`);
   }
   lines.push("This is the record the owner opened the chat from. Answer about THIS record first.");
   return { lines, actions: [] };
@@ -1300,8 +1322,8 @@ async function recoveryWhatIfLines(
     const scenario = await simulateRecoveryScenario(userId, profile.id, whatIf.amount);
     return [
       "",
-      `=== RECOVERY WHAT-IF: if monthly costs were ${peso(whatIf.amount)} ===`,
-      `Monthly costs Recovery Target uses now: ${peso(scenario.current.expectedMonthlyExpenses)}`,
+      `=== RECOVERY WHAT-IF: if monthly expenses were ${peso(whatIf.amount)} ===`,
+      `Monthly expenses Recovery Target uses now: ${peso(scenario.current.expectedMonthlyExpenses)}`,
       `New daily goal now: ${peso(scenario.current.adjustedDailyTarget)}`,
       `New daily goal in this what-if: ${peso(scenario.hypothetical.adjustedDailyTarget)}`,
       `Sales still needed this month now: ${peso(scenario.current.remainingTarget)}`,

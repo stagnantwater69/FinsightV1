@@ -153,6 +153,8 @@ export type RowCorrections = Record<
     includedInAvailableFundsBaseline?: boolean;
     /** The owner removed this row on the review screen; it is not imported. */
     exclude?: boolean;
+    /** The owner said this possible duplicate is a separate record; it is imported unflagged. */
+    notDuplicate?: boolean;
   }
 >;
 

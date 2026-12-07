@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { RecurringExpensesGuide } from "../lib/figureGuides";
 import { isAxiosError } from "axios";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
@@ -148,6 +150,11 @@ export function RecurringExpensesPage() {
     <div>
       <ExpenseSubpageHead
         title="Recurring expenses"
+        info={
+          <InfoTip title="How recurring expenses are found" label="How recurring expenses are found">
+            <RecurringExpensesGuide />
+          </InfoTip>
+        }
         subtitle="Payments you asked FinSight to watch, and the ones it thinks might repeat."
         backTo="/insights/expense-behavior#expense-recurring"
       />

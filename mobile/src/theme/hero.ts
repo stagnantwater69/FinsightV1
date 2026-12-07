@@ -43,37 +43,59 @@ export const HERO: HeroPalette = {
 };
 
 /**
- * The same panel in Light: a light emerald/teal wash with dark ink, so the top
- * of Home, Recovery, Expenses and More sits with the light page instead of as
- * a near-black block on it. Dark mode keeps HERO, drawn on its plain dark card.
- * Lighter than the brand teal on purpose, so the panel stays calm behind the
- * figures and the lime buttons on it still stand out. Inks hold AA on the
- * deepest stop (#a6eadb).
+ * The same panel in Classic (Auto): a fresh green gradient with white ink.
+ * The lightest stop (#0f7a3a) still holds white at 5.4:1 and every light ink
+ * below at AA, which is why it is deeper than a vivid #22c55e.
  */
 export const LIGHT_HERO: HeroPalette = {
-  from: "#a6eadb",
-  mid: "#c6f3e9",
-  to: "#e4faf5",
-  ink: "#141514",
-  muted: "#4a504a",
-  soft: "#3a3f3a",
-  amber: "#7a4f00",
+  from: "#0f7a3a",
+  mid: "#0c6a33",
+  to: "#09592b",
+  ink: "#ffffff",
+  muted: "#d7f5e2",
+  soft: "#e9f8ee",
+  amber: "#fff0c8",
   bubble: "#ffffff",
   bubbleInk: "#141514",
-  bubbleAccent: "#0e655c",
-  wash: "rgba(15,66,63,0.07)",
-  washStrong: "rgba(15,66,63,0.12)",
-  hairline: "rgba(15,66,63,0.14)",
-  // A light teal fill would vanish on the teal wash, so the bars and good figures go a step deeper.
-  inFill: "#0d7f72",
-  outFill: "#d04a42",
-  goodInk: "#0e655c",
-  badInk: "#9f1f15",
-  amberWash: "rgba(245,165,36,0.2)",
-  series: ["#0d7f72", "#d98a0b", "#4f6fd1", "#c45d95", "#8a949a"],
+  bubbleAccent: "#11843f",
+  wash: "rgba(255,255,255,0.12)",
+  washStrong: "rgba(255,255,255,0.2)",
+  hairline: "rgba(255,255,255,0.16)",
+  inFill: "#8ff0b4",
+  outFill: "#ffab9e",
+  goodInk: "#d7f5e2",
+  badInk: "#ffe6e1",
+  amberWash: "rgba(245,165,36,0.22)",
+  series: ["#8ff0b4", "#fbd894", "#b9c9f7", "#f5bfdc", "#d5dcd7"],
+};
+
+/** Web Dark: the panel is a plain charcoal card with neutral inks. */
+export const MONO_DARK_HERO: HeroPalette = {
+  ...HERO,
+  muted: "#bebeb8",
+  soft: "#d3d3cf",
+  amber: "#f5b961",
+  bubbleAccent: "#171714",
+  inFill: "#e9e9e7",
+  outFill: "#ff9c92",
+  goodInk: "#7fd49b",
+  badInk: "#ff9c92",
+  series: ["#e9e9e7", "#f5a524", "#8aa6f0", "#e79ac3", "#80807a"],
+};
+
+/**
+ * Light: the key panels take the + button's near-black, as Classic's take its
+ * lime, with Dark's light inks on top.
+ */
+export const MONO_LIGHT_HERO: HeroPalette = {
+  ...MONO_DARK_HERO,
+  from: "#33332e",
+  mid: "#1e1e1b",
+  to: "#111110",
 };
 
 /** The panel's inks for the painted theme. */
 export function useHero(): HeroPalette {
-  return useTheme().mode === "light" ? LIGHT_HERO : HERO;
+  const name = useTheme().name;
+  return name === "classic" ? LIGHT_HERO : name === "light" ? MONO_LIGHT_HERO : MONO_DARK_HERO;
 }

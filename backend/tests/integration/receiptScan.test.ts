@@ -1385,7 +1385,7 @@ describe("confirm", () => {
       splits: [{ categoryId: ctx.categories.Inventory!, amount: 20000 }], // over 25% of 60,000
     });
     expect(record!.largeExpenseFlag).toBe(true);
-    expect(record!.reviewStatus).toBe("Needs Review");
+    expect(record!.reviewStatus).toBe("Reviewed");
   });
 
   it("applies duplicate detection to a confirmed receipt", async () => {

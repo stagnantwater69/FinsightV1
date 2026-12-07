@@ -391,7 +391,8 @@ function summarisePreviewDuplicates(outcomes: RowOutcome[], existingKeys: Set<st
           vendor: outcome.data.vendor,
         }).map((key) => `expense:${key}`)
       : [`sales:${duplicateKeyOf(new Date(outcome.data.date), outcome.data.amount, outcome.data.description)}`];
-    if (keys.some((key) => seen.has(key))) {
+    // A row the owner cleared still counts as the original for any later row.
+    if (!outcome.data.notDuplicate && keys.some((key) => seen.has(key))) {
       possibleDuplicateRows += 1;
       if (duplicateRows.length < 100) duplicateRows.push(outcome.row);
     }
@@ -1471,6 +1472,8 @@ interface ValidRow {
   amount: number;
   category?: string;
   vendor?: string;
+  /** The owner said on the review screen that this row is not a duplicate. */
+  notDuplicate?: boolean;
 }
 
 /**
@@ -1521,7 +1524,7 @@ function resolveCsvAvailableFundsClassification(
 
   const hasClassification = input.includedInAvailableFundsBaseline !== undefined
     || input.availableFundsBaselineAt !== undefined;
-  if (matchingRows.size === 0 && !hasClassification) return null;
+  if (!hasClassification) return null;
 
   const resolved = resolveAvailableFundsClassification(
     profile,
@@ -1701,13 +1704,14 @@ function validateRows(
           amount: amountNum,
           category: rawCategory || undefined,
           vendor: rawVendor || undefined,
+          ...(fix?.notDuplicate ? { notDuplicate: true } : {}),
         },
       });
     } else {
       outcomes.push({
         kind: "sales",
         row: rowNumber,
-        data: { date: isoDate, description: rawDescription, amount: amountNum },
+        data: { date: isoDate, description: rawDescription, amount: amountNum, ...(fix?.notDuplicate ? { notDuplicate: true } : {}) },
       });
     }
   }
@@ -1850,7 +1854,7 @@ function readMappingMeta(json: Prisma.JsonValue | null): StoredMappingMeta {
 
 type ImportProfile = {
   id: number;
-  expectedMonthlyExpenses: Prisma.Decimal;
+  expectedMonthlyExpenses: Prisma.Decimal | null;
   largeExpenseThresholdPercent: Prisma.Decimal;
 };
 
@@ -1962,6 +1966,7 @@ async function runImportChunks(args: {
               description: o.data.description,
               amount: o.data.amount,
               vendor: o.data.vendor,
+              notDuplicate: o.data.notDuplicate,
               ...(o.data.date === availableFundsClassification?.baselineDate
                 ? {
                     includedInAvailableFundsBaseline:
@@ -2066,9 +2071,8 @@ async function completeBatch(batchId: number, userId: number, businessProfileId:
   const batch = await prisma.cSVImportBatch.findUniqueOrThrow({ where: { id: batchId } });
   const progress = readProgress(batch.resultSummary);
 
-  // A large-expense flag sets the record's reviewStatus to "Needs Review", so a
-  // batch containing one genuinely needs review — reporting "Completed" told
-  // the owner there was nothing to look at while records sat in the queue.
+  // Large-expense rows count as soon as they are saved, but they still sit in
+  // the review queue as advice, so the batch points the owner there.
   const needsReview = batch.skippedRows > 0 || batch.flaggedRows > 0 || progress.largeExpenseFlagged > 0;
   const status = needsReview ? "Needs Review" : "Completed";
 
@@ -2297,6 +2301,7 @@ function stagedConfirmHash(input: StagedConfirmInput): string {
             value.includedInAvailableFundsBaseline ?? null,
           ]
         : []),
+      ...(value.notDuplicate ? ["notDuplicate"] : []),
     ]);
   const canonical = [
     input.title,

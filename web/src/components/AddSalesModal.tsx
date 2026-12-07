@@ -8,14 +8,13 @@ import { TransactionDateField, useTransactionDate } from "./TransactionDateField
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
 import type { RecordItem } from "../lib/types";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "./AvailableFundsBaselineChoice";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
 import { ManualCreateRecovery } from "./ManualCreateRecovery";
 import { firstInvalidField, validateRecordFields } from "../lib/recordFormValidation";
 
 // Compared against the opened/loaded values so an untouched form never asks before closing.
-const snapshot = (date: string, description: string, amount: number | "", decision: boolean | null = null) =>
-  JSON.stringify([date, description, amount, decision]);
+const snapshot = (date: string, description: string, amount: number | "") =>
+  JSON.stringify([date, description, amount]);
 
 export interface DuplicateSalesSeed {
   description: string;
@@ -54,7 +53,6 @@ export function AddSalesModal({
   const editing = recordId !== undefined;
   const dateField = useTransactionDate();
   const date = dateField.date;
-  const baselineChoice = useAvailableFundsBaselineChoice(date);
   const [description, setDescription] = useState("Daily sales");
   const [amount, setAmount] = useState<number | "">("");
   const [amountText, setAmountText] = useState("");
@@ -94,7 +92,6 @@ export function AddSalesModal({
     setAmount(""); setAmountText("");
     setError(null);
     setShowErrors(false);
-    baselineChoice.setDecision(null);
   }
 
   // See AddExpenseModal's identical effect — the modal stays mounted across
@@ -118,11 +115,7 @@ export function AddSalesModal({
           dateField.setDate(data.date.slice(0, 10));
           setDescription(data.description);
           setAmount(data.amount); setAmountText("");
-          const decision = baselineChoice.setFromRecord(
-            data.includedInAvailableFundsBaseline ?? null,
-            data.availableFundsDeltaBaselineAt,
-          );
-          pristine.current = snapshot(data.date.slice(0, 10), data.description, data.amount, decision);
+          pristine.current = snapshot(data.date.slice(0, 10), data.description, data.amount);
           setLoaded(true);
         })
         .catch((err) => { if (!cancelled) setLoadError(getErrorMessage(err)); })
@@ -148,7 +141,7 @@ export function AddSalesModal({
     if (submitting || closing.current) return;
     // A recovery body is already stored durably, so closing loses nothing; once it clears, the
     // fields it filled count as changes against the opening values.
-    if (!recovery.pending && snapshot(date, description, amount, baselineChoice.decision) !== pristine.current) {
+    if (!recovery.pending && snapshot(date, description, amount) !== pristine.current) {
       closing.current = true;
       const discard = await confirm({
         title: "Discard changes?",
@@ -175,7 +168,7 @@ export function AddSalesModal({
         document.getElementById(first === "amount" ? amountId : first === "description" ? descriptionId : dateField.id)?.focus();
         return;
       }
-      if (!dateField.check() || !baselineChoice.check()) return;
+      if (!dateField.check()) return;
     }
     const requestScope = formScope;
     savePending.current = requestScope;
@@ -186,7 +179,7 @@ export function AddSalesModal({
       if (editing && recordId !== undefined) {
         await api.patch(
           `/records/sales/${recordId}`,
-          { date, description, amount, ...baselineChoice.requestFields() },
+          { date, description, amount },
           { serverStateScope: { businessProfileId } },
         );
         if (!isCurrent()) return;
@@ -198,7 +191,6 @@ export function AddSalesModal({
           date,
           description,
           amount: Number(amount),
-          ...baselineChoice.requestFields(),
         });
         if (!saved || !isCurrent()) return;
         confirmedSave.current = true;
@@ -209,7 +201,7 @@ export function AddSalesModal({
     } catch (err) {
       if (!isCurrent()) return;
       if (confirmedSave.current) { setError("Your record is saved. Close this form and refresh Records to see it."); return; }
-      if (recovery.pending || (!dateField.absorb(err) && !(await baselineChoice.absorb(err, isCurrent)))) {
+      if (recovery.pending || !dateField.absorb(err)) {
         if (isCurrent()) setError(getErrorMessage(err));
       }
     } finally {
@@ -248,7 +240,6 @@ export function AddSalesModal({
           <TextInput required value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <TransactionDateField field={dateField} error={shownErrors.date} />
-        {!recovery.pending ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting || loading} /> : null}
         </fieldset>
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" fullWidth disabled={confirmedSave.current || submitting || !loaded || recovery.busy || recovery.corrupt || loading || (!editing && recovery.loading) || (!recovery.pending && dateField.invalid)}>

@@ -76,6 +76,14 @@ authRouter.post(
   rateLimit(LIMITS.AUTH_REAUTH),
   asyncHandler(authController.changePassword),
 );
+// Google-created accounts have no password; these let one be added from Settings.
+authRouter.get("/password", requireAuth, asyncHandler(authController.getPasswordStatus));
+authRouter.post(
+  "/set-password",
+  requireAuth,
+  rateLimit(LIMITS.AUTH_REAUTH),
+  asyncHandler(authController.setPassword),
+);
 authRouter.delete("/me", requireAuth, rateLimit(LIMITS.AUTH_REAUTH), asyncHandler(authController.deleteAccount));
 
 authRouter.get("/me", requireAuth, asyncHandler(authController.getMe));

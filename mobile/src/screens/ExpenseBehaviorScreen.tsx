@@ -1,4 +1,6 @@
 import { ContentScrollView } from "../components/ContentScrollView";
+import { InfoTip } from "../components/InfoTip";
+import { RecurringExpensesGuide, ReviewChecksGuide } from "../lib/figureGuides";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExpensePagination } from "../components/ExpensePagination";
@@ -27,6 +29,7 @@ import { useAiChat } from "../context/AiChatContext";
 import { api, errorMessage } from "../lib/api";
 import { openFlagDetail } from "../lib/flaggedRecordsNavigation";
 import { ImportDuplicateCards } from "../components/ImportDuplicateCards";
+import { HeldLargeExpensesCard } from "../components/HeldLargeExpensesCard";
 import { takeFlash } from "../lib/flash";
 import { groupSchedules, recurringAvailability } from "../lib/recurringAgenda";
 import { findingCategory } from "../lib/findingFeedback";
@@ -341,7 +344,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
   };
   function askSummaryQuestion(question?: string) {
     haptics.tapped();
-    if (question) chat.prepareQuestion(question);
+    if (question) chat.prepareQuestion(question, undefined, undefined, "Expense Insights");
     setAskOpen(true);
   }
 
@@ -425,7 +428,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
    */
   function askAboutOpportunity(opportunity: ReductionOpportunity) {
     haptics.tapped();
-    chat.prepareQuestion(REDUCTION_OPPORTUNITY_QUESTION, opportunity);
+    chat.prepareQuestion(REDUCTION_OPPORTUNITY_QUESTION, opportunity, undefined, "Expense Insights");
     setAskOpen(true);
   }
 
@@ -620,7 +623,22 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
           />
         }
       >
-        <InsightHeader navigation={navigation} active="ExpenseBehavior" title="Expenses" />
+        <InsightHeader
+          navigation={navigation}
+          active="ExpenseBehavior"
+          title="Expenses"
+          titleAccessory={
+            activeSection === "recurring" ? (
+              <InfoTip title="How recurring expenses are found" label="How recurring expenses are found">
+                <RecurringExpensesGuide />
+              </InfoTip>
+            ) : (
+              <InfoTip title="How FinSight checks your expenses" label="How FinSight checks your expenses">
+                <ReviewChecksGuide />
+              </InfoTip>
+            )
+          }
+        />
 
         <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: t.border, marginBottom: space.xs }}>
             {sections.map((tab) => (
@@ -842,6 +860,14 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
                   {reviewFilter === "duplicates" ? "No possible duplicates to review." : reviewFilter === "large" ? "No large expenses to review." : "No unusual spending to review."}
                 </T>
               </Card>
+            ) : null}
+
+            {activeSection === "alerts" && reviewPage === 0 && selected && (reviewFilter === "all" || reviewFilter === "large") ? (
+              <HeldLargeExpensesCard
+                businessProfileId={selected.id}
+                refreshKey={flaggedState.data}
+                onChanged={() => Promise.all([refreshFlaggedRecords(), refreshFlaggedCount(), refreshOverview(), refreshPosition()])}
+              />
             ) : null}
 
             {activeSection === "alerts" && reviewPage === 0 && selected && (reviewFilter === "all" || reviewFilter === "duplicates") ? (

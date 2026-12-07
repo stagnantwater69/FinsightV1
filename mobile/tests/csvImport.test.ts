@@ -338,12 +338,12 @@ describe("payloads the server parses", () => {
     expect(correctionsPayload({ 4: { category: "" } })).toEqual({ "4": { category: "" } });
   });
 
-  it("sends bulk exclusions and vendor edits without losing row-specific balance overrides", () => {
+  it("sends bulk exclusions and vendor edits", () => {
     expect(correctionsPayload({
-      2: { amount: "170", vendor: "", includedInAvailableFundsBaseline: false, exclude: true },
+      2: { amount: "170", vendor: "", exclude: true },
       427: { exclude: false },
     })).toEqual({
-      "2": { amount: "170", vendor: "", includedInAvailableFundsBaseline: false, exclude: true },
+      "2": { amount: "170", vendor: "", exclude: true },
       "427": { exclude: false },
     });
   });

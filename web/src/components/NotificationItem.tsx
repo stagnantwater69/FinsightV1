@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { alertKindFromType } from "./Alert";
 import {
   IconAlertTriangle,
+  IconArrowRight,
   IconBell,
   IconCheck,
   IconDuplicate,
@@ -39,64 +40,63 @@ export function NotificationItem({
 }) {
   const Icon = ICONS[alertKindFromType(notification.type)];
   const target = notificationTarget(notification);
+  const unread = !notification.readStatus;
   return (
     <article
-      className={`group flex gap-3 ${compact ? "px-4 py-4" : "px-4 py-5 sm:px-6"} ${notification.readStatus ? "bg-paper" : "bg-tint-brand/30"}`}
+      className={`group relative flex gap-3 ${compact ? "px-4 py-3.5" : "px-4 py-4 sm:px-6"} transition-colors ${target ? "hover:bg-paper-100" : ""}`}
     >
-      <span
-        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center text-ink-500`}
-      >
+      <span className="relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-ink-500">
         <Icon className="h-[18px] w-[18px]" />
+        {unread ? (
+          <span
+            aria-hidden
+            className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-brand-600 ring-2 ring-paper"
+          />
+        ) : null}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="break-words text-sm font-semibold text-ink-900 [overflow-wrap:anywhere]">
-            {notification.type}
-          </h3>
-          <span
-            className={`inline-flex items-center gap-1 text-xs font-medium ${notification.readStatus ? "text-ink-500" : "text-tone-brand"}`}
+        <div className="flex items-baseline justify-between gap-3">
+          <h3
+            className={`break-words text-sm [overflow-wrap:anywhere] ${unread ? "font-bold text-ink-900" : "font-semibold text-ink-700"}`}
           >
-            {notification.readStatus ? (
-              <IconCheck className="h-3.5 w-3.5" />
-            ) : (
-              <span
-                aria-hidden
-                className="h-1.5 w-1.5 rounded-full bg-current"
-              />
-            )}
-            {notification.readStatus ? "Read" : "Unread"}
-          </span>
+            {notification.type}
+            <span className="sr-only">{unread ? " (unread)" : " (read)"}</span>
+          </h3>
           <time
             dateTime={notification.dateCreated}
-            className="text-xs text-ink-500 sm:ml-auto"
+            className="shrink-0 text-xs text-ink-500"
           >
             {relativeTime(notification.dateCreated)}
           </time>
         </div>
-        <p className="mt-2 max-w-[70ch] break-words text-sm leading-relaxed text-ink-600 [overflow-wrap:anywhere]">
+        <p
+          className={`mt-1 max-w-[70ch] break-words text-sm leading-relaxed [overflow-wrap:anywhere] ${unread ? "text-ink-700" : "text-ink-500"}`}
+        >
           {readableMessage(notification.message)}
         </p>
-        {target || !notification.readStatus ? (
-          <div className="-ml-2 mt-2 flex flex-wrap items-center gap-x-2">
+        {target || unread ? (
+          <div className="mt-2 flex flex-wrap items-center gap-x-4">
             {target ? (
               <Link
                 to={target.to}
                 onClick={() => {
-                  if (!notification.readStatus) onMarkRead(notification.id);
+                  if (unread) onMarkRead(notification.id);
                   onNavigate?.();
                 }}
-                className="tap rounded-lg px-2 text-xs font-semibold text-tone-brand transition hover:bg-tint-brand"
+                // after: stretches the link over the whole row, so a click anywhere opens it.
+                className="tap-inline inline-flex items-center gap-1 text-xs font-semibold text-tone-brand after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-focus"
               >
                 {target.label}
+                <IconArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                 <span className="sr-only">: {notification.message}</span>
               </Link>
             ) : null}
-            {!notification.readStatus ? (
+            {unread ? (
               <button
                 type="button"
                 onClick={() => onMarkRead(notification.id)}
-                // Shown on hover or keyboard focus where a pointer can hover; always on touch.
-                className="tap rounded-lg px-2 text-xs font-medium text-ink-600 transition hover:bg-paper-100 hover:text-ink-900 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+                // Above the row link; shown on hover or keyboard focus where a pointer can hover, always on touch.
+                className="tap-inline relative z-10 text-xs font-medium text-ink-500 transition hover:text-ink-900 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
               >
                 Mark read
                 <span className="sr-only">: {notification.message}</span>

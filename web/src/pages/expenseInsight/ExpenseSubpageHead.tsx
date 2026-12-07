@@ -7,18 +7,27 @@ import { PageHead } from "../../components/ui";
 /** The heading, tabs and way back shared by Expense insight's "See all" pages. */
 export function ExpenseSubpageHead({
   title,
+  info,
   subtitle,
   actions,
   backTo,
 }: {
   title: string;
+  /** An InfoTip shown after the title. */
+  info?: ReactNode;
   subtitle: ReactNode;
   actions?: ReactNode;
   backTo: string;
 }) {
   return (
     <>
-      <PageHead eyebrow="Expense insight" title={title} subtitle={subtitle} actions={actions} />
+      <PageHead
+        eyebrow="Expense insight"
+        title={title}
+        info={info}
+        subtitle={subtitle}
+        actions={actions}
+      />
       <InsightsTabs />
       <Link to={backTo} className="tap-inline mb-4 inline-flex items-center text-sm link-action">
         <ArrowLeft aria-hidden className="mr-1.5 size-4" />

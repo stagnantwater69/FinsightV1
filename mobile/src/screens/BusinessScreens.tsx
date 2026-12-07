@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { FinancialPositionGuide, LargeExpenseThresholdGuide, MarkMonthGuide, MonthlyEstimateGuide } from "../lib/figureGuides";
 import { RisingSheet } from "../components/RisingSheet";
 import { type TextInputInstance, ActivityIndicator, Alert as RNAlert, Image, Modal, Pressable, ScrollView, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Callout, Card, ConfirmSheet, EmptyState, ErrorNote, Field, Money, Screen, T } from "../components/ui";
+import { Button, Card, Checkbox, EmptyState, ErrorNote, Field, Money, Screen, T } from "../components/ui";
 import { PhotoUpload } from "../components/PhotoUpload";
+import { EstimateUnsure } from "../components/EstimateUnsure";
 import { ContentScrollView } from "../components/ContentScrollView";
 import { SubpageCard, SubpageHeader, SubpageIcon } from "../components/SubpageKit";
 import { FormScreen } from "../components/FormScreen";
@@ -18,12 +21,14 @@ import { useTheme } from "../context/ThemeContext";
 import type { BusinessProfile, FinancialPosition } from "../lib/types";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { useDiscardGuard } from "../lib/useDiscardGuard";
-import { availableFundsProvenance, latestCompletableMonth, monthlyExpenseBasisProvenance } from "../lib/financialPosition";
-import { formatMonthLabel, shiftMonthKey } from "../lib/monthEndReview";
+import { availableFundsProvenance, monthlyExpenseBasisProvenance } from "../lib/financialPosition";
+import { formatMonthLabel } from "../lib/monthEndReview";
 import { useInsight } from "../lib/useInsight";
 import {
   EMPTY_DRAFT,
+  applyExpensesUnsure,
   applyFieldUpdate,
+  UNSURE_TARGET_COPY,
   draftFromProfile,
   hasErrors,
   thresholdDisplayValue,
@@ -320,7 +325,11 @@ export function BusinessProfilesScreen({ navigation }: MoreScreenProps<"Business
                     <T style={{ color: t.textSecondary, fontSize: typeScale.bodySm, lineHeight: 22 }}>These are your starting figures and record coverage, not current funds or profit.</T>
                     <View style={{ gap: space.md }}>
                       <RowLine label="Opening balance" value={detailsProfile.availableFunds} />
-                      <RowLine label="Starting monthly estimate" value={detailsProfile.expectedMonthlyExpenses} />
+                      {detailsProfile.expectedMonthlyExpenses === null ? (
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}><T variant="caption" style={{ flex: 1 }}>Starting monthly estimate</T><T style={{ fontSize: typeScale.label }}>Not sure yet</T></View>
+                      ) : (
+                        <RowLine label="Starting monthly estimate" value={detailsProfile.expectedMonthlyExpenses} />
+                      )}
                       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}><T variant="caption" style={{ flex: 1 }}>Operating days / month</T><T style={{ fontSize: typeScale.label }}>{detailsProfile.operatingDays}</T></View>
                       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}><T variant="caption" style={{ flex: 1 }}>Expense records complete through</T><T style={{ flexShrink: 1, textAlign: "right", fontSize: typeScale.label }}>{detailsProfile.expenseRecordsCompleteThroughMonth ? formatMonthLabel(detailsProfile.expenseRecordsCompleteThroughMonth) : "Not confirmed"}</T></View>
                     </View>
@@ -509,15 +518,34 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
               error={fieldErrors.expectedMonthlyExpenses}
               editable={!busy}
               label="Starting monthly expense estimate (PHP)"
+              labelInfo={
+                <InfoTip title="What the monthly estimate is for" label="About the starting monthly expense estimate">
+                  <MonthlyEstimateGuide />
+                </InfoTip>
+              }
               value={form.expectedMonthlyExpenses}
-              onChangeText={set("expectedMonthlyExpenses")}
+              placeholder={form.expensesUnsure ? "Not sure yet" : undefined}
+              onChangeText={(v) => {
+                set("expectedMonthlyExpenses")(v);
+                if (form.expensesUnsure) setForm((f) => ({ ...f, expensesUnsure: false }));
+              }}
               keyboardType="decimal-pad"
               returnKeyType="next"
               submitBehavior="submit"
               onSubmitEditing={() => operatingDaysRef.current?.focus()}
             />
+            <EstimateUnsure
+              draft={form}
+              disabled={busy}
+              onUnsureChange={(unsure) => {
+                setForm((f) => applyExpensesUnsure(f, unsure));
+                setFieldErrors((errors) => ({ ...errors, expectedMonthlyExpenses: undefined }));
+              }}
+            />
             <T variant="caption" style={{ marginTop: -space.sm, marginBottom: space.md }}>
-              Used only until you confirm a complete past month of expense records.
+              {form.expensesUnsure
+                ? `No daily sales target or large-expense limit yet. ${UNSURE_TARGET_COPY}`
+                : "Used only until you mark a past month of expenses complete."}
             </T>
             <Field
               ref={operatingDaysRef}
@@ -541,8 +569,13 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
             <Field
               ref={thresholdRef}
               error={fieldErrors.largeExpenseThresholdPesos}
-              editable={!busy}
+              editable={!busy && !form.expensesUnsure}
               label="Flag single expenses over (PHP), optional"
+              labelInfo={
+                <InfoTip title="What the large-expense flag does" label="About the large-expense flag">
+                  <LargeExpenseThresholdGuide />
+                </InfoTip>
+              }
               value={thresholdDisplayValue(form)}
               onChangeText={set("largeExpenseThresholdPesos")}
               keyboardType="decimal-pad"
@@ -554,8 +587,8 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
               }}
             />
             <T variant="caption" style={{ marginTop: -space.sm, marginBottom: space.md }}>
-              Expenses this big get set aside for you to review, so a large or mistaken one doesn't
-              slip past. Suggested from your starting monthly estimate. Change it anytime.
+              Expenses this big are flagged for a second look, so a large or mistaken one doesn't slip past.
+              They still count. Suggested from your starting monthly estimate. Change it anytime.
             </T>
             {error ? <ErrorNote>{error}</ErrorNote> : null}
             <Button title={existing ? "Save changes" : "Create business"} variant="primary" onPress={submit} loading={busy} style={{ marginTop: space.md }} />
@@ -592,12 +625,11 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
   );
 }
 
-type CompletenessAction = "confirm" | "clear";
-
 /**
- * Shows the server-owned current figures and lets an owner assert the latest
- * month whose expense records are complete. The client selects a month only;
- * it never recomputes either financial amount.
+ * Shows the server-owned current figures. Monthly expenses are last month's
+ * confirmed expenses once the owner marks it complete, otherwise their
+ * starting estimate; the client never recomputes either amount. Mirrors web
+ * FinancialPositionPanel.
  */
 function FinancialPositionCard({
   businessProfileId,
@@ -621,15 +653,10 @@ function FinancialPositionCard({
     returnedPosition?.businessProfileId === businessProfileId
       ? returnedPosition.value
       : positionState.data;
-  const maxMonth = position ? latestCompletableMonth(position.asOfDate) : "";
-  const completeThrough = position?.monthlyExpenseBasis.recordsCompleteThroughMonth ?? null;
-  const [selectedMonth, setSelectedMonth] = useState("");
-  const [action, setAction] = useState<CompletenessAction | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [noExpenses, setNoExpenses] = useState(false);
   const active = useRef(true);
-  const savingRequest = useRef(false);
 
   useEffect(() => () => {
     active.current = false;
@@ -645,198 +672,149 @@ function FinancialPositionCard({
     }
   }, [businessProfileId, positionState.data, positionState.lastUpdatedAt, returnedPosition]);
 
-  useEffect(() => {
-    if (!position || !maxMonth) return;
-    setSelectedMonth(completeThrough ?? maxMonth);
-  }, [businessProfileId, completeThrough, maxMonth, position]);
-
-  async function saveCompleteness() {
-    if (!action || !position || savingRequest.current) return;
-    savingRequest.current = true;
-    const nextMonth = action === "confirm" ? selectedMonth : null;
+  async function save(path: "expense-records-completeness", body: object): Promise<boolean> {
+    if (saving) return false;
     setSaving(true);
     setSaveError(null);
     try {
       const updated = await api.put<FinancialPosition>(
-        `/business-profiles/${businessProfileId}/expense-records-completeness`,
-        { completeThroughMonth: nextMonth },
+        `/business-profiles/${businessProfileId}/${path}`,
+        body,
         { cacheScope: { businessProfileId } },
       );
-      if (!active.current) return;
-      setReturnedPosition({
-        businessProfileId,
-        value: updated,
-        queryUpdatedAtBeforeSave: positionState.lastUpdatedAt,
-      });
-      setSavedMessage(
-        nextMonth
-          ? `Expense records confirmed complete through ${formatMonthLabel(nextMonth)}.`
-          : "FinSight is using the starting monthly estimate again.",
-      );
-      setAction(null);
+      if (!active.current) return false;
+      setReturnedPosition({ businessProfileId, value: updated, queryUpdatedAtBeforeSave: positionState.lastUpdatedAt });
       haptics.succeeded();
       void onProfileRefresh().catch(() => undefined);
+      return true;
     } catch (err) {
-      if (!active.current) return;
+      if (!active.current) return false;
       setSaveError(errorMessage(err));
       haptics.failed();
+      // A refusal usually means the month changed underneath the card; show the current facts.
+      setReturnedPosition(null);
+      void positionState.load();
+      return false;
     } finally {
-      savingRequest.current = false;
       if (active.current) setSaving(false);
     }
   }
 
-  const previousMonth = selectedMonth ? shiftMonthKey(selectedMonth, -1) : "";
-  const nextMonth = selectedMonth ? shiftMonthKey(selectedMonth, 1) : "";
-  const nextDisabled = !nextMonth || !maxMonth || nextMonth > maxMonth;
-  const selectionChanged = Boolean(selectedMonth && selectedMonth !== completeThrough);
+  const basis = position?.monthlyExpenseBasis;
+  const noEstimate = basis?.source === "owner_estimate" && position?.ownerEstimate.amount === null;
+  const last = position?.previousMonth;
+  const lastLabel = last ? formatMonthLabel(last.month) : "";
+  const savedMonth = basis?.recordsCompleteThroughMonth ?? null;
+  // Only the month right before this one feeds Monthly expenses, so an older mark no longer counts.
+  const lastMarked = last !== undefined && savedMonth !== null && savedMonth >= last.month;
 
   return (
-    <>
-      <Card style={{ marginTop: space.lg }}>
-        <T variant="title" accessibilityRole="header" style={{ marginBottom: 4 }}>
+    <Card style={{ marginTop: space.lg }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, marginBottom: 4 }}>
+        <T variant="title" accessibilityRole="header">
           Financial position
         </T>
-        <T variant="caption" style={{ marginBottom: space.md }}>
-          Current figures calculated from your starting values and confirmed records.
-        </T>
-
-        {positionState.loading && !position ? <T variant="caption">Loading financial position…</T> : null}
-        {positionState.error && !position ? (
-          <View style={{ gap: space.sm }}>
-            <ErrorNote>{positionState.error}</ErrorNote>
-            <Button title="Retry" variant="secondary" onPress={() => void positionState.load()} />
-          </View>
-        ) : null}
-
         {position ? (
-          <>
-            {positionState.error ? <ErrorNote>Showing the last result. Refresh failed: {positionState.error}</ErrorNote> : null}
-            <T variant="label" style={{ color: t.ink[700] }}>Recorded available funds</T>
-            <Money value={position.availableFunds.calculatedAmount} size={24} weight="semibold" style={{ marginTop: 2 }} />
-            <T variant="caption" style={{ marginTop: 4, lineHeight: 18 }}>
-              {availableFundsProvenance(position.availableFunds)}
-            </T>
-
-            <View style={{ height: 1, backgroundColor: t.border, marginVertical: space.lg }} />
-
-            <T variant="label" style={{ color: t.ink[700] }}>Monthly costs</T>
-            <Money value={position.monthlyExpenseBasis.amount} size={20} weight="semibold" style={{ marginTop: 2 }} />
-            <T variant="caption" style={{ marginTop: 4, lineHeight: 18 }}>
-              {monthlyExpenseBasisProvenance(position.monthlyExpenseBasis)}
-            </T>
-
-            <View style={{ height: 1, backgroundColor: t.border, marginVertical: space.lg }} />
-
-            <T variant="heading" accessibilityRole="header" style={{ marginBottom: 4 }}>
-              Expense record coverage
-            </T>
-            <T variant="caption" style={{ marginBottom: space.md, lineHeight: 18 }}>
-              Confirm a month only when every business expense through its end is recorded and reviewed. FinSight will
-              use the latest complete month instead of your starting estimate.
-            </T>
-
-            <T variant="label" style={{ marginBottom: 4, color: t.ink[700] }}>Complete through</T>
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                backgroundColor: t.surfaceMuted,
-                borderRadius: radius.md,
-                paddingHorizontal: space.sm,
-              }}
-            >
-              <Pressable
-                onPress={() => {
-                  haptics.tapped();
-                  setSelectedMonth(previousMonth);
-                  setSavedMessage(null);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Choose previous month, ${formatMonthLabel(previousMonth)}`}
-                style={{ minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", justifyContent: "center" }}
-              >
-                <Ionicons name="chevron-back" size={20} color={t.textPrimary} />
-              </Pressable>
-              <T style={{ flex: 1, textAlign: "center", fontFamily: font.sansSemibold, fontSize: typeScale.body }}>
-                {formatMonthLabel(selectedMonth)}
-              </T>
-              <Pressable
-                disabled={nextDisabled}
-                onPress={() => {
-                  haptics.tapped();
-                  setSelectedMonth(nextMonth);
-                  setSavedMessage(null);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={nextMonth ? `Choose next month, ${formatMonthLabel(nextMonth)}` : "Choose next month"}
-                accessibilityState={{ disabled: nextDisabled }}
-                style={{
-                  minWidth: TAP_FLOOR,
-                  minHeight: TAP_FLOOR,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  opacity: nextDisabled ? 0.35 : 1,
-                }}
-              >
-                <Ionicons name="chevron-forward" size={20} color={t.textPrimary} />
-              </Pressable>
-            </View>
-
-            {savedMessage ? (
-              <Callout tone="info">
-                {savedMessage}
-              </Callout>
-            ) : null}
-
-            <Button
-              title="Confirm record coverage"
-              variant="primary"
-              onPress={() => {
-                setSaveError(null);
-                setAction("confirm");
-              }}
-              disabled={!selectionChanged || saving}
-              style={{ marginTop: space.md }}
-            />
-            {completeThrough ? (
-              <Button
-                title="Use starting estimate again"
-                variant="ghost"
-                onPress={() => {
-                  setSaveError(null);
-                  setAction("clear");
-                }}
-                disabled={saving}
-                style={{ marginTop: space.sm }}
-              />
-            ) : null}
-          </>
+          <InfoTip title="How these figures are worked out" label="How the financial position is worked out">
+            <FinancialPositionGuide position={position} />
+          </InfoTip>
         ) : null}
-      </Card>
+      </View>
+      <T variant="caption" style={{ marginBottom: space.md }}>
+        Current figures calculated from your starting values and confirmed records.
+      </T>
 
-      <ConfirmSheet
-        visible={action !== null}
-        title={action === "clear" ? "Use the starting estimate again?" : `Complete through ${formatMonthLabel(selectedMonth)}?`}
-        body={
-          action === "clear"
-            ? "FinSight will stop using the record-based monthly figure until you confirm a complete past month again. No records will be deleted."
-            : `Confirm only if every business expense through ${formatMonthLabel(selectedMonth)} is in FinSight and reviewed.`
-        }
-        confirmLabel={action === "clear" ? "Use starting estimate" : "Confirm coverage"}
-        cancelLabel="Cancel"
-        busy={saving}
-        error={saveError}
-        onConfirm={() => void saveCompleteness()}
-        onCancel={() => {
-          if (!saving) {
-            setAction(null);
-            setSaveError(null);
-          }
-        }}
-      />
-    </>
+      {positionState.loading && !position ? <T variant="caption">Loading financial position…</T> : null}
+      {positionState.error && !position ? (
+        <View style={{ gap: space.sm }}>
+          <ErrorNote>{positionState.error}</ErrorNote>
+          <Button title="Retry" variant="secondary" onPress={() => void positionState.load()} />
+        </View>
+      ) : null}
+
+      {position && basis ? (
+        <>
+          {positionState.error ? <ErrorNote>Showing the last result. Refresh failed: {positionState.error}</ErrorNote> : null}
+          <T variant="label" style={{ color: t.ink[700] }}>Recorded available funds</T>
+          <Money value={position.availableFunds.calculatedAmount} size={24} weight="semibold" style={{ marginTop: 2 }} />
+          <T variant="caption" style={{ marginTop: 4, lineHeight: 18 }}>
+            {availableFundsProvenance(position.availableFunds)}
+          </T>
+
+          <View style={{ height: 1, backgroundColor: t.border, marginVertical: space.lg }} />
+
+          <T variant="label" style={{ color: t.ink[700] }}>Monthly expenses</T>
+          {noEstimate ? (
+            <T style={{ marginTop: 2, fontSize: typeScale.bodyLg, fontFamily: font.sansSemibold, color: t.textPrimary }}>Not set yet</T>
+          ) : (
+            <Money value={basis.amount} size={20} weight="semibold" style={{ marginTop: 2 }} />
+          )}
+          <T variant="caption" style={{ marginTop: 4, lineHeight: 18 }}>
+            {noEstimate
+              ? "Add a starting estimate, or record a full month of expenses and mark it complete."
+              : basis.source === "owner_estimate"
+                ? "Your starting estimate, until you mark a past month of expenses complete."
+                : monthlyExpenseBasisProvenance(basis)}
+          </T>
+          {position.previousMonth.missingBills.map((bill) => (
+            <T key={bill.label} variant="caption" style={{ marginTop: 4, lineHeight: 18 }}>
+              {`No ${bill.label} recorded in ${formatMonthLabel(position.previousMonth.month)}. You recorded it in each of the last ${bill.monthsRecorded} months.`}
+            </T>
+          ))}
+
+          {last ? (
+            lastMarked ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md }}>
+                <Button
+                  title="Remove mark"
+                  variant="secondary"
+                  loading={saving}
+                  disabled={saving}
+                  onPress={() => void save("expense-records-completeness", { completeThroughMonth: null, replacing: savedMonth })}
+                  style={{ flex: 1 }}
+                />
+                <InfoTip title={`${lastLabel} is marked complete`} label={`About the ${lastLabel} mark`}>
+                  <MarkMonthGuide position={position} marked />
+                </InfoTip>
+              </View>
+            ) : (
+              <>
+                {last.awaitingReviewCount > 0 ? (
+                  <T variant="caption" style={{ marginTop: space.sm, color: t.statusText.warning, fontFamily: font.sansSemibold }}>
+                    {`${last.awaitingReviewCount} ${lastLabel} ${last.awaitingReviewCount === 1 ? "expense needs" : "expenses need"} review first, in Records.`}
+                  </T>
+                ) : last.recordCount === 0 ? (
+                  <Checkbox
+                    label={`I had no expenses in ${lastLabel}`}
+                    hint="Only tick this if the month really had none. Monthly expenses would be ₱0."
+                    checked={noExpenses}
+                    onChange={setNoExpenses}
+                    style={{ marginTop: space.sm }}
+                  />
+                ) : null}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md }}>
+                  <Button
+                    title={`Mark ${lastLabel} complete`}
+                    loading={saving}
+                    disabled={saving || last.awaitingReviewCount > 0 || (last.recordCount === 0 && !noExpenses)}
+                    onPress={() => void save("expense-records-completeness", {
+                      completeThroughMonth: last.month,
+                      ...(last.recordCount === 0 ? { noExpensesConfirmed: true } : {}),
+                    })}
+                    style={{ flex: 1 }}
+                  />
+                  <InfoTip title={`Is ${lastLabel} complete?`} label={`About marking ${lastLabel} complete`}>
+                    <MarkMonthGuide position={position} marked={false} />
+                  </InfoTip>
+                </View>
+              </>
+            )
+          ) : null}
+
+          {saveError ? <ErrorNote>{saveError}</ErrorNote> : null}
+        </>
+      ) : null}
+    </Card>
   );
 }
 

@@ -7,6 +7,7 @@ import { BusinessBasicsFields, BusinessNumbersFields, DetailRow } from "./Busine
 import { Card } from "./ui";
 import {
   EMPTY_DRAFT,
+  applyExpensesUnsure,
   applyFieldUpdate,
   draftFromProfile,
   hasErrors,
@@ -69,10 +70,9 @@ function Section({
   return (
     <section className="border-t border-paper-200 pt-5 first:border-t-0 first:pt-0">
       {Icon ? (
-        <div className="mb-5 flex items-center gap-3">
-          <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center text-ink-500">
-            <Icon className="h-5 w-5" />
-          </span>
+        // Icon flush with the fields' left edge, not floating in a box beside it.
+        <div className="mb-5 flex items-start gap-2.5">
+          <Icon aria-hidden className="mt-1 h-5 w-5 shrink-0 text-ink-500" />
           <div className="min-w-0">
             <h2 className="font-display text-lg font-semibold text-ink-900">{title}</h2>
             {description ? <p className="text-sm text-ink-600">{description}</p> : null}
@@ -160,6 +160,15 @@ export function BusinessProfileForm({
     // that disappears the moment you start fixing it is encouraging, whereas
     // one that rewrites itself mid-word is noise.
     setFieldErrors((e) => (key in e ? { ...e, [key]: undefined } : e));
+  }
+
+  function setExpensesUnsure(unsure: boolean) {
+    const next = applyExpensesUnsure(draft, unsure);
+    const nextDirty = !sameDraft(next, baseline);
+    setDraft(next);
+    setDirty(nextDirty);
+    onDirtyChange?.(nextDirty);
+    setFieldErrors((e) => ({ ...e, expectedMonthlyExpenses: undefined }));
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -295,6 +304,7 @@ export function BusinessProfileForm({
                     draft={draft}
                     errors={fieldErrors}
                     update={update}
+                    setExpensesUnsure={setExpensesUnsure}
                     existingProfile={Boolean(initialValues)}
                     scheduleProfileId={profileId}
                     settings
@@ -357,6 +367,7 @@ export function BusinessProfileForm({
           draft={draft}
           errors={fieldErrors}
           update={update}
+          setExpensesUnsure={setExpensesUnsure}
           compact={compact}
           brief={!compact}
           existingProfile={Boolean(initialValues)}
@@ -374,20 +385,20 @@ export function BusinessProfileForm({
         this screen was the browser's back button, which on a form with unsaved
         edits is the one control nobody wants to guess about.
       */}
-      <div className="flex flex-wrap items-center gap-3 border-t border-paper-200 pt-5">
-        <Button type="submit" variant="primary" disabled={submitting}>
-          {submitting ? "Saving…" : submitLabel}
-        </Button>
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-paper-200 pt-5">
         {onCancel ? (
           <Button
             type="button"
-            variant="ghost"
+            variant="secondary"
             onClick={handleCancel}
             disabled={submitting}
           >
             Cancel
           </Button>
         ) : null}
+        <Button type="submit" variant="primary" disabled={submitting}>
+          {submitting ? "Saving…" : submitLabel}
+        </Button>
       </div>
     </form>
   );
@@ -401,7 +412,8 @@ function sameDraft(a: BusinessProfileDraft, b: BusinessProfileDraft) {
     a.expectedMonthlyExpenses === b.expectedMonthlyExpenses &&
     a.operatingDays === b.operatingDays &&
     a.largeExpenseThresholdPesos === b.largeExpenseThresholdPesos &&
-    a.thresholdTouched === b.thresholdTouched
+    a.thresholdTouched === b.thresholdTouched &&
+    a.expensesUnsure === b.expensesUnsure
   );
 }
 

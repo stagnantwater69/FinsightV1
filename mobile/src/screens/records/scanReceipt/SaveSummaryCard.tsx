@@ -1,17 +1,15 @@
 import { View } from "react-native";
 import { Card, Money, T } from "../../../components/ui";
 import { useTheme } from "../../../context/ThemeContext";
-import { BAND_COPY, type ConfidenceBand } from "../../../lib/confidenceBands";
 import * as haptics from "../../../lib/haptics";
 import type { ReconciliationPlan } from "../../../lib/receiptConfirm";
 import type { ExpenseCategory } from "../../../lib/types";
-import { radius, space, typeScale } from "../../../theme/tokens";
+import { font, radius, space, typeScale } from "../../../theme/tokens";
 import { CategoryChips } from "./CategoryChips";
 import { GapOption } from "./GapOption";
 
 /** The records an itemised receipt will become, and how any gap to the total is settled. */
 export function SaveSummaryCard({
-  band,
   gap,
   itemGroups,
   itemsTotal,
@@ -25,7 +23,6 @@ export function SaveSummaryCard({
   onGapCategory,
   stackedFigures,
 }: {
-  band: ConfidenceBand;
   /** Total minus items, in centavos. */
   gap: number;
   itemGroups: [number | null, { total: number; count: number }][];
@@ -40,7 +37,7 @@ export function SaveSummaryCard({
   onGapCategory: (id: number | null) => void;
   stackedFigures: boolean;
 }) {
-  const { brand, ink, statusText, statusSurface } = useTheme();
+  const { brand, border, ink, statusText, statusSurface } = useTheme();
   return (
     <Card emphasis>
       <View>
@@ -57,11 +54,6 @@ export function SaveSummaryCard({
             <T variant="heading" accessibilityRole="header" style={{ color: brand[900] }}>
               What gets saved
             </T>
-            {/* The band, not the percentage — the number is at the
-                top of the screen in words already, and repeating
-                it here as "87%" would put the two cues back into
-                competition. */}
-            <T variant="caption">{BAND_COPY[band].label}</T>
           </View>
           {/*
             Whether the receipt balances, stated as a badge rather
@@ -112,6 +104,24 @@ export function SaveSummaryCard({
             <Money value={g.total} size={13} decimals />
           </View>
         ))}
+        {/* The three figures behind the badge, side by side, so the gap is read rather than worked out. */}
+        {gap !== 0 ? (
+          <View style={{ marginTop: space.md, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: border, gap: space.xs }}>
+            {([
+              ["Receipt total", itemsTotal + gap / 100],
+              ["Items total", itemsTotal],
+            ] as const).map(([label, value]) => (
+              <View key={label} style={{ flexDirection: stackedFigures ? "column" : "row", justifyContent: "space-between", gap: stackedFigures ? 0 : space.sm }}>
+                <T style={{ fontSize: typeScale.label, color: ink[700] }}>{label}</T>
+                <Money value={value} size={13} decimals />
+              </View>
+            ))}
+            <View style={{ flexDirection: stackedFigures ? "column" : "row", justifyContent: "space-between", gap: stackedFigures ? 0 : space.sm }}>
+              <T style={{ fontSize: typeScale.label, color: statusText.warning, fontFamily: font.sansSemibold }}>{gap > 0 ? "Missing from items" : "Extra in items"}</T>
+              <Money value={Math.abs(gap) / 100} size={13} decimals color={statusText.warning} />
+            </View>
+          </View>
+        ) : null}
         <T
           variant="caption"
           style={{ marginTop: space.sm, color: everyItemHasCategory && planResolved ? statusText.good : statusText.warning }}
@@ -149,7 +159,7 @@ export function SaveSummaryCard({
               ? `What is the missing PHP ${(gap / 100).toFixed(2)}?`
               : `What is the extra PHP ${(-gap / 100).toFixed(2)}?`}
           </T>
-          <T variant="caption" style={{ marginBottom: space.sm }}>
+          <T variant="caption" style={{ marginBottom: space.xs }}>
             {gap > 0
               ? "Receipts often add tax or a service charge on top of the item prices, and sometimes a line just doesn't scan."
               : "A discount or a voided line usually explains this."}

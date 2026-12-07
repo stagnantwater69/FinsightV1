@@ -698,6 +698,8 @@ describe('Reset password — the emailed code', () => {
     await fireEvent.changeText(queries.getByLabelText('Recovery code'), '75324744');
     await fireEvent.press(queries.getByRole('button', { name: 'Continue' }));
     await queries.findByLabelText('New password');
+    // Signing out here would revoke the session the password step still needs.
+    expect(recoverySignOut).not.toHaveBeenCalled();
 
     // The code is a live credential: our own backend never sees it.
     for (const call of [...apiPost.mock.calls, ...apiPostWithToken.mock.calls]) {

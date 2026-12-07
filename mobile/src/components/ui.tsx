@@ -21,13 +21,13 @@ import {
   ViewStyle,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { shadowStyle } from "../theme/shadow";
 import { cardSurface, listCard } from "../theme/card";
 import { TAP_FLOOR } from "./touchTarget";
-import type { Palette, ThemeMode } from "../theme/palette";
+import type { Palette, ThemeName } from "../theme/palette";
 import { useTheme } from "../context/ThemeContext";
 import { formatMoney, type AlertKind } from "../lib/money";
 import * as haptics from "../lib/haptics";
@@ -324,6 +324,10 @@ type FieldProps = {
    * — the same argument the web app's own Field makes at the top of its file.
    */
   error?: string | null;
+  /** One line under the label saying what to enter — web Field's `hint`. */
+  hint?: string;
+  /** An InfoTip beside the label; kept out of the label text so the input's name stays the label. */
+  labelInfo?: ReactNode;
 } & React.ComponentProps<typeof TextInput>;
 
 /**
@@ -343,7 +347,7 @@ type FieldProps = {
  * needs to, compose it as an array here rather than at the call site.
  */
 export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
-  { label, required, value, onChangeText, onFocus, onBlur, secureTextEntry, error, icon, ...rest },
+  { label, required, value, onChangeText, onFocus, onBlur, secureTextEntry, error, icon, hint, labelInfo, ...rest },
   ref,
 ) {
   const t = useTheme();
@@ -385,10 +389,18 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
 
   return (
     <View style={{ marginBottom: space.md }}>
-      <T variant="label" style={{ marginBottom: 4, color: t.textSecondary }}>
-        {label}
-        {required ? <T accessibilityElementsHidden importantForAccessibility="no" style={{ color: t.statusText.critical }}> *</T> : null}
-      </T>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, marginBottom: 4 }}>
+        <T variant="label" style={{ flexShrink: 1, color: t.textSecondary }}>
+          {label}
+          {required ? <T accessibilityElementsHidden importantForAccessibility="no" style={{ color: t.statusText.critical }}> *</T> : null}
+        </T>
+        {labelInfo}
+      </View>
+      {hint ? (
+        <T variant="caption" accessibilityElementsHidden importantForAccessibility="no" style={{ marginTop: -2, marginBottom: 6, color: t.textMuted }}>
+          {hint}
+        </T>
+      ) : null}
       <View style={{ justifyContent: "center" }}>
         {icon ? (
           <Ionicons
@@ -419,6 +431,7 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
           // gets cut off by it. The owner was landed on a box that said
           // "Email, edit box" and nothing about why they were sent there.
           accessibilityLabel={error ? `${label}, ${error}` : label}
+          accessibilityHint={hint}
           onFocus={(e) => {
             setFocused(true);
             onFocus?.(e);
@@ -760,8 +773,8 @@ export function SelectChip({
       style={({ pressed }) => [
         styles.chip,
         {
-          borderColor: selected ? t.textPrimary : t.borderStrong,
-          backgroundColor: selected ? t.textPrimary : pressed ? t.surfaceMuted : t.surface,
+          borderColor: selected ? t.selectFill : t.borderStrong,
+          backgroundColor: selected ? t.selectFill : pressed ? t.surfaceMuted : t.surface,
           opacity: disabled ? 0.6 : 1,
         },
       ]}
@@ -770,7 +783,7 @@ export function SelectChip({
         style={{
           fontSize: typeScale.caption,
           fontFamily: selected ? font.sansSemibold : font.sansMedium,
-          color: selected ? t.surface : t.textSecondary,
+          color: selected ? t.onSelectFill : t.textSecondary,
         }}
       >
         {label}
@@ -1310,12 +1323,12 @@ export function FilterPills<Value extends string>({
               paddingHorizontal: space.lg,
               borderRadius: radius.full,
               borderWidth: 1,
-              borderColor: checked ? t.textPrimary : t.border,
-              backgroundColor: checked ? t.textPrimary : t.surface,
+              borderColor: checked ? t.selectFill : t.border,
+              backgroundColor: checked ? t.selectFill : t.surface,
               opacity: pressed ? 0.85 : 1,
             })}
           >
-            <T style={{ fontSize: typeScale.bodySm, fontFamily: checked ? font.sansSemibold : font.sansMedium, color: checked ? t.surface : t.textPrimary }}>{option.label}</T>
+            <T style={{ fontSize: typeScale.bodySm, fontFamily: checked ? font.sansSemibold : font.sansMedium, color: checked ? t.onSelectFill : t.textPrimary }}>{option.label}</T>
           </Pressable>
         );
       })}
@@ -1811,39 +1824,7 @@ export function Screen({
         style,
       ]}
     >
-      <ScreenGlow mode={t.mode} />
       {children}
-    </View>
-  );
-}
-
-/** Soft lime and teal light behind every screen; stronger on Light, where the page is pale. */
-const GLOW: Record<ThemeMode, { lime: number; teal: number; tealLow: number }> = {
-  // A hint of colour, not a wash: it should only register at the top edge.
-  light: { lime: 0.3, teal: 0.12, tealLow: 0.06 },
-  dark: { lime: 0.08, teal: 0.06, tealLow: 0.04 },
-};
-
-export function ScreenGlow({ mode }: { mode: ThemeMode }) {
-  const g = GLOW[mode];
-  const spot = (id: string, cx: number, cy: number, rx: number, ry: number, color: string, opacity: number) => (
-    <RadialGradient id={id} cx={cx} cy={cy} rx={rx} ry={ry} gradientUnits="userSpaceOnUse">
-      <Stop offset="0" stopColor={color} stopOpacity={opacity} />
-      <Stop offset="1" stopColor={color} stopOpacity={0} />
-    </RadialGradient>
-  );
-  return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <Defs>
-          {spot("glowLime", 100, 0, 85, 38, "#c6f36b", g.lime)}
-          {spot("glowTeal", 0, 22, 70, 32, "#28afa0", g.teal)}
-          {spot("glowTealLow", 100, 100, 65, 30, "#28afa0", g.tealLow)}
-        </Defs>
-        <Rect x={0} y={0} width={100} height={100} fill="url(#glowLime)" />
-        <Rect x={0} y={0} width={100} height={100} fill="url(#glowTeal)" />
-        <Rect x={0} y={0} width={100} height={100} fill="url(#glowTealLow)" />
-      </Svg>
     </View>
   );
 }
@@ -2054,14 +2035,14 @@ const createStyles = (t: Palette) => ({
  * cache is the honest shape: the first `T` rendered in a theme pays for the
  * sheet and everything after it reuses the same registered styles.
  */
-const styleCache = new Map<ThemeMode, ReturnType<typeof createStyles>>();
+const styleCache = new Map<ThemeName, ReturnType<typeof createStyles>>();
 
 function useStyles() {
   const t = useTheme();
-  let sheet = styleCache.get(t.mode);
+  let sheet = styleCache.get(t.name);
   if (!sheet) {
     sheet = createStyles(t);
-    styleCache.set(t.mode, sheet);
+    styleCache.set(t.name, sheet);
   }
   return sheet;
 }

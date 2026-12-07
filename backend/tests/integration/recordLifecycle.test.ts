@@ -3,6 +3,7 @@ import { prisma } from "../../src/config/prisma";
 import { lockExpenseDuplicateWriteGate, lockSalesDuplicateWriteGate } from "../../src/lib/recordLock";
 import * as expenses from "../../src/services/expenseRecord.service";
 import * as sales from "../../src/services/salesRecord.service";
+import { updateBusinessProfile } from "../../src/services/businessProfile.service";
 import { NOTIFICATION_TYPES } from "../../src/services/notification.service";
 import { disconnectDb, makeOwnerWithProfile, resetDb, utcDayString } from "../setup/testDb";
 
@@ -133,7 +134,7 @@ describe("create", () => {
 });
 
 describe("large-expense flagging (base: expected monthly expenses)", () => {
-  it("flags at exactly the threshold and marks it for review", async () => {
+  it("flags at exactly the threshold as advice, without holding it", async () => {
     const r = await expenses.createExpenseRecord(ctx.user.id, {
       businessProfileId: ctx.profile.id,
       categoryId: ctx.categories.Inventory!,
@@ -142,7 +143,7 @@ describe("large-expense flagging (base: expected monthly expenses)", () => {
       amount: 15000, // 25% of 60,000
     });
     expect(r.largeExpenseFlag).toBe(true);
-    expect(r.reviewStatus).toBe("Needs Review");
+    expect(r.reviewStatus).toBe("Reviewed");
   });
 
   it("does not flag one peso below the threshold", async () => {
@@ -463,7 +464,7 @@ describe("resolve", () => {
       .toMatchObject({ duplicateStatus: "Flagged", duplicateOfRecordId: original.id });
   });
 
-  it("clears a review flag when the owner marks it reviewed", async () => {
+  it("clears a review hold when the owner marks it reviewed", async () => {
     const big = await expenses.createExpenseRecord(ctx.user.id, {
       businessProfileId: ctx.profile.id,
       categoryId: ctx.categories.Inventory!,
@@ -471,7 +472,7 @@ describe("resolve", () => {
       description: "Bulk delivery",
       amount: 20000,
     });
-    expect(big.reviewStatus).toBe("Needs Review");
+    await expenses.updateExpenseRecord(ctx.user.id, big.id, { reviewStatus: "Needs Review" });
     const reviewed = await expenses.updateExpenseRecord(ctx.user.id, big.id, { reviewStatus: "Reviewed" });
     expect(reviewed.reviewStatus).toBe("Reviewed");
     // The large-expense flag itself is a fact about the amount, so it stays.
@@ -854,5 +855,86 @@ describe("sales reference records", () => {
     const rejected = outcomes.find((outcome) => outcome.status === "rejected");
     expect(rejected).toMatchObject({ status: "rejected", reason: { status: 404 } });
     expect(await prisma.salesReferenceRecord.count({ where: { id: record.id } })).toBe(0);
+  });
+});
+
+describe("large-expense advice (threshold 15,000)", () => {
+  const big = (amount = 20000, description = "Bulk delivery") =>
+    expenses.createExpenseRecord(ctx.user.id, {
+      businessProfileId: ctx.profile.id,
+      categoryId: ctx.categories.Inventory!,
+      date: TODAY(),
+      description,
+      amount,
+    });
+
+  it("never confirms a held record when it is edited", async () => {
+    const r = await big();
+    await expenses.updateExpenseRecord(ctx.user.id, r.id, { reviewStatus: "Needs Review" });
+    const edited = await expenses.updateExpenseRecord(ctx.user.id, r.id, { amount: 1000, description: "Corrected" });
+    expect(edited.reviewStatus).toBe("Needs Review");
+    expect(edited.largeExpenseFlag).toBe(false);
+  });
+
+  it("keeps a dismissal through unrelated edits and rechecks a new amount", async () => {
+    const r = await big();
+    const dismissed = await expenses.updateExpenseRecord(ctx.user.id, r.id, { largeExpenseFlag: false });
+    expect(dismissed).toMatchObject({ largeExpenseFlag: false, reviewStatus: "Reviewed" });
+
+    const renamed = await expenses.updateExpenseRecord(ctx.user.id, r.id, { vendor: "New supplier", description: "Renamed" });
+    expect(renamed.largeExpenseFlag).toBe(false);
+
+    const sameAmount = await expenses.updateExpenseRecord(ctx.user.id, r.id, { amount: 20000 });
+    expect(sameAmount.largeExpenseFlag).toBe(false);
+
+    const raised = await expenses.updateExpenseRecord(ctx.user.id, r.id, { amount: 25000 });
+    expect(raised.largeExpenseFlag).toBe(true);
+  });
+
+  it("flags nothing when no monthly estimate is set", async () => {
+    await prisma.businessProfile.update({ where: { id: ctx.profile.id }, data: { expectedMonthlyExpenses: 0 } });
+    const r = await big(1);
+    expect(r.largeExpenseFlag).toBe(false);
+  });
+
+  it("puts advice in the review list, and the queue count agrees with the list", async () => {
+    await big();
+    expect(await expenses.listFlaggedExpenseRecords(ctx.user.id, ctx.profile.id)).toHaveLength(1);
+    expect(await expenses.countFlaggedExpenseRecords(ctx.user.id, ctx.profile.id)).toBe(1);
+  });
+
+  it("clears stale flags when the estimate rises and adds none when it falls", async () => {
+    const a = await big(20000, "Twenty thousand");
+    const b = await big(40000, "Forty thousand");
+    const small = await big(10000, "Ten thousand");
+
+    // 25% of 100,000 = 25,000: the 20,000 record no longer qualifies.
+    await updateBusinessProfile(ctx.user.id, ctx.profile.id, { expectedMonthlyExpenses: 100000 });
+    const flag = async (id: number) =>
+      (await prisma.expenseRecord.findUniqueOrThrow({ where: { id } })).largeExpenseFlag;
+    expect(await flag(a.id)).toBe(false);
+    expect(await flag(b.id)).toBe(true);
+
+    // 25% of 20,000 = 5,000: nothing is flagged after the fact.
+    await updateBusinessProfile(ctx.user.id, ctx.profile.id, { expectedMonthlyExpenses: 20000 });
+    expect(await flag(a.id)).toBe(false);
+    expect(await flag(small.id)).toBe(false);
+
+    // No estimate clears every size flag.
+    await updateBusinessProfile(ctx.user.id, ctx.profile.id, { expectedMonthlyExpenses: 0 });
+    expect(await flag(b.id)).toBe(false);
+  });
+
+  it("leaves another owner's flags alone when one owner changes the estimate", async () => {
+    const other = await makeOwnerWithProfile({ expectedMonthlyExpenses: 60000, largeExpenseThresholdPercent: 25 });
+    const theirs = await expenses.createExpenseRecord(other.user.id, {
+      businessProfileId: other.profile.id,
+      categoryId: other.categories.Inventory!,
+      date: TODAY(),
+      description: "Their delivery",
+      amount: 20000,
+    });
+    await updateBusinessProfile(ctx.user.id, ctx.profile.id, { expectedMonthlyExpenses: 0 });
+    expect((await prisma.expenseRecord.findUniqueOrThrow({ where: { id: theirs.id } })).largeExpenseFlag).toBe(true);
   });
 });

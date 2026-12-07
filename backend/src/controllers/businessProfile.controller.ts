@@ -25,7 +25,8 @@ export const createSchema = z.object({
   name: z.string().trim().min(1).max(150),
   type: z.string().trim().min(1).max(100),
   availableFunds: nonnegativeMoneyAmountSchema,
-  expectedMonthlyExpenses: nonnegativeMoneyAmountSchema,
+  // Null is "I'm not sure yet": an explicit unknown, never stored as 0.
+  expectedMonthlyExpenses: nonnegativeMoneyAmountSchema.nullable(),
   operatingDays: z.number().int().min(1).max(31),
   largeExpenseThresholdPercent: z.number().finite().positive().max(999.99)
     .refine((value) => /^\d+(?:\.\d{1,2})?$/.test(value.toString()), {
@@ -89,12 +90,46 @@ export const expenseRecordsCompletenessSchema = z.object({
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "completeThroughMonth must be in YYYY-MM format")
     .nullable(),
+  noExpensesConfirmed: z.boolean().optional(),
+  replacing: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "replacing must be in YYYY-MM format").optional(),
+  restoreConfirmedAt: z.string().datetime().optional(),
 }).strict();
 
 export async function putExpenseRecordsCompleteness(req: Request, res: Response) {
   const id = parseId(req.params.id!);
-  const { completeThroughMonth } = expenseRecordsCompletenessSchema.parse(req.body);
-  await businessProfileService.updateExpenseRecordsCompleteness(req.user!.id, id, completeThroughMonth);
+  const { completeThroughMonth, ...options } = expenseRecordsCompletenessSchema.parse(req.body);
+  await businessProfileService.updateExpenseRecordsCompleteness(req.user!.id, id, completeThroughMonth, options);
+  const position = await financialPositionService.getFinancialPosition(req.user!.id, id);
+  res.status(200).json(position);
+}
+
+const monthKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Month must be in YYYY-MM format");
+
+export const monthlyEstimateSchema = z.union([
+  z.object({
+    month: monthKeySchema,
+    includesAllExpenses: z.literal(true),
+    expectedAmount: nonnegativeMoneyAmountSchema,
+    noExpensesConfirmed: z.boolean().optional(),
+  }).strict(),
+  z.object({
+    restore: z.object({
+      replacingSourceMonth: monthKeySchema,
+      amount: nonnegativeMoneyAmountSchema.nullable(),
+      sourceMonth: monthKeySchema.nullable(),
+    }).strict(),
+  }).strict(),
+]);
+
+/** Adopt a finished month's confirmed expenses as the estimate, or undo that. Answers the new position. */
+export async function putMonthlyEstimate(req: Request, res: Response) {
+  const id = parseId(req.params.id!);
+  const body = monthlyEstimateSchema.parse(req.body);
+  if ("restore" in body) {
+    await businessProfileService.restoreEstimate(req.user!.id, id, body.restore);
+  } else {
+    await businessProfileService.adoptEstimateFromMonth(req.user!.id, id, body);
+  }
   const position = await financialPositionService.getFinancialPosition(req.user!.id, id);
   res.status(200).json(position);
 }

@@ -5,7 +5,7 @@ import { TAP_FLOOR } from "../../../components/touchTarget";
 import { useTheme } from "../../../context/ThemeContext";
 import { BAND_COPY, confidenceBand, needsAttention } from "../../../lib/confidenceBands";
 import { alternativesToOffer, categoryReviewNote } from "../../../lib/categorySuggestion";
-import { radius, space, typeScale } from "../../../theme/tokens";
+import { font, radius, space, typeScale } from "../../../theme/tokens";
 import { CategoryChips } from "./CategoryChips";
 import type { ExpenseCategory } from "../../../lib/types";
 import type { ScannedItem } from "./types";
@@ -83,12 +83,10 @@ export function ScannedItemRow({
         paddingBottom: space.md,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
-        <T style={{ flex: 1, fontSize: typeScale.bodySm, color: ink[900], lineHeight: 20 }}>
+      {/* Name and amount get the full width; the row's controls sit on the line below, beside the quantity. */}
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.md }}>
+        <T style={{ flex: 1, minWidth: 0, fontSize: typeScale.bodySm, color: ink[900], fontFamily: font.sansSemibold, lineHeight: 20 }}>
           {item.name}
-          {item.quantity != null ? (
-            <T variant="caption"> × {item.quantity}</T>
-          ) : null}
         </T>
         {/*
           `decimals` is not cosmetic here. Without it
@@ -101,6 +99,9 @@ export function ScannedItemRow({
           review passes it on every amount for this reason.
         */}
         <Money value={item.amount} size={14} weight="semibold" decimals />
+      </View>
+      <View style={{ flexDirection: "row", alignItems: "center", marginTop: -space.xs, marginRight: -space.md }}>
+        <T variant="caption" style={{ flex: 1 }}>{item.quantity != null ? `Qty ${item.quantity}` : ""}</T>
         <Pressable
           onPress={onStartEdit}
           disabled={locked}
@@ -129,7 +130,6 @@ export function ScannedItemRow({
             borderRadius: radius.full,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: paper[100],
             opacity: locked ? 0.4 : 1,
           }}
         >
@@ -139,7 +139,7 @@ export function ScannedItemRow({
             beside a bold amount read as punctuation rather
             than as a control.
           */}
-          <Ionicons name="close" size={14} color={ink[500]} />
+          <Ionicons name="close" size={18} color={ink[600]} />
         </Pressable>
       </View>
 
@@ -300,12 +300,12 @@ export function ScannedItemRow({
           disabled={creatingCategory !== null}
           accessibilityRole="button"
           accessibilityLabel={`Create the category ${item.suggestedCategoryName} and file ${item.name} under it`}
-          style={{ marginTop: space.sm, opacity: creatingCategory !== null ? 0.5 : 1 }}
+          style={{ minHeight: TAP_FLOOR, justifyContent: "center", opacity: creatingCategory !== null ? 0.5 : 1 }}
         >
-          <T variant="caption" style={{ color: brand[700] }}>
+          <T variant="label" style={{ color: brand[700] }}>
             {creatingCategory === item.suggestedCategoryName
               ? "Creating…"
-              : `✦ Nothing fits this. Create "${item.suggestedCategoryName}"?`}
+              : `+ Create category "${item.suggestedCategoryName}"`}
           </T>
         </Pressable>
       ) : null}

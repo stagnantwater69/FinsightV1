@@ -481,7 +481,7 @@ export function RecoveryScenarioPanel({
   return (
     <Panel
       eyebrow="Optional"
-      title="What if my monthly costs changed?"
+      title="What if my monthly expenses changed?"
       action={
         expanded ? (
           <Button
@@ -541,7 +541,7 @@ export function RecoveryScenarioPanel({
             noValidate
           >
             <Field
-              label="Assumed monthly costs"
+              label="Assumed monthly expenses"
               htmlFor="recovery-scenario-value"
               hint="Your saved figure is unaffected."
               className="min-w-[14rem] flex-1"
@@ -589,7 +589,7 @@ export function RecoveryScenarioPanel({
                 <p className="text-sm leading-relaxed text-ink-700">
                   <b className="font-semibold text-tone-accent">Hypothetical. Not saved.</b>{" "}
                   This does not change your records, starting estimate, or
-                  active monthly costs. Assumed value used:{" "}
+                  active monthly expenses. Assumed value used:{" "}
                   <span className="figure font-semibold text-ink-900">
                     {formatMoney(scenario.assumedExpectedMonthlyExpenses)}
                   </span>
@@ -604,7 +604,7 @@ export function RecoveryScenarioPanel({
                 </p>
                 <div className="mt-2 grid gap-3 sm:grid-cols-3">
                   <ScenarioCompareCard
-                    label="Monthly costs"
+                    label="Monthly expenses"
                     current={scenario.current.expectedMonthlyExpenses}
                     hypothetical={scenario.hypothetical.expectedMonthlyExpenses}
                   />
@@ -670,7 +670,7 @@ export function RecoveryScenarioPanel({
                 ) : (
                   <form onSubmit={handleSavePlan} className="space-y-3">
                     <p className="text-xs text-ink-600">
-                      Saves the assumed monthly costs above (
+                      Saves the assumed monthly expenses above (
                       {formatMoney(scenario.assumedExpectedMonthlyExpenses)}) as
                       this month's target amount for your own reference.
                       Optionally add a deadline and a buffer percentage. This

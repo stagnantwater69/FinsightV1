@@ -98,13 +98,18 @@ function Queue() {
   );
 }
 
+function ImpactCard() {
+  const ask = useAskFinSight("Spending Impact");
+  return <button type="button" onClick={() => ask("Why is spending PHP 25,000 a high impact?")}>Ask about this scenario</button>;
+}
+
 function renderApp() {
   return render(
     <MemoryRouter initialEntries={["/records/flagged"]}>
       <ToastProvider>
         <AiChatProvider>
           <Routes>
-            <Route path="*" element={<Queue />} />
+            <Route path="*" element={<><Queue /><ImpactCard /></>} />
           </Routes>
           <Where />
           <AskFinSightDrawer />
@@ -138,6 +143,20 @@ describe("ChatMarkdown", () => {
 });
 
 describe("a grounded reply in the drawer", () => {
+  it("asks another page's card question in a new thread, so it gets that page's figures", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await askAboutFlag(user);
+    post.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Ask about this scenario" }));
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(
+      "/ai/conversations",
+      expect.objectContaining({ originModule: "Spending Impact", question: "Why is spending PHP 25,000 a high impact?" }),
+    ));
+  });
+
   it("sends the flag the owner pressed Explain on", async () => {
     const user = userEvent.setup();
     renderApp();

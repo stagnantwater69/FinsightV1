@@ -17,7 +17,6 @@ import { amountInputError, parseAmountInput } from "../../lib/money";
 import { useDiscardGuard } from "../../lib/useDiscardGuard";
 import { CategoryPicker } from "./shared";
 import { businessToday } from "../../lib/businessDate";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../../components/AvailableFundsBaselineChoice";
 import { useManualRecordRecovery } from "../../lib/useManualRecordRecovery";
 import { isDefiniteManualRecordRejection, verifiedManualRecordResult, type ManualRecordIntent } from "../../lib/manualRecordRecovery";
 import { handOffSavedRecord } from "../../lib/savedRecordHandoff";
@@ -33,8 +32,6 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
   const { profile: owner } = useAuth();
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [date, setDate] = useState(() => businessToday(selected?.timezone));
-  const baselineChoice = useAvailableFundsBaselineChoice(date);
-  const clearBaselineDecision = baselineChoice.setDecision;
   const [description, setDescription] = useState("");
   const [vendor, setVendor] = useState("");
   const [amount, setAmount] = useState("");
@@ -68,9 +65,8 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
     setError(null);
     setFieldErrors({});
     setBusy(false);
-    clearBaselineDecision(null);
     return () => { retryPrompt.current = null; };
-  }, [owner?.id, selected?.id, clearBaselineDecision]);
+  }, [owner?.id, selected?.id]);
   useFocusEffect(useCallback(() => () => { if (flight.current) flight.current.unknown = true; operation.cancel(); setBusy(false); }, [operation]));
   // Filled in from the payment calendar once the saved-request check has finished, then cleared so it applies once.
   const prefill = route?.params?.prefill;
@@ -155,7 +151,6 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
         else if (problems.description) descriptionRef.current?.focus();
         return;
       }
-      if (!baselineChoice.check()) return;
     }
     const task = operation.begin();
     if (!task) return;
@@ -173,7 +168,6 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
         description: description.trim(),
         vendor: vendor.trim() || undefined,
         amount: value,
-        ...baselineChoice.requestFields(),
       }, { date, description, vendor, amount, categoryId });
       if (!operation.current(task) || !recovery.current(intent)) return;
       attempt = { intent, unknown: false };
@@ -197,7 +191,7 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
       // the screen only navigates away on success — so the message is allowed
       // to say so. It stops short of promising a background retry, because
       // there is no queue behind it. See lib/connectionState.ts.
-      if (operation.current(task) && (retryApproval || !(await baselineChoice.absorb(err))) && operation.current(task)) {
+      if (operation.current(task)) {
         const serverFields = cleared ? getFieldErrors(err) : {};
         const mapped: FieldErrors = { amount: serverFields.amount, description: serverFields.description, category: serverFields.categoryId };
         if (mapped.amount || mapped.description || mapped.category) {
@@ -300,7 +294,6 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
         />
         {!busy && !recovery.frozen ? <CategorySuggestionAction businessId={selected.id} description={description} vendor={vendor} categories={categories} value={categoryId} onApply={(value) => { if (!frozen.current && currentFormScope.current === formScope) { setCategoryId(value); clearFieldError("category"); } }} /> : null}
         <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) setDate(value); }} disabled={busy || recovery.frozen} />
-        {!recovery.intent ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy || recovery.frozen} /> : null}
         {/* The notice hides Retry previous save while recovery.error is set, so a stale hint naming it would point at nothing. */}
         {error && !(recovery.error && error === retryHint.current) ? <ErrorNote>{error}</ErrorNote> : null}
       </Card>

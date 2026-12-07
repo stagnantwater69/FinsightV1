@@ -334,6 +334,20 @@ export async function changePassword(req: Request, res: Response) {
   });
 }
 
+const setPasswordSchema = z.object({ newPassword: passwordField }).strict();
+
+export async function getPasswordStatus(req: Request, res: Response) {
+  res.status(200).json(await authService.getPasswordStatus(req.user!.id, bearerToken(req)));
+}
+
+export async function setPassword(req: Request, res: Response) {
+  const input = setPasswordSchema.parse(req.body);
+  await authService.setFirstPassword(req.user!.id, input.newPassword, bearerToken(req));
+  res.status(200).json({
+    message: "Password set. You can now sign in with your email and this password, or keep using Google.",
+  });
+}
+
 export async function getMe(req: Request, res: Response) {
   const profile = await authService.getProfile(req.user!.id);
   res.status(200).json(profile);

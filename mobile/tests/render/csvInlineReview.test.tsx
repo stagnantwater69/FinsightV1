@@ -223,6 +223,22 @@ describe("CSV compact ledger review", () => {
     expect(upload).toHaveBeenCalledTimes(1);
   });
 
+  it("lets the owner mark a possible duplicate as not a duplicate, and sends that with the import", async () => {
+    upload.mockResolvedValue({ ...stage, totalRows: 6 });
+    post.mockImplementation(async (path: string) => path.endsWith("confirm")
+      ? { imported: 6, totalRows: 6, skippedCount: 0, skipped: [], importedExpenses: 6, importedSales: 0, flagged: 2 }
+      : { ...checked, totalRows: 6, validation: { validRows: 6, invalidRows: 0, skipped: [], possibleDuplicateRows: 3, duplicateRows: [2, 5, 7] }, reviewRows: [] });
+    const q = await ready();
+    await fireEvent.press(q.getByRole("button", { name: "Duplicates (3)" }));
+    await fireEvent.press(q.getByRole("button", { name: "Not a duplicate, row 2" }));
+    expect(q.getByText("Not a duplicate")).toBeTruthy();
+    await fireEvent.press(q.getByRole("button", { name: "Check & continue" }));
+    await waitFor(() => expect(q.getByRole("button", { name: /^Import [\d,]+ records?$/ })).toBeEnabled());
+    await fireEvent.press(q.getByRole("button", { name: /^Import [\d,]+ records?$/ }));
+    await waitFor(() => expect(q.getByText("Import complete")).toBeTruthy());
+    expect(post.mock.calls.find(([path]) => path.endsWith("confirm"))![1].corrections).toEqual({ "2": { notDuplicate: true } });
+  });
+
   it.each(["button", "header", "hardware"] as const)("returns from the import summary through %s Back with saved edits, exclusions, and the current list intact", async (source) => {
     let hardwareBack!: () => boolean | null | undefined;
     vi.spyOn(BackHandler, "addEventListener").mockImplementation((_event, listener) => {
@@ -885,19 +901,13 @@ describe("CSV compact ledger review", () => {
     expect(removeListener).toHaveBeenCalled();
   });
 
-  it("clears a row balance override when its draft date moves away from the recorded balance date", async () => {
+  it("never asks or sends a recorded-balance answer, even on the balance date", async () => {
     const baseline = { baselineAt: "2026-09-01T03:00:00.000Z", baselineDate: "2026-09-01", matchingRowCount: 6 };
     post.mockResolvedValue({ ...checked, availableFundsBaseline: baseline });
     const q = await ready();
-    await fireEvent.press(q.getByRole("radio", { name: "Yes, it was already included" }));
-    await edit(q, 2, "Coffee order 1");
-    await fireEvent.press(q.getByRole("radio", { name: "After the balance, row 2" }));
-    await fireEvent.changeText(q.getByLabelText("Date"), "2026-09-02");
-    expect(q.queryByRole("radio", { name: "After the balance, row 2" })).toBeNull();
-    await fireEvent.press(q.getByRole("button", { name: "Save changes" }));
+    expect(q.queryByRole("radio", { name: "Yes, it was already included" })).toBeNull();
     await fireEvent.press(q.getByRole("button", { name: "Check & continue" }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-    expect(post.mock.calls[1][1].corrections).toEqual({ "2": { date: "2026-09-02" } });
-    expect(post.mock.calls[1][1]).toMatchObject({ includedInAvailableFundsBaseline: true, availableFundsBaselineAt: baseline.baselineAt });
+    expect(post.mock.calls[1][1]).not.toHaveProperty("includedInAvailableFundsBaseline");
   });
 });

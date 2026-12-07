@@ -150,7 +150,6 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
    * which after a 30,000-row import is most of the question.
    */
   const [importBatchId, setImportBatchId] = useState<number | null>(null);
-  const [importSearch, setImportSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -206,15 +205,13 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
 
   // Typing "groceries" used to fire nine requests, each racing the last.
   const searchTerm = useDebounced(keyword);
-  const importSearchTerm = useDebounced(importSearch);
-  const importQuery = { businessProfileId: selected?.id, pageSize: 50, search: importSearchTerm || undefined };
-  const importFront = useInsight<ImportBatchPage | ImportBatchSummary[]>("/records/csv-imports/batches", importQuery, [selected?.id, source, importSearchTerm], { enabled: Boolean(selected) && source === "CSV_UPLOAD" });
+  const importQuery = { businessProfileId: selected?.id, pageSize: 50 };
+  const importFront = useInsight<ImportBatchPage | ImportBatchSummary[]>("/records/csv-imports/batches", importQuery, [selected?.id, source], { enabled: Boolean(selected) && source === "CSV_UPLOAD" });
   const importPage = useMemo(() => Array.isArray(importFront.data) ? { items: importFront.data, nextCursor: null } : importFront.data, [importFront.data]);
-  const importCollection = useCursorCollection<ImportBatchSummary, string>({ data: importPage, lastUpdatedAt: importFront.lastUpdatedAt, refreshing: importFront.refreshing }, "/records/csv-imports/batches", importQuery, `${selected?.id}:${source}:${importSearchTerm}`, "cursor", (item) => String(item.id));
+  const importCollection = useCursorCollection<ImportBatchSummary, string>({ data: importPage, lastUpdatedAt: importFront.lastUpdatedAt, refreshing: importFront.refreshing }, "/records/csv-imports/batches", importQuery, `${selected?.id}:${source}`, "cursor", (item) => String(item.id));
   const importState = importCollection.read();
   const importBatches = importState.items;
   const importError = importFront.error ?? importState.error;
-  useEffect(() => { setImportSearch(""); }, [selected?.id]);
 
   const buildQuery = useCallback(
     (cursor?: string): RecordSearchQuery => ({
@@ -874,11 +871,11 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
                 alignItems: "center",
                 justifyContent: "center",
                 borderRadius: radius.full,
-                backgroundColor: filterChips.length > 0 ? t.brandFill : t.textPrimary,
+                backgroundColor: filterChips.length > 0 ? t.brandFill : t.selectFill,
                 opacity: pressed ? 0.85 : 1,
               })}
             >
-              <Ionicons name="filter" size={20} color={filterChips.length > 0 ? t.onBrandFill : t.surface} />
+              <Ionicons name="filter" size={20} color={filterChips.length > 0 ? t.onBrandFill : t.onSelectFill} />
               {filterChips.length > 0 ? (
                 <View style={{ position: "absolute", top: -6, right: -6, minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: t.brandHeading, borderWidth: 2, borderColor: t.surfaceSunken }}>
                   {/* An explicit line box: the inherited 22pt one is taller than this badge, and Android clips to it. */}
@@ -955,8 +952,6 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           values={{ categoryId, source, importBatchId, dateFrom, dateTo, rangeLabel }}
           categories={categories}
           importBatches={importBatches}
-          importSearch={importSearch}
-          onImportSearch={setImportSearch}
           importLoading={importFront.loading || importState.loading}
           importError={importError}
           hasMoreImports={Boolean(importState.cursor)}

@@ -22,12 +22,13 @@ import type { SupplementState } from "./supplement";
 function flagReasons(
   record: RecordItem,
   profile: {
-    expectedMonthlyExpenses: number;
+    expectedMonthlyExpenses: number | null;
     largeExpenseThresholdPercent: number;
   },
 ): ReactNode[] {
   const reasons: ReactNode[] = [];
-  if (record.largeExpenseFlag) {
+  // A record flagged before the estimate was cleared keeps its flag until rechecked; no figure then.
+  if (record.largeExpenseFlag && profile.expectedMonthlyExpenses !== null) {
     const thresholdAmount =
       profile.expectedMonthlyExpenses *
       (profile.largeExpenseThresholdPercent / 100);
@@ -53,7 +54,7 @@ function FlagReason({
 }: {
   record: RecordItem;
   profile: {
-    expectedMonthlyExpenses: number;
+    expectedMonthlyExpenses: number | null;
     largeExpenseThresholdPercent: number;
   };
 }) {
@@ -88,7 +89,7 @@ export function FlaggedExpensesPanel({
   flaggedExpenses: RecordItem[];
   disclosure: ReturnType<typeof useListDisclosure>;
   categoryName: (categoryId?: number) => string;
-  profile: { expectedMonthlyExpenses: number; largeExpenseThresholdPercent: number };
+  profile: { expectedMonthlyExpenses: number | null; largeExpenseThresholdPercent: number };
   hasFlaggedRecordLink: boolean;
 }) {
   return (

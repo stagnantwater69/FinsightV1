@@ -35,7 +35,6 @@ import { analysisImageUri } from "../../lib/analysisImage";
 import { setFlash } from "../../lib/flash";
 import { saveCategoryRules } from "../../lib/categoryRules";
 import { DateField } from "../../components/DateField";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../../components/AvailableFundsBaselineChoice";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as haptics from "../../lib/haptics";
 import { radius, space } from "../../theme/tokens";
@@ -222,12 +221,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
   } = review;
   // Items the owner moved to a category and asked FinSight to remember.
   const [alwaysFileItemIds, setAlwaysFileItemIds] = useState<Set<number>>(() => new Set());
-  const baselineChoice = useAvailableFundsBaselineChoice(date);
-  const clearBaselineDecision = baselineChoice.setDecision;
-
-  useEffect(() => {
-    clearBaselineDecision(null);
-  }, [scan?.id, clearBaselineDecision]);
 
   /** The proposed category currently being created, so its row can show progress. */
   const [creatingCategoryFor, setCreatingCategoryFor] = useState<string | null>(null);
@@ -1227,7 +1220,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
       return setError("Choose a category first.");
     }
     if (!date) return setError("Enter the date printed on the receipt.");
-    if (!baselineChoice.check()) return;
     const task = operation.begin();
     if (!task) return;
 
@@ -1258,7 +1250,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
         ...details,
         expectedScanRevision: scan!.scanRevision,
         ...(duplicateDecision ? { duplicateDecision } : {}),
-        ...baselineChoice.requestFields(),
       };
 
       await api.post(
@@ -1270,7 +1261,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
       await finishReceiptConfirmation(task);
     } catch (err) {
       if (!operation.current(task)) return;
-      if (await baselineChoice.absorb(err)) return;
       const duplicate = duplicateReviewFromError(err);
       if (duplicate) {
         duplicateReviewIdentity.current = currentDuplicateIdentity;
@@ -1917,23 +1907,21 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                 files the capture session produced, so they cost nothing to
                 display and are already the exact images that were read.
               */}
-              <ReviewPhotos pages={pages} onInspect={setEvidencePage} />
+              <ReviewPhotos pages={pages} onInspect={setEvidencePage}>
+                <ScanBand band={scanBand} fields={attentionFields} />
+              </ReviewPhotos>
 
               {/*
-                The band goes ABOVE the warnings: it is the one-line answer to
-                "how much of this should I doubt", and the warnings are the
-                detail behind it. The other way round buries the summary under
-                its own footnotes.
+                The band rides in the photo card, as a line above the warnings:
+                it grades how well the photo read, and the warnings card below
+                says what to check. As two equal cards they read as a verdict
+                and its contradiction.
               */}
               {reviewDraft.restored ? (
                 <RestoredReviewNotice onDiscard={reviewDraft.discardRestored} disabled={busy || savingItemId !== null || removingItemId !== null} />
               ) : null}
 
-              <ScanBand band={scanBand} fields={attentionFields} />
-
               <ReviewNotices notices={reviewNotices} />
-
-              <PrintedDetails details={scan.receiptDetails} />
 
               <ReviewSection
                 title={isItemised ? "Receipt totals" : "This expense"}
@@ -1952,7 +1940,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                 />
               ) : null}
               <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={setDate} />
-              <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy} />
               <Field
                 label="Description"
                 value={description}
@@ -1987,6 +1974,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                 keyboardType="decimal-pad"
                 returnKeyType="done"
               />
+              <PrintedDetails details={scan.receiptDetails} />
               </ReviewSection>
 
               {isItemised ? (
@@ -2090,7 +2078,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
               */}
               {isItemised ? (
                 <SaveSummaryCard
-                  band={scanBand}
                   gap={gap}
                   itemGroups={itemGroups}
                   itemsTotal={itemsTotal}

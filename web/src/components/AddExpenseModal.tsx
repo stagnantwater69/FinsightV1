@@ -12,7 +12,6 @@ import { getErrorMessage, isFutureDateError } from "../lib/errors";
 import type { RecordDetail } from "../lib/types";
 import { FUTURE_DATE_MESSAGE, futureDateError, todayIso } from "../lib/dates";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "./AvailableFundsBaselineChoice";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
 import { ManualCreateRecovery } from "./ManualCreateRecovery";
 import { firstInvalidField, validateRecordFields, type RecordFieldErrors } from "../lib/recordFormValidation";
@@ -33,8 +32,8 @@ function validate(values: {
 }
 
 // Compared against the opened/loaded values so an untouched form never asks before closing.
-const snapshot = (v: { categoryId: number | ""; date: string; description: string; vendor: string; amount: number | ""; decision?: boolean | null }) =>
-  JSON.stringify([v.categoryId, v.date, v.description, v.vendor, v.amount, v.decision ?? null]);
+const snapshot = (v: { categoryId: number | ""; date: string; description: string; vendor: string; amount: number | "" }) =>
+  JSON.stringify([v.categoryId, v.date, v.description, v.vendor, v.amount]);
 
 export interface DuplicateExpenseSeed {
   description: string;
@@ -83,7 +82,6 @@ export function AddExpenseModal({
   const editing = recordId !== undefined;
   const [categoryId, setCategoryId] = useState<number | "">("");
   const [date, setDate] = useState(today());
-  const baselineChoice = useAvailableFundsBaselineChoice(date);
   const [description, setDescription] = useState("");
   const [vendor, setVendor] = useState("");
   const [amount, setAmount] = useState<number | "">("");
@@ -136,7 +134,6 @@ export function AddExpenseModal({
     setFieldErrors({});
     setServerDateError(null);
     setTouched({});
-    baselineChoice.setDecision(null);
   }
 
   // Re-seeds every time the modal opens, from whichever of the three modes
@@ -165,12 +162,8 @@ export function AddExpenseModal({
           setAmount(data.amount); setAmountText("");
           setOrigin(data.origin);
           setOriginAmount(data.amount);
-          const decision = baselineChoice.setFromRecord(
-            data.includedInAvailableFundsBaseline ?? null,
-            data.availableFundsDeltaBaselineAt,
-          );
           pristine.current = snapshot({
-            categoryId: data.categoryId ?? "", date: data.date.slice(0, 10), description: data.description, vendor: data.vendor ?? "", amount: data.amount, decision,
+            categoryId: data.categoryId ?? "", date: data.date.slice(0, 10), description: data.description, vendor: data.vendor ?? "", amount: data.amount,
           });
           setLoaded(true);
         })
@@ -214,7 +207,7 @@ export function AddExpenseModal({
     if (submitting || closing.current) return;
     // A recovery body is already stored durably, so closing loses nothing; once it clears, the
     // fields it filled count as changes against the opening values.
-    if (!recovery.pending && snapshot({ categoryId, date, description, vendor, amount, decision: baselineChoice.decision }) !== pristine.current) {
+    if (!recovery.pending && snapshot({ categoryId, date, description, vendor, amount }) !== pristine.current) {
       closing.current = true;
       const discard = await confirm({
         title: "Discard changes?",
@@ -244,7 +237,6 @@ export function AddExpenseModal({
       document.getElementById({ amount: amountFieldId, description: descriptionFieldId, category: categoryFieldId, date: dateFieldId }[firstInvalid])?.focus();
       return;
     }
-    if (!recovery.pending && !baselineChoice.check()) return;
     const requestScope = formScope;
     savePending.current = requestScope;
     const isCurrent = () => mounted.current && currentScope.current === requestScope;
@@ -258,7 +250,6 @@ export function AddExpenseModal({
         description,
         vendor: vendor || (editing ? null : undefined),
         amount,
-        ...(recovery.pending ? {} : baselineChoice.requestFields()),
       };
       if (editing && recordId !== undefined) {
         await api.patch(`/records/expenses/${recordId}`, payload, {
@@ -284,7 +275,7 @@ export function AddExpenseModal({
       if (isFutureDateError(err)) {
         setServerDateError(FUTURE_DATE_MESSAGE);
         document.getElementById(dateFieldId)?.focus();
-      } else if (!(await baselineChoice.absorb(err, isCurrent))) {
+      } else {
         setError(getErrorMessage(err));
       }
     } finally {
@@ -372,7 +363,6 @@ export function AddExpenseModal({
             onBlur={() => markTouched("date")}
           />
         </Field>
-        {!recovery.pending ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting || loading} /> : null}
         {/*
           A condensed stand-in for the full-page RecordOriginPanel — this
           modal has no room for the item table or the receipt photo, but

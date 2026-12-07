@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
-import { Modal, Pressable, useWindowDimensions, View, type TextInputInstance } from "react-native";
+import { Modal, useWindowDimensions, View, type TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Callout, Field, T } from "../../../components/ui";
 import { ContentScrollView, CONTENT_WIDTH } from "../../../components/ContentScrollView";
 import { ResultDetails } from "../../../components/ResultDetails";
 import { SubpageHeader } from "../../../components/SubpageKit";
-import { TAP_FLOOR } from "../../../components/touchTarget";
-import { radius, space } from "../../../theme/tokens";
+import { space } from "../../../theme/tokens";
 import { useTheme } from "../../../context/ThemeContext";
 import { useReducedMotion } from "../../../lib/useReducedMotion";
 import type { AnalysedRow, CorrectableField, ImportRowCategory, RowCorrection, RowProblem } from "../../../lib/csvImport";
@@ -23,11 +22,7 @@ interface Props {
   draftError: RowProblem | null;
   signedAmounts: boolean;
   sourceRow?: Record<string, string>;
-  baselineDate?: string;
-  baselineDecision?: boolean | null;
-  rowDate: string | null;
   onDraftChange: (field: CorrectableField, value: string) => void;
-  onDraftBaseline: (value: boolean | undefined) => void;
   onCancel: () => void;
   onSave: () => void;
 }
@@ -38,8 +33,8 @@ interface Props {
  * and Cancel behave exactly as Cancel did when the editor sat in the list.
  */
 export function RowEditorPage({
-  row, categoryDecision, corrected, draft, draftError, signedAmounts, sourceRow, baselineDate, baselineDecision,
-  rowDate, onDraftChange, onDraftBaseline, onCancel, onSave,
+  row, categoryDecision, corrected, draft, draftError, signedAmounts, sourceRow,
+  onDraftChange, onCancel, onSave,
 }: Props) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -85,23 +80,7 @@ export function RowEditorPage({
             </View>
             <T variant="caption" style={{ marginBottom: space.md }}>Date format: 2026-09-01</T>
             {fields.filter((field) => field !== "date" && field !== "amount").map(renderField)}
-            {row.problem?.field === "recordType" ? <Callout tone="warn">Change the sale/expense column in Detected columns, or exclude this row from the import.</Callout> : null}
-            {baselineDate && rowDate === baselineDate && baselineDecision !== null && baselineDecision !== undefined ? (
-              <View style={{ gap: space.sm, marginBottom: space.md }}>
-                <T variant="label">Recorded balance</T>
-                <T variant="caption">Override the import answer only when this row happened on the other side of the recorded balance.</T>
-                {([[undefined, `Use import answer (${baselineDecision ? "already included" : "after balance"})`], [true, "Already included"], [false, "After the balance"]] as const).map(([answer, title]) => (
-                  <Pressable
-                    key={title}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`${title}, row ${row.rowNumber}`}
-                    accessibilityState={{ checked: draft.includedInAvailableFundsBaseline === answer }}
-                    onPress={() => onDraftBaseline(answer)}
-                    style={{ minHeight: TAP_FLOOR, justifyContent: "center", borderWidth: 1, borderColor: draft.includedInAvailableFundsBaseline === answer ? t.brandFill : t.border, borderRadius: radius.md, padding: space.md }}
-                  ><T>{title}</T></Pressable>
-                ))}
-              </View>
-            ) : null}
+            {row.problem?.field === "recordType" ? <Callout tone="warn">This row isn't marked as a sale or an expense. Fix it in your file, or exclude this row from the import.</Callout> : null}
             {sourceRow ? (
               <ResultDetails label={`source columns for row ${row.rowNumber}`}>
                 {Object.entries(sourceRow).map(([key, cell]) => <T key={key} variant="caption" selectable>{key}: {cell || "(empty)"}</T>)}

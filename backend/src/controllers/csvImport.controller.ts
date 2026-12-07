@@ -43,6 +43,8 @@ const correctionsSchema = z.record(
     includedInAvailableFundsBaseline: z.boolean().optional(),
     /** The owner removed the row on the review screen. Only `true` means anything. */
     exclude: z.boolean().optional(),
+    /** The owner said this possible duplicate is a separate record. Only `true` means anything. */
+    notDuplicate: z.boolean().optional(),
   }),
 );
 

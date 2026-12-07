@@ -9,7 +9,6 @@ import { Field, FormError, MoneyInput, TextInput } from "../components/Field";
 import { TransactionDateField, useTransactionDate } from "../components/TransactionDateField";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { NoBusinessProfile } from "../components/NoBusinessProfile";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../components/AvailableFundsBaselineChoice";
 import { useAuth } from "../context/AuthContext";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
 import { ManualCreateRecovery } from "../components/ManualCreateRecovery";
@@ -33,7 +32,6 @@ function AddSalesRecordForm() {
   // Prefilled by the "Duplicate" action on Records. The date starts at today.
   const duplicateFrom = (useLocation().state as { duplicateFrom?: DuplicateSalesState } | null)?.duplicateFrom;
   const dateField = useTransactionDate();
-  const baselineChoice = useAvailableFundsBaselineChoice(dateField.date);
   const [description, setDescription] = useState(duplicateFrom?.description ?? "Daily sales");
   const [amount, setAmount] = useState<number | "">(duplicateFrom?.amount ?? "");
   const [amountText, setAmountText] = useState("");
@@ -70,7 +68,7 @@ function AddSalesRecordForm() {
         document.getElementById(first === "date" ? dateField.id : first)?.focus();
         return;
       }
-      if (!dateField.check() || !baselineChoice.check()) return;
+      if (!dateField.check()) return;
     }
     savePending.current = true;
     const requestScope = formScope;
@@ -83,7 +81,6 @@ function AddSalesRecordForm() {
         date: dateField.date,
         description,
         amount: Number(amount),
-        ...baselineChoice.requestFields(),
       });
       if (!data || !isCurrent()) return;
       confirmedSave.current = true;
@@ -92,7 +89,7 @@ function AddSalesRecordForm() {
     } catch (err) {
       if (!isCurrent()) return;
       if (confirmedSave.current) { setError("Your sale is saved. Open Records to see it."); return; }
-      if (recovery.pending || (!dateField.absorb(err) && !(await baselineChoice.absorb(err, isCurrent)))) {
+      if (recovery.pending || !dateField.absorb(err)) {
         if (isCurrent()) setError(getErrorMessage(err));
       }
     } finally {
@@ -121,7 +118,6 @@ function AddSalesRecordForm() {
           />
         </Field>
         <TransactionDateField field={dateField} error={shownErrors.date} />
-        {!recovery.pending ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} /> : null}
         </fieldset>
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" fullWidth disabled={confirmedSave.current || submitting || recovery.busy || recovery.loading || recovery.corrupt || (!recovery.pending && dateField.invalid)}>

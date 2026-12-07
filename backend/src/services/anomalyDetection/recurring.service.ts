@@ -87,7 +87,7 @@ export function advancedDueDate(nextDueDate: Date, intervalDays: number, recordD
  * recomputed from owner-edited schedule text, which would orphan the stored
  * pattern row and make the next pass create a duplicate.
  */
-function comparisonIdentity(categoryId: number, vendor: string | null, text: string) {
+export function comparisonIdentity(categoryId: number, vendor: string | null, text: string) {
   return `${categoryId}|${normalizeComparisonText(vendor)}|${normalizeComparisonText(text)}`;
 }
 

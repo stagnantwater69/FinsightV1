@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { View } from "react-native";
-import { Card, T } from "../../../components/ui";
+import { T } from "../../../components/ui";
 import { BAND_COPY, type scanConfidenceBand } from "../../../lib/confidenceBands";
 import { font, space, typeScale } from "../../../theme/tokens";
 import { useTheme } from "../../../context/ThemeContext";
@@ -19,31 +19,35 @@ import { ResultDetails } from "../../../components/ResultDetails";
  * The mapping is lib/confidenceBands.ts, shared with the website and pinned
  * against it by tests/webParity.test.ts — the same receipt must not be called
  * clear on a laptop and suspect on a phone.
+ *
+ * A line inside the photo card, not a card of its own: as a bordered green
+ * card beside the amber "Check before saving" card it read as a verdict
+ * competing with the warnings, when it only grades how well the photo read.
  */
 export function ScanBand({ band, fields }: { band: ReturnType<typeof scanConfidenceBand>; fields: string[] }) {
   const t = useTheme();
   const copy = BAND_COPY[band];
   const tint = t.statusText[copy.tone];
   return (
-    <Card style={{ borderColor: t.status[copy.tone] }}>
+    <View style={{ marginTop: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: t.border }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
         {/* A glyph and words as well as the tint — never colour alone. */}
         <Ionicons name={band === "clear" ? "checkmark-circle-outline" : "warning-outline"} size={18} color={tint} accessibilityElementsHidden importantForAccessibility="no" />
         <T
           accessibilityRole="header"
-          style={{ flex: 1, fontSize: typeScale.bodyLg, color: tint, fontFamily: font.sansSemibold }}
+          style={{ flex: 1, fontSize: typeScale.label, color: t.textSecondary }}
         >
-          {copy.label}
+          Reading: <T style={{ fontSize: typeScale.label, color: tint, fontFamily: font.sansSemibold }}>{copy.label}</T>
         </T>
       </View>
       {fields.length > 0 ? (
-        <T variant="caption" style={{ marginTop: space.sm, color: tint }}>
+        <T variant="caption" style={{ marginTop: space.xs }}>
           Worth checking first: {fields.join(", ")}.
         </T>
       ) : null}
       <ResultDetails label="reading confidence">
         <T variant="caption">{copy.detail}</T>
       </ResultDetails>
-    </Card>
+    </View>
   );
 }

@@ -210,7 +210,9 @@ export async function mockBackendSession(
           recordsCompleteThroughConfirmedAt:
             business.expenseRecordsCompleteThroughConfirmedAt ?? null,
         },
-        previousMonth: { month: "2026-09", recordedAmount: 0, recordCount: 0, awaitingReviewCount: 0 },
+        previousMonth: { month: "2026-09", recordedAmount: 0, recordCount: 0, awaitingReviewCount: 0, missingBills: [] },
+        ownerEstimate: { amount: business.expectedMonthlyExpenses, sourceMonth: null },
+        estimateCandidate: null,
       }),
     });
   });

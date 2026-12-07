@@ -105,7 +105,7 @@ const SNAPSHOT = [
   "- Raw Materials: PHP 400,000.00 — 42.8% of period expenses, new this period, no prior baseline",
   "Sales recorded this period: PHP 1,200,000.00 across 3,120 sales record(s)",
   "Recovery status (month to date):",
-  "- Monthly costs: PHP 76,097.14 from November 2026 confirmed expense records (161 eligible record(s))",
+  "- Monthly expenses: PHP 76,097.14 from November 2026 confirmed expense records (161 eligible record(s))",
 ];
 const context = tagFinancialFacts([...SNAPSHOT, ...breakdownLines(yearBreakdown())]).join("\n");
 const QUESTION = "base on the records, what is the monthly expense from january 2026 to december 2026";

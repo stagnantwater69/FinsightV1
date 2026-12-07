@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { InfoTip } from "../components/InfoTip";
+import { UnusualExpensesGuide } from "../lib/figureGuides";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPeriodContext";
 import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
@@ -94,7 +96,12 @@ function UnusualExpenses() {
     <div>
       <ExpenseSubpageHead
         title="Unusual expenses"
-        subtitle={`Expenses well above their category's usual amount ${periodPhrase(selection)}.`}
+        info={
+          <InfoTip title="How unusual is decided" label="How unusual expenses are found">
+            <UnusualExpensesGuide />
+          </InfoTip>
+        }
+        subtitle={`Expenses far from their category's usual amount ${periodPhrase(selection)}.`}
         actions={<PeriodFilter showAllTime={false} />}
         backTo="/insights/expense-behavior#expense-review"
       />

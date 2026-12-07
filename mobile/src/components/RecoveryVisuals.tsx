@@ -124,7 +124,7 @@ export function RecoveryCoachCard({ data, period, isCurrentMonth, header }: {
           <PanelStatus tone={noSales ? "warning" : status.tone} glyph={noSales ? "i" : status.glyph} copy={noSales ? isCurrentMonth ? "No sales recorded yet this month" : recoveryPeriodStatusLabel({ ...period, status: "no_data" }) : status.copy} />
         </View>
         <T numberOfLines={1} adjustsFontSizeToFit style={{ color: HERO_INK, fontFamily: font.monoSemibold, fontSize: typeScale.display, lineHeight: typeScale.display + space.sm, fontVariant: ["tabular-nums"] }}>{formatMoney(period.sales)}</T>
-        <T style={{ color: HERO_MUTED, fontSize: typeScale.bodySm }}>{targetReady ? `of ${formatMoney(period.target)} sales coverage target` : "Add a monthly expense estimate to calculate your target."}</T>
+        <T style={{ color: HERO_MUTED, fontSize: typeScale.bodySm }}>{targetReady ? `of ${formatMoney(period.target)} sales coverage target` : "Add a monthly expense estimate, or record a complete month, then choose whether to use its confirmed expenses as your estimate."}</T>
       </View>
       {noSales ? <T style={{ color: HERO_MUTED, fontSize: typeScale.bodySm }}>{`Add a sale to start tracking.${latestSale ? ` Your latest sale was ${latestSale}.` : ""}`}</T> : null}
       {targetReady ? (
@@ -132,8 +132,8 @@ export function RecoveryCoachCard({ data, period, isCurrentMonth, header }: {
           <View style={{ gap: space.xs }}>
             {/* The target figure is already in the line above, so the bar only says how far along it is. */}
             <T style={{ color: HERO_INK, fontFamily: font.sansSemibold, fontSize: typeScale.bodySm }}>{`${checkpointPercentText(period.coveragePercent)}% reached`}</T>
-            <ChartPlotPressArea selection={coverageSelection} count={1} chartLabel="Costs paid by sales">
-            <View accessible accessibilityRole="progressbar" accessibilityLabel={`Costs paid by sales: ${formatMoney(period.sales)} recorded against ${formatMoney(period.target)} target${expectedPercent === null ? "" : `. Today's pace: ${formatMoney(period.expectedSalesToDate)}`}`} accessibilityValue={{ min: 0, max: 100, now: period.coveragePercent >= 100 ? 100 : Math.min(99, Math.round(filled)) }} style={{ gap: space.xs }}>
+            <ChartPlotPressArea selection={coverageSelection} count={1} chartLabel="Expenses paid by sales">
+            <View accessible accessibilityRole="progressbar" accessibilityLabel={`Expenses paid by sales: ${formatMoney(period.sales)} recorded against ${formatMoney(period.target)} target${expectedPercent === null ? "" : `. Today's pace: ${formatMoney(period.expectedSalesToDate)}`}`} accessibilityValue={{ min: 0, max: 100, now: period.coveragePercent >= 100 ? 100 : Math.min(99, Math.round(filled)) }} style={{ gap: space.xs }}>
               <View style={{ height: 8, borderRadius: radius.full, backgroundColor: HERO.washStrong }}>
                 <GrowFill percent={filled} style={{ height: 8, borderRadius: radius.full, backgroundColor: HERO.inFill }} />
                 {expectedPercent !== null ? <View style={{ position: "absolute", left: `${expectedPercent}%`, top: -4, bottom: -4, width: 3, marginLeft: -1.5, borderRadius: 2, backgroundColor: HERO_AMBER }} /> : null}
@@ -142,7 +142,7 @@ export function RecoveryCoachCard({ data, period, isCurrentMonth, header }: {
             </View>
             </ChartPlotPressArea>
           </View>
-          <ChartValueReadout data={coverageData} selection={coverageSelection} chartLabel="Costs paid by sales" explore={false} />
+          <ChartValueReadout data={coverageData} selection={coverageSelection} chartLabel="Expenses paid by sales" explore={false} />
           <View style={{ height: 1, backgroundColor: HERO.hairline }} />
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
             <View style={{ flex: 1, minWidth: 120, gap: 2 }}>

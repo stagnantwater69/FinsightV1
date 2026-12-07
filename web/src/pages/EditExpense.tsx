@@ -20,7 +20,6 @@ import { Field, FormError, MoneyInput, TextInput } from "../components/Field";
 import { TransactionDateField, useTransactionDate } from "../components/TransactionDateField";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../components/AvailableFundsBaselineChoice";
 import { firstInvalidField, validateRecordFields } from "../lib/recordFormValidation";
 
 export function EditExpense() {
@@ -31,8 +30,6 @@ export function EditExpense() {
   const [record, setRecord] = useState<RecordDetail | null>(null);
   const [categoryId, setCategoryId] = useState<number | "">("");
   const dateField = useTransactionDate("");
-  const baselineChoice = useAvailableFundsBaselineChoice(dateField.date);
-  const setBaselineFromRecord = baselineChoice.setFromRecord;
   const setLoadedDate = dateField.setDate;
   const [description, setDescription] = useState("");
   const [vendor, setVendor] = useState("");
@@ -66,10 +63,6 @@ export function EditExpense() {
         setDescription(data.description);
         setVendor(data.vendor ?? "");
         setAmount(data.amount); setAmountText("");
-        setBaselineFromRecord(
-          data.includedInAvailableFundsBaseline ?? null,
-          data.availableFundsDeltaBaselineAt,
-        );
       })
       .catch((err) => {
         if (!cancelled) setLoadError(getErrorMessage(err));
@@ -77,7 +70,7 @@ export function EditExpense() {
     return () => {
       cancelled = true;
     };
-  }, [id, attempt, setLoadedDate, setBaselineFromRecord]);
+  }, [id, attempt, setLoadedDate]);
 
   // A Repeat? names its original, so the page shows it instead of sending the owner to look for it.
   const [twin, setTwin] = useState<RecordDetail | null>(null);
@@ -122,7 +115,7 @@ export function EditExpense() {
       document.getElementById(first === "date" ? dateField.id : first)?.focus();
       return;
     }
-    if (!dateField.check() || !baselineChoice.check()) return;
+    if (!dateField.check()) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -134,14 +127,13 @@ export function EditExpense() {
           description,
           vendor: vendor || null,
           amount,
-          ...baselineChoice.requestFields(),
         },
         { serverStateScope: { businessProfileId: selected!.id } },
       );
       toast("Changes saved");
       navigate("/records");
     } catch (err) {
-      if (!dateField.absorb(err) && !(await baselineChoice.absorb(err))) setError(getErrorMessage(err));
+      if (!dateField.absorb(err)) setError(getErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -286,7 +278,6 @@ export function EditExpense() {
           <CategorySelect id="category" value={categoryId} onChange={setCategoryId} />
         </Field>
         <TransactionDateField field={dateField} error={shownErrors.date} />
-        <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} />
         {amountDrifted ? (
           <Callout tone="warn">
             This no longer matches the receipt breakdown, which comes to{" "}

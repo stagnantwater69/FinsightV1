@@ -20,6 +20,7 @@ businessProfileRouter.put(
   "/:id/expense-records-completeness",
   asyncHandler(businessProfileController.putExpenseRecordsCompleteness),
 );
+businessProfileRouter.put("/:id/monthly-estimate", asyncHandler(businessProfileController.putMonthlyEstimate));
 businessProfileRouter.get("/:id", asyncHandler(businessProfileController.getOne));
 businessProfileRouter.patch("/:id", asyncHandler(businessProfileController.update));
 businessProfileRouter.post(

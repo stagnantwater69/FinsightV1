@@ -16,7 +16,6 @@ import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { NoBusinessProfile } from "../components/NoBusinessProfile";
 import { ResultDetails } from "../components/ResultDetails";
 import { TransactionDateField, useTransactionDate } from "../components/TransactionDateField";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../components/AvailableFundsBaselineChoice";
 import { useAuth } from "../context/AuthContext";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
 import { ManualCreateRecovery } from "../components/ManualCreateRecovery";
@@ -45,7 +44,6 @@ function AddExpenseForm() {
   const duplicateFrom = (useLocation().state as { duplicateFrom?: DuplicateExpenseState } | null)?.duplicateFrom;
   const [categoryId, setCategoryId] = useState<number | "">(duplicateFrom?.categoryId ?? "");
   const dateField = useTransactionDate();
-  const baselineChoice = useAvailableFundsBaselineChoice(dateField.date);
   const [description, setDescription] = useState(duplicateFrom?.description ?? "");
   const [vendor, setVendor] = useState(duplicateFrom?.vendor ?? "");
   const [amount, setAmount] = useState<number | "">(duplicateFrom?.amount ?? "");
@@ -124,7 +122,7 @@ function AddExpenseForm() {
         document.getElementById(first === "date" ? dateField.id : first)?.focus();
         return;
       }
-      if (!dateField.check() || !baselineChoice.check()) return;
+      if (!dateField.check()) return;
     }
     const requestScope = formScope;
     const isCurrent = () => mounted.current && currentScope.current === requestScope;
@@ -139,7 +137,6 @@ function AddExpenseForm() {
         description,
         vendor: vendor || undefined,
         amount: Number(amount),
-        ...baselineChoice.requestFields(),
       });
       if (!data || !isCurrent()) return;
       confirmedSave.current = true;
@@ -171,7 +168,7 @@ function AddExpenseForm() {
     } catch (err) {
       if (!isCurrent()) return;
       if (confirmedSave.current) { setError("Your expense is saved. Open Records to see it."); return; }
-      if (recovery.pending || (!dateField.absorb(err) && !(await baselineChoice.absorb(err, isCurrent)))) {
+      if (recovery.pending || !dateField.absorb(err)) {
         if (isCurrent()) setError(getErrorMessage(err));
       }
     } finally {
@@ -192,7 +189,7 @@ function AddExpenseForm() {
               </ButtonLink>
               <Button type="button" variant="secondary" onClick={() => {
                 confirmedSave.current = false; setFirstRecord(null); setShowErrors(false); setCategoryId(""); setDescription("");
-                setVendor(""); setAmount(""); setAmountText(""); setError(null); dateField.setDate(dateField.today); baselineChoice.setDecision(null);
+                setVendor(""); setAmount(""); setAmountText(""); setError(null); dateField.setDate(dateField.today);
               }}>
                 Add another
               </Button>
@@ -280,7 +277,6 @@ function AddExpenseForm() {
           </div>
         ) : null}
         <TransactionDateField field={dateField} error={shownErrors.date} />
-        {!recovery.pending ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={submitting} /> : null}
         </fieldset>
         {error ? <FormError>{error}</FormError> : null}
         <Button type="submit" variant="primary" fullWidth disabled={confirmedSave.current || submitting || recovery.busy || recovery.loading || recovery.corrupt || (!recovery.pending && dateField.invalid)}>

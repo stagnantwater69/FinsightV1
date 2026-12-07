@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { resolveBusinessToday, utcDateKey, utcEndOfDay, utcStartOfMonth } from "../lib/dates";
+import { comparisonIdentity } from "./anomalyDetection/recurring.service";
 import {
   requireOwnedBusinessContext,
   type OwnedBusinessContext,
@@ -67,7 +68,71 @@ export interface PreviousMonthExpenses {
   month: string;
   recordedAmount: number;
   recordCount: number;
+  /** Records in the month that still need confirmation or are possible duplicates. */
   awaitingReviewCount: number;
+  /** Factual reminders only: never a verdict, never a block. */
+  missingBills: MissingBill[];
+}
+
+export interface MissingBill {
+  label: string;
+  /** How many months in a row before this one it was recorded. */
+  monthsRecorded: number;
+}
+
+/** A month's records that must be settled before it can be marked complete. */
+export function heldExpenseWhere(businessProfileId: number, monthStart: Date, monthEnd: Date): Prisma.ExpenseRecordWhereInput {
+  return {
+    businessProfileId,
+    date: { gte: monthStart, lt: monthEnd },
+    OR: [{ reviewStatus: { not: "Reviewed" } }, { duplicateStatus: "Flagged" }],
+  };
+}
+
+export function nextMonthStart(monthStart: Date): Date {
+  return new Date(Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 1));
+}
+
+/** Lookback for the missing-bill reminder. */
+const MISSING_BILL_MONTHS = 3;
+
+/**
+ * Monthly schedules the owner set up, recorded in each of the last three months
+ * but not in `monthStart`'s month. Same identity rule the recurring detector uses.
+ */
+async function findMissingBills(businessProfileId: number, monthStart: Date, db: FinancialDb): Promise<MissingBill[]> {
+  const schedules = await db.recurringSchedule.findMany({
+    where: { businessProfileId, isActive: true, intervalDays: { gte: 27, lte: 32 } },
+    select: { label: true, vendor: true, categoryId: true },
+  });
+  if (schedules.length === 0) return [];
+  let windowStart = monthStart;
+  for (let i = 0; i < MISSING_BILL_MONTHS; i += 1) windowStart = previousMonthStart(windowStart);
+  const records = await db.expenseRecord.findMany({
+    where: {
+      businessProfileId,
+      categoryId: { in: [...new Set(schedules.map((s) => s.categoryId))] },
+      date: { gte: windowStart, lt: nextMonthStart(monthStart) },
+      ...COUNTED_EXPENSE,
+    },
+    select: { categoryId: true, vendor: true, description: true, date: true },
+  });
+  const monthsByIdentity = new Map<string, Set<string>>();
+  for (const r of records) {
+    const identity = comparisonIdentity(r.categoryId, r.vendor, r.description);
+    const months = monthsByIdentity.get(identity) ?? new Set<string>();
+    months.add(monthKey(r.date));
+    monthsByIdentity.set(identity, months);
+  }
+  const target = monthKey(monthStart);
+  const earlier: string[] = [];
+  for (let m = previousMonthStart(monthStart), i = 0; i < MISSING_BILL_MONTHS; i += 1, m = previousMonthStart(m)) earlier.push(monthKey(m));
+  return schedules
+    .filter((s) => {
+      const months = monthsByIdentity.get(comparisonIdentity(s.categoryId, s.vendor, s.label));
+      return months !== undefined && !months.has(target) && earlier.every((m) => months.has(m));
+    })
+    .map((s) => ({ label: s.label, monthsRecorded: MISSING_BILL_MONTHS }));
 }
 
 export interface FinancialPosition {
@@ -75,6 +140,45 @@ export interface FinancialPosition {
   availableFunds: AvailableFundsCalculation;
   monthlyExpenseBasis: MonthlyExpenseBasis;
   previousMonth: PreviousMonthExpenses;
+  /** The owner's own estimate and where it came from: typed, or a month's confirmed expenses. */
+  ownerEstimate: { amount: number | null; sourceMonth: string | null };
+  /** The latest finished month with confirmed expenses, offered as the estimate. Null when none. */
+  estimateCandidate: EstimateCandidate | null;
+}
+
+export interface EstimateCandidate {
+  month: string;
+  /** Confirmed expenses in the month, by the same rule as every financial total. */
+  amount: number;
+  recordCount: number;
+  /** Records still on hold in the month; the offer waits until this is 0. */
+  heldCount: number;
+}
+
+/** A finished month's confirmed expense total and holds, as the estimate offer and its save both read it. */
+export async function monthExpenseFacts(businessProfileId: number, monthStart: Date, db: FinancialDb = prisma) {
+  const monthEnd = nextMonthStart(monthStart);
+  const [counted, heldCount] = await Promise.all([
+    db.expenseRecord.aggregate({
+      where: { businessProfileId, date: { gte: monthStart, lt: monthEnd }, ...COUNTED_EXPENSE },
+      _sum: { amount: true },
+      _count: { _all: true },
+    }),
+    db.expenseRecord.count({ where: heldExpenseWhere(businessProfileId, monthStart, monthEnd) }),
+  ]);
+  return { amount: Number(counted._sum.amount ?? 0), recordCount: counted._count._all, heldCount };
+}
+
+/** Latest month before `targetMonth` holding a confirmed expense, with its facts. */
+async function findEstimateCandidate(businessProfileId: number, targetMonth: Date, db: FinancialDb): Promise<EstimateCandidate | null> {
+  const latest = await db.expenseRecord.findFirst({
+    where: { businessProfileId, date: { lt: targetMonth }, ...COUNTED_EXPENSE },
+    orderBy: { date: "desc" },
+    select: { date: true },
+  });
+  if (!latest) return null;
+  const month = utcStartOfMonth(latest.date);
+  return { month: monthKey(month), ...(await monthExpenseFacts(businessProfileId, month, db)) };
 }
 
 /** The rows recorded on the baseline day that count: their explicit anchor classification, or the legacy fallback. */
@@ -295,7 +399,7 @@ export async function getFinancialPositionForOwnedBusiness(
     businessProfileId: context.profile.id,
     date: { gte: sourceMonth, lt: targetMonth },
   };
-  const [availableFunds, monthlyExpenseBasis, recorded, awaitingReviewCount] = await Promise.all([
+  const [availableFunds, monthlyExpenseBasis, recorded, awaitingReviewCount, missingBills, estimateCandidate] = await Promise.all([
     calculateAvailableFundsForOwnedBusiness(context, asOfDate, db),
     resolveMonthlyExpenseBasisForOwnedBusiness(context, targetMonth, db),
     db.expenseRecord.aggregate({
@@ -303,10 +407,11 @@ export async function getFinancialPositionForOwnedBusiness(
       _sum: { amount: true },
       _count: { _all: true },
     }),
-    db.expenseRecord.count({
-      where: { ...monthWindow, reviewStatus: { not: "Reviewed" }, duplicateOfRecordId: null },
-    }),
+    db.expenseRecord.count({ where: heldExpenseWhere(context.profile.id, sourceMonth, targetMonth) }),
+    findMissingBills(context.profile.id, sourceMonth, db),
+    findEstimateCandidate(context.profile.id, targetMonth, db),
   ]);
+  const ownerSourceMonth = context.profile.expectedMonthlyExpensesSourceMonth;
 
   return {
     asOfDate: utcDateKey(asOfDate),
@@ -317,7 +422,13 @@ export async function getFinancialPositionForOwnedBusiness(
       recordedAmount: Number(recorded._sum.amount ?? 0),
       recordCount: recorded._count._all,
       awaitingReviewCount,
+      missingBills,
     },
+    ownerEstimate: {
+      amount: context.profile.expectedMonthlyExpenses === null ? null : Number(context.profile.expectedMonthlyExpenses),
+      sourceMonth: ownerSourceMonth ? monthKey(ownerSourceMonth) : null,
+    },
+    estimateCandidate,
   };
 }
 

@@ -730,7 +730,7 @@ describe.skipIf(!existsSync(WEB_SPENDING_IMPACT))("Spending Impact capability pa
    */
   it("prepares the chat question without sending it", () => {
     const mobile = readFileSync(MOBILE_SPENDING_IMPACT, "utf8");
-    expect(mobile, "the prepared question must go into the composer").toContain("chat.setInput(preparedQuestion)");
+    expect(mobile, "the prepared question must go into the composer").toContain("chat.prepareQuestion(preparedQuestion");
     expect(mobile, "Spending Impact must never send a question on the owner's behalf").not.toMatch(
       /chat\.send\(/,
     );

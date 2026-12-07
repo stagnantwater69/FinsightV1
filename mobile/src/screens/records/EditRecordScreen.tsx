@@ -24,7 +24,6 @@ import { amountInputError, parseAmountInput } from "../../lib/money";
 import { useDiscardGuard } from "../../lib/useDiscardGuard";
 import { setFlash } from "../../lib/flash";
 import { badges, CategoryPicker } from "./shared";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../../components/AvailableFundsBaselineChoice";
 import type { RecordsScreenProps } from "../../navigation/types";
 
 type FieldErrors = { amount?: string; description?: string; category?: string };
@@ -44,8 +43,6 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
 
   const [categoryId, setCategoryId] = useState<number | null>(record.categoryId ?? null);
   const [date, setDate] = useState(record.date.slice(0, 10));
-  const baselineChoice = useAvailableFundsBaselineChoice(date);
-  const setBaselineFromRecord = baselineChoice.setFromRecord;
   const [description, setDescription] = useState(record.description);
   const [vendor, setVendor] = useState(record.vendor ?? "");
   const [amount, setAmount] = useState(String(record.amount));
@@ -89,13 +86,6 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
    */
   const [origin, setOrigin] = useState<RecordOrigin | null>(null);
   const [loadingOrigin, setLoadingOrigin] = useState(true);
-
-  useEffect(() => {
-    setBaselineFromRecord(
-      record.includedInAvailableFundsBaseline ?? null,
-      record.availableFundsDeltaBaselineAt,
-    );
-  }, [record.availableFundsDeltaBaselineAt, record.includedInAvailableFundsBaseline, setBaselineFromRecord]);
 
   useEffect(() => {
     if (recordIsInSelectedBusiness) return;
@@ -186,7 +176,6 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
       else if (problems.description) descriptionRef.current?.focus();
       return;
     }
-    if (!baselineChoice.check()) return;
     const task = operation.begin();
     if (!task) return;
     setError(null);
@@ -198,7 +187,6 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
         amount: value,
         categoryId,
         vendor,
-        ...baselineChoice.requestFields(),
       };
       await api.patch(
         recordUpdatePath(record.type, record.id),
@@ -216,7 +204,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
     } catch (err) {
       // Every edit is still in the fields — this screen only leaves on
       // success — so the message says so, and says nothing about saving later.
-      if (operation.current(task) && !(await baselineChoice.absorb(err)) && operation.current(task)) {
+      if (operation.current(task)) {
         const serverFields = getFieldErrors(err);
         const rendered = isExpense ? ["amount", "description", "categoryId"] : ["amount", "description"];
         const mapped: FieldErrors = { amount: serverFields.amount, description: serverFields.description, category: isExpense ? serverFields.categoryId : undefined };
@@ -406,7 +394,6 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
             </>
           ) : null}
           <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={setDate} disabled={busy} />
-          <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy} />
         </View>
 
         {error ? <ErrorNote>{error}</ErrorNote> : null}

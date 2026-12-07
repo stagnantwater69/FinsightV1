@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { InfoTip } from "./InfoTip";
+import { NetGuide } from "../lib/figureGuides";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { CardWash, T } from "./ui";
@@ -146,10 +148,12 @@ export function MoneyFlowPanel({
       <ChartValueReadout data={flowData} selection={flowSelection} chartLabel="Money flow" explore={false} />
 
       <View style={divider} />
+      {/* The (i) sits beside the grouped row, not in it: an accessible group hides its buttons from screen readers. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
       <View
         accessible
         accessibilityLabel={`Net cash flow ${periodPhrase} ${net < 0 ? "minus " : ""}${formatMoney(Math.abs(net))}`}
-        style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, alignItems: "center", justifyContent: "space-between" }}
+        style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", gap: space.sm, alignItems: "center", justifyContent: "space-between" }}
       >
         <View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
@@ -161,6 +165,10 @@ export function MoneyFlowPanel({
         <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.title, color: net < 0 ? HERO.badInk : HERO.goodInk, fontVariant: ["tabular-nums"] }}>
           {`${net < 0 ? "−" : "+"}${formatMoney(Math.abs(net))}`}
         </T>
+      </View>
+      <InfoTip title="What Net means" label="About net cash flow" color={HERO.soft}>
+        <NetGuide sales={sales} expenses={expenses} net={net} />
+      </InfoTip>
       </View>
     </TealPanel>
   );
@@ -198,7 +206,7 @@ export function TodayGoalSummary({
   const coverage = Math.max(0, Math.min(100, recovery.monthCoveragePercent));
   const goalData: ChartDatum[] = [
     { key: "today", label: "Today's sales goal", values: [{ label: "Sales recorded", value: recovery.todaysSales }, { label: "Today's target", value: recovery.todaysTarget }, { label: "Coverage", value: todayPct, display: `${checkpointPercentText(todayPct)}%` }, { label: "Gap", value: recovery.todaysGap, display: formatMoney(recovery.todaysGap, { decimals: true, signed: true }) }], note: todayLabel },
-    { key: "month", label: "Monthly expenses covered by sales", values: [{ label: "Sales this month", value: recovery.salesThisMonth }, { label: "Monthly costs", value: recovery.expectedMonthlyExpenses }, { label: "Coverage", value: recovery.monthCoveragePercent, display: `${checkpointPercentText(recovery.monthCoveragePercent)}%` }], note: basisNote ? `${statusLabel}. ${basisNote}` : statusLabel },
+    { key: "month", label: "Monthly expenses covered by sales", values: [{ label: "Sales this month", value: recovery.salesThisMonth }, { label: "Monthly expenses", value: recovery.expectedMonthlyExpenses }, { label: "Coverage", value: recovery.monthCoveragePercent, display: `${checkpointPercentText(recovery.monthCoveragePercent)}%` }], note: basisNote ? `${statusLabel}. ${basisNote}` : statusLabel },
   ];
   const goalSelection = useChartSelection(goalData, recovery.asOfDate);
   return (

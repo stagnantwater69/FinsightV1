@@ -370,7 +370,7 @@ function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarg
               accessibilityRole="button"
               accessibilityLabel={`${askPrompt}${askPrompt.endsWith("?") ? "" : "."} Ask FinSight`}
               onPress={() => {
-                chat.prepareQuestion(recoveryAskQuestion(period));
+                chat.prepareQuestion(recoveryAskQuestion(period), undefined, undefined, "Recovery Target");
                 setAskOpen(true);
               }}
               style={({ pressed }) => ({

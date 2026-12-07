@@ -10,7 +10,7 @@ function Mode() {
 }
 
 describe('LightTheme', () => {
-  it('paints the signed-out screens light while the owner has Dark picked, and keeps the choice', async () => {
+  it('paints the signed-out screens Classic while the owner has Dark picked, and keeps the choice', async () => {
     const queries = await render(
       <ThemeProvider initialMode="dark">
         <Mode />
@@ -18,6 +18,6 @@ describe('LightTheme', () => {
       </ThemeProvider>,
     );
     expect(queries.getByText('dark/dark')).toBeTruthy();
-    expect(queries.getByText('light/dark')).toBeTruthy();
+    expect(queries.getByText('classic/dark')).toBeTruthy();
   });
 });

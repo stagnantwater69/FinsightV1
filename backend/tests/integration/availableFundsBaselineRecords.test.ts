@@ -51,14 +51,15 @@ const saleInput = (date: string) => ({
 });
 
 describe("manual available-funds baseline classification", () => {
-  it("requires the pair only on the active baseline date and returns it in both DTOs", async () => {
-    await expect(createExpenseRecord(ctx.user.id, expenseInput(BASELINE_DATE))).rejects.toMatchObject({
-      status: 400,
-      code: "AVAILABLE_FUNDS_BASELINE_CLASSIFICATION_REQUIRED",
+  it("accepts the pair only on the active baseline date and returns it in both DTOs", async () => {
+    // Unclassified on the baseline date falls back to the created-after-the-balance rule.
+    await expect(createExpenseRecord(ctx.user.id, expenseInput(BASELINE_DATE))).resolves.toMatchObject({
+      includedInAvailableFundsBaseline: null,
+      availableFundsDeltaBaselineAt: null,
     });
-    await expect(createSalesRecord(ctx.user.id, saleInput(BASELINE_DATE))).rejects.toMatchObject({
-      status: 400,
-      code: "AVAILABLE_FUNDS_BASELINE_CLASSIFICATION_REQUIRED",
+    await expect(createSalesRecord(ctx.user.id, saleInput(BASELINE_DATE))).resolves.toMatchObject({
+      includedInAvailableFundsBaseline: null,
+      availableFundsDeltaBaselineAt: null,
     });
 
     await expect(createExpenseRecord(ctx.user.id, {
@@ -109,18 +110,14 @@ describe("manual available-funds baseline classification", () => {
     });
   });
 
-  it("requires edit classification when entering the date, preserves it, and clears it when leaving", async () => {
+  it("accepts edit classification when entering the date, preserves it, and clears it when leaving", async () => {
     const expense = await createExpenseRecord(ctx.user.id, expenseInput(OTHER_DATE));
     const sale = await createSalesRecord(ctx.user.id, saleInput(OTHER_DATE));
 
     await expect(updateExpenseRecord(ctx.user.id, expense.id, { date: BASELINE_DATE }))
-      .rejects.toMatchObject({ code: "AVAILABLE_FUNDS_BASELINE_CLASSIFICATION_REQUIRED" });
+      .resolves.toMatchObject({ includedInAvailableFundsBaseline: null, availableFundsDeltaBaselineAt: null });
     await expect(updateSalesRecord(ctx.user.id, sale.id, { date: BASELINE_DATE }))
-      .rejects.toMatchObject({ code: "AVAILABLE_FUNDS_BASELINE_CLASSIFICATION_REQUIRED" });
-    await expect(prisma.expenseRecord.findUniqueOrThrow({ where: { id: expense.id } }))
-      .resolves.toMatchObject({ date: new Date(`${OTHER_DATE}T00:00:00.000Z`) });
-    await expect(prisma.salesReferenceRecord.findUniqueOrThrow({ where: { id: sale.id } }))
-      .resolves.toMatchObject({ date: new Date(`${OTHER_DATE}T00:00:00.000Z`) });
+      .resolves.toMatchObject({ includedInAvailableFundsBaseline: null, availableFundsDeltaBaselineAt: null });
 
     const classifiedExpense = await updateExpenseRecord(ctx.user.id, expense.id, {
       date: BASELINE_DATE,

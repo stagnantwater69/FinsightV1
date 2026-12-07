@@ -1293,6 +1293,7 @@ export function ResetPasswordScreen({
     verificationInFlight.current = true;
     setVerifying(true);
     const recovery = createRecoveryClient();
+    let verified = false;
     try {
       const { data, error: verifyError } = await recovery.auth.verifyOtp({
         email: codeForm.email.trim(),
@@ -1327,6 +1328,7 @@ export function ResetPasswordScreen({
         accessToken: data.session.access_token,
         refreshToken: data.session.refresh_token,
       });
+      verified = true;
       // Nothing keeps the typed code around: it is spent, and the pair in
       // state is what the next step uses.
       setCodeForm((f) => ({ ...f, code: "" }));
@@ -1335,8 +1337,9 @@ export function ResetPasswordScreen({
       // become a channel for the distinction the branch above refuses to draw.
       setCodeError("We couldn't check that code just now. Try again in a moment.");
     } finally {
-      // The verification client has done its one job, whichever way it went.
-      await recovery.auth.signOut({ scope: "local" }).catch(() => undefined);
+      // signOut revokes the session server-side, so on success it would kill the
+      // pair the password step needs ("That has expired" on save). submit() signs it out.
+      if (!verified) await recovery.auth.signOut({ scope: "local" }).catch(() => undefined);
       verificationInFlight.current = false;
       setVerifying(false);
     }

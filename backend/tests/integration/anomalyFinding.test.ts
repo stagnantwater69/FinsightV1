@@ -68,6 +68,18 @@ describe("anomaly finding persistence", () => {
     })).toBe(1);
   });
 
+  it("answers the record's large-expense advice when the finding is reviewed", async () => {
+    const before = await prisma.expenseRecord.update({ where: { id: expenseRecordId }, data: { largeExpenseFlag: true } });
+    const finding = await saveFinding(amountFinding());
+    await reviewFinding(alice.user.id, finding.id, {
+      status: AnomalyFindingStatus.CONFIRMED,
+      feedback: AnomalyFindingFeedback.CONFIRMED_UNUSUAL,
+    });
+    const after = await prisma.expenseRecord.findUniqueOrThrow({ where: { id: expenseRecordId } });
+    expect(after.largeExpenseFlag).toBe(false);
+    expect(after.reviewStatus).toBe(before.reviewStatus);
+  });
+
   it("does not reopen a finding the owner already reviewed", async () => {
     const first = await saveFinding(amountFinding());
     await reviewFinding(alice.user.id, first.id, {

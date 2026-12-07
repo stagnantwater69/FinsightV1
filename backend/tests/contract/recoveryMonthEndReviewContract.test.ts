@@ -176,7 +176,7 @@ describe("never mutates settings, even when suggestions/off-pattern signals fire
       orderBy: { weekday: "asc" },
     });
 
-    expect(after.expectedMonthlyExpenses.toString()).toBe(before.expectedMonthlyExpenses.toString());
+    expect(after.expectedMonthlyExpenses!.toString()).toBe(before.expectedMonthlyExpenses!.toString());
     expect(after.operatingDays).toBe(before.operatingDays);
     expect(scheduleAfter).toEqual(scheduleBefore);
   });

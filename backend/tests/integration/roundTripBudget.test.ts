@@ -29,7 +29,9 @@ const BUDGET: Record<string, number> = {
   // baseline day's sales and expenses (three aggregates, run in parallel)
   // instead of two whole-ledger sums. Same wall-clock round trip; at 500,000
   // records the calculation went from ~240 ms to ~8 ms.
-  "dashboard summary": 25,
+  // +1: monthly costs worked out from the records (one grouped query) when no
+  // month is marked complete.
+  "dashboard summary": 26,
   // Expenses are summed by their own COUNTED_EXPENSE query, alongside sales.
   "dashboard cashflow": 4,
   "records list": 5,

@@ -156,7 +156,7 @@ describe('Records filters', () => {
     await fireEvent.press(queries.getByRole('button', { name: 'Filters' }));
     await fireEvent.press(queries.getByRole('button', { name: 'CSV file' }));
     await queries.findByRole('button', { name: 'Newer inventory' });
-    await fireEvent.press(queries.getByRole('button', { name: 'Load older imports' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Older imports…' }));
     await queries.findByRole('button', { name: 'Older stock count' });
     expect(queries.getAllByRole('button', { name: 'Newer inventory' })).toHaveLength(1);
     expect(apiGet).toHaveBeenCalledWith('/records/csv-imports/batches', expect.objectContaining({ businessProfileId: fixtures.businessProfile.id, pageSize: 50, cursor: 'older-imports' }));
@@ -184,7 +184,7 @@ describe('Records filters', () => {
     await fireEvent.press(queries.getByRole('button', { name: 'Filters' }));
     await fireEvent.press(queries.getByRole('button', { name: 'CSV file' }));
     await queries.findByRole('button', { name: 'Loaded import' });
-    await fireEvent.press(queries.getByRole('button', { name: 'Load older imports' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Older imports…' }));
     await queries.findByText('Older imports unavailable');
     expect(queries.getByRole('button', { name: 'Loaded import' })).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'Retry imports' }));

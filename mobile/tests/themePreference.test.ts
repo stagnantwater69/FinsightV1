@@ -57,18 +57,12 @@ describe("the appearance preference", () => {
     expect(await readThemeMode()).toBe("light");
   });
 
-  /**
-   * Light, not the OS setting, EVEN NOW THAT "Use device setting" EXISTS.
-   * Nothing in the keystore distinguishes a fresh install from an owner who
-   * has been running the Light app since before the third option shipped, so
-   * defaulting to the OS would hand that second group a silent redesign on
-   * upgrade.
-   */
-  it("starts Light for a device that has never chosen", async () => {
+  /** Auto (Classic, the mint look) for a device that has never chosen, matching web's Classic default. */
+  it("starts on Auto (Classic) for a device that has never chosen", async () => {
     expect(DEFAULT_THEME).toBe("light");
-    expect(DEFAULT_THEME_PREFERENCE).toBe("light");
+    expect(DEFAULT_THEME_PREFERENCE).toBe("system");
     expect(await readThemeMode()).toBe("light");
-    expect(await readThemePreference()).toBe("light");
+    expect(await readThemePreference()).toBe("system");
   });
 
   /**
@@ -141,8 +135,9 @@ describe("the two palettes", () => {
     expect(palettes.light.ink[900]).not.toBe(palettes.dark.ink[900]);
   });
 
-  it("cover both modes and only those two", () => {
-    expect(Object.keys(palettes).sort()).toEqual(["dark", "light"]);
+  it("cover Light, Dark and Classic, with Classic painting as light", () => {
+    expect(Object.keys(palettes).sort()).toEqual(["classic", "dark", "light"]);
+    expect(palettes.classic.mode).toBe("light");
   });
 });
 
@@ -182,18 +177,15 @@ describe("the Appearance control", () => {
   });
 });
 
-/**
- * The resolution rule itself. Two palettes, three answers — this is the
- * function that keeps the third one from needing a third palette.
- */
-describe("resolving a preference against the device", () => {
-  it("defers to the device only for the device setting", () => {
-    expect(resolveThemeMode("system", "dark")).toBe("dark");
-    expect(resolveThemeMode("system", "light")).toBe("light");
+/** Auto ("system") paints Classic; Light and Dark paint themselves. */
+describe("resolving a preference to a palette", () => {
+  it("paints Classic for Auto", () => {
+    expect(resolveThemeMode("system")).toBe("classic");
+    expect(palettes[resolveThemeMode("system")].mode).toBe("light");
   });
 
-  it("ignores the device when the owner picked a side", () => {
-    expect(resolveThemeMode("light", "dark")).toBe("light");
-    expect(resolveThemeMode("dark", "light")).toBe("dark");
+  it("paints the side the owner picked", () => {
+    expect(resolveThemeMode("light")).toBe("light");
+    expect(resolveThemeMode("dark")).toBe("dark");
   });
 });

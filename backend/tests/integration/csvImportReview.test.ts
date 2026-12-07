@@ -263,19 +263,12 @@ describe("available-funds classification", () => {
     ]);
   });
 
-  it("refuses missing and stale decisions before activating the staged batch", async () => {
+  it("refuses a stale decision before activating the staged batch", async () => {
     await setBaseline();
     const staged = await stage([
       "Date,Description,Amount,Category",
       "2026-09-15,Guarded row,100,Office Supplies",
     ].join("\n"));
-
-    const missing = await confirm(staged.stagedUploadId, {
-      recordType: "expense",
-      columnMapping: staged.suggestedMapping,
-    });
-    expect(missing.status).toBe(400);
-    expect(missing.body.code).toBe("AVAILABLE_FUNDS_BASELINE_CLASSIFICATION_REQUIRED");
 
     await prisma.businessProfile.update({
       where: { id: ctx.profile.id },
@@ -298,6 +291,22 @@ describe("available-funds classification", () => {
       confirmInputHash: null,
     });
     expect(await prisma.expenseRecord.count({ where: { businessProfileId: ctx.profile.id } })).toBe(0);
+  });
+
+  it("imports balance-date rows unclassified when no decision is sent", async () => {
+    await setBaseline();
+    const staged = await stage([
+      "Date,Description,Amount,Category",
+      "2026-09-15,Unclassified row,100,Office Supplies",
+    ].join("\n"));
+    const response = await confirm(staged.stagedUploadId, {
+      recordType: "expense",
+      columnMapping: staged.suggestedMapping,
+    });
+    expect(response.status).toBeLessThan(300);
+    expect(await prisma.expenseRecord.findFirstOrThrow({
+      where: { businessProfileId: ctx.profile.id },
+    })).toMatchObject({ includedInAvailableFundsBaseline: null, availableFundsDeltaBaselineAt: null });
   });
 
   it("rejects a top-level decision when no importable row is on the balance date", async () => {

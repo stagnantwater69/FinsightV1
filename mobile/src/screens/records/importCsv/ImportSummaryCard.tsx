@@ -25,7 +25,7 @@ export function ImportSummaryCard({ title, fileName, action, counts, notes = [] 
   const stacked = width < 360 || fontScale > 1.2;
   const total = counts ? counts.ready + counts.skipped : 0;
   const stats = counts ? ([
-    [counts.ready, "Ready to import", t.brandText, t.brandFill],
+    [counts.ready, "Ready to import", t.brandText, t.brandSolid],
     [counts.skipped, "Will be skipped", t.statusText.warning, t.statusSolid.warning],
   ] as const) : [];
   return (
@@ -34,7 +34,7 @@ export function ImportSummaryCard({ title, fileName, action, counts, notes = [] 
         <Ionicons name="document-text-outline" size={24} color={t.textMuted} accessible={false} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           {title ? <T variant="label" numberOfLines={1}>{title}</T> : null}
-          <T variant="caption" numberOfLines={2}>{fileName}</T>
+          <T variant="label" numberOfLines={2}>{fileName}</T>
         </View>
         {action}
       </View>
@@ -58,7 +58,7 @@ export function ImportSummaryCard({ title, fileName, action, counts, notes = [] 
           </View>
           {total > 0 ? (
             <View accessible={false} style={{ flexDirection: "row", height: 6, borderRadius: radius.full, overflow: "hidden", backgroundColor: t.surfaceMuted, gap: counts.ready && counts.skipped ? 2 : 0 }}>
-              {counts.ready > 0 ? <View style={{ flex: counts.ready, backgroundColor: t.brandFill }} /> : null}
+              {counts.ready > 0 ? <View style={{ flex: counts.ready, backgroundColor: t.brandSolid }} /> : null}
               {counts.skipped > 0 ? <View style={{ flex: counts.skipped, backgroundColor: t.statusSolid.warning }} /> : null}
             </View>
           ) : null}

@@ -50,7 +50,7 @@ env:
 - assertVisible:
     id: "onboarding-step-starting-figures"
 
-- tapOn: "Continue"
+- tapOn: "Create my business"
 - assertVisible:
     id: "onboarding-step-ready"
 

@@ -712,7 +712,11 @@ export async function loginUser(input: LoginInput) {
 
   if (error || !data.session) {
     securityEvent("login.failed", { email: input.email, reason: error?.message ?? "no session" });
-    throw new ApiError(401, "Invalid email or password");
+    // Google-created accounts have no FinSight password. Every failure gets the same hint, so it reveals nothing about the address.
+    throw new ApiError(
+      401,
+      "Invalid email or password. If you signed up with Google, use Continue with Google, or choose Forgot password? to set a password.",
+    );
   }
 
   // `let` because the reconciliation below may re-read it after a status change.
@@ -893,6 +897,13 @@ export async function completePasswordReset(accessToken: string) {
     securityEvent("register.verified", { userId: user.id, email: user.email });
   }
 
+  // A Google-only account that resets now has a password; record it so Settings stops offering "Set a password".
+  if (!accountHasPassword(data.user)) {
+    await supabaseAdmin.auth.admin
+      .updateUserById(data.user.id, { app_metadata: { finsight_has_password: true } })
+      .catch(() => undefined);
+  }
+
   const refreshSessionsRevoked = await revokeSessions(accessToken, "global", {
     userId: user.id,
     reason: "password reset",
@@ -952,6 +963,95 @@ export async function changePassword(
   }
 
   securityEvent("password.changed", { userId, email: user.email, via: "profile" });
+}
+
+/** How recently a session must have signed in before it may add a first password. */
+export const SET_PASSWORD_MAX_SIGN_IN_AGE_SECONDS = 10 * 60;
+
+type AuthUserPasswordView = {
+  identities?: { provider: string }[] | null;
+  app_metadata?: Record<string, unknown> | null;
+};
+
+/**
+ * Email/password sign-ups carry an "email" identity. Google-only accounts do not,
+ * and adding a password later does not add one, so that case is marked in
+ * app_metadata (writable only with the service key).
+ */
+function accountHasPassword(authUser: AuthUserPasswordView): boolean {
+  return (authUser.identities ?? []).some((identity) => identity.provider === "email")
+    || authUser.app_metadata?.finsight_has_password === true;
+}
+
+async function passwordAccount(userId: number, accessToken: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new ApiError(404, "Profile not found");
+  const { data, error } = await supabaseAdmin.auth.getUser(accessToken);
+  if (isAuthUnreachable(error)) {
+    throw new ApiError(503, "Authentication is unavailable right now. Please try again shortly.", {
+      code: "AUTH_PROVIDER_UNAVAILABLE",
+    });
+  }
+  if (error || !data.user || data.user.id !== user.authId) {
+    throw new ApiError(401, "Invalid or expired session");
+  }
+  return { user, hasPassword: accountHasPassword(data.user) };
+}
+
+export async function getPasswordStatus(userId: number, accessToken: string) {
+  const { hasPassword } = await passwordAccount(userId, accessToken);
+  return { hasPassword };
+}
+
+/** Seconds-since-epoch of the newest sign-in recorded in the token's `amr` claim. */
+function lastSignInAt(accessToken: string): number | null {
+  try {
+    // The middleware has already verified this token; only its claims are read here.
+    const claims = JSON.parse(Buffer.from(accessToken.split(".")[1] ?? "", "base64url").toString("utf8"));
+    const times = Array.isArray(claims.amr)
+      ? claims.amr.map((entry: { timestamp?: unknown }) => entry?.timestamp).filter((t: unknown) => typeof t === "number")
+      : [];
+    return times.length ? Math.max(...times) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Adds a first password to an account that has none (one created with Google).
+ *
+ * There is no current password to prove, so a fresh sign-in stands in for it: a
+ * leaked or long-lived token must not be able to plant a password the owner
+ * does not know.
+ */
+export async function setFirstPassword(userId: number, newPassword: string, accessToken: string) {
+  const { user, hasPassword } = await passwordAccount(userId, accessToken);
+  if (hasPassword) {
+    throw new ApiError(409, "This account already has a password. Change it with your current password instead.");
+  }
+  const signedInAt = lastSignInAt(accessToken);
+  if (signedInAt === null || Date.now() / 1000 - signedInAt > SET_PASSWORD_MAX_SIGN_IN_AGE_SECONDS) {
+    throw new ApiError(
+      403,
+      "For your security, sign out and sign in with Google again, then set your password within 10 minutes.",
+      { code: "REAUTH_REQUIRED" },
+    );
+  }
+
+  const revoked = await revokeSessions(accessToken, "others", { userId, reason: "password set" });
+  if (!revoked) {
+    throw new ApiError(502, "Could not securely finish setting your password. Please try again.");
+  }
+
+  const { error } = await supabaseAdmin.auth.admin.updateUserById(user.authId, {
+    password: newPassword,
+    app_metadata: { finsight_has_password: true },
+  });
+  if (error) {
+    throw new ApiError(400, error.message);
+  }
+
+  securityEvent("password.changed", { userId, email: user.email, via: "first-password" });
 }
 
 /**

@@ -56,8 +56,8 @@ export function NumberedPagination({ page, totalPages, reachablePages, busy, ava
       {pages.map((value, index) => (
         <View key={value} style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
           {index > 0 && value - pages[index - 1] > 1 ? <T accessible={false} style={{ width: space.lg, textAlign: "center", color: t.textMuted }}>…</T> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel={`Go to page ${value + 1}`} accessibilityState={{ selected: value === page, disabled: blocked }} disabled={blocked} onPress={() => onPage(value)} style={({ pressed }) => ({ width: buttonWidth, minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, paddingHorizontal: space.sm, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: value === page ? t.textPrimary : t.cardEdge, borderRadius: radius.full, backgroundColor: value === page ? t.textPrimary : pressed ? t.surfaceMuted : t.surface })}>
-            <T style={{ fontFamily: value === page ? font.sansSemibold : font.sansMedium, fontSize: typeScale.bodySm, color: value === page ? t.surface : t.textPrimary }}>{value + 1}</T>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Go to page ${value + 1}`} accessibilityState={{ selected: value === page, disabled: blocked }} disabled={blocked} onPress={() => onPage(value)} style={({ pressed }) => ({ width: buttonWidth, minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, paddingHorizontal: space.sm, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: value === page ? t.selectFill : t.cardEdge, borderRadius: radius.full, backgroundColor: value === page ? t.selectFill : pressed ? t.surfaceMuted : t.surface })}>
+            <T style={{ fontFamily: value === page ? font.sansSemibold : font.sansMedium, fontSize: typeScale.bodySm, color: value === page ? t.onSelectFill : t.textPrimary }}>{value + 1}</T>
           </Pressable>
         </View>
       ))}

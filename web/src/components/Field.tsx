@@ -100,6 +100,7 @@ export function Field({
   required = false,
   optional = false,
   labelAction,
+  labelInfo,
   wrapLabelAction = false,
   fillRow = false,
   className = "",
@@ -121,6 +122,8 @@ export function Field({
   optional?: boolean;
   /** Trailing control on the label row — e.g. Login's "Forgot password?". */
   labelAction?: ReactNode;
+  /** An InfoTip beside the label, kept outside <label> so the input's name stays the label text. */
+  labelInfo?: ReactNode;
   /** Lets a long trailing status move below the label at narrow/zoomed widths. */
   wrapLabelAction?: boolean;
   /**
@@ -155,16 +158,19 @@ export function Field({
           bottom of it — putting every control in the row on one line. */}
       <div className={`min-w-0 ${fillRow ? "flex h-full flex-col" : ""} ${className}`.trim()}>
         <div className={`flex items-center justify-between gap-3 ${wrapLabelAction ? "flex-wrap" : ""}`}>
-          <label htmlFor={id} className="block text-sm font-medium text-ink-700">
-            {label}
-            {optional ? <span className="ml-1 font-normal text-ink-500">(optional)</span> : null}
-            {required ? (
-              <span className="ml-1 text-tone-danger" title="Required">
-                <span aria-hidden>*</span>
-                <span className="sr-only">(required)</span>
-              </span>
-            ) : null}
-          </label>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <label htmlFor={id} className="block text-sm font-medium text-ink-700">
+              {label}
+              {optional ? <span className="ml-1 font-normal text-ink-500">(optional)</span> : null}
+              {required ? (
+                <span className="ml-1 text-tone-danger" title="Required">
+                  <span aria-hidden>*</span>
+                  <span className="sr-only">(required)</span>
+                </span>
+              ) : null}
+            </label>
+            {labelInfo}
+          </div>
           {labelAction ? <div className={wrapLabelAction ? "min-w-0 max-w-full" : "shrink-0"}>{labelAction}</div> : null}
         </div>
 

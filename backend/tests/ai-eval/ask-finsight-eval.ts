@@ -86,8 +86,8 @@ Sales still needed this month now: PHP 72,500.00
 Sales still uncovered at month end at this pace: PHP 12,500.00
 New daily goal now, for comparison: PHP 3,625.00
 FinSight calculated these figures and saved nothing. Use them as given; do not recalculate them. Say "now" for today's figures, as these lines do (for example "PHP 3,625.00 now"), not "current".`,
-  monthlyCostsWhatIf: `=== RECOVERY WHAT-IF: if monthly costs were PHP 80,000.00 ===
-Monthly costs Recovery Target uses now: PHP 95,000.00
+  monthlyCostsWhatIf: `=== RECOVERY WHAT-IF: if monthly expenses were PHP 80,000.00 ===
+Monthly expenses Recovery Target uses now: PHP 95,000.00
 New daily goal now: PHP 3,625.00
 New daily goal in this what-if: PHP 2,875.00
 Sales still needed this month now: PHP 72,500.00

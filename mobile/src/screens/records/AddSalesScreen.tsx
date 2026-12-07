@@ -15,7 +15,6 @@ import { FIELD_LIMITS } from "../../lib/fieldLimits";
 import { amountInputError, parseAmountInput } from "../../lib/money";
 import { useDiscardGuard } from "../../lib/useDiscardGuard";
 import { businessToday } from "../../lib/businessDate";
-import { AvailableFundsBaselineChoice, useAvailableFundsBaselineChoice } from "../../components/AvailableFundsBaselineChoice";
 import { useImportOperation } from "../../lib/useImportOperation";
 import { useManualRecordRecovery } from "../../lib/useManualRecordRecovery";
 import { isDefiniteManualRecordRejection, verifiedManualRecordResult, type ManualRecordIntent } from "../../lib/manualRecordRecovery";
@@ -28,8 +27,6 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
   const { selected } = useBusinessProfiles();
   const { profile: owner } = useAuth();
   const [date, setDate] = useState(() => businessToday(selected?.timezone));
-  const baselineChoice = useAvailableFundsBaselineChoice(date);
-  const clearBaselineDecision = baselineChoice.setDecision;
   const [description, setDescription] = useState("Daily sales");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -59,9 +56,8 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
     setError(null);
     setFieldErrors({});
     setBusy(false);
-    clearBaselineDecision(null);
     return () => { retryPrompt.current = null; };
-  }, [owner?.id, selected?.id, clearBaselineDecision]);
+  }, [owner?.id, selected?.id]);
   useFocusEffect(useCallback(() => () => { if (flight.current) flight.current.unknown = true; operation.cancel(); setBusy(false); }, [operation]));
   // Filled in from Ask FinSight once the saved-request check has finished, then cleared so it applies once.
   const prefill = route?.params?.prefill;
@@ -118,7 +114,6 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
       setFieldErrors(problems);
       if (problems.amount) return amountRef.current?.focus();
       if (problems.description) return descriptionRef.current?.focus();
-      if (!baselineChoice.check()) return;
     }
     const task = operation.begin();
     if (!task) return;
@@ -134,7 +129,6 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
         date,
         description: description.trim(),
         amount: value,
-        ...baselineChoice.requestFields(),
       }, { date, description, amount });
       if (!operation.current(task) || !recovery.current(intent)) return;
       attempt = { intent, unknown: false };
@@ -156,7 +150,7 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
       }
       // See the same catch in AddExpenseScreen: the typed figures survive, and
       // the wording says that without implying a later sync.
-      if (operation.current(task) && (retryApproval || !(await baselineChoice.absorb(err))) && operation.current(task)) {
+      if (operation.current(task)) {
         const serverFields = cleared ? getFieldErrors(err) : {};
         const mapped = { amount: serverFields.amount, description: serverFields.description };
         if (mapped.amount || mapped.description) {
@@ -230,7 +224,6 @@ export function AddSalesScreen({ navigation, route }: RecordsScreenProps<"AddSal
           }}
         />
         <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) setDate(value); }} disabled={busy || recovery.frozen} />
-        {!recovery.intent ? <AvailableFundsBaselineChoice choice={baselineChoice} disabled={busy || recovery.frozen} /> : null}
         {/* The notice hides Retry previous save while recovery.error is set, so a stale hint naming it would point at nothing. */}
         {error && !(recovery.error && error === retryHint.current) ? <ErrorNote>{error}</ErrorNote> : null}
       </Card>

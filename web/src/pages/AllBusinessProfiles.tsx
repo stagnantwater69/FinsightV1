@@ -357,7 +357,7 @@ export function AllBusinessProfiles() {
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
                     <dt className="text-ink-500">Starting monthly estimate</dt>
                     <dd className="figure font-medium text-ink-900">
-                      {formatMoney(p.expectedMonthlyExpenses)}
+                      {p.expectedMonthlyExpenses === null ? "Not sure yet" : formatMoney(p.expectedMonthlyExpenses)}
                     </dd>
                   </div>
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">

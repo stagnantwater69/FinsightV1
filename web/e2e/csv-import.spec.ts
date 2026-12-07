@@ -190,6 +190,9 @@ test("keeps the uploaded file and edited mapping through review and confirms onl
   await page.getByRole("button", { name: "Upload and review" }).click();
 
   await expect(page.getByRole("heading", { name: "Review import" })).toBeVisible();
+  // Every column matched, so the panel starts closed; open it to fix a wrong match.
+  await expect(page.getByLabel("Date", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Change columns" }).click();
   await expect(page.getByLabel("Date", { exact: true })).toHaveValue("Date");
   await expect(page.getByLabel("Description", { exact: true })).toHaveValue("Description");
   await expect(page.getByLabel("Category (optional)")).toHaveValue("Category");

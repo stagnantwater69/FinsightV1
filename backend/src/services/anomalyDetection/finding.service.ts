@@ -84,12 +84,23 @@ export async function listFindings(
 export async function reviewFinding(userId: number, findingId: number, review: FindingReview) {
   const finding = await prisma.anomalyFinding.findFirst({
     where: { id: findingId, businessProfile: { userId } },
-    select: { id: true },
+    select: { id: true, businessProfileId: true, expenseRecordId: true },
   });
   if (!finding) throw new ApiError(404, "Finding not found");
 
-  return prisma.anomalyFinding.update({
-    where: { id: finding.id },
-    data: { status: review.status, feedback: review.feedback, reviewedAt: new Date() },
-  });
+  const [updated] = await prisma.$transaction([
+    prisma.anomalyFinding.update({
+      where: { id: finding.id },
+      data: { status: review.status, feedback: review.feedback, reviewedAt: new Date() },
+    }),
+    // The card showed the record's large-expense advice too; answering it
+    // answers both, or the advice would come back as a second card.
+    ...(finding.expenseRecordId === null
+      ? []
+      : [prisma.expenseRecord.updateMany({
+          where: { id: finding.expenseRecordId, businessProfileId: finding.businessProfileId, largeExpenseFlag: true },
+          data: { largeExpenseFlag: false },
+        })]),
+  ]);
+  return updated;
 }
