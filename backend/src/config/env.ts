@@ -72,6 +72,8 @@ const envSchema = z.object({
   /** The mobile app's deep-link scheme root, for auth email redirect links. */
   MOBILE_APP_URL: z.string().default("finsight://"),
   GOOGLE_GEMINI_API_KEY: z.string().optional().default(""),
+  // Tried only when the main key answers 429 or 5xx (e.g. a free-tier key behind a paid one).
+  GOOGLE_GEMINI_FALLBACK_API_KEY: z.string().optional().default(""),
   OPENROUTER_API_KEY: z.string().optional().default(""),
   /**
    * Lets Ask FinSight spend one extra Gemini call to pick lookups (ranking,

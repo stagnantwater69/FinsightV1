@@ -20,14 +20,49 @@ import { reportError } from "../config/errorReporting";
 // not found", check https://ai.google.dev/gemini-api/docs/models (Gemini)
 // or https://openrouter.ai/models (OpenRouter) before assuming the
 // integration itself broke.
-// gemini-2.5-flash-lite is no longer available to new users as of this
-// build (confirmed live against the API, not from docs) — 3.5 is the
-// current flash-lite tier.
-const GEMINI_MODEL = "gemini-3.5-flash-lite";
-// Exported so visionOcr.service reads a receipt through the same model this
-// file already talks to, rather than keeping a second copy of the name that
-// drifts the next time Google deprecates one.
-export const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+// Receipts stay on the model the provider gate (receiptProvider.ts
+// supportedVersion) and its calibration were measured against; changing it
+// needs a fresh receipt benchmark, not just a rename.
+const RECEIPT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+// 2026-12-09, measured live: chat, categories and purchase review use
+// gemini-3.5-flash (full Flash, a step up from flash-lite) with minimal
+// thinking. 3.8-flash and the gemini-4-* models cannot switch thinking off,
+// so hidden thinking ate the small output caps below and returned empty
+// answers; 3.1-pro is thinking-only.
+const CHAT_GEMINI_MODEL = "gemini-3.5-flash";
+/** Spread into every chat-model generationConfig: thinking tokens count against maxOutputTokens. */
+const GEMINI_THINKING = { thinkingConfig: { thinkingLevel: "minimal" } } as const;
+const geminiUrl = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+// Exported so visionOcr.service reads a receipt through the model named
+// here, rather than keeping a second copy that drifts.
+export const GEMINI_ENDPOINT = geminiUrl(RECEIPT_GEMINI_MODEL);
+const CHAT_GEMINI_ENDPOINT = geminiUrl(CHAT_GEMINI_MODEL);
+
+/**
+ * POSTs to Gemini with the main key, then once more with
+ * GOOGLE_GEMINI_FALLBACK_API_KEY when the main key answers 429 or 5xx
+ * (quota or credit gone). A transport error or timeout is not retried, so
+ * the worst-case wait stays one deadline plus one quick refusal.
+ */
+export async function postToGemini(body: string, timeoutMs: number, endpoint = GEMINI_ENDPOINT): Promise<Response> {
+  const send = (key: string) =>
+    fetch(endpoint, {
+      method: "POST",
+      // Native REST endpoint + x-goog-api-key header — required for the
+      // newer "AQ." key format, which OpenAI-compatible wrappers/shims
+      // that expect the old "AIza..." format are known to reject.
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  const res = await send(env.GOOGLE_GEMINI_API_KEY);
+  const fallbackKey = env.GOOGLE_GEMINI_FALLBACK_API_KEY;
+  if ((res.status === 429 || res.status >= 500) && fallbackKey && fallbackKey !== env.GOOGLE_GEMINI_API_KEY) {
+    logger.warn({ status: res.status }, "Main Gemini key refused; retrying with the fallback key");
+    return send(fallbackKey);
+  }
+  return res;
+}
 
 // Deliberately a different vendor (Anthropic, via OpenRouter) than the
 // primary Gemini path, so a Google-side outage doesn't take down the
@@ -98,7 +133,7 @@ Follow-up suggestions:
  */
 export function askFinSightIdentity() {
   return {
-    primaryModel: GEMINI_MODEL,
+    primaryModel: CHAT_GEMINI_MODEL,
     fallbackModel: OPENROUTER_MODEL,
     systemPromptSha256: createHash("sha256").update(SYSTEM_PROMPT).digest("hex"),
   };
@@ -179,22 +214,15 @@ async function callGemini(input: AskInput): Promise<string> {
     { role: "user", parts: [{ text: buildUserContent(input) }] },
   ];
 
-  const res = await fetch(GEMINI_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      // Native REST endpoint + x-goog-api-key header — required for the
-      // newer "AQ." key format, which OpenAI-compatible wrappers/shims
-      // that expect the old "AIza..." format are known to reject.
-      "x-goog-api-key": env.GOOGLE_GEMINI_API_KEY,
-    },
-    body: JSON.stringify({
+  const res = await postToGemini(
+    JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents,
-      generationConfig: { temperature: input.regenerate ? REGENERATE_TEMPERATURE : CHAT_TEMPERATURE, maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS },
+      generationConfig: { ...GEMINI_THINKING, temperature: input.regenerate ? REGENERATE_TEMPERATURE : CHAT_TEMPERATURE, maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS },
     }),
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-  });
+    AI_TIMEOUT_MS,
+    CHAT_GEMINI_ENDPOINT,
+  );
 
   if (!res.ok) {
     throw await providerHttpError("gemini", res);
@@ -401,18 +429,17 @@ const PLANNER_TIMEOUT_MS = 8_000;
 export async function planLookups(question: string, today: string): Promise<ToolCall[]> {
   if (!env.ASK_FINSIGHT_TOOLS_ENABLED || env.NODE_ENV === "test" || !env.GOOGLE_GEMINI_API_KEY) return [];
   try {
-    const res = await fetch(GEMINI_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GOOGLE_GEMINI_API_KEY },
-      body: JSON.stringify({
+    const res = await postToGemini(
+      JSON.stringify({
         systemInstruction: { parts: [{ text: PLANNER_PROMPT }] },
         contents: [{ role: "user", parts: [{ text: `Today: ${today}\nQUESTION: ${question}` }] }],
         tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
         toolConfig: { functionCallingConfig: { mode: "AUTO" } },
-        generationConfig: { temperature: 0, maxOutputTokens: 256 },
+        generationConfig: { ...GEMINI_THINKING, temperature: 0, maxOutputTokens: 256 },
       }),
-      signal: AbortSignal.timeout(PLANNER_TIMEOUT_MS),
-    });
+      PLANNER_TIMEOUT_MS,
+      CHAT_GEMINI_ENDPOINT,
+    );
     if (!res.ok) throw await providerHttpError("gemini", res);
     return parseToolCalls(await res.json());
   } catch (err) {
@@ -470,21 +497,17 @@ function classifierUserContent(description: string, categoryNames: string[]): st
 }
 
 async function classifyWithGemini(description: string, categoryNames: string[]): Promise<string> {
-  const res = await fetch(GEMINI_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": env.GOOGLE_GEMINI_API_KEY,
-    },
-    body: JSON.stringify({
+  const res = await postToGemini(
+    JSON.stringify({
       systemInstruction: { parts: [{ text: CATEGORY_SUGGESTION_SYSTEM_PROMPT }] },
       contents: [{ role: "user", parts: [{ text: classifierUserContent(description, categoryNames) }] }],
       // temperature 0 and a tight token cap: this answer should be the same
       // category every time for the same input, and it is at most a few words.
-      generationConfig: { temperature: 0, maxOutputTokens: 20 },
+      generationConfig: { ...GEMINI_THINKING, temperature: 0, maxOutputTokens: 20 },
     }),
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-  });
+    AI_TIMEOUT_MS,
+    CHAT_GEMINI_ENDPOINT,
+  );
 
   if (!res.ok) {
     throw await providerHttpError("gemini", res);
@@ -746,19 +769,18 @@ function purchaseReviewUserContent(item: string, amount: number | null, business
 }
 
 async function reviewPurchaseWithGemini(item: string, amount: number | null, businessType: string): Promise<string> {
-  const res = await fetch(GEMINI_ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GOOGLE_GEMINI_API_KEY },
-    body: JSON.stringify({
+  const res = await postToGemini(
+    JSON.stringify({
       systemInstruction: { parts: [{ text: PURCHASE_REVIEW_SYSTEM_PROMPT }] },
       contents: [{ role: "user", parts: [{ text: purchaseReviewUserContent(item, amount, businessType) }] }],
       // A little warmth: the questions should read as though a person thought
       // about this item, not as four rewordings of one template. Still low
       // enough that the classification does not wander between calls.
-      generationConfig: { temperature: 0.4, maxOutputTokens: 700, responseMimeType: "application/json" },
+      generationConfig: { ...GEMINI_THINKING, temperature: 0.4, maxOutputTokens: 700, responseMimeType: "application/json" },
     }),
-    signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-  });
+    AI_TIMEOUT_MS,
+    CHAT_GEMINI_ENDPOINT,
+  );
   if (!res.ok) throw await providerHttpError("gemini", res);
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
