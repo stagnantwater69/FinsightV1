@@ -34,17 +34,14 @@ export const MAX_SECTIONS = RECEIPT_UPLOAD_MAX_LOGICAL_PAGES;
  * OCR engine at full resolution, and the detail 0.7 throws away is precisely
  * the thin thermal print that separates an 8 from a 6.
  *
- * Not 1.0: the difference between 0.9 and 1.0 on a photograph is visually
- * nil and costs roughly double the bytes, and these are uploaded from a phone
- * on mobile data, up to eight at a time. 0.9 is the point where the file
- * stops growing faster than the readability does.
- *
- * This is a starting value chosen on that reasoning, NOT a measured optimum —
- * there is no corpus of the same faint thermal receipt captured at several
- * compression levels to measure against. Say so rather than implying it was
- * tuned.
+ * Lowered from 0.9 on 2026-12-09. Twelve of the owner's own confirmed receipt
+ * photos re-saved at 0.9, 0.75 and 0.6 and read by Gemini gave the same total,
+ * date and item count at every quality wherever Gemini answered, and 0.75 was
+ * about half the bytes of 0.9. These are uploaded from a phone on mobile data,
+ * up to eight at a time. Twelve photos, only one a full-size phone capture, is
+ * a small sample: a first measurement, not a tuned optimum.
  */
-export const CAPTURE_QUALITY = 0.9;
+export const CAPTURE_QUALITY = 0.75;
 
 /**
  * The widest an image is sent at when the server is only going to LOOK at it.
@@ -73,10 +70,11 @@ export const ANALYSIS_MAX_WIDTH = 1000;
  * JPEG quality for those same analysis-only copies.
  *
  * Lower than CAPTURE_QUALITY because nothing here is read by a person or by
- * OCR: blur, glare, exposure and a receipt's outline all survive 0.8 at 1000px
- * intact. The kept image is unaffected — see ANALYSIS_MAX_WIDTH.
+ * OCR, and the server shrinks it to 320-400px wide before it looks: blur,
+ * glare, exposure and a receipt's outline all survive 0.7 at 1000px intact.
+ * The kept image is unaffected — see ANALYSIS_MAX_WIDTH.
  */
-export const ANALYSIS_QUALITY = 0.8;
+export const ANALYSIS_QUALITY = 0.7;
 
 /**
  * The target size for an analysis copy, or null when the capture is already
