@@ -453,6 +453,12 @@ function OpportunityCard({
           <span className="font-semibold text-ink-700">Why: </span>
           {opportunity.rationale}
         </p>
+        {opportunity.confidenceReason ? (
+          <p className="mt-2 text-sm text-ink-600">
+            <span className="font-semibold text-ink-700">How sure: </span>
+            {opportunity.confidenceReason}
+          </p>
+        ) : null}
         {costBehaviorNote ? (
           <div className="mt-3">
             <Callout tone="info">{costBehaviorNote}</Callout>

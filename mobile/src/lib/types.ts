@@ -796,6 +796,8 @@ export interface ReductionOpportunity {
   suggestedChecks: string[];
   relatedRecordIds: number[];
   limitations: string[];
+  /** Why `confidence` is what it is, in plain words. Absent from older servers. */
+  confidenceReason?: string;
 }
 
 /**
@@ -918,6 +920,8 @@ export interface AnomalyFinding {
   metadata?: AnomalyFindingMetadata;
   /** What the owner already said about it, when they have said something. */
   feedback?: AnomalyFindingFeedback | null;
+  /** The flagged expense, on the findings list. Absent from older servers and from review responses. */
+  expense?: { amount: number; date: string; description: string } | null;
 }
 
 export interface AnomalyFindingPage { items: AnomalyFinding[]; nextCursor: number | null; }
@@ -1048,44 +1052,6 @@ export interface RecoveryInsight extends RecoveryTargets {
   reportingPeriod?: RecoveryReportingPeriod;
 }
 
-/**
- * The Recovery Target hypothetical scenario — plan §13.2/§15 Phase 5.
- * `POST /insights/recovery-scenario`. `current` is the unchanged, real
- * target (the same shape `loadRecoveryTargets` always returns);
- * `hypothetical` is what the target would be if `expectedMonthlyExpenses`
- * were `assumedExpectedMonthlyExpenses` instead — never persisted, never
- * derived automatically from anything else (not from a reduction
- * simulation, not from actual category spending).
- */
-/**
- * Phase 4 addition (plan §10.7/§11 Phase 4) — the server-computed
- * hypothetical-minus-current differences for `RecoveryScenario`, so no
- * client re-derives (and risks disagreeing with) the same subtraction.
- * `estimatedTransactionsPerDay` is ALWAYS `null` today: whether sales
- * references are transaction-level or daily-aggregate imports is an
- * explicitly unresolved plan question (§19 #7), so the server deliberately
- * never guesses rather than showing a misleading number. Optional on the
- * TypeScript side only for older-server tolerance; a Phase-4 server always
- * sends it.
- */
-export interface RecoveryScenarioDelta {
-  totalCoverageGoal: number;
-  remainingTarget: number;
-  adjustedDailyTarget: number;
-  estimatedTransactionsPerDay: number | null;
-  estimatedTransactionsPerDayUnavailableReason: "transaction_provenance_unknown";
-}
-
-export interface RecoveryScenario {
-  assumedExpectedMonthlyExpenses: number;
-  current: RecoveryTargets;
-  hypothetical: RecoveryTargets;
-  /** Phase 4 addition — see `RecoveryScenarioDelta`. Optional for older servers. */
-  delta?: RecoveryScenarioDelta;
-  /** Always `false` when present — confirms nothing here was persisted. Optional for older servers. */
-  persisted?: false;
-}
-
 export type RecoveryCheckpointStatus = "ahead" | "on_pace" | "behind" | "pending";
 
 /**
@@ -1129,26 +1095,6 @@ export interface RecoveryNotificationPreference {
   quietHoursEnd: string | null;
   /** 1-168 (one week). */
   minHoursBetweenNotifications: number;
-}
-
-/**
- * A saved Recovery Plan — plan §7.5/§10.7/§11 Phase 6.
- * `GET`/`PUT`/`DELETE /business-profiles/:id/recovery-plans[/:month]`.
- *
- * CRITICAL: purely a separate, owner-visible planning artifact. It has zero
- * effect on the real Recovery Target calculation — never read by
- * `RecoveryInsight`/`RecoveryScenario`, and UI copy must never imply saving
- * one changes the real target, the business profile, or recorded sales.
- */
-export interface RecoveryPlan {
-  /** "YYYY-MM". */
-  month: string;
-  bufferPercent: number | null;
-  /** "YYYY-MM-DD", or null. */
-  deadline: string | null;
-  ownerTargetAmount: number | null;
-  createdAt: string;
-  updatedAt: string;
 }
 
 /**
@@ -1423,6 +1369,8 @@ export interface ChatAnswerMetadata {
   basis?: ChatAnswerBasis;
   /** What the question was read as; for rating analysis, not shown. */
   intents?: string[];
+  /** "How Fin got this": the steps the server ran for this answer, in plain words. Absent on older answers. */
+  trace?: string[];
 }
 
 /** The flag or record a chat was opened from — ids only; the server loads the row. */

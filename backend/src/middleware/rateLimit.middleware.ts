@@ -476,6 +476,8 @@ export const LIMITS = {
   // against the worker. Sized apart from SCAN_RECEIPT_BURST because a batch
   // of receipts is uploaded and then confirmed in the same minute.
   RECEIPT_CONFIRM_WRITE: { name: "receipt-confirm-write", limit: 30, windowMs: 60_000 },
+  // Once per Ask FinSight open, and clients cache it; each read runs the expense and recovery analytics.
+  ASK_STARTERS_READ: { name: "ai-starters-read", limit: 30, windowMs: 60_000 },
   // Read once per review screen plus a page per 50 candidates; not polled.
   RECEIPT_DUPLICATE_READ: { name: "receipt-duplicate-read", limit: 60, windowMs: 60_000 },
   // Each export reads up to MAX_EXPORT_ROWS in one request; an owner exports a few times, not dozens.

@@ -226,6 +226,11 @@ function ScopedReportingPeriod({ children, shared, scope }: {
   return <ReportingPeriodContext.Provider value={{ ...shared, ...period }}>{children}</ReportingPeriodContext.Provider>;
 }
 
+/** The page's period when there is one; null outside a period scope (Ask FinSight from a page without a selector). */
+export function useOptionalReportingPeriod(): ReportingPeriodValue | null {
+  return useContext(ReportingPeriodContext);
+}
+
 export function useReportingPeriod(): ReportingPeriodValue {
   const value = useContext(ReportingPeriodContext);
   if (!value) throw new Error("useReportingPeriod must be used inside a ReportingPeriodProvider or ReportingPeriodScope");

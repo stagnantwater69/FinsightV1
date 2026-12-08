@@ -3,6 +3,7 @@ import {
   alertKindForFinding,
   buildReviewQueue,
   categoryForAlertKind,
+  amountFlagEvidence,
   comparisonBaseline,
   explainQuestion,
   feedbackActions,
@@ -214,6 +215,20 @@ describe("comparisonBaseline", () => {
         finding({ type: "POSSIBLE_DUPLICATE", metadata: { matchedExpenseRecordId: 412, dateDistanceDays: 0 } }),
       ),
     ).toBe("Compared against expense #412 you already had recorded on the same day.");
+  });
+
+  it("gives the usual range, the rule and what the owner's reviews changed as separate lines", () => {
+    expect(amountFlagEvidence({
+      categoryMean: 600, historyCount: 12, q1: 400, q3: 800, zScoreThreshold: 3, iqrFenceMultiplier: 3, minimumDeviationFraction: 0.15, stricterAfterFeedback: true,
+    })).toEqual([
+      "Your usual range here is PHP 400 to PHP 800.",
+      "FinSight flags an amount more than 3 standard deviations from the average, or more than 3 times the usual range's width outside that range, when it is also at least 15% away from the average.",
+      "You marked recent flags here as normal, so FinSight now flags only bigger jumps in this category.",
+    ]);
+    // The baseline sentence stays on its own.
+    expect(comparisonBaseline(finding({ metadata: { categoryMean: 600, historyCount: 12, q1: 400, q3: 800 } }))).toBe(
+      "Compared against your usual PHP 600 in this category, across 12 past records.",
+    );
   });
 
   it("says nothing rather than something vague when the detector recorded nothing", () => {

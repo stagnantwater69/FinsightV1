@@ -130,7 +130,10 @@ export async function detectAmountOutlierForExpense(
     severity: isHighSeverityAmount(Number(candidate.amount), amounts) ? AnomalyFindingSeverity.HIGH : AnomalyFindingSeverity.MEDIUM,
     score: Math.min(Math.abs(z) / 4, 1), method: "z-score-iqr", title: `Unusual ${candidate.category.name} expense`,
     reasons: [`Detected by ${detectionMethod(Number(candidate.amount), stats, quartiles, thresholds)}`, `The category baseline average is ${stats.mean.toFixed(2)}`],
-    metadata: { zScore: z, categoryMean: stats.mean, categoryStdDev: stats.stdDev, q1: quartiles.q1, q3: quartiles.q3, historyCount: stats.count, stricterAfterFeedback: stricter },
+    metadata: { zScore: z, categoryMean: stats.mean, categoryStdDev: stats.stdDev, q1: quartiles.q1, q3: quartiles.q3, historyCount: stats.count, stricterAfterFeedback: stricter,
+      // The rule that fired, so the flag can say what it was measured with, not just against.
+      zScoreThreshold: thresholds.zScoreThreshold, iqrFenceMultiplier: thresholds.iqrFenceMultiplier,
+      minimumDeviationFraction: thresholds.minimumDeviationFraction },
     detectorVersion: AMOUNT_OUTLIER_VERSION,
   }, db));
 }

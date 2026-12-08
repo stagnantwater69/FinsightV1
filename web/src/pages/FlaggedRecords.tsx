@@ -31,6 +31,7 @@ import { SIGNAL_COPY } from "../lib/confidenceBands";
 import { flaggedCountRequest } from "./records/filters";
 import { Callout, Card, PageHead, Pill } from "../components/ui";
 import { Alert } from "../components/Alert";
+import { DuplicateReviewModal } from "../components/DuplicateReviewModal";
 import { useAskFinSight } from "../components/AskFinSightButton";
 import { Button } from "../components/Button";
 import { AutoLoadMore } from "../components/AutoLoadMore";
@@ -39,7 +40,7 @@ import { FormError } from "../components/Field";
 import { Money } from "../components/Money";
 import { LargeExpenseReason } from "../components/LargeExpenseReason";
 import { SkeletonRows } from "../components/Skeleton";
-import { formatCalendarDate } from "../lib/dates";
+import { formatCalendarDate, toLocalIsoDate } from "../lib/dates";
 import { useConfirm } from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
 
@@ -276,6 +277,7 @@ export function FlaggedRecords() {
   const [error, setError] = useState<string | null>(null);
   const [supplementErrors, setSupplementErrors] = useState({ findings: false, batches: false });
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [comparing, setComparing] = useState<RecordItem | null>(null);
   const [filter, setFilter] = useState<ReviewFilter>("all");
   /*
    * "Explain this flag" opens the Ask FinSight drawer with a question built
@@ -700,7 +702,7 @@ export function FlaggedRecords() {
                 onClick={() => setFilter(chip)}
                 className={`min-h-tap rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                   active
-                    ? "bg-brand-600 text-white"
+                    ? "bg-control text-on-control"
                     : "border border-control-edge bg-paper text-ink-700 hover:bg-paper-100"
                 }`}
               >
@@ -741,6 +743,7 @@ export function FlaggedRecords() {
               busy={busyKey === group.key}
               onKeep={() => handleGroup(group, "keep")}
               onDiscard={() => handleGroup(group, "discard")}
+              onCompare={setComparing}
               editPath={editPath}
             />
           ))}
@@ -776,8 +779,21 @@ export function FlaggedRecords() {
           ) : null}
         </div>
       )}
+
+      <DuplicateReviewModal
+        recordId={comparing?.id ?? null}
+        recordType={comparing?.type ?? "expense"}
+        open={comparing !== null}
+        onClose={() => setComparing(null)}
+        onResolved={() => void load()}
+      />
     </div>
   );
+}
+
+/** A timestamp as the business's own calendar day, so an evening detection in Manila isn't dated tomorrow. */
+function instantDate(iso: string, timeZone?: string): string {
+  return formatCalendarDate(toLocalIsoDate(new Date(iso), timeZone));
 }
 
 /**
@@ -808,54 +824,58 @@ function ReviewCard({
   onExplain: () => void;
 }) {
   const record = item.record;
+  // A finding about an expense that isn't itself flagged still says which expense it is.
+  const expense = record ? null : item.finding?.expense ?? null;
+  const expenseId = item.finding?.expenseRecordId ?? null;
   const actions = feedbackActions(item.category);
 
   return (
-    <Card className="p-4">
+    <Card className="p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-medium text-ink-900">{item.title}</h2>
+          <h2 className="text-base font-semibold text-ink-900">{item.title}</h2>
           {record ? (
-            <p className="text-xs text-ink-500">
-              {record.date.slice(0, 10)} · <span className="capitalize">{record.type}</span> ·{" "}
-              <Money value={record.amount} />
+            <p className="mt-0.5 text-sm text-ink-700">
+              <Money value={record.amount} decimals /> · {formatCalendarDate(record.date)} ·{" "}
+              <span className="capitalize">{record.type}</span>
+            </p>
+          ) : expense ? (
+            <p className="mt-0.5 text-sm text-ink-700">
+              <Money value={expense.amount} decimals /> · {formatCalendarDate(expense.date)} · {expense.description}
             </p>
           ) : null}
           <p className="mt-0.5 text-xs text-ink-500">
             {item.source}
-            {item.detectedAt ? ` · noticed ${new Date(item.detectedAt).toLocaleDateString()}` : null}
+            {item.detectedAt ? ` · noticed ${instantDate(item.detectedAt, profile.timezone)}` : null}
           </p>
-          {record ? (
-            <Link
-              to={editPath(record)}
-              className="tap-inline mt-1 inline-block text-xs link-action"
-            >
-              Open this record
-            </Link>
-          ) : null}
         </div>
         <SignalBadge signal={item.signal} />
       </div>
 
-      <div className="mt-3 space-y-2">
-        <Alert kind={item.alertKind}>
-          <span className="block space-y-1">
-            {item.reasons.map((reason, i) =>
-              reason.kind === "large-expense-threshold" && record ? (
-                <span key={`threshold-${i}`} className="block">
-                  <LargeExpenseReason record={record} profile={profile} />
-                </span>
-              ) : (
-                <span key={`${reason.text}-${i}`} className="block">
-                  {reason.text}
-                </span>
-              ),
-            )}
-            {item.baseline ? (
-              <span className="mt-1 block text-ink-500">{item.baseline}</span>
-            ) : null}
-          </span>
-        </Alert>
+      {/* Plain text, not an alert box: with a long queue, a tinted box on every card made every card look urgent. */}
+      <div className="mt-3 space-y-1 text-sm text-ink-800">
+        {item.reasons.map((reason, i) =>
+          reason.kind === "large-expense-threshold" && record ? (
+            <p key={`threshold-${i}`}>
+              <LargeExpenseReason record={record} profile={profile} />
+            </p>
+          ) : (
+            <p key={`${reason.text}-${i}`}>{reason.text}</p>
+          ),
+        )}
+        {item.baseline ? <p className="text-ink-500">{item.baseline}</p> : null}
+        {item.evidence.map((line) => <p key={line} className="text-ink-500">{line}</p>)}
+        {record || (expense && expenseId !== null) ? (
+          <Link
+            to={record ? editPath(record) : `/records/expenses/${expenseId}/edit`}
+            className="tap-inline inline-block text-sm link-action"
+          >
+            Open this record
+          </Link>
+        ) : null}
+      </div>
+
+      <div className="mt-2 space-y-2">
 
         {/*
           The legacy column flag as a SECONDARY line on the detector's card,
@@ -877,13 +897,14 @@ function ReviewCard({
         ) : null}
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2 border-t border-paper-200 pt-3">
         {item.finding ? (
-          actions.map((action) => (
+          actions.map((action, i) => (
             <Button
               key={action.feedback}
               size="sm"
-              variant={action.primary ? "secondary" : "ghost"}
+              // The two likeliest answers lead; the rest stay one tap away without competing.
+              variant={i < 2 ? "secondary" : "ghost"}
               disabled={busy}
               onClick={() => onFeedback(action)}
             >
@@ -934,12 +955,15 @@ function GroupCard({
   busy,
   onKeep,
   onDiscard,
+  onCompare,
   editPath,
 }: {
   group: DuplicateGroup;
   busy: boolean;
   onKeep: () => void;
   onDiscard: () => void;
+  /** Settles one record against the one it copies, for when the group is not all one answer. */
+  onCompare: (r: RecordItem) => void;
   editPath: (r: RecordItem) => string;
 }) {
   const [open, setOpen] = useState(false);
@@ -949,22 +973,22 @@ function GroupCard({
   const total = group.records.reduce((sum, r) => sum + r.amount, 0);
 
   return (
-    <Card className="p-4">
+    <Card className="p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           {group.batch ? (
             <>
-              <h2 className="font-medium text-ink-900">{group.batch.title}</h2>
-              <p className="text-xs text-ink-500">
-                Imported {new Date(group.batch.uploadDate).toLocaleDateString()} · {count} possible
+              <h2 className="text-base font-semibold text-ink-900">{group.batch.title}</h2>
+              <p className="mt-0.5 text-sm text-ink-700">
+                Imported {instantDate(group.batch.uploadDate)} · {count} possible
                 duplicate{count === 1 ? "" : "s"} · <Money value={total} />
               </p>
             </>
           ) : (
             <>
-              <h2 className="font-medium text-ink-900">{first.description}</h2>
-              <p className="text-xs text-ink-500">
-                {first.date.slice(0, 10)} · <Money value={first.amount} /> · {count} cop
+              <h2 className="text-base font-semibold text-ink-900">{first.description}</h2>
+              <p className="mt-0.5 text-sm text-ink-700">
+                {formatCalendarDate(first.date)} · <Money value={first.amount} /> · {count} cop
                 {count === 1 ? "y" : "ies"}
               </p>
             </>
@@ -1009,7 +1033,7 @@ function GroupCard({
         </button>
         <ul id={listId} hidden={!open} className="scroll-slim mt-2 max-h-64 space-y-1 overflow-y-auto">
           {group.records.map((r) => (
-            <li key={`${r.type}-${r.id}`} className="flex items-baseline justify-between gap-3 text-sm">
+            <li key={`${r.type}-${r.id}`} className="flex items-center justify-between gap-3 text-sm">
               <Link
                 to={editPath(r)}
                 className="min-w-0 truncate py-3 link-action"
@@ -1017,8 +1041,19 @@ function GroupCard({
                 {r.description}
                 <span className="ml-1.5 whitespace-nowrap text-xs text-ink-500">{formatCalendarDate(r.date)}</span>
               </Link>
-              <span className="shrink-0 text-ink-800">
-                <Money value={r.amount} decimals />
+              <span className="flex shrink-0 items-center gap-3">
+                <span className="text-ink-800">
+                  <Money value={r.amount} decimals />
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  aria-label={`Compare ${r.description} with the record it copies`}
+                  onClick={() => onCompare(r)}
+                >
+                  Compare
+                </Button>
               </span>
             </li>
           ))}

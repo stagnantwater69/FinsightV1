@@ -2,6 +2,8 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import * as aiService from "../services/ai.service";
 import * as conversationService from "../services/conversation.service";
+import { buildStarterQuestions } from "../services/aiStarters.service";
+import { periodQueryFields, selectionFromQuery } from "../lib/reportingPeriod";
 import * as insightsService from "../services/insights.service";
 import type { ReductionOpportunity } from "../services/reductionOpportunity.service";
 import { datePageQuerySchema } from "../lib/datePagination";
@@ -196,6 +198,8 @@ export const createConversationSchema = z.object({
   // Same meaning as `askSchema.reductionOpportunity`.
   reductionOpportunity: reductionOpportunitySchema.optional(),
   focus: chatFocusSchema.optional(),
+  // The opening page's period selector, for questions that name no period. New conversations only.
+  pagePeriod: z.object(periodQueryFields).strict().refine((value) => value.period !== undefined, "period is required").optional(),
 });
 
 export const appendMessageSchema = z.object({
@@ -256,6 +260,7 @@ export async function createConversation(req: Request, res: Response) {
     input.reductionOpportunity,
     input.focus,
     input.idempotencyKey,
+    input.pagePeriod ? selectionFromQuery(input.pagePeriod) : undefined,
   );
   res.status(201).json(result);
 }
@@ -339,6 +344,24 @@ const historyQuerySchema = z.object({
   module: z.enum(aiService.INTERACTION_MODULES).optional(),
   limit: z.coerce.number().int().positive().max(100).default(30),
 });
+
+const startersQuerySchema = z.object({
+  businessProfileId: z.coerce.number().int().positive().max(2147483647),
+  module: z.enum(aiService.INTERACTION_MODULES),
+  // The page's own period selector; absent = the chat's default rolling window.
+  ...periodQueryFields,
+  // The flag a Records Review chat was opened from. Looked up within the owned business only.
+  findingId: z.coerce.number().int().positive().max(2147483647).optional(),
+});
+
+export async function starters(req: Request, res: Response) {
+  const query = startersQuerySchema.parse(req.query);
+  const starters = await buildStarterQuestions(req.user!.id, query.businessProfileId, query.module, {
+    period: query.period ? selectionFromQuery(query) : undefined,
+    findingId: query.findingId,
+  });
+  res.status(200).json({ starters });
+}
 
 export async function history(req: Request, res: Response) {
   const query = historyQuerySchema.parse(req.query);

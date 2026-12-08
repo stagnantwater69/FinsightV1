@@ -121,6 +121,12 @@ export interface AnswerMetadata {
   basis?: AnswerBasis;
   /** What the question was read as, e.g. ["breakdown:month", "tool:find_records"]. For rating analysis only. */
   intents?: string[];
+  /**
+   * "How Fin got this": the steps FinSight itself ran for this answer, in plain
+   * words. Built from what the server did (period source, lookups, what-ifs,
+   * the amount check), never from the model's text.
+   */
+  trace?: string[];
 }
 
 // ============================================================
@@ -642,6 +648,8 @@ export interface GroundAnswerInput extends AskInput {
   references: ReadonlyMap<string, RecordReference>;
   actions?: ChatAction[];
   period?: string | null;
+  /** Where `period` came from (aiContext's PeriodSource); absent = the default window. */
+  periodSource?: "question" | "follow-up" | "breakdown" | "page" | null;
   table?: AnswerTable | null;
   basis?: AnswerBasis | null;
 }
@@ -656,7 +664,7 @@ export async function groundAnswer(
   ask: (input: AskInput) => Promise<AskResult>,
   input: GroundAnswerInput,
 ): Promise<GroundedAnswer> {
-  const { references, actions = [], period = null, table = null, basis = null, ...askInput } = input;
+  const { references, actions = [], period = null, periodSource = null, table = null, basis = null, ...askInput } = input;
   const baseMetadata: AnswerMetadata = { references: [], pages: [], actions, followUps: [], period, amountCheck: "passed" };
   // Optional fields appear only when set, so older answers and clients see the shape they always did.
   const extras = {
@@ -710,6 +718,61 @@ export async function groundAnswer(
       period,
       amountCheck,
       ...extras,
+      trace: answerTrace({ period, periodSource, intents: askInput.intents ?? [], amountCheck }),
     },
   };
+}
+
+const PERIOD_ORIGIN: Record<NonNullable<GroundAnswerInput["periodSource"]>, string> = {
+  question: "named in your question",
+  "follow-up": "carried over from your last question",
+  breakdown: "the usual window for that kind of breakdown",
+  page: "the period the page you asked from was showing",
+};
+
+/** Plain-words names for the work behind an answer, keyed by intent (or its prefix). */
+const STEP_FOR_INTENT: [RegExp, (match: RegExpMatchArray) => string][] = [
+  [/^breakdown:(expense|sales):(\w+)$/, (m) => `Totalled your ${m[1] === "sales" ? "sales" : "expenses"} by ${m[2]} in the database.`],
+  [/^tool:(expense|sales)_totals:(\w+)$/, (m) => `Looked up your ${m[1] === "sales" ? "sales" : "expenses"} by ${m[2]} in the database.`],
+  [/^tool:find_records$/, () => "Searched your records with the filters in your question."],
+  [/^tool:compare_periods$/, () => "Compared two periods side by side."],
+  [/^tool:recovery_status$/, () => "Read your recovery target status."],
+  [/^tool:open_findings$/, () => "Read your open flags."],
+  [/^whatif:purchase$/, () => "Ran the purchase what-if on your real available funds."],
+  [/^whatif:recovery$/, () => "Ran the sales what-if on your real recovery target."],
+  [/^whatif:cut$/, () => "Ran the cost-cut what-if on your real category totals."],
+  [/^focus:finding$/, () => "Started from the flag you opened."],
+  [/^focus:record$/, () => "Started from the record you opened."],
+  [/^follow-up$/, () => "Read your question as a follow-up to the one before."],
+];
+
+// Counts and dates are not checked, and a what-if amount may come from the question, so the wording says exactly that much.
+const CHECK_STEP: Record<AmountCheck, string> = {
+  passed: "Checked the peso amounts and percentages in the answer against your records and your question.",
+  revised: "The first draft had an amount FinSight couldn't match to your records, so Fin rewrote it before you saw it.",
+  trimmed: "A sentence was removed because FinSight couldn't match an amount in it to your records.",
+};
+
+/** "How Fin got this", from what the server did. Exported for tests. */
+export function answerTrace(input: {
+  period: string | null;
+  periodSource: GroundAnswerInput["periodSource"];
+  intents: string[];
+  amountCheck: AmountCheck;
+}): string[] {
+  const steps: string[] = [];
+  if (input.period) {
+    steps.push(`Period: ${input.period}, ${input.periodSource ? PERIOD_ORIGIN[input.periodSource] : "named in your question"}.`);
+  }
+  for (const intent of new Set(input.intents)) {
+    for (const [pattern, describe] of STEP_FOR_INTENT) {
+      const match = intent.match(pattern);
+      if (match) {
+        steps.push(describe(match));
+        break;
+      }
+    }
+  }
+  steps.push(CHECK_STEP[input.amountCheck]);
+  return steps;
 }

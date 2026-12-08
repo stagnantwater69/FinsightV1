@@ -678,6 +678,9 @@ describe("ExpenseInsight resilience", () => {
       "Expense Insights",
       expect.stringContaining("How can I reduce my Inventory expenses"),
       undefined,
+      undefined,
+      // The page's own period, so the drawer's starters cover what is on screen.
+      expect.objectContaining({ kind: expect.any(String) }),
     );
     // The same figures as the tiles, as short points rather than one paragraph.
     expect(screen.getByText(/rose the most/)).toBeInTheDocument();
@@ -1022,6 +1025,8 @@ describe("ExpenseInsight reduction opportunities", () => {
       "Expense Insights",
       "Why was this reduction opportunity selected, and what should I check first?",
       opportunity,
+      undefined,
+      expect.objectContaining({ kind: expect.any(String) }),
     );
     // Not the other card's opportunity, and not a free-form prose summary.
     expect(openChat.mock.calls[0][2].id).toBe("opp-7");

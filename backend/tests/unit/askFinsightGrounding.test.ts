@@ -76,7 +76,7 @@ describe("plainFindingReason", () => {
   it("translates the amount-outlier detector's shorthand", () => {
     expect(plainFindingReason("Detected by iqr")).toBe("Well outside the usual range of amounts for this category");
     expect(plainFindingReason("Detected by both")).toMatch(/Two separate checks/);
-    expect(plainFindingReason("Detected by z-score")).toMatch(/higher than the average/);
+    expect(plainFindingReason("Detected by z-score")).toMatch(/far from the average/i);
     expect(plainFindingReason("The category baseline average is 347.33")).toBe(
       "Your usual amount in this category is PHP 347.33",
     );

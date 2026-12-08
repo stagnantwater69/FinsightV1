@@ -45,9 +45,11 @@ const linkCardClass =
   "flex min-h-tap items-center gap-3 rounded-xl border border-paper-200 bg-paper px-3 py-2 text-left text-sm transition hover:border-brand-200 hover:bg-tint-brand";
 
 export function AnswerExtras({ metadata, content, latest, feedback, onRate, onNavigate, controls }: Props) {
-  const { references, pages, actions, period, amountCheck, table, basis } = metadata;
+  const { references, pages, actions, period, amountCheck, table, basis, trace } = metadata;
   const toast = useToast();
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [traceOpen, setTraceOpen] = useState(false);
+  const traceId = useId();
   const recordCount = `${references.length} ${references.length === 1 ? "record" : "records"}`;
 
   async function copyAnswer() {
@@ -110,6 +112,32 @@ export function AnswerExtras({ metadata, content, latest, feedback, onRate, onNa
         <p className="text-xs text-ink-500">
           Part of this answer was removed because it used a figure FinSight couldn't find in your records.
         </p>
+      ) : null}
+
+      {/*
+        "How Fin got this": the steps the server ran for this answer (period
+        and where it came from, database lookups, what-ifs, the figure check).
+        Built server-side from what happened, so it can be trusted the way the
+        record links can.
+      */}
+      {trace && trace.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => setTraceOpen((open) => !open)}
+            aria-expanded={traceOpen}
+            aria-controls={traceId}
+            className="tap flex items-center gap-1.5 self-start rounded-lg text-xs font-semibold text-ink-600 transition hover:text-ink-900"
+          >
+            How Fin got this
+            <IconChevronDown className={`h-4 w-4 transition-transform ${traceOpen ? "rotate-180" : ""}`} />
+          </button>
+          {traceOpen ? (
+            <ol id={traceId} className="animate-pop-down list-decimal space-y-1 pl-5 text-xs text-ink-600">
+              {trace.map((step) => <li key={step}>{step}</li>)}
+            </ol>
+          ) : null}
+        </div>
       ) : null}
 
       {pages.map((page) => (

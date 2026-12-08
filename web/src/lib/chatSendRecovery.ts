@@ -14,6 +14,8 @@ export interface PendingChatSend {
     originModule?: InteractionModule;
     reductionOpportunity?: ReductionOpportunity;
     focus?: ChatFocus;
+    /** The opening page's period, captured when the question was asked so a retry cannot pick up a later selection. */
+    pagePeriod?: { period: "week" | "month" | "all"; month?: string };
   };
 }
 
@@ -32,6 +34,13 @@ function validFocus(value: unknown): boolean {
     : focus.kind === "record" && (focus.recordType === "expense" || focus.recordType === "sales") && validId(focus.recordId);
 }
 
+function validPagePeriod(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const period = value as Record<string, unknown>;
+  if (period.period === "week" || period.period === "all") return period.month === undefined;
+  return period.period === "month" && typeof period.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(period.month);
+}
+
 export function readPendingChatSend(businessProfileId: number): PendingChatSend | null {
   const ownerId = captureServerStateAccount()?.userId;
   if (!ownerId) return null;
@@ -46,7 +55,8 @@ export function readPendingChatSend(businessProfileId: number): PendingChatSend 
       || (value.conversationId !== null && !validId(value.conversationId))
       || (value.conversationId === null && !MODULES.includes(value.body.originModule as InteractionModule))
       || (value.body.originModule !== undefined && !MODULES.includes(value.body.originModule))
-      || (value.body.focus !== undefined && !validFocus(value.body.focus))) return null;
+      || (value.body.focus !== undefined && !validFocus(value.body.focus))
+      || (value.body.pagePeriod !== undefined && !validPagePeriod(value.body.pagePeriod))) return null;
     return value;
   } catch { return null; }
 }

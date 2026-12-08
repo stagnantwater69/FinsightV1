@@ -5,6 +5,7 @@ import { apiPage } from "../lib/apiPage";
 import { captureServerStateAccount } from "../lib/serverStateCache";
 import { readPendingChatSend, removePendingChatSend, storePendingChatSend, type PendingChatSend } from "../lib/chatSendRecovery";
 import { randomId } from "../lib/uuid";
+import { periodParams, type PeriodSelection } from "../lib/reportingPeriod";
 import { isAxiosError } from "axios";
 import { useBusinessProfiles } from "./BusinessProfileContext";
 import { useConfirm } from "../components/ConfirmDialog";
@@ -81,11 +82,17 @@ interface AiChatValue {
     initialQuestion?: string,
     reductionOpportunity?: ReductionOpportunity,
     focus?: ChatFocus,
+    period?: PeriodSelection,
   ) => void;
   closeChat: () => void;
 
   /** Where the next NEW conversation will say it started. */
   seedModule: InteractionModule;
+  /**
+   * What the opening page was showing, for picking its starter questions:
+   * its period selector and, from a flag, that flag. Never sent with a message.
+   */
+  seedContext: { period: PeriodSelection | null; findingId: number | null };
 
   // --- history ---
   conversations: Conversation[];
@@ -174,6 +181,8 @@ interface PendingSendState extends PendingChatSend {
   clearedDraftRevision: number;
 }
 
+const NO_SEED_CONTEXT = { period: null, findingId: null };
+
 export function useAiChat(): AiChatValue {
   const value = useContext(AiChatContext);
   if (!value) throw new Error("useAiChat must be used inside <AiChatProvider>");
@@ -187,6 +196,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
 
   const [open, setOpen] = useState(false);
   const [seedModule, setSeedModule] = useState<InteractionModule>("Dashboard");
+  const [seedContext, setSeedContext] = useState<AiChatValue["seedContext"]>(NO_SEED_CONTEXT);
 
   // --- history ---
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -311,6 +321,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setOpen(false);
     setSeedModule("Dashboard");
+    setSeedContext(NO_SEED_CONTEXT);
     setConversations([]);
     setListLoading(false);
     setListError(null);
@@ -441,8 +452,10 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       initialQuestion?: string,
       reductionOpportunity?: ReductionOpportunity,
       focus?: ChatFocus,
+      period?: PeriodSelection,
     ) => {
       setSeedModule(originModule);
+      setSeedContext({ period: period ?? null, findingId: focus?.kind === "finding" ? focus.findingId : null });
       // Only ever pre-fills the box — the same thing clicking a starter chip
       // does. It never sends on the owner's behalf.
       if (initialQuestion) setInput(initialQuestion);
@@ -478,6 +491,8 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   const closeChat = useCallback(() => { setOpen(false); setFreshAnswerId(null); }, []);
 
   const newChat = useCallback(() => {
+    // A new chat has no flag in focus, so it must not be offered that flag's questions.
+    setSeedContext((context) => (context.findingId === null ? context : { ...context, findingId: null }));
     selectionRevisionRef.current += 1;
     messageRequestRef.current?.abort();
     setActiveId(null);
@@ -687,6 +702,8 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       ...(activeId === null ? { originModule: seedModule } : {}),
       ...(pendingReductionOpportunityRef.current ? { reductionOpportunity: pendingReductionOpportunityRef.current } : {}),
       ...(pendingFocusRef.current ? { focus: pendingFocusRef.current } : {}),
+      // New threads only: a thread keeps the period it started with (stored server-side).
+      ...(activeId === null && seedContext.period ? { pagePeriod: periodParams(seedContext.period) } : {}),
     };
     const request: PendingSendState = {
       hasDispatched: false,
@@ -708,7 +725,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     // A newer question makes an unconfirmed regenerate moot; a reload shows whichever answer the server kept.
     pendingRegenerateRef.current = null;
     await dispatchSend(request);
-  }, [activeId, businessProfileId, clearExchangeState, dispatchSend, messages, messagesNextCursor, regeneratingId, seedModule, setInput]);
+  }, [activeId, businessProfileId, clearExchangeState, dispatchSend, messages, messagesNextCursor, regeneratingId, seedModule, seedContext, setInput]);
 
   const checkSendStatus = useCallback(async () => {
     const request = pendingSendRef.current;
@@ -1015,6 +1032,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     openChat,
     closeChat,
     seedModule,
+    seedContext,
     conversations,
     listLoading,
     listError,

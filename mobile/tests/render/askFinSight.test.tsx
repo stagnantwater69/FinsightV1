@@ -146,13 +146,50 @@ describe('Ask FinSight native chat interactions', () => {
     expect(apiGet.mock.calls.filter(([path]) => path === '/ai/conversations')).toHaveLength(1);
   });
 
-  it('starts a new thread under the module of the starter, not the screen it was opened from', async () => {
-    const queries = await render(tree());
+  it('shows only the starters for the screen it was opened from', async () => {
+    const queries = await render(tree('Spending Impact'));
+    expect(queries.queryByRole('button', { name: 'Ask: Which category is highest?' })).toBeNull();
     await fireEvent.press(queries.getByRole('button', { name: 'Ask: What if I spend ₱11,000 on a fridge?' }));
     await waitFor(() => expect(apiPost.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
       businessProfileId: fixtures.businessProfile.id,
       originModule: 'Spending Impact',
       question: 'What if I spend ₱11,000 on a fridge?',
+    })));
+  });
+
+  it('swaps in the starters picked from the owner data for this screen', async () => {
+    apiGet.mockImplementation((path: string) => Promise.resolve(path === '/ai/starters'
+      ? { starters: [{ id: 'recovery-today-gap', text: 'How much more do I need to sell today?' }] }
+      : []));
+    const queries = await render(tree('Recovery Target'));
+    await waitFor(() => expect(queries.getByRole('button', { name: 'Ask: How much more do I need to sell today?' })).toBeTruthy());
+    expect(apiGet).toHaveBeenCalledWith('/ai/starters', { businessProfileId: fixtures.businessProfile.id, module: 'Recovery Target' });
+    expect(queries.queryByRole('button', { name: 'Ask: How much more sales do I need?' })).toBeNull();
+  });
+
+  it('settles on the fixed set at the deadline and ignores a late answer', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    apiGet.mockImplementation((path: string) => path === '/ai/starters'
+      ? new Promise((resolve) => { answer = resolve; })
+      : Promise.resolve([]));
+    const queries = await render(tree('Recovery Target'));
+    expect(queries.queryByRole('button', { name: 'Ask: How much more sales do I need?' })).toBeNull();
+    await waitFor(() => expect(queries.getByRole('button', { name: 'Ask: How much more sales do I need?' })).toBeTruthy(), { timeout: 2000 });
+    await act(async () => { answer({ starters: [{ id: 'recovery-today-gap', text: 'How much more do I need to sell today?' }] }); });
+    expect(queries.queryByRole('button', { name: 'Ask: How much more do I need to sell today?' })).toBeNull();
+  });
+
+  it('keeps the flag when its own question is tapped, and asks for that flag questions', async () => {
+    apiGet.mockImplementation((path: string) => Promise.resolve(path === '/ai/starters'
+      ? { starters: [{ id: 'review-duplicate', text: 'Is this record entered twice?' }] }
+      : []));
+    const queries = await render(tree());
+    await act(async () => { exposedChat.prepareQuestion('', undefined, { kind: 'finding', findingId: 51 }); });
+    await fireEvent.press(await queries.findByRole('button', { name: 'Ask: Is this record entered twice?' }));
+    expect(apiGet).toHaveBeenCalledWith('/ai/starters', expect.objectContaining({ findingId: 51 }));
+    await waitFor(() => expect(apiPost.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
+      question: 'Is this record entered twice?',
+      focus: { kind: 'finding', findingId: 51 },
     })));
   });
 
@@ -347,7 +384,7 @@ describe('Ask FinSight native chat interactions', () => {
   });
 
   it('returns from history without clearing the composer or sending a question', async () => {
-    apiGet.mockResolvedValueOnce([chatConversation]);
+    apiGet.mockImplementation((path: string) => Promise.resolve(path === '/ai/conversations' ? [chatConversation] : []));
     const queries = await render(tree());
     await fireEvent.changeText(queries.getByLabelText('Ask about your business'), 'Keep this draft');
     await fireEvent.press(queries.getByRole('button', { name: 'Chat history' }));

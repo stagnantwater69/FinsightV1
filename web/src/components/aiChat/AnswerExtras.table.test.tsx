@@ -114,3 +114,22 @@ describe("helpers", () => {
     ).toBe("/records?type=expense&dateFrom=2025-01-01&dateTo=2025-12-31&categoryId=4&keyword=rice");
   });
 });
+
+describe("How Fin got this", () => {
+  it("lists the server's steps behind a toggle, and stays away when an older answer has none", async () => {
+    const trace = ["Period: March 2026, the period the page you asked from was showing.", "Checked the peso amounts and percentages in the answer against your records and your question."];
+    renderExtras({ ...METADATA, trace });
+    const toggle = screen.getByRole("button", { name: "How Fin got this" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(trace[0]!)).not.toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const steps = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(within(steps).getAllByRole("listitem").map((item) => item.textContent)).toEqual(trace);
+  });
+
+  it("is absent on an answer without a trace", () => {
+    renderExtras(METADATA);
+    expect(screen.queryByRole("button", { name: "How Fin got this" })).not.toBeInTheDocument();
+  });
+});

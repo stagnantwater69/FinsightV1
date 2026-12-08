@@ -9,6 +9,7 @@ import { logger } from "../config/logger";
 import { askFinSight, HISTORY_TURNS_FOR_CONTEXT, planLookups, truncateAnswer, type ConversationTurn } from "./ai.service";
 import { groundAnswer, type AnswerMetadata } from "./aiAnswer.service";
 import type { ReductionOpportunity } from "./reductionOpportunity.service";
+import { MONTH_KEY_PATTERN, type PeriodSelection } from "../lib/reportingPeriod";
 
 /*
  * Named chat threads for the web AI Chat page.
@@ -204,7 +205,8 @@ function toMessageDTO(message: ChatMessage, versions: ChatMessage[] = [message])
     role: message.role,
     content: message.content,
     createdAt: message.createdAt,
-    metadata: (message.metadata as AnswerMetadata | null) ?? null,
+    // A user message's metadata is server state (its page period), not an answer's.
+    metadata: message.role === "assistant" ? (message.metadata as AnswerMetadata | null) ?? null : null,
     feedback: message.feedback === "up" || message.feedback === "down" ? message.feedback : null,
     replyToId: message.replyToId,
     versionIndex: position === -1 ? 1 : position + 1,
@@ -263,6 +265,27 @@ async function regeneratableVersions(db: ChatDb, conversationId: number, target:
     throw new ApiError(409, `Up to ${VERSION_CAP} answers per question.`, { code: "CHAT_VERSION_LIMIT" });
   }
   return versions;
+}
+
+/**
+ * The page period a conversation started with, from its first question's
+ * metadata. JSON, so the shape is re-checked; anything else reads as none and
+ * the chat falls back to its default window.
+ */
+export async function storedPagePeriod(conversationId: number): Promise<PeriodSelection | null> {
+  const first = await prisma.chatMessage.findFirst({
+    where: { conversationId, role: "user" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { metadata: true },
+  });
+  const value = (first?.metadata as { pagePeriod?: unknown } | null)?.pagePeriod;
+  if (!value || typeof value !== "object") return null;
+  const period = value as Record<string, unknown>;
+  if (period.kind === "week" || period.kind === "all") return { kind: period.kind };
+  if (period.kind === "month" && typeof period.month === "string" && MONTH_KEY_PATTERN.test(period.month)) {
+    return { kind: "month", month: period.month };
+  }
+  return null;
 }
 
 /** A stored focus, read back defensively — it is JSON, so its shape is re-checked. */
@@ -419,6 +442,7 @@ async function askInConversation(
   reductionOpportunity?: ReductionOpportunity,
   focus?: { value: ChatFocus; strict: boolean } | null,
   regenerate?: { previousAnswers: string[] },
+  pagePeriod?: PeriodSelection | null,
 ) {
   const profile = await requireOwnedBusinessProfile(userId, businessProfileId);
 
@@ -438,6 +462,7 @@ async function askInConversation(
       strictFocus: focus?.strict ?? false,
       priorQuestions: priorTurns.map((turn) => turn.question),
       planLookups,
+      pagePeriod,
     },
   );
   const { answer, provider, metadata } = await groundAnswer(askFinSight, {
@@ -447,6 +472,7 @@ async function askInConversation(
     references: built.references,
     actions: built.actions,
     period: built.period,
+    periodSource: built.periodSource,
     table: built.table,
     basis: built.basis,
     intents: built.intents,
@@ -476,11 +502,14 @@ export async function createConversationWithFirstMessage(
   reductionOpportunity?: ReductionOpportunity,
   focus?: ChatFocus,
   idempotencyKey?: string,
+  pagePeriod?: PeriodSelection,
 ): Promise<ChatSendResult> {
   const identity = idempotencyKey === undefined ? undefined : chatSendIdentity(userId, businessProfileId, idempotencyKey, [
     // The null is where a client-supplied context used to sit. Kept so a send
     // key stored before it was removed still fingerprints the same.
     "create", businessProfileId, originModule, question, title ?? null, null, reductionOpportunity ?? null, focus ?? null,
+    // Only when present, so a key stored before page periods existed fingerprints the same.
+    ...(pagePeriod ? [pagePeriod] : []),
   ]);
   if (identity) {
     await requireOwnedBusinessProfile(userId, businessProfileId);
@@ -500,6 +529,8 @@ export async function createConversationWithFirstMessage(
       [],
       reductionOpportunity,
       focus ? { value: focus, strict: true } : null,
+      undefined,
+      pagePeriod,
     );
 
     const storedTitle = title?.trim() ? title.trim().slice(0, TITLE_MAX_LENGTH) : deriveTitle(question);
@@ -516,7 +547,13 @@ export async function createConversationWithFirstMessage(
         },
       });
       const userMessage = await tx.chatMessage.create({
-        data: { conversationId: conversation.id, role: "user", content: question },
+        data: {
+          conversationId: conversation.id,
+          role: "user",
+          content: question,
+          // The thread's page period lives with its first question; follow-ups and regenerates read it back.
+          ...(pagePeriod ? { metadata: { pagePeriod } as unknown as Prisma.InputJsonValue } : {}),
+        },
       });
       const assistantMessage = await tx.chatMessage.create({
         data: { conversationId: conversation.id, role: "assistant", content: storedAnswer, metadata: metadataJson(metadata), replyToId: userMessage.id },
@@ -601,6 +638,8 @@ export async function appendMessage(
       priorTurns,
       reductionOpportunity,
       activeFocus,
+      undefined,
+      await storedPagePeriod(conversation.id),
     );
 
     const storedAnswer = truncateAnswer(answer, MESSAGE_MAX_LENGTH);
@@ -692,6 +731,7 @@ export async function regenerateAnswer(
       undefined,
       stored ? { value: stored, strict: false } : null,
       { previousAnswers: shown.map((version) => version.content) },
+      await storedPagePeriod(conversationId),
     );
     const storedAnswer = truncateAnswer(answer, MESSAGE_MAX_LENGTH);
 

@@ -11,6 +11,7 @@ import type {
   InteractionModule,
   ReductionOpportunity,
 } from "./types";
+import { periodKey, periodParams, type PeriodSelection } from "./reportingPeriod";
 import { createPendingChatSend, parsePendingChatSend, type ChatSendPersistence, type PendingChatSend } from "./chatSendIntent";
 
 /**
@@ -92,6 +93,8 @@ export interface ChatTransport {
     reductionOpportunity?: ReductionOpportunity;
     /** The flag or record "Explain this flag" was pressed on — ids only. */
     focus?: ChatFocus;
+    /** The opening screen's period, for questions that name none. */
+    pagePeriod?: { period: "week" | "month" | "all"; month?: string };
   }): Promise<ChatSendResponse>;
   sendMessage(
     conversationId: number,
@@ -114,6 +117,8 @@ export interface ChatTransport {
 export interface ChatState {
   /** Where the next NEW conversation will say it started. Metadata only. */
   seedModule: InteractionModule;
+  /** The opening screen's period selector, sent with the first message of a NEW conversation only. */
+  seedPeriod: PeriodSelection | null;
 
   // --- history ---
   conversations: Conversation[];
@@ -167,6 +172,7 @@ export interface ChatState {
 
 const EMPTY: ChatState = {
   seedModule: "Dashboard",
+  seedPeriod: null,
   conversations: [],
   listLoading: false,
   listError: null,
@@ -222,6 +228,7 @@ export interface ChatStore {
   /** The business the thread belongs to. Changing it drops everything. */
   setBusinessProfile(id: number | null, ownerId?: string | number | null): void;
   setSeedModule(module: InteractionModule): void;
+  setSeedPeriod(period: PeriodSelection | null): void;
   setInput(value: string): void;
   /**
    * Primes `input` AND `pendingReductionOpportunity` together, in one update
@@ -632,6 +639,13 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
       if (module !== state.seedModule) set({ seedModule: module });
     },
 
+    setSeedPeriod(period) {
+      if (businessProfileId === null) return;
+      // Same lifetime as seedModule: the next NEW conversation only; a thread keeps the period it started with.
+      const key = (value: PeriodSelection | null) => (value ? periodKey(value) : "");
+      if (key(period) !== key(state.seedPeriod)) set({ seedPeriod: period });
+    },
+
     setInput(value) {
       if (businessProfileId === null) return;
       draftVersion += 1;
@@ -724,6 +738,7 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
         const intent = createPendingChatSend(ownerId, state.activeId, {
           businessProfileId, question,
           ...(state.activeId === null ? { originModule: state.seedModule } : {}),
+          ...(state.activeId === null && state.seedPeriod ? { pagePeriod: periodParams(state.seedPeriod) } : {}),
           ...(state.pendingReductionOpportunity ? { reductionOpportunity: state.pendingReductionOpportunity } : {}),
           ...(state.pendingFocus ? { focus: state.pendingFocus } : {}),
         });

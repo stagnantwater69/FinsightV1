@@ -202,7 +202,7 @@ function mutationInvalidation(
   }
   if (url.startsWith("/insights/findings")) {
     return withBusiness({
-      resourcePrefixes: ["/insights/findings", "/insights/expense-overview", "/dashboard/summary"],
+      resourcePrefixes: ["/insights/findings", "/insights/expense-overview", "/dashboard/summary", "/ai/starters"],
     });
   }
   if (url.startsWith("/insights/recurring-")) {
@@ -212,6 +212,7 @@ function mutationInvalidation(
         "/insights/findings",
         "/dashboard/summary",
         "/notifications",
+        "/ai/starters",
       ],
     });
   }

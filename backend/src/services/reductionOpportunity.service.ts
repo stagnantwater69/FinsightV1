@@ -64,6 +64,12 @@ export interface ReductionOpportunity {
   suggestedChecks: string[];
   relatedRecordIds: number[];
   limitations: string[];
+  /**
+   * Why `confidence` is what it is, in plain words. Derived from the fields
+   * above by `confidenceReason`; the chat recomputes it rather than trusting
+   * an echoed copy.
+   */
+  confidenceReason?: string;
 }
 
 export interface ReductionOpportunityResponse {
@@ -534,7 +540,51 @@ export function computeReductionOpportunities(
     ...o,
     id: `${o.type.toLowerCase()}-${o.categoryId}-${periodEndKey}`,
     priority: PRIORITY_BY_RANK[index] ?? "low",
+    confidenceReason: confidenceReason(o, config),
   }));
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * The evidence behind an opportunity's confidence, said plainly. Pure: built
+ * only from the opportunity's own type, confidence and evidence counts, so it
+ * matches the rules in buildOpportunityForCategory without re-running them.
+ * Signals are listed share first because share has no hidden condition; a
+ * rise only counts once it also clears the materiality floor.
+ */
+export function confidenceReason(
+  opportunity: Pick<ReductionOpportunity, "type" | "confidence" | "evidence">,
+  config: ReductionOpportunityConfig = DEFAULT_REDUCTION_OPPORTUNITY_CONFIG,
+): string {
+  const { type, confidence, evidence: ev } = opportunity;
+  if (type === "RECORD_REVIEW_FIRST") {
+    if (confidence === "limited") {
+      return `Limited: only ${plural(ev.recordCount, "record")} in this category this period, fewer than the ${config.minimumHistoryRecords} FinSight wants before it is sure.`;
+    }
+    const signals = [
+      ...(ev.possibleDuplicateCount > 0 ? [plural(ev.possibleDuplicateCount, "possible duplicate")] : []),
+      ...(ev.unusualRecordCount > 0 ? [plural(ev.unusualRecordCount, "unusual record")] : []),
+    ];
+    return confidence === "strong"
+      ? `Strong: two separate checks point here: ${signals.join(" and ")}.`
+      : `Moderate: one check points here (${signals[0] ?? "flagged records"}). FinSight calls it strong only when a second check agrees.`;
+  }
+  if (confidence === "limited") {
+    return "Limited: this category is new this period, so there is no earlier spending to compare it with.";
+  }
+  const signals = [
+    ...(ev.expenseSharePercent >= config.highSharePercent ? [`it is ${ev.expenseSharePercent.toFixed(1)}% of this period's expenses`] : []),
+    ...(ev.changePercent !== null && ev.changePercent >= config.meaningfulIncreasePercent ? [`it rose ${ev.changePercent.toFixed(1)}% from the previous period`] : []),
+  ];
+  if (type === "FREQUENT_PURCHASE_ACCUMULATION") {
+    return confidence === "strong"
+      ? `Strong: ${plural(ev.recordCount, "purchase")} this period, and ${signals[0] ?? "it also stands out in your totals"}.`
+      : `Moderate: based on how often you bought (${plural(ev.recordCount, "purchase")} this period), with no second signal behind it yet.`;
+  }
+  return confidence === "strong"
+    ? `Strong: two signals agree: ${signals.join(", and ")}.`
+    : `Moderate: one signal (${signals[0] ?? "its size this period"}). FinSight calls it strong only when a second signal agrees.`;
 }
 
 // ============================================================
