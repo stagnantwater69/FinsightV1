@@ -71,6 +71,12 @@ export interface PreviewResult {
   dateFormatAmbiguous: boolean;
   suggestedMapping: Partial<ColumnMapping>;
   /**
+   * Neither the date nor the amount column of the mapping in use (the owner's,
+   * else the suggested one) is named like one. Confirm then requires
+   * `columnsConfirmed: true`, so the client must ask the owner first.
+   */
+  columnsNeedConfirmation: boolean;
+  /**
    * The rest of what the importer read from the headings: columns FinSight
    * recognised but has no field for (shown as not imported, never silently
    * dropped), and whether the file looks like sales or expenses.

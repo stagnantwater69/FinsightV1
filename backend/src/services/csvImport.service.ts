@@ -40,7 +40,7 @@ import {
 } from "../lib/recordTypeDetection";
 import { categoryFromHistory, loadConfirmedCategoryHistory } from "../lib/categoryHistory";
 import { categoryFromRules, loadCategoryRules } from "../lib/categoryRules";
-import { detectColumns } from "../lib/csvColumnDetection";
+import { columnsNeedConfirmation, detectColumns } from "../lib/csvColumnDetection";
 import {
   createImportCategoriser,
   type ImportCategoriser,
@@ -455,6 +455,7 @@ function prepareParsedCsvPreview(
     detectedDateFormat: dateFormat,
     dateFormatAmbiguous: options?.dateFormat ? false : dateDetection.ambiguous,
     suggestedMapping: { ...detection.mapping, ...(typeColumn ? { recordType: typeColumn } : {}) },
+    columnsNeedConfirmation: columnsNeedConfirmation(options?.columnMapping ?? detection.mapping),
     columnDetection: { unmapped: detection.unmapped, suggestedRecordType: detection.suggestedRecordType },
     ...(validation ? { validation } : {}),
   };

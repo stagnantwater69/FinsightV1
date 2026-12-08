@@ -123,7 +123,20 @@ function isPerUnitOrReference(normalised: string): boolean {
   return [...FIELD_NAMES.unitPrice, ...FIELD_NAMES.quantity, ...FIELD_NAMES.reference].includes(normalised);
 }
 
-const SALES_HINTS = /\b(sales?|sold|revenue|income|customer|client|buyer|order|invoice|benta)\b/;
+/**
+ * True when neither the date nor the amount column is named like one ("Birthday",
+ * "Grade"): the mapping then rests on the cell contents alone, which is how a
+ * class list or a price list reads as expenses. The owner must confirm it.
+ */
+export function columnsNeedConfirmation(mapping: { date?: string; amount?: string }): boolean {
+  const named = (field: "date" | "amount") => {
+    const header = mapping[field];
+    return header !== undefined && headingScore(normaliseHeader(header), FIELD_NAMES[field]) > 0;
+  };
+  return !named("date") && !named("amount");
+}
+
+const SALES_HINTS =/\b(sales?|sold|revenue|income|customer|client|buyer|order|invoice|benta)\b/;
 const EXPENSE_HINTS = /\b(expenses?|expenditure|spend|spent|purchases?|supplier|vendor|payee|merchant|bills?|gastos|category)\b/;
 
 export function detectColumns(
