@@ -683,7 +683,9 @@ export const api = {
     path: string,
     query?: ApiQuery,
     signal?: AbortSignal,
-  ) => request<T>("GET", path, { query, signal }),
+    /** Overrides JSON_REQUEST_TIMEOUT_MS for a poll that should give up sooner. */
+    timeoutMs?: number,
+  ) => request<T>("GET", path, { query, signal, timeoutMs }),
   getText: (path: string, query?: ApiQuery, signal?: AbortSignal) =>
     request<string>("GET", path, { query, signal, rawText: true }),
   /*

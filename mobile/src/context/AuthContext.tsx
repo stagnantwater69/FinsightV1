@@ -139,6 +139,23 @@ function retryableProfileError(err: unknown): boolean {
   return err.status === 0 || err.status === 408 || err.status === 429 || err.status >= 500;
 }
 
+/**
+ * The stored session, or null if reading it outlasts the bootstrap bound.
+ * getSession refreshes an expired access token over the network, so on a bad
+ * connection it held the launch screen with no limit. Null shows Login; the
+ * stored session is untouched and the next launch tries it again.
+ */
+async function storedSessionWithin(ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+  try {
+    const result = await Promise.race([supabase.auth.getSession().then(({ data }) => data.session), timedOut]);
+    return result ?? null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchProfile(isCurrent: () => boolean): Promise<Profile | null> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), BOOTSTRAP_PROFILE_TIMEOUT_MS);
@@ -264,8 +281,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // showing Login to an already-signed-in user.
     (async () => {
       try {
-        const { data } = await supabase.auth.getSession();
-        if (!active || !accountIsCurrent(bootstrapGuard) || !data.session) return;
+        const session = await storedSessionWithin(BOOTSTRAP_PROFILE_TIMEOUT_MS);
+        if (!active || !accountIsCurrent(bootstrapGuard) || !session) return;
 
         // Issued here and deliberately NOT awaited. The gate below waits on
         // /auth/me alone, so the two requests overlap and the shell appears

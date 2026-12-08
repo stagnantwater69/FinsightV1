@@ -74,6 +74,38 @@ describe("pollUntilRead survives a transient failure", () => {
     expect((watched.state.value as ReceiptScanResult).processingStatus).toBe("Complete");
   });
 
+  it("says it is reconnecting while polls fail and stops once one answers", async () => {
+    replies([
+      answer(503, { error: "FinSight can't reach its database right now." }),
+      answer(200, scan()),
+      answer(200, scan({ processingStatus: "Complete" })),
+    ]);
+    const states: boolean[] = [];
+
+    const watched = watch(pollUntilRead(scan(), undefined, (reconnecting) => states.push(reconnecting)));
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 4);
+    await watched.done;
+
+    expect(states).toEqual([true, false]);
+  });
+
+  it("gives up on a status check that hangs after 15 s, not the 90 s default", async () => {
+    let calls = 0;
+    globalThis.fetch = vi.fn((_url: unknown, init?: RequestInit) => {
+      calls += 1;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+      });
+    }) as unknown as typeof fetch;
+
+    const watched = watch(pollUntilRead(scan()));
+    // First check at 0.5 s, times out at 15 s, next check 1.5 s later.
+    await vi.advanceTimersByTimeAsync(500 + 15_000 + 1500 + 100);
+
+    expect(calls).toBe(2);
+    watched.done.catch(() => undefined);
+  });
+
   it("gives up once three polls in a row fail", async () => {
     replies([
       answer(500, { error: "Internal server error" }),

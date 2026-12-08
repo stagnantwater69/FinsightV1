@@ -54,6 +54,14 @@ export const SCAN_POLL_MAX_ATTEMPTS =
  */
 export const SCAN_POLL_MAX_CONSECUTIVE_ERRORS = 3;
 
+/**
+ * One status check's own limit. The endpoint answers in well under a second;
+ * at the default 90 s, three dropped checks kept "Reading receipt…" on screen
+ * for about four and a half minutes before the owner learned the connection
+ * had gone.
+ */
+const SCAN_POLL_REQUEST_TIMEOUT_MS = 15_000;
+
 function isTransientPollError(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false;
   return err.status === 0 || err.status === 408 || err.status === 429 || err.status >= 500;
@@ -84,6 +92,8 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 export async function pollUntilRead(
   initial: ReceiptScanResult,
   signal?: AbortSignal,
+  /** Told true while status checks are failing and false once one answers, so the screen can say "Reconnecting…". */
+  onReconnecting?: (reconnecting: boolean) => void,
 ): Promise<ReceiptScanResult> {
   const checkActive = () => {
     if (signal?.aborted) throw new Error("Receipt processing paused.");
@@ -107,15 +117,17 @@ export async function pollUntilRead(
     checkActive();
     let next: ReceiptScanResult;
     try {
-      next = await api.get<ReceiptScanResult>(`/records/receipts/${initial.id}`, undefined, signal);
+      next = await api.get<ReceiptScanResult>(`/records/receipts/${initial.id}`, undefined, signal, SCAN_POLL_REQUEST_TIMEOUT_MS);
     } catch (err) {
       // An abort arrives here as a network failure; it ends the poll rather
       // than spending a retry on a screen nobody is looking at.
       checkActive();
       consecutiveErrors += 1;
       if (!isTransientPollError(err) || consecutiveErrors >= SCAN_POLL_MAX_CONSECUTIVE_ERRORS) throw err;
+      onReconnecting?.(true);
       continue;
     }
+    if (consecutiveErrors > 0) onReconnecting?.(false);
     consecutiveErrors = 0;
     checkActive();
     if (next.processingStatus === "Failed") {
