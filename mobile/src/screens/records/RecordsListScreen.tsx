@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { UndoImportPanel } from "../../components/UndoImportPanel";
 import { openReviewTab } from "../../lib/flaggedRecordsNavigation";
 import { CONTENT_WIDTH } from "../../components/ContentScrollView";
 import { barAreaHeight } from "../../components/floatingTabBarLayout";
@@ -930,6 +931,10 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
                 <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.textSecondary }}>Clear all</T>
               </Pressable>
             </View>
+          ) : null}
+
+          {selected && source === "CSV_UPLOAD" && importBatchId !== null ? (
+            <UndoImportPanel key={importBatchId} batchId={importBatchId} businessProfileId={selected.id} onUndone={() => { void load(true); }} />
           ) : null}
 
           {exportError ? <ErrorNote>{exportError}</ErrorNote> : null}

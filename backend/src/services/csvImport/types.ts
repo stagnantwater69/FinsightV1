@@ -111,6 +111,8 @@ export interface PreviewResult {
     invalidRows: number;
     skipped: SkippedRow[];
     skippedTruncated: boolean;
+    /** Valid rows dated more than two years before the business's today; clients warn when most rows are. */
+    oldRows: number;
     possibleDuplicateRows: number;
     duplicateRows: number[];
     duplicateRowsTruncated: boolean;

@@ -4,6 +4,9 @@ import { ButtonLink } from "../../components/Button";
 import { Celebration } from "../../components/Confirmation";
 import type { ImportResult } from "./types";
 import { ResultDetails } from "../../components/ResultDetails";
+import { UndoImportButton } from "../../components/UndoImportButton";
+import { useBusinessProfiles } from "../../context/BusinessProfileContext";
+import { useState } from "react";
 
 /**
  * The finished-import screen — stage 3 of the flow.
@@ -26,6 +29,8 @@ export function ImportResultSummary({
   const failed = result.processingStatus === "FAILED";
   const hasSavedRecords = result.imported > 0;
   const clean = !failed && skippedTotal === 0 && !hasReviewFlags && result.duplicateOfBatchId === undefined;
+  const { selected } = useBusinessProfiles();
+  const [undone, setUndone] = useState(false);
 
   return (
     <FormPage eyebrow="Records" title={failed ? "Import stopped" : "Import complete"}>
@@ -200,6 +205,12 @@ export function ImportResultSummary({
           Import another file
         </ButtonLink>
       </div>
+      {hasSavedRecords && selected && !undone ? (
+        <div className="mt-4">
+          <UndoImportButton batchId={result.batchId} businessProfileId={selected.id} onUndone={() => setUndone(true)} />
+        </div>
+      ) : null}
+      {undone ? <p className="mt-4 text-sm text-ink-600">This import was undone.</p> : null}
     </FormPage>
   );
 }

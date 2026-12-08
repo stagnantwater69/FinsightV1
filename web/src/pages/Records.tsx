@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { UndoImportButton } from "../components/UndoImportButton";
 import { InfoTip } from "../components/InfoTip";
 import { RecordStatusGuide } from "../lib/figureGuides";
 import { Link, useSearchParams } from "react-router-dom";
@@ -1052,7 +1053,7 @@ export function Records() {
                 {filters.importBatchId && !importBatches.some((batch) => String(batch.id) === filters.importBatchId) ? <option value={filters.importBatchId}>Import #{filters.importBatchId}</option> : null}
                 {importBatches.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.title} · {new Date(b.uploadDate).toLocaleDateString()}
+                    {b.title} · {new Date(b.uploadDate).toLocaleDateString()}{b.status === "Undone" || b.status === "Partly undone" ? ` · ${b.status}` : ""}
                   </option>
                 ))}
                 {importHistory.nextCursor ? (
@@ -1061,6 +1062,15 @@ export function Records() {
                   </option>
                 ) : null}
               </SelectInput>
+              {filters.importBatchId && selected ? (
+                <div className="mt-2">
+                  <UndoImportButton
+                    batchId={Number(filters.importBatchId)}
+                    businessProfileId={selected.id}
+                    onUndone={() => { void loadRecords(undefined, undefined, true); importHistory.reload(); }}
+                  />
+                </div>
+              ) : null}
               {importHistory.error ? <div className="mt-2"><p role="alert" className="text-xs text-tone-danger">Couldn't load imports. {importHistory.error}</p><Button type="button" variant="secondary" size="sm" onClick={importHistory.reload}>Retry imports</Button></div> : null}
             </div>
           ) : null}

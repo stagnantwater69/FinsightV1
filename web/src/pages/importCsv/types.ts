@@ -45,6 +45,8 @@ export interface PreviewResult {
     invalidRows: number;
     skipped: { row: number; reason: string }[];
     skippedTruncated: boolean;
+    /** Ready rows dated more than two years ago. Absent from older servers. */
+    oldRows?: number;
     possibleDuplicateRows?: number;
     duplicateRows?: number[];
     duplicateRowsTruncated?: boolean;

@@ -719,6 +719,8 @@ model ExpenseRecord {
   duplicateStatus                  String              @default("Not a Duplicate") @map("ExpenseRecord_DuplicateStatus") @db.VarChar(50)
   largeExpenseFlag                 Boolean             @default(false) @map("ExpenseRecord_LargeExpenseFlag")
   createdAt                        DateTime            @default(now()) @map("ExpenseRecord_CreatedAt")
+  /// When the owner last edited this record; null if never (or before tracking began). Undo-import keeps edited records unless asked.
+  editedAt                         DateTime?           @map("ExpenseRecord_EditedAt")
 
   businessProfile            BusinessProfile             @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
   category                   ExpenseCategory             @relation(fields: [categoryId], references: [id])
@@ -942,6 +944,8 @@ model SalesReferenceRecord {
   reviewStatus                     String            @default("Needs Review") @map("SalesReferenceRecord_ReviewStatus") @db.VarChar(50)
   duplicateStatus                  String            @default("Not a Duplicate") @map("SalesReferenceRecord_DuplicateStatus") @db.VarChar(50)
   createdAt                        DateTime          @default(now()) @map("SalesReferenceRecord_CreatedAt")
+  /// When the owner last edited this record; null if never (or before tracking began). Undo-import keeps edited records unless asked.
+  editedAt                         DateTime?         @map("SalesReferenceRecord_EditedAt")
 
   businessProfile     BusinessProfile            @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
   importBatch         CSVImportBatch?            @relation(fields: [importBatchId], references: [id])

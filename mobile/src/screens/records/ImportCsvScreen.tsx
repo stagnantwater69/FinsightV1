@@ -1,4 +1,5 @@
 import { CONTENT_WIDTH, ContentScrollView } from "../../components/ContentScrollView";
+import { UndoImportPanel } from "../../components/UndoImportPanel";
 import { openReviewTab } from "../../lib/flaggedRecordsNavigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CommonActions, StackActions, useFocusEffect } from "@react-navigation/native";
@@ -115,6 +116,8 @@ interface ImportValidation {
   invalidRows: number;
   skipped: { row: number; reason: string }[];
   skippedTruncated: boolean;
+  /** Ready rows dated more than two years ago. Absent from older servers. */
+  oldRows?: number;
   possibleDuplicateRows?: number;
   duplicateRows?: number[];
   duplicateRowsTruncated?: boolean;
@@ -207,6 +210,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
   const [corrections, setCorrections] = useState<Corrections>({});
   const [result, setResult] = useState<ShownImportResult | null>(null);
+  const [undoneImport, setUndoneImport] = useState(false);
   /** The polled status of a large import the server took off the request. */
   const [batchStatus, setBatchStatus] = useState<ImportProgressState | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -309,6 +313,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
     setReviewOrder([]);
     automaticCheckKey.current = null;
     setResult(null);
+    setUndoneImport(false);
     setBatchStatus(null);
     setError(null);
     setValidation(null);
@@ -1006,6 +1011,10 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
                   onPress={() => openReviewTab(navigation)}
                 />
               ) : null}
+              {selected && result.imported > 0 && !undoneImport ? (
+                <UndoImportPanel batchId={result.batchId} businessProfileId={selected.id} onUndone={() => setUndoneImport(true)} />
+              ) : null}
+              {undoneImport ? <Callout tone="info">This import was undone.</Callout> : null}
               <Button title="Done" variant="primary" onPress={goBack} />
             </View>
           </Card>
@@ -1188,6 +1197,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
                   counts={validation ? { ready: validation.validRows, skipped: validation.invalidRows } : undefined}
                   notes={[
                     ...(validation && excludedCount > 0 ? [{ icon: "remove-circle-outline", tone: "muted", text: `Includes ${excludedCount.toLocaleString()} you left out.`, accessibilityLabel: `Left out by you: ${excludedCount.toLocaleString()}, included in will be skipped` } as const] : []),
+                    ...(validation && (validation.oldRows ?? 0) * 2 > validation.validRows ? [{ icon: "time-outline", tone: "warning", text: `${(validation.oldRows ?? 0).toLocaleString()} of ${validation.validRows.toLocaleString()} rows are over 2 years old · Check this is your business's file` } as const] : []),
                     ...((validation?.possibleDuplicateRows ?? 0) > 0 ? [{ icon: "copy-outline", tone: "warning", text: `${validation!.possibleDuplicateRows!.toLocaleString()} possible duplicates · Imported and flagged` } as const] : []),
                     ...(validation && categorySummary && categorySummary.uncategorised > 0 ? [{ icon: "alert-circle-outline", tone: "warning", text: `${categorySummary.uncategorised.toLocaleString()} without a category · Tap a row to add` } as const] : []),
                     ...(validation && categorySummary && categorySummary.newCategories.length > 0 ? [{ icon: "pricetag-outline", tone: "muted", text: `New categories: ${categorySummary.newCategories.map((category) => `${category.name} (${category.rows})`).join(", ")}` } as const] : []),

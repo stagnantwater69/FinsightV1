@@ -505,6 +505,8 @@ export async function updateSalesRecord(userId: number, id: number, input: Updat
         amount: nextAmount,
         reviewStatus: input.reviewStatus ?? existing.reviewStatus,
         ...classification,
+        // Content edits only; a review or duplicate answer is not the owner changing the record.
+        ...(valueFieldsChanged ? { editedAt: new Date() } : {}),
         ...(!valueFieldsChanged
           ? {
               duplicateStatus: input.duplicateStatus === "Flagged"
@@ -643,6 +645,42 @@ export async function bulkResolveSalesDuplicates(
     return records;
   });
   return owned.length;
+}
+
+/**
+ * Deletes one CSV import's sales for "Undo this import", inside the caller's
+ * transaction. Records the owner edited are kept unless `includeEdited`.
+ * Same cleanup as discarding duplicates: duplicate groups that lost a member
+ * are renormalised. The caller settles the batch and its source file.
+ */
+export async function deleteImportedSales(
+  tx: Prisma.TransactionClient,
+  businessProfileId: number,
+  importBatchId: number,
+  includeEdited: boolean,
+): Promise<number> {
+  await lockSalesDuplicateWriteGate(tx, businessProfileId);
+  const where = { businessProfileId, importBatchId, ...(includeEdited ? {} : { editedAt: null }) };
+  const records = await tx.salesReferenceRecord.findMany({ where, select: { id: true } });
+  if (records.length === 0) return 0;
+  const recordIds = records.map((record) => record.id);
+  const affectedFollowers = await tx.salesReferenceRecord.findMany({
+    where: { businessProfileId, duplicateOfRecordId: { in: recordIds }, id: { notIn: recordIds } },
+  });
+  const { count } = await tx.salesReferenceRecord.deleteMany({ where: { id: { in: recordIds }, businessProfileId } });
+  const repairs = new Map<string, (typeof affectedFollowers)[number]>();
+  for (const follower of affectedFollowers) {
+    const key = duplicateKeyOf(follower.date, follower.amount, follower.description);
+    if (!repairs.has(key)) repairs.set(key, follower);
+  }
+  for (const follower of repairs.values()) {
+    await normalizeDuplicateIdentity(tx, businessProfileId, {
+      date: follower.date,
+      amount: follower.amount,
+      description: follower.description,
+    });
+  }
+  return count;
 }
 
 export function searchSalesWhere(filters: SearchFilters): Prisma.SalesReferenceRecordWhereInput {
