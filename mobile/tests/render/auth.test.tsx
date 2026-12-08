@@ -799,6 +799,27 @@ describe('Reset password — the emailed code', () => {
     expect(updateUser).not.toHaveBeenCalled();
   });
 
+  it('keeps the password form when the session check only lost its connection', async () => {
+    const { AuthRetryableFetchError } = await import('@supabase/supabase-js');
+    verifyOtp.mockResolvedValueOnce({ data: { session }, error: null });
+    setSession.mockResolvedValueOnce({ error: new AuthRetryableFetchError('Network request failed', 0) });
+    const queries = await renderReset();
+    await fireEvent.changeText(queries.getByLabelText('Recovery code'), '75324744');
+    await fireEvent.press(queries.getByRole('button', { name: 'Continue' }));
+    await fireEvent.changeText(await queries.findByLabelText('New password'), 'hunter2hunter2');
+    await fireEvent.changeText(queries.getByLabelText('Confirm new password'), 'hunter2hunter2');
+    await fireEvent.press(queries.getByRole('button', { name: 'Save new password' }));
+
+    expect(await queries.findByText(/couldn't reach the server/i)).toBeTruthy();
+    expect(queries.queryByText(/That has expired/)).toBeNull();
+    expect(updateUser).not.toHaveBeenCalled();
+
+    // The same pair still works on the next tap.
+    await fireEvent.press(queries.getByRole('button', { name: 'Save new password' }));
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith({ password: 'hunter2hunter2' }));
+    expect(setSession).toHaveBeenLastCalledWith({ access_token: 'at-live', refresh_token: 'rt-live' });
+  });
+
   it('resends the code in place after the countdown, and offers the log-in screen', async () => {
     vi.useFakeTimers();
     try {
