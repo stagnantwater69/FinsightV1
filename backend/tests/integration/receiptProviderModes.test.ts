@@ -30,7 +30,7 @@ vi.mock("../../src/services/ocr.service", async (importOriginal) => {
 
 const { adapterExtract, adapterMode, adapterExtraction } = vi.hoisted(() => ({
   adapterExtract: { current: vi.fn() },
-  adapterMode: { value: "succeed" as "succeed" | "throw" | "rate-limited" },
+  adapterMode: { value: "succeed" as "succeed" | "throw" | "rate-limited" | "no-evidence" },
   /** Field overrides applied to the provider's normalized extraction. */
   adapterExtraction: { value: {} as Record<string, unknown> },
 }));
@@ -45,6 +45,15 @@ vi.mock("../../src/services/receiptScan/providerAdapters", async (importOriginal
       providerVersion: "gemini-3.5-flash-lite",
       extract: adapterExtract.current.mockImplementation(async (request) => {
         if (adapterMode.value === "throw") throw new Error("mocked provider outage");
+        if (adapterMode.value === "no-evidence") {
+          return successfulOutcome(request, {
+            status: "FAILED",
+            outcomeCode: "NO_RECEIPT_EVIDENCE",
+            finalBillableUnits: 1,
+            retryAfterMs: null,
+            extraction: null,
+          });
+        }
         if (adapterMode.value === "rate-limited") {
           return successfulOutcome(request, {
             status: "FAILED",
@@ -385,6 +394,26 @@ describe("RECEIPT_PROVIDER_ROUTING", () => {
     const stored = await prisma.receiptScan.findUniqueOrThrow({ where: { id: scan.id } });
     expect(stored).toMatchObject({ processingStatus: "Complete", processingAttemptCount: 1 });
     expect((stored.receiptLikelihood as { outcome: string }).outcome).toBe("obvious-non-receipt");
+  });
+
+  it("marks a doubtful photo as not a receipt when the provider found nothing, billed once", async () => {
+    enableMockedGeminiProvider({ RECEIPT_PROVIDER_ROUTING: "always" });
+    adapterMode.value = "no-evidence";
+    ocrText.value = "amount 250.00\nsome words here\nmore words here";
+    const owner = await makeOwnerWithProfile();
+    await grantReceiptProviderConsent(owner.user.id, owner.profile.id, consentTerms());
+    const scan = await queuedScan(owner.profile.id, "provider-no-evidence");
+
+    expect(await runReceiptWorkerOnce()).toBe(true);
+
+    const stored = await prisma.receiptScan.findUniqueOrThrow({ where: { id: scan.id } });
+    expect(stored).toMatchObject({ processingStatus: "Complete", processingAttemptCount: 1 });
+    expect((stored.receiptLikelihood as { outcome: string }).outcome).toBe("obvious-non-receipt");
+    expect(await prisma.externalProviderDispatch.findFirstOrThrow()).toMatchObject({
+      status: "FAILED",
+      outcomeCode: "NO_RECEIPT_EVIDENCE",
+      finalBillableUnits: 1,
+    });
   });
 
   it("never re-sends a refusal that was billed", async () => {

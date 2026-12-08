@@ -243,7 +243,8 @@ function failed(
     | "PROVIDER_SERVER_ERROR"
     | "HTTP_ERROR"
     | "TRANSPORT_ERROR"
-    | "INVALID_RESULT",
+    | "INVALID_RESULT"
+    | "NO_RECEIPT_EVIDENCE",
   retryAfterMs: number | null = null,
   stageTimings?: ProviderStageTimings,
 ): ReceiptProviderOutcome {
@@ -340,7 +341,12 @@ export function createGeminiReceiptAdapter(): ReceiptProviderAdapter & { readonl
       if (extraction.failure !== null && extraction.failure !== undefined) {
         return extractionUnavailable(request, Date.now() - started, extraction.failure, extractionStages);
       }
-      if (extraction.receipt === null) return invalid(request, Date.now() - started, 1, extractionStages);
+      if (extraction.receipt === null) {
+        // A clean answer that found nothing is a finding about the photo, not a provider fault. Billed the same.
+        return extraction.rejectReason === "no-receipt-fields"
+          ? failed(request, Date.now() - started, 1, "NO_RECEIPT_EVIDENCE", null, extractionStages)
+          : invalid(request, Date.now() - started, 1, extractionStages);
+      }
       const { receipt, dateOrderInferred } = settleDateOrder(extraction.receipt, request.referenceDate ?? null);
 
       if (agreesWithLocalRead(request, receipt)) {

@@ -185,6 +185,22 @@ describe("extraction failure taxonomy", () => {
     expect(verifyVisionReceipt).not.toHaveBeenCalled();
   });
 
+  it("records a clean answer with no receipt fields as no receipt evidence, billed once", async () => {
+    extractReceiptWithVision.mockResolvedValue({ receipt: null, rejectReason: "no-receipt-fields", failure: null, requestMs: 9 });
+
+    const outcome = (await createGeminiReceiptAdapter().extract(providerRequest())) as ReceiptProviderOutcome;
+
+    expect(outcome).toMatchObject({ status: "FAILED", outcomeCode: "NO_RECEIPT_EVIDENCE", finalBillableUnits: 1, extraction: null });
+  });
+
+  it.each(["parse", "schema", "empty", "truncated"] as const)("keeps a %s answer an invalid result", async (rejectReason) => {
+    extractReceiptWithVision.mockResolvedValue({ receipt: null, rejectReason, failure: null, requestMs: 9 });
+
+    const outcome = (await createGeminiReceiptAdapter().extract(providerRequest())) as ReceiptProviderOutcome;
+
+    expect(outcome).toMatchObject({ status: "FAILED", outcomeCode: "INVALID_RESULT", finalBillableUnits: 1 });
+  });
+
   it("preserves extraction rate-limit delay", async () => {
     extractReceiptWithVision.mockResolvedValue({
       receipt: null,

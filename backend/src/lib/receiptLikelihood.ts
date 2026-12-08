@@ -17,6 +17,7 @@ export interface ReceiptLikelihoodAssessment {
     itemPatterns: number;
     administrationPatterns: number;
     handwrittenRelaxation: boolean;
+    providerFoundNothing: boolean;
   };
 }
 
@@ -38,6 +39,8 @@ export function assessReceiptLikelihood(args: {
   rawText?: string | null;
   documentConfidence?: number | null;
   candidates?: DocumentCandidate[];
+  /** The provider read the photo and found no receipt fields. */
+  providerFoundNothing?: boolean;
 }): ReceiptLikelihoodAssessment {
   const rawText = args.rawText?.trim() ?? "";
   const textLines = rawText.split(/\r?\n/).filter((line) => line.trim().length >= 3).length;
@@ -65,10 +68,12 @@ export function assessReceiptLikelihood(args: {
   // A plausible page containing several text/number lines may be handwritten.
   // It stays uncertain even without machine-readable receipt vocabulary.
   const handwrittenRelaxation = document && textLines >= 2 && /\d/.test(rawText) && score < 55;
+  const providerFoundNothing = args.providerFoundNothing === true;
+  // A strong local reading still wins; the provider only settles a doubtful one.
   const outcome: ReceiptLikelihoodOutcome =
     score >= 55
       ? "likely-receipt"
-      : document || handwrittenRelaxation || textLines >= 3 || moneyPatterns > 0
+      : !providerFoundNothing && (document || handwrittenRelaxation || textLines >= 3 || moneyPatterns > 0)
         ? "uncertain"
         : "obvious-non-receipt";
 
@@ -85,6 +90,7 @@ export function assessReceiptLikelihood(args: {
       itemPatterns,
       administrationPatterns,
       handwrittenRelaxation,
+      providerFoundNothing,
     },
   };
 }
