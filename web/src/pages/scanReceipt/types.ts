@@ -96,6 +96,12 @@ export interface ReceiptScanResult {
    * anything else here re-creates that bug. See lib/receiptWarnings.ts.
    */
   warnings?: ReceiptWarning[];
+  /** The server's advisory "is this a receipt at all" check. Same shape as mobile's. */
+  receiptLikelihood?: {
+    version: string;
+    score: number;
+    outcome: "likely-receipt" | "uncertain" | "obvious-non-receipt";
+  } | null;
   /**
    * Where each extracted value was read from — page, the visible line, and
    * which engine read it. Null for scans read before evidence was recorded,

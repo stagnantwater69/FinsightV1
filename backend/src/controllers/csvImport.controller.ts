@@ -4,6 +4,7 @@ import { z } from "zod";
 import * as csvImportService from "../services/csvImport.service";
 import { ApiError } from "../middleware/error.middleware";
 import { datePageQuerySchema } from "../lib/datePagination";
+import { columnsNeedConfirmation } from "../lib/csvColumnDetection";
 
 const columnMappingSchema = z.object({
   date: z.string().min(1).max(255),
@@ -93,6 +94,8 @@ export const confirmSchema = z.object({
   dateFormat: z.enum(["iso", "dmy", "mdy"]).optional(),
   includedInAvailableFundsBaseline: formBoolean.optional(),
   availableFundsBaselineAt: z.string().datetime().optional(),
+  /** The owner ticked "these columns are right"; see `assertColumnsConfirmed`. */
+  columnsConfirmed: formBoolean.optional(),
 });
 
 const previewSchema = confirmSchema.pick({
@@ -126,7 +129,26 @@ const stagedReviewSchema = z.object({
 export const stagedConfirmSchema = stagedReviewSchema.extend({
   title: z.string().trim().min(1).max(150),
   idempotencyKey: z.string().min(8).max(100).optional(),
+  columnsConfirmed: z.boolean().optional(),
 });
+
+/**
+ * A file whose date and amount columns are not named like them ("Birthday",
+ * "Grade") was mapped from its contents alone; a class list reads as expenses
+ * that way. Refused until the owner has looked at the columns and said so.
+ */
+function assertColumnsConfirmed(input: {
+  columnMapping: z.infer<typeof columnMappingSchema>;
+  columnsConfirmed?: boolean;
+}): void {
+  if (input.columnsConfirmed !== true && columnsNeedConfirmation(input.columnMapping)) {
+    throw new ApiError(
+      422,
+      "FinSight guessed the date and amount columns from their contents. Check the columns and confirm they are right before importing.",
+      { code: "CSV_COLUMNS_UNCONFIRMED" },
+    );
+  }
+}
 
 function validateMixedInput(input: {
   recordType: "expense" | "sales" | "mixed";
@@ -260,6 +282,7 @@ export async function confirm(req: Request, res: Response) {
   if (!req.file) {
     const input = stagedConfirmSchema.parse(req.body);
     validateMixedInput(input);
+    assertColumnsConfirmed(input);
     const staged = await csvImportService.confirmStagedImport(
       req.user!.id,
       input.businessProfileId,
@@ -290,6 +313,7 @@ export async function confirm(req: Request, res: Response) {
    * that silently wrong is the one outcome this whole feature must not produce.
    */
   validateMixedInput(input);
+  assertColumnsConfirmed(input);
 
   // Older clients also need replay protection after a lost network response.
   // A fresh explicit token still allows an intentional new import of the file.

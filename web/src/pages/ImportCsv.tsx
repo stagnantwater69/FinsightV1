@@ -108,6 +108,8 @@ function ImportCsvForm() {
    * than guess, and a wrong guess moves every row by up to eleven months.
    */
   const [dateFormat, setDateFormat] = useState<CsvConfirmDateFormat | "">("");
+  /** The column mapping the owner ticked "These columns are right" for. */
+  const [confirmedColumnsKey, setConfirmedColumnsKey] = useState<string | null>(null);
 
   /** The latest full-file check, and the inputs it was for. */
   const [check, setCheck] = useState<PreviewResult | null>(null);
@@ -216,6 +218,10 @@ function ImportCsvForm() {
   );
   const inputKey = JSON.stringify(reviewPayload);
   const checkIsCurrent = checkedKey === inputKey;
+  // The tick belongs to the columns it was given for; changing a column clears it.
+  const columnsKey = JSON.stringify(columnMapping);
+  const columnsConfirmed = confirmedColumnsKey === columnsKey;
+  const columnsNeedConfirmation = (check ?? preview)?.columnsNeedConfirmation === true;
   const canCheck = stage === "review" && Boolean(stagedUploadId) && mappingIsValid && !dateChoiceNeeded && (preview?.totalRows ?? 0) > 0;
 
   /** Runs the server's own import rules over the whole file for these inputs. */
@@ -488,6 +494,10 @@ function ImportCsvForm() {
         setConfirmError("Choose the date format first.");
         return;
       }
+      if (checked.columnsNeedConfirmation && !columnsConfirmed) {
+        setConfirmError("Check the date and amount columns, then tick “These columns are right”.");
+        return;
+      }
       if (!checked.validation) {
         setConfirmError("This file couldn't be checked. Try again.");
         return;
@@ -499,7 +509,7 @@ function ImportCsvForm() {
 
       const response = await api.post<ImportResult>(
         "/records/csv-imports/confirm",
-        { ...reviewPayload, title, idempotencyKey },
+        { ...reviewPayload, title, idempotencyKey, ...(columnsConfirmed ? { columnsConfirmed: true } : {}) },
         { signal },
       );
       signal.throwIfAborted();
@@ -711,6 +721,31 @@ function ImportCsvForm() {
                     ))}
                   </div>
                 </fieldset>
+              </Card>
+            ) : null}
+
+            {/*
+              No heading said "date" or "amount", so the columns were picked
+              from what the cells hold. A class list reads as expenses that
+              way; the server refuses the import until this is ticked.
+            */}
+            {columnsNeedConfirmation && mappingIsValid ? (
+              <Card className="border-edge-accent p-5">
+                <p className="text-sm font-semibold text-ink-900">Check these columns</p>
+                <p className="mt-1 text-xs text-ink-600">
+                  FinSight guessed the date from <b className="font-semibold text-ink-800">{columns.date}</b> and the
+                  amount from <b className="font-semibold text-ink-800">{columns.amount}</b> because no column is named
+                  like them. If this file isn&rsquo;t your sales or expenses, don&rsquo;t import it.
+                </p>
+                <label className="mt-3 flex min-h-tap cursor-pointer items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={columnsConfirmed}
+                    onChange={(event) => setConfirmedColumnsKey(event.target.checked ? columnsKey : null)}
+                    className="h-4 w-4 shrink-0 accent-brand-600"
+                  />
+                  <span className="text-sm font-medium text-ink-800">These columns are right</span>
+                </label>
               </Card>
             ) : null}
 

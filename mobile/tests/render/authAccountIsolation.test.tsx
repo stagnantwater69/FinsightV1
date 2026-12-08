@@ -165,6 +165,21 @@ describe('AuthContext account-generation isolation', () => {
     expect(createServerStateKey('/probe')).toContain(`user:${accountB.id}|`);
   });
 
+  it('keeps account A when supabase refuses account B session', async () => {
+    const queries = await renderAccountA();
+    setSession.mockResolvedValueOnce({ data: { session: null }, error: new Error('Invalid Refresh Token') });
+
+    let thrown: unknown;
+    await act(async () => {
+      await auth
+        .adoptSession({ access_token: 'account-b-access', refresh_token: 'account-b-refresh' }, accountB)
+        .catch((error: unknown) => { thrown = error; });
+    });
+
+    expect((thrown as Error).message).toBe('Invalid Refresh Token');
+    expect(queries.getByText('a@example.com')).toBeTruthy();
+  });
+
   it('does not resurrect a cold-start account after a signed-out event', async () => {
     const lateProfile = deferred<Profile>();
     get.mockImplementation((path: string) => {

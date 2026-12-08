@@ -1813,7 +1813,7 @@ function ScanReceiptForm() {
               renders `warning.guidance` verbatim. Writing a sentence here
               instead — however small — puts the drift straight back.
             */}
-            <ReceiptResultNotes key={scan.id} warnings={allWarnings} />
+            <ReceiptResultNotes key={scan.id} warnings={allWarnings} notReceipt={scan.receiptLikelihood?.outcome === "obvious-non-receipt"} />
             <PrintedReceiptDetails key={`printed-${scan.id}`} details={scan.receiptDetails} />
 
             <ScannedField
@@ -2112,7 +2112,7 @@ function ScanReceiptForm() {
                     </button>
                   </Callout>
                 ) : null}
-                <ReceiptResultNotes key={`compact-${scan.id}`} warnings={allWarnings} />
+                <ReceiptResultNotes key={`compact-${scan.id}`} warnings={allWarnings} notReceipt={scan.receiptLikelihood?.outcome === "obvious-non-receipt"} />
 
                 {!readyToConfirm ? (
                   <Callout tone="warn">

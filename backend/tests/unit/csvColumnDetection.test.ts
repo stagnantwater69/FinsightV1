@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectColumns, normaliseHeader } from "../../src/lib/csvColumnDetection";
+import { columnsNeedConfirmation, detectColumns, normaliseHeader } from "../../src/lib/csvColumnDetection";
 
 function detect(headers: string[], rows: string[][], fileName?: string) {
   const records = rows.map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""])));
@@ -112,5 +112,19 @@ describe("detectColumns: sales or expenses", () => {
 
   it("says nothing when nothing hints either way", () => {
     expect(detect(["Date", "Item", "Amount"], [["2026-09-01", "Ink", "850"]]).suggestedRecordType).toBeNull();
+  });
+});
+
+describe("columnsNeedConfirmation", () => {
+  it("asks when a class list's columns were picked from their contents alone", () => {
+    const { mapping } = detect(["Name", "Birthday", "Grade"], [["Ana Cruz", "2005-03-14", "92"], ["Ben Reyes", "2004-11-02", "88"]]);
+    expect(mapping).toMatchObject({ date: "Birthday", amount: "Grade", description: "Name" });
+    expect(columnsNeedConfirmation(mapping)).toBe(true);
+  });
+
+  it("does not ask when either heading says what it is", () => {
+    expect(columnsNeedConfirmation({ date: "Transaction Date", amount: "Grade" })).toBe(false);
+    expect(columnsNeedConfirmation({ date: "Birthday", amount: "Amount (PHP)" })).toBe(false);
+    expect(columnsNeedConfirmation({ date: "Petsa", amount: "Halaga" })).toBe(false);
   });
 });

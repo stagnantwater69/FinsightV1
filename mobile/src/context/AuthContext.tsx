@@ -323,10 +323,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The backend returns the session; hand it to supabase-js so it persists it
     // to the keystore and takes over refreshing.
     try {
-      await supabase.auth.setSession({
+      // supabase-js reports a refused session in `error` rather than throwing;
+      // entering the app without a stored session would sign the owner out on
+      // the next request.
+      const { error } = await supabase.auth.setSession({
         access_token: session.access_token,
         refresh_token: session.refresh_token,
       });
+      if (error) throw error;
     } catch (err) {
       if (accountIsCurrent(installGuard)) {
         replaceExpectedAccount(previousUserId);

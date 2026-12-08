@@ -20,6 +20,8 @@ export interface PreviewResult {
    */
   dateFormatAmbiguous?: boolean;
   suggestedMapping?: Partial<Record<"date" | "description" | "amount" | "category" | "vendor" | "recordType", string>>;
+  /** Neither the date nor the amount column is named like one; confirm needs `columnsConfirmed: true`. */
+  columnsNeedConfirmation?: boolean;
   /** Headings FinSight recognised but has no field for, and whether the file looks like sales or expenses. */
   columnDetection?: {
     unmapped: { header: string; field: ExtraField | null }[];

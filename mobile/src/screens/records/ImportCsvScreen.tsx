@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CommonActions, StackActions, useFocusEffect } from "@react-navigation/native";
 import { AccessibilityInfo, BackHandler, FlatList, Keyboard, Pressable, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
-import { Alert as AlertBanner, Button, Callout, Card, ConfirmSheet, ErrorNote, Field, OptionSheet, Screen, SelectChip, T } from "../../components/ui";
+import { Alert as AlertBanner, Button, Callout, Card, Checkbox, ConfirmSheet, ErrorNote, Field, OptionSheet, Screen, SelectChip, T } from "../../components/ui";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
 import { api, getFieldErrors } from "../../lib/api";
 import { describeActionFailure, toLoadFailure } from "../../lib/connectionState";
@@ -90,6 +90,8 @@ interface ImportPreview {
   detectedDateFormat?: CsvDateFormat;
   dateFormatAmbiguous?: boolean;
   suggestedMapping?: Partial<ColumnMapping>;
+  /** Neither the date nor the amount column is named like one; confirm needs `columnsConfirmed: true`. */
+  columnsNeedConfirmation?: boolean;
   columnDetection?: {
     unmapped: UnmappedColumn[];
     suggestedRecordType: "expense" | "sales" | null;
@@ -197,6 +199,9 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
   /** What the server read off the file, and whether it could be read two ways. */
   const [detectedFormat, setDetectedFormat] = useState<CsvDateFormat>("iso");
   const [dateAmbiguous, setDateAmbiguous] = useState(false);
+  /** No heading named the date or amount column, so the owner must confirm the columns; the tick is for one mapping. */
+  const [columnsNeedConfirmation, setColumnsNeedConfirmation] = useState(false);
+  const [confirmedColumnsKey, setConfirmedColumnsKey] = useState<string | null>(null);
   /** The owner's answer. Only sent when the file is genuinely ambiguous. */
   const [dateFormat, setDateFormat] = useState<Exclude<ChosenDateFormat, "iso"> | null>(null);
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
@@ -441,6 +446,9 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
       : null;
   /** True until the owner has answered a question only they can answer. */
   const needsDateAnswer = dateAmbiguous && dateFormat === null;
+  const columnsKey = JSON.stringify(mapping);
+  const columnsConfirmed = confirmedColumnsKey === columnsKey;
+  const needsColumnsAnswer = columnsNeedConfirmation && !columnsConfirmed;
 
 
   async function pick(retry = false, preserveReview = false) {
@@ -503,6 +511,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
       setUnmappedColumns(preview.columnDetection?.unmapped ?? []);
       setDetectedFormat(preview.detectedDateFormat ?? "iso");
       setDateAmbiguous(preview.dateFormatAmbiguous === true);
+      setColumnsNeedConfirmation(preview.columnsNeedConfirmation === true);
       if (!preserveReview) setExtraRows(new Map());
       setValidation(null);
       setRowCategories(new Map());
@@ -610,6 +619,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
         corrections: correctionsPayload(corrections),
         idempotencyKey,
         ...(dateAmbiguous && dateFormat ? { dateFormat } : {}),
+        ...(columnsConfirmed ? { columnsConfirmed: true } : {}),
       };
       const bodyError = csvReviewBodyError(body);
       if (bodyError) throw new Error(bodyError);
@@ -705,6 +715,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
         return;
       }
       setValidation(preview.validation);
+      setColumnsNeedConfirmation(preview.columnsNeedConfirmation === true);
       const nextExtras = new Map((preview.reviewRows ?? []).slice(0, 200).map((entry) => [entry.row, entry.values]));
       for (const [number, values] of extraRows) {
         if (Object.keys(corrections[number] ?? {}).length > 0) nextExtras.set(number, values);
@@ -1266,8 +1277,16 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
               </>
             ) : (
               <>
-                <Button title="Check & continue" variant="primary" onPress={() => void checkAllRows(true)} loading={busy} disabled={stageExpired || !mappingCheck.ready || needsDateAnswer || totalRows === 0 || !title.trim() || validation?.validRows === 0} />
-                {!mappingCheck.ready || needsDateAnswer ? <T variant="caption">{needsDateAnswer ? "Choose how to read these dates first." : mappingCheck.duplicated.length > 0 ? "Each field needs a different column." : `Choose the missing columns: ${mappingCheck.missing.map((field) => FIELD_LABELS[field]).join(", ")}.`}</T> : null}
+                {columnsNeedConfirmation && mappingCheck.ready ? (
+                  <Checkbox
+                    label="These columns are right"
+                    hint={`No column is named like a date or an amount, so FinSight guessed them: date from "${mapping.date}", amount from "${mapping.amount}". If this file isn't your sales or expenses, don't import it.`}
+                    checked={columnsConfirmed}
+                    onChange={(checked) => setConfirmedColumnsKey(checked ? columnsKey : null)}
+                  />
+                ) : null}
+                <Button title="Check & continue" variant="primary" onPress={() => void checkAllRows(true)} loading={busy} disabled={stageExpired || !mappingCheck.ready || needsDateAnswer || needsColumnsAnswer || totalRows === 0 || !title.trim() || validation?.validRows === 0} />
+                {!mappingCheck.ready || needsDateAnswer || needsColumnsAnswer ? <T variant="caption">{needsDateAnswer ? "Choose how to read these dates first." : needsColumnsAnswer && mappingCheck.ready ? "Check the columns, then tick “These columns are right”." : mappingCheck.duplicated.length > 0 ? "Each field needs a different column." : `Choose the missing columns: ${mappingCheck.missing.map((field) => FIELD_LABELS[field]).join(", ")}.`}</T> : null}
               </>
             )}
           </View>

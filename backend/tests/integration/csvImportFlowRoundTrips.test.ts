@@ -86,4 +86,24 @@ describe("CSV import flow as the apps make it", () => {
     await step("confirm", () => request(app).post("/api/v1/records/csv-imports/confirm").set(...AUTH)
       .send({ stagedUploadId, businessProfileId: ctx.profile.id, recordType: "expense", columnMapping: MAPPING, title: "Flow import", idempotencyKey: "flow-confirm-key-1" }));
   });
+
+  it("refuses a class list until the owner confirms the guessed columns", async () => {
+    const file = Buffer.from(["Name,Birthday,Grade", "Ana Cruz,2005-03-14,92", "Ben Reyes,2004-11-02,88"].join("\n"));
+    const staged = await request(app).post("/api/v1/records/csv-imports/preview").set(...AUTH)
+      .field("businessProfileId", String(ctx.profile.id)).field("idempotencyKey", "class-list-stage-1")
+      .attach("file", file, { filename: "class.csv", contentType: "text/csv" });
+    expect(staged.status).toBe(200);
+    expect(staged.body.columnsNeedConfirmation).toBe(true);
+    const columnMapping = { date: "Birthday", description: "Name", amount: "Grade" };
+    const body = { stagedUploadId: staged.body.stagedUploadId, businessProfileId: ctx.profile.id, recordType: "expense", columnMapping, title: "Class list" };
+
+    const refused = await request(app).post("/api/v1/records/csv-imports/confirm").set(...AUTH)
+      .send({ ...body, idempotencyKey: "class-list-confirm-1" });
+    expect(refused.status).toBe(422);
+    expect(refused.body.code).toBe("CSV_COLUMNS_UNCONFIRMED");
+
+    const confirmed = await request(app).post("/api/v1/records/csv-imports/confirm").set(...AUTH)
+      .send({ ...body, idempotencyKey: "class-list-confirm-2", columnsConfirmed: true });
+    expect(confirmed.status).toBeLessThan(300);
+  });
 });
