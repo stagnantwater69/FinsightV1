@@ -716,8 +716,17 @@ async function processScan(
      * right 18 times, the provider's 49), so the scan goes back in the queue
      * until then. Each wait uses one attempt, so the last attempt still
      * finishes with the local read rather than waiting forever.
+     *
+     * Not for a photo that is plainly not a receipt: there is no better
+     * reading to wait for, and two 60 s waits made the owner watch a spinner
+     * for two minutes. It already had its one provider call; it finishes now
+     * and the review screen says it may not be a receipt.
      */
-    if (gate.retryAt && attempt < MAX_PROCESSING_ATTEMPTS) {
+    const receiptLikelihood = assessReceiptLikelihood({
+      rawText: combinedText,
+      documentConfidence: Math.max(...input.pages.map((page) => page.metadata?.documentConfidence ?? 0)),
+    });
+    if (gate.retryAt && attempt < MAX_PROCESSING_ATTEMPTS && receiptLikelihood.outcome !== "obvious-non-receipt") {
       stopFinalize();
       stopFinalize = null;
       if (leaseLost) throw new ReceiptLeaseLostError(`Receipt scan ${scanId} lease was reclaimed`);
@@ -776,11 +785,6 @@ async function processScan(
         ? gate.merge.seamRepeats?.resolution ?? "none"
         : localOverlapResolution,
     };
-    const receiptLikelihood = assessReceiptLikelihood({
-      rawText: combinedText,
-      documentConfidence: Math.max(...input.pages.map((page) => page.metadata?.documentConfidence ?? 0)),
-    });
-
     if (leaseLost) throw new ReceiptLeaseLostError(`Receipt scan ${scanId} lease was reclaimed`);
     await heartbeatScan(scanId, attempt);
     const itemEvidence = rescued.itemsFromVision

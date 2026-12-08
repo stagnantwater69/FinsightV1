@@ -371,6 +371,22 @@ describe("RECEIPT_PROVIDER_ROUTING", () => {
     expect(stored.versions.providerGateCode).not.toBe("PROVIDER_OK");
   });
 
+  it("finishes a photo that is plainly not a receipt now instead of waiting for the provider", async () => {
+    enableMockedGeminiProvider({ RECEIPT_PROVIDER_ROUTING: "always" });
+    adapterMode.value = "rate-limited";
+    ocrText.value = "hello\nworld";
+    const owner = await makeOwnerWithProfile();
+    await grantReceiptProviderConsent(owner.user.id, owner.profile.id, consentTerms());
+    const scan = await queuedScan(owner.profile.id, "not-a-receipt");
+
+    expect(await runReceiptWorkerOnce()).toBe(true);
+
+    expect(adapterExtract.current).toHaveBeenCalledTimes(1);
+    const stored = await prisma.receiptScan.findUniqueOrThrow({ where: { id: scan.id } });
+    expect(stored).toMatchObject({ processingStatus: "Complete", processingAttemptCount: 1 });
+    expect((stored.receiptLikelihood as { outcome: string }).outcome).toBe("obvious-non-receipt");
+  });
+
   it("never re-sends a refusal that was billed", async () => {
     enableMockedGeminiProvider({ RECEIPT_PROVIDER_ROUTING: "always" });
     const owner = await makeOwnerWithProfile();
