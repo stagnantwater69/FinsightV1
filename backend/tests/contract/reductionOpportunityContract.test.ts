@@ -61,6 +61,8 @@ const opportunitySchema = z.object({
   suggestedChecks: z.array(z.string().min(1)),
   relatedRecordIds: z.array(z.number().int().positive()),
   limitations: z.array(z.string().min(1)),
+  // Why the confidence level is what it is, derived from the fields above (confidenceReason()).
+  confidenceReason: z.string().min(1).optional(),
 }).strict();
 
 // Mirrors ReductionOpportunityResponse, §8.2 verbatim.
