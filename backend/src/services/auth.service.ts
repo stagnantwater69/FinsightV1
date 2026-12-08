@@ -704,14 +704,29 @@ export async function loginWithGoogle(accessToken: string) {
   return { profile: toProfile(user), needsOnboarding: businessProfiles === 0 };
 }
 
+const SIGN_IN_UNAVAILABLE = "Sign-in is unavailable right now. Please try again in a moment.";
+
 export async function loginUser(input: LoginInput) {
-  const { data, error } = await createPasswordAuthClient().auth.signInWithPassword({
-    email: input.email,
-    password: input.password,
-  });
+  let result: Awaited<ReturnType<ReturnType<typeof createPasswordAuthClient>["auth"]["signInWithPassword"]>>;
+  try {
+    result = await createPasswordAuthClient().auth.signInWithPassword({
+      email: input.email,
+      password: input.password,
+    });
+  } catch (failure) {
+    if (isAuthUnreachable(failure as { status?: number; name?: string })) {
+      throw new ApiError(503, SIGN_IN_UNAVAILABLE, { code: "AUTH_PROVIDER_UNAVAILABLE" });
+    }
+    throw failure;
+  }
+  const { data, error } = result;
 
   if (error || !data.session) {
     securityEvent("login.failed", { email: input.email, reason: error?.message ?? "no session" });
+    // Auth never answered; calling the password wrong would send the owner to reset it.
+    if (isAuthUnreachable(error)) {
+      throw new ApiError(503, SIGN_IN_UNAVAILABLE, { code: "AUTH_PROVIDER_UNAVAILABLE" });
+    }
     // Google-created accounts have no FinSight password. Every failure gets the same hint, so it reveals nothing about the address.
     throw new ApiError(
       401,

@@ -1168,6 +1168,19 @@ describe("email confirmation", () => {
     }
   });
 
+  it("answers 503, not 'invalid password', when Supabase Auth cannot be reached at login", async () => {
+    for (const failure of ["signInWithPasswordOutage", "signInWithPassword5xx", "signInWithPasswordThrows"]) {
+      supabaseFailures.add(failure);
+      const res = await request(app)
+        .post("/api/v1/auth/login")
+        .send({ email: ctx.user.email, password: PASSWORD });
+      supabaseFailures.delete(failure);
+
+      expect(res.status, failure).toBe(503);
+      expect(res.body.code).toBe("AUTH_PROVIDER_UNAVAILABLE");
+    }
+  });
+
   /** The other half of the rule: an address GoTrue has NOT confirmed stays out. */
   it("still refuses login when Supabase agrees the address is unconfirmed", async () => {
     await prisma.user.update({
