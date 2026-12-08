@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import * as csvImportService from "../services/csvImport.service";
+import { previewImportUndo, undoImport } from "../services/csvImport/undoImport";
 import { ApiError } from "../middleware/error.middleware";
 import { datePageQuerySchema } from "../lib/datePagination";
 import { columnsNeedConfirmation } from "../lib/csvColumnDetection";
@@ -264,6 +265,22 @@ const previewBatchQuerySchema = z.object({
   expenseId: z.coerce.number().int().positive().max(2147483647).optional(),
   otherExpenseId: z.coerce.number().int().positive().max(2147483647).optional(),
 });
+
+export async function undoPreview(req: Request, res: Response) {
+  const params = batchParamsSchema.parse(req.params);
+  res.status(200).json(await previewImportUndo(req.user!.id, params.batchId));
+}
+
+const undoBodySchema = z.object({
+  /** Also delete records the owner edited after importing. Off unless they ticked it. */
+  includeEdited: z.boolean().optional(),
+});
+
+export async function undo(req: Request, res: Response) {
+  const params = batchParamsSchema.parse(req.params);
+  const body = undoBodySchema.parse(req.body ?? {});
+  res.status(200).json(await undoImport(req.user!.id, params.batchId, body.includeEdited === true));
+}
 
 export async function previewBatch(req: Request, res: Response) {
   const params = batchParamsSchema.parse(req.params);

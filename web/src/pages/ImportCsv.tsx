@@ -793,6 +793,14 @@ function ImportCsvForm() {
                   </>
                 ) : null}
               </dl>
+              {validation && (validation.oldRows ?? 0) * 2 > validation.validRows ? (
+                <div className="mt-3">
+                  <Callout tone="warn">
+                    {(validation.oldRows ?? 0).toLocaleString()} of the {validation.validRows.toLocaleString()} ready rows are dated
+                    more than 2 years ago. Check this file is your business&rsquo;s records before importing.
+                  </Callout>
+                </div>
+              ) : null}
               {checking ? (
                 <p role="status" className="mt-3 text-xs text-ink-500">
                   Checking…

@@ -647,6 +647,7 @@ describe("receipt scan review workflow", () => {
     expect(poll).toHaveBeenCalledWith(
       expect.objectContaining({ id: 83, processingStatus: "Processing", processingError: null, scanRevision: 4 }),
       expect.anything(),
+      expect.any(Function),
     );
     expect(q.queryByText(/already being read/)).toBeNull();
   });

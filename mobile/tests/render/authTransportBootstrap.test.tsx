@@ -94,6 +94,21 @@ describe("auth bootstrap through the real mobile transport", () => {
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("shows Login instead of hanging when reading the stored session stalls", async () => {
+    vi.useFakeTimers();
+    try {
+      getSession.mockReset().mockReturnValue(new Promise(() => undefined));
+      globalThis.fetch = vi.fn() as unknown as typeof fetch;
+      const q = await render(<AuthProvider><AccountProbe /></AuthProvider>);
+      expect(q.getByText("Restoring account")).toBeTruthy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_001); });
+      expect(q.getByText("Signed out")).toBeTruthy();
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe("retrying /auth/me on a cold start", () => {
     const unavailable = () => ({ ok: false, status: 503, text: async () => "{}", json: async () => ({}) }) as Response;
     const fetchWith = (me: () => Promise<Response>) => vi.fn((url: string | URL | Request) => {

@@ -97,6 +97,11 @@ describe("CSV import flow as the apps make it", () => {
     const columnMapping = { date: "Birthday", description: "Name", amount: "Grade" };
     const body = { stagedUploadId: staged.body.stagedUploadId, businessProfileId: ctx.profile.id, recordType: "expense", columnMapping, title: "Class list" };
 
+    // Birthdays are years old, which the review flags.
+    const reviewed = await request(app).post("/api/v1/records/csv-imports/preview").set(...AUTH)
+      .send({ stagedUploadId: body.stagedUploadId, businessProfileId: ctx.profile.id, recordType: "expense", columnMapping });
+    expect(reviewed.body.validation).toMatchObject({ validRows: 2, oldRows: 2 });
+
     const refused = await request(app).post("/api/v1/records/csv-imports/confirm").set(...AUTH)
       .send({ ...body, idempotencyKey: "class-list-confirm-1" });
     expect(refused.status).toBe(422);

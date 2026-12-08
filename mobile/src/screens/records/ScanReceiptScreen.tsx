@@ -794,7 +794,9 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
       setPhase("Reading receipt…");
       // The upload returns as soon as the photos are stored; the read itself
       // finishes behind it. See pollUntilRead.
-      const read = await pollUntilRead(accepted, task.controller.signal);
+      const read = await pollUntilRead(accepted, task.controller.signal, (reconnecting) => {
+        if (operation.current(task)) setPhase(reconnecting ? "Reconnecting…" : "Reading receipt…");
+      });
       const result = verifiedReceiptScan(
         read,
         accepted.id,
@@ -895,7 +897,9 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
       }
 
       setPhase("Reading receipt…");
-      const read = await pollUntilRead(accepted, task.controller.signal);
+      const read = await pollUntilRead(accepted, task.controller.signal, (reconnecting) => {
+        if (operation.current(task)) setPhase(reconnecting ? "Reconnecting…" : "Reading receipt…");
+      });
       const result = verifiedReceiptScan(
         read,
         accepted.id,

@@ -1042,6 +1042,8 @@ export async function updateExpenseRecord(userId: number, id: number, input: Upd
         duplicateStatus,
         duplicateOfRecordId,
         ...classification,
+        // Content edits only; a review or duplicate answer is not the owner changing the record.
+        ...(valueFieldsChanged || input.vendor !== undefined || input.categoryId !== undefined ? { editedAt: new Date() } : {}),
       },
     });
     if (directFollowers.length > 0) {
@@ -1211,6 +1213,33 @@ export async function bulkResolveExpenseDuplicates(
     return records;
   });
   return owned.length;
+}
+
+/**
+ * Deletes one CSV import's expenses for "Undo this import", inside the
+ * caller's transaction. Records the owner edited are kept unless
+ * `includeEdited`. Same cleanup as discarding duplicates: records elsewhere
+ * that pointed at a deleted original are re-pointed. The caller settles the
+ * batch and its source file. CSV rows never carry a receipt scan.
+ */
+export async function deleteImportedExpenses(
+  tx: Prisma.TransactionClient,
+  businessProfileId: number,
+  importBatchId: number,
+  includeEdited: boolean,
+): Promise<number> {
+  await lockExpenseDuplicateWriteGate(tx, businessProfileId);
+  const where = { businessProfileId, importBatchId, ...(includeEdited ? {} : { editedAt: null }) };
+  const records = await tx.expenseRecord.findMany({ where, select: { id: true } });
+  if (records.length === 0) return 0;
+  const recordIds = records.map((record) => record.id);
+  const affectedFollowers = await tx.expenseRecord.findMany({
+    where: { businessProfileId, duplicateOfRecordId: { in: recordIds }, id: { notIn: recordIds } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  const { count } = await tx.expenseRecord.deleteMany({ where: { id: { in: recordIds }, businessProfileId } });
+  await repairExpenseFollowers(tx, businessProfileId, affectedFollowers);
+  return count;
 }
 
 /**

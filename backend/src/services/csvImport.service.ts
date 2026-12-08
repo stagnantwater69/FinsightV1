@@ -378,6 +378,16 @@ function duplicateCandidateFilters(
   return filters;
 }
 
+/**
+ * Valid rows dated more than two years before the business's today. Owners do
+ * backfill history, so this only feeds a warning; a file of mostly old dates
+ * is also what a class list or a personal export looks like.
+ */
+function countOldRows(outcomes: RowOutcome[], latestDate: string): number {
+  const cutoff = `${Number(latestDate.slice(0, 4)) - 2}${latestDate.slice(4)}`;
+  return outcomes.filter((outcome) => outcome.kind !== "skip" && outcome.data.date < cutoff).length;
+}
+
 function summarisePreviewDuplicates(outcomes: RowOutcome[], existingKeys: Set<string> = new Set()) {
   const seen = new Set(existingKeys);
   const duplicateRows: number[] = [];
@@ -441,6 +451,7 @@ function prepareParsedCsvPreview(
       invalidRows: skipped.length,
       skipped: skipped.slice(0, 100).map(({ row, reason }) => ({ row, reason })),
       skippedTruncated: skipped.length > 100,
+      oldRows: countOldRows(outcomes, latestDate),
       ...summarisePreviewDuplicates(outcomes),
     };
   }
