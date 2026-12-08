@@ -155,6 +155,19 @@ describe("receipt provider outcome validation and merge", () => {
     expect(validateReceiptProviderOutcome(request, successfulOutcome(request, override))).toEqual({ ok: false, reason });
   });
 
+  it("accepts a billed no-receipt-evidence outcome", () => {
+    const request = providerRequest();
+    const valid = successfulOutcome(request);
+    const result = validateReceiptProviderOutcome(request, {
+      ...valid,
+      status: "FAILED",
+      outcomeCode: "NO_RECEIPT_EVIDENCE",
+      finalBillableUnits: 1,
+      extraction: null,
+    });
+    expect(result).toMatchObject({ ok: true, outcome: { outcomeCode: "NO_RECEIPT_EVIDENCE" } });
+  });
+
   it("keeps the local receipt when a provider outcome is invalid or unsuccessful", () => {
     const request = providerRequest();
     const local = localExtraction();

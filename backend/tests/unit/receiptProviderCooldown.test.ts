@@ -90,5 +90,6 @@ describe("receipt provider cooldown policy", () => {
       failure("RATE_LIMITED", RECEIPT_PROVIDER_COOLDOWN_MS + 1),
     ], now)).toBeNull();
     expect(evaluateReceiptProviderCooldown([failure("INVALID_RESULT")], now)).toBeNull();
+    expect(evaluateReceiptProviderCooldown([failure("NO_RECEIPT_EVIDENCE")], now)).toBeNull();
   });
 });

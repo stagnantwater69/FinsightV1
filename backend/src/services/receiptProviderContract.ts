@@ -341,6 +341,7 @@ export const providerOutcomeCodeSchema = z.enum([
   "TRANSPORT_ERROR",
   "REQUEST_CANCELLED",
   "INVALID_RESULT",
+  "NO_RECEIPT_EVIDENCE",
   "TIMEOUT_BEFORE_SUBMISSION",
   "TIMEOUT_AFTER_SUBMISSION",
 ]);
@@ -368,6 +369,7 @@ export const receiptProviderOutcomeSchema = z.discriminatedUnion("status", [
         "HTTP_ERROR",
         "TRANSPORT_ERROR",
         "INVALID_RESULT",
+        "NO_RECEIPT_EVIDENCE",
       ]),
       finalBillableUnits: z.number().int().nonnegative(),
       extraction: z.null(),

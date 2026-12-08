@@ -29,4 +29,19 @@ describe("receipt likelihood", () => {
   it("keeps money evidence uncertain even when document geometry is unavailable", () => {
     expect(assessReceiptLikelihood({ rawText: "amount 250.00" }).outcome).toBe("uncertain");
   });
+
+  it("settles a doubtful photo as not a receipt when the provider found nothing on it", () => {
+    expect(assessReceiptLikelihood({ rawText: "amount 250.00", providerFoundNothing: true }).outcome).toBe(
+      "obvious-non-receipt",
+    );
+  });
+
+  it("does not let the provider overrule a strong local receipt reading", () => {
+    const result = assessReceiptLikelihood({
+      documentConfidence: 0.9,
+      rawText: "ALING NENA STORE\n2026-08-31\n2 x 50.00\nSUBTOTAL 100.00\nTOTAL PHP 100.00\nVAT TIN 123",
+      providerFoundNothing: true,
+    });
+    expect(result.outcome).toBe("likely-receipt");
+  });
 });

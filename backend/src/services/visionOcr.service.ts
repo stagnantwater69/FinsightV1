@@ -359,7 +359,8 @@ function isIsoCalendarDate(value: string): boolean {
 }
 
 /** Why a model answer was rejected — recorded per scan so rejection rates are attributable. */
-export type VisionRejectReason = "parse" | "schema" | "empty" | "truncated";
+/** "no-receipt-fields": a well-formed answer that found nothing on the page, i.e. not a receipt. */
+export type VisionRejectReason = "parse" | "schema" | "empty" | "truncated" | "no-receipt-fields";
 
 export type VisionValidation =
   | { ok: true; receipt: VisionReceipt }
@@ -768,7 +769,7 @@ export async function extractReceiptWithVision(
   const validated = validateVisionReceipt(text, pages.length);
   stageTimings.validationMs = elapsedMs(validationStartedAt);
   if (!validated.ok || !hasUsefulVisionReceipt(validated.receipt)) {
-    const rejectReason = validated.ok ? "empty" : validated.reason;
+    const rejectReason = validated.ok ? "no-receipt-fields" : validated.reason;
     return {
       receipt: null,
       rejectReason,

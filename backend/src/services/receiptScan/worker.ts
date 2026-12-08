@@ -725,6 +725,7 @@ async function processScan(
     const receiptLikelihood = assessReceiptLikelihood({
       rawText: combinedText,
       documentConfidence: Math.max(...input.pages.map((page) => page.metadata?.documentConfidence ?? 0)),
+      providerFoundNothing: gate.telemetry?.outcomeCode === "NO_RECEIPT_EVIDENCE",
     });
     if (gate.retryAt && attempt < MAX_PROCESSING_ATTEMPTS && receiptLikelihood.outcome !== "obvious-non-receipt") {
       stopFinalize();
