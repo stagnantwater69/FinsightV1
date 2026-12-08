@@ -60,14 +60,17 @@ export function ChatMarkdown({ text, color, selectable = true, fadeChars = 0 }: 
     <View style={{ gap: space.md }}>
       {blocks.map((block, i) =>
         block.kind === "p" ? (
-          <T key={i} selectable={selectable} style={i === 0 && block.lines.length === 1 && inlineRuns(block.lines[0]!).every((run) => run.bold) ? [base, { fontSize: typeScale.body, lineHeight: 22, color: t.textPrimary }] : base}>
-            {block.lines.map((line, j) => (
-              <Text key={j}>
-                {j > 0 ? "\n" : null}
-                {runs(line)}
-              </Text>
-            ))}
-          </T>
+          // Fin closes with its next step as a "Worth checking:" paragraph; set it apart, as web does.
+          <View key={i} style={/^\s*(?:\*\*)?Worth checking\b/i.test(block.lines[0]!) ? { borderLeftWidth: 2, borderLeftColor: t.brandBorder, paddingLeft: space.md } : undefined}>
+            <T selectable={selectable} style={i === 0 && block.lines.length === 1 && inlineRuns(block.lines[0]!).every((run) => run.bold) ? [base, { fontSize: typeScale.body, lineHeight: 22, color: t.textPrimary }] : base}>
+              {block.lines.map((line, j) => (
+                <Text key={j}>
+                  {j > 0 ? "\n" : null}
+                  {runs(line)}
+                </Text>
+              ))}
+            </T>
+          </View>
         ) : (
           <View key={i} style={{ gap: space.xs }}>
             {block.items.map((item, j) => (
@@ -109,6 +112,7 @@ export function ChatReplyExtras({
   const { brand, ink } = t;
   const navigation = useNavigation<TabNavigation>();
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [traceOpen, setTraceOpen] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const openingRef = useRef<string | null>(null);
   const mounted = useRef(true);
@@ -176,6 +180,25 @@ export function ChatReplyExtras({
       {metadata.period && metadata.references.length === 0 && !metadata.basis ? <T variant="caption">Based on records for {metadata.period}.</T> : null}
       {metadata.amountCheck === "trimmed" ? (
         <T variant="caption">Part of this answer was removed because it used a figure FinSight couldn't find in your records.</T>
+      ) : null}
+      {/* "How Fin got this": steps the server ran for this answer, built from what happened, not from the reply text. */}
+      {metadata.trace && metadata.trace.length > 0 ? (
+        <View style={{ gap: space.xs }}>
+          <Pressable
+            onPress={() => setTraceOpen((open) => !open)}
+            accessibilityRole="button"
+            accessibilityLabel="How Fin got this"
+            accessibilityState={{ expanded: traceOpen }}
+            style={{ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: space.sm }}
+          >
+            <Ionicons name="git-branch-outline" size={17} color={t.textMuted} />
+            <T variant="label" style={{ flex: 1, color: t.textSecondary }}>How Fin got this</T>
+            <Ionicons name={traceOpen ? "chevron-down" : "chevron-forward"} size={16} color={t.textMuted} />
+          </Pressable>
+          {traceOpen ? metadata.trace.map((step, index) => (
+            <T key={step} variant="caption">{`${index + 1}. ${step}`}</T>
+          )) : null}
+        </View>
       ) : null}
       {metadata.references.length > 0 ? (
       <View style={cardSurface(t, radius.lg)}>

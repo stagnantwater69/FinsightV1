@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { categoryFromSimilarHistory } from "../../src/lib/categoryHistory";
 import { categoriseReceiptLines, filesGoodsAsStock, productClassOf, vendorTypeOf } from "../../src/lib/itemCategoriser";
+import { CHALLENGE_DEV, CHALLENGE_HOLDOUT } from "../helpers/categorisationChallenge";
 import { HELD_OUT, TUNING, type LabelledItem } from "../helpers/categorisationLabels";
 
 function score(items: LabelledItem[]) {
@@ -26,22 +27,53 @@ function score(items: LabelledItem[]) {
  * test account, scored without owner history, lines with no decision went
  * from 60 to 7. Words were then added from those same lines, so that figure
  * is a fit, not a held-out result.
+ *
+ * The challenge sets (2026-12-08) scored 30 unclassified / 25 wrong (dev) and
+ * 39 / 26 (holdout) before the GPT-drafted lexicon and the tie-break by match
+ * end, and the per-phrase scorer. Dev was then read to add words, so only the
+ * holdout drop is honest.
  */
 const CEILING = {
   tuning: { unclassified: 0, wrong: 0 },
-  heldOut: { unclassified: 17, wrong: 3 },
+  heldOut: { unclassified: 9, wrong: 3 },
+  challengeDev: { unclassified: 7, wrong: 6 },
+  challengeHoldout: { unclassified: 23, wrong: 15 },
 };
 
 describe("item classification on the labelled sets", () => {
   it.each([
     ["tuning", TUNING, CEILING.tuning],
     ["held-out", HELD_OUT, CEILING.heldOut],
+    ["challenge dev", CHALLENGE_DEV, CEILING.challengeDev],
+    ["challenge holdout", CHALLENGE_HOLDOUT, CEILING.challengeHoldout],
   ] as const)("%s: no more unclassified or wrongly classified lines than recorded", (label, items, ceiling) => {
     const result = score(items);
     console.log(`${label}: ${result.total} lines, ${result.unclassified} unclassified, ${result.wrong.length} wrong`);
     for (const line of result.wrong) console.log(`  wrong: ${line}`);
     expect(result.wrong.length).toBeLessThanOrEqual(ceiling.wrong);
     expect(result.unclassified).toBeLessThanOrEqual(ceiling.unclassified);
+  });
+});
+
+describe("a longer phrase or a later noun decides, not a word inside it", () => {
+  it.each([
+    ["DISH SOAP", "cleaning"],
+    ["PAPER NAPKIN", "household"],
+    ["DOVE MEN CARE BODYWASH", "personal_care"],
+    ["SAGING SHAMPOO", "personal_care"],
+    ["MONAMI BALLPEN", "office_supply"],
+    ["SABON PANLABA", "cleaning"],
+    ["KAPE BARAKO", "staple_food"],
+    ["CHESTERFIELD SOFA", "furniture"],
+    ["CHICKEN FEEDS KG", "agri_input"],
+    ["BEEF LOAF 150G", "staple_food"],
+    ["CUP NOODLES", "staple_food"],
+    ["PAPER CUP 50S", "packaging"],
+    ["MAYORS PERMIT", "license"],
+    ["STUDENT LABORATORY FEE", null],
+    ["PETROLATUM JELLY", "personal_care"],
+  ] as const)("reads %s as %s", (name, cls) => {
+    expect(productClassOf(name)).toBe(cls);
   });
 });
 
@@ -62,6 +94,11 @@ describe("forgiving an OCR slip", () => {
   it("leaves sizes alone", () => {
     expect(productClassOf("X 155G 50S")).toBeNull();
   });
+
+  it("parts a run-together size without inventing a class", () => {
+    expect(productClassOf("ABC12XYZ34")).toBeNull();
+    expect(productClassOf("NES 3n1 ORIG 20g/10s/52")).toBe("staple_food");
+  });
 });
 
 describe("names and wares from confirmed receipts", () => {
@@ -71,6 +108,11 @@ describe("names and wares from confirmed receipts", () => {
     ["HX116/CFZ-15 CHOPPING BOARD", "kitchenware"],
     ["BA09039 cable tie 75s", "hardware"],
     ["KOKO KRUNCH 15g/288", "staple_food"],
+    ["FemmeTsu2Ply250", "household"],
+    ["FemmeTsu2P1y250", "household"],
+    ["6 NEST CHUC SAVERS PK 180ml/6", "snack_drink"],
+    ["Water Consumption", "water"],
+    ["Sulit Spare Ribs", "staple_food"],
     ["grande", null],
     ["RHS", null],
   ])("reads %s as %s", (name, cls) => {

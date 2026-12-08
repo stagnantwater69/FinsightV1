@@ -16,6 +16,7 @@ import { setFlash } from "../lib/flash";
 import { feedbackActions, findingCategory, type FeedbackAction } from "../lib/findingFeedback";
 import * as haptics from "../lib/haptics";
 import { formatMoney } from "../lib/money";
+import { amountFlagEvidence } from "../lib/findingEvidence";
 import { formatDueDate } from "../lib/recurringAgenda";
 import type { AnomalyFindingFeedback } from "../lib/types";
 import type { InsightsScreenProps } from "../navigation/types";
@@ -108,6 +109,9 @@ export function FindingDetailScreen({ navigation, route }: InsightsScreenProps<"
           ) : expense ? (
             <T style={line}>{`This expense is well above what you usually spend on ${expense.categoryName}.`}</T>
           ) : null}
+          {finding && (finding.type === "AMOUNT_OUTLIER" || finding.type === "ML_OUTLIER")
+            ? amountFlagEvidence(finding.metadata).map((evidence) => <T key={evidence} style={line}>{evidence}</T>)
+            : null}
           {signal ? <T style={line}>{`${signal.label}: ${signal.detail}`}</T> : null}
           <View style={{ gap: space.sm }}>
             {expense ? fact("Category", expense.categoryName) : null}

@@ -93,6 +93,17 @@ describe("CSV automatic review matches web", () => {
     expect(post.mock.calls[0][0]).toBe("/records/csv-imports/preview");
   });
 
+  it("warns on review and on the final step when this exact file was imported before", async () => {
+    upload.mockResolvedValue({ ...stage, previousImport: { batchId: 9, title: "September books", importedAt: "2026-09-02T02:00:00.000Z", rows: 1 } });
+    const q = await ready();
+    expect(q.getByText(/You already imported this file on .* as "September books", 1 row\. Importing it again adds every row a second time\./)).toBeTruthy();
+
+    await fireEvent.press(q.getByRole("button", { name: "Check & continue" }));
+    await waitFor(() => expect(q.getByRole("button", { name: "Import 1 record anyway" })).toBeEnabled());
+    expect(q.getByText(/You already imported this file/)).toBeTruthy();
+    expect(post.mock.calls.some(([path]) => path.endsWith("confirm"))).toBe(false);
+  });
+
   it("opens review and checks the full staged file automatically without a mapping step", async () => {
     const q = await ready();
     expect(q.queryByRole("button", { name: "Review records" })).toBeNull();

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { RecoveryInsightPage } from "./RecoveryInsightPage";
@@ -11,17 +11,7 @@ import type {
   BusinessProfile,
   RecoveryCheckpoint,
   RecoveryInsight,
-  RecoveryScenario,
 } from "../lib/types";
-
-/**
- * Recovery Target hypothetical scenario — plan §13.2/§15 Phase 5.
- *
- * The three non-negotiable display requirements: the real target stays
- * unchanged and primary, the hypothetical is visually distinct and labeled
- * as not saved, and the assumed input is shown alongside the result. Plus
- * the invariant that nothing here can persist the hypothetical value.
- */
 
 const profile = { id: 1, name: "Sari-sari" } as unknown as BusinessProfile;
 
@@ -48,60 +38,6 @@ const recovery: RecoveryInsight = {
   dailyCoverage: [],
 };
 
-function scenario(overrides: Partial<RecoveryScenario> = {}): RecoveryScenario {
-  return {
-    assumedExpectedMonthlyExpenses: 15000,
-    current: {
-      expectedMonthlyExpenses: 20000,
-      operatingDays: 26,
-      dailyNeededTarget: 769.23,
-      salesThisMonth: 10000,
-      remainingTarget: 10000,
-      daysInMonth: 31,
-      calendarDaysLeftInMonth: 10,
-      remainingOperatingDays: 8,
-      remainingOperatingDaysIsApproximated: false,
-      adjustedDailyTarget: 1250,
-      todaysTarget: 769.23,
-      todaysSales: 500,
-      todaysGap: -269.23,
-      todaysStatus: "below",
-      monthCoveragePercent: 50,
-      onTrack: false,
-    },
-    hypothetical: {
-      expectedMonthlyExpenses: 15000,
-      operatingDays: 26,
-      dailyNeededTarget: 576.92,
-      salesThisMonth: 10000,
-      remainingTarget: 5000,
-      daysInMonth: 31,
-      calendarDaysLeftInMonth: 10,
-      remainingOperatingDays: 8,
-      remainingOperatingDaysIsApproximated: false,
-      adjustedDailyTarget: 625,
-      todaysTarget: 576.92,
-      todaysSales: 500,
-      todaysGap: -76.92,
-      todaysStatus: "below",
-      monthCoveragePercent: 66.7,
-      onTrack: false,
-    },
-    delta: {
-      totalCoverageGoal: -5000,
-      remainingTarget: -5000,
-      adjustedDailyTarget: -625,
-      estimatedTransactionsPerDay: null,
-      estimatedTransactionsPerDayUnavailableReason:
-        "transaction_provenance_unknown",
-    },
-    persisted: false,
-    ...overrides,
-  };
-}
-
-let postCalls: { url: string; body: unknown }[];
-let postHandler: (body: unknown) => unknown;
 // Lets individual tests swap in a different recovery payload (e.g. a
 // different `status`) without redefining the whole mock module.
 let currentRecovery: RecoveryInsight = recovery;
@@ -120,10 +56,6 @@ vi.mock("../lib/api", () => ({
         return { data: currentRecovery };
       }
       throw new Error(`unmocked GET ${url}`);
-    },
-    post: async (url: string, body: unknown) => {
-      postCalls.push({ url, body });
-      return postHandler(body);
     },
   },
 }));
@@ -145,8 +77,6 @@ function renderPage() {
 }
 
 beforeEach(() => {
-  postCalls = [];
-  postHandler = () => ({ data: scenario() });
   currentRecovery = recovery;
 });
 
@@ -252,10 +182,7 @@ describe("Recovery Target — terminology and freshness (plan §6/§8.1)", () =>
       "href",
       "#remaining-recovery-target",
     );
-    expect(screen.getByRole("link", { name: "Scenario" })).toHaveAttribute(
-      "href",
-      "#recovery-scenario",
-    );
+    expect(screen.queryByRole("link", { name: "Scenario" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Daily history" })).toHaveAttribute(
       "href",
       "#daily-coverage",
@@ -276,192 +203,6 @@ describe("Recovery Target — terminology and freshness (plan §6/§8.1)", () =>
       name: "Monthly expenses paid by sales so far",
     });
     expect(progress).toHaveAttribute("aria-valuenow", "100");
-  });
-});
-
-describe("Recovery Target — hypothetical scenario", () => {
-  it("keeps the real target's own figures unchanged when no scenario is active", async () => {
-    renderPage();
-    // Appears more than once (the Inputs panel and the Remaining recovery
-    // target panel both show it) — any occurrence proves the real figure
-    // rendered untouched.
-    expect((await screen.findAllByText("PHP 20,000")).length).toBeGreaterThan(
-      0,
-    );
-    expect(
-      screen.queryByText("Hypothetical. Not saved."),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows the hypothetical result distinctly, labeled as not saved, alongside the assumed value used", async () => {
-    renderPage();
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Try a scenario" }),
-    );
-
-    const input = screen.getByLabelText(/Assumed monthly expenses/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "15000");
-    await userEvent.click(
-      screen.getByRole("button", { name: "See hypothetical target" }),
-    );
-
-    expect(
-      await screen.findByText("Hypothetical. Not saved."),
-    ).toBeInTheDocument();
-    // The assumed value is shown alongside the result — also repeated in the
-    // new current-vs-hypothetical comparison row, so more than one match is expected.
-    expect(screen.getAllByText("PHP 15,000").length).toBeGreaterThan(0);
-    // The hypothetical figures, distinct from (and not overwriting) the real ones.
-    expect(screen.getByText("PHP 577")).toBeInTheDocument(); // hypothetical daily needed target, rounded
-    // The real, unchanged target is still readable for comparison.
-    expect(
-      screen.getByText(/your current \(real, saved\) amount to sell each day is/),
-    ).toBeInTheDocument();
-  });
-
-  it("sends only businessProfileId and the assumed value — never persists anything", async () => {
-    renderPage();
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Try a scenario" }),
-    );
-
-    const input = screen.getByLabelText(/Assumed monthly expenses/);
-    await userEvent.clear(input);
-    await userEvent.type(input, "15000");
-    await userEvent.click(
-      screen.getByRole("button", { name: "See hypothetical target" }),
-    );
-
-    await screen.findByText("Hypothetical. Not saved.");
-
-    expect(postCalls).toHaveLength(1);
-    expect(postCalls[0]).toEqual({
-      url: "/insights/recovery-scenario",
-      body: {
-        businessProfileId: profile.id,
-        assumedExpectedMonthlyExpenses: 15000,
-      },
-    });
-    // No PATCH/PUT to the business profile exists on this mocked client at
-    // all — the only write surface offered is `api.post`, and it was only
-    // ever called against the scenario endpoint above.
-  });
-
-  it("shows a validation error and does not call the API for a negative assumption", async () => {
-    renderPage();
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Try a scenario" }),
-    );
-
-    const input = screen.getByLabelText(/Assumed monthly expenses/);
-    // fireEvent rather than userEvent.type: a number input strips a bare "-"
-    // keystroke-by-keystroke under userEvent's simulated typing, so it never
-    // reaches a negative value the way a real browser's autofill/paste would.
-    fireEvent.change(input, { target: { value: "-5" } });
-    await userEvent.click(
-      screen.getByRole("button", { name: "See hypothetical target" }),
-    );
-
-    expect(
-      await screen.findByText("Enter a number greater than or equal to 0."),
-    ).toBeInTheDocument();
-    expect(postCalls).toHaveLength(0);
-  });
-
-  it("ignores a re-submit attempt while a request is already in flight, and keeps only that one call's result", async () => {
-    // Guards against the exact race Phase 4 QA flagged: native form
-    // submission via Enter in the money input isn't blocked by the submit
-    // button's `disabled` attribute, so a rapid re-submit with a different
-    // typed value could previously fire a second overlapping request. The
-    // `if (submitting) return` re-entry guard means a re-submit attempted
-    // while the first is still pending must not issue a second call at
-    // all — and the eventual result must reflect only the request that was
-    // actually sent, not whatever was later typed into the (still-editable)
-    // input.
-    renderPage();
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Try a scenario" }),
-    );
-
-    const input = screen.getByLabelText(
-      /Assumed monthly expenses/,
-    ) as HTMLInputElement;
-    const form = input.closest("form")!;
-
-    let resolveFirst!: (value: unknown) => void;
-    const first = new Promise((resolve) => {
-      resolveFirst = resolve;
-    });
-    postHandler = () => first;
-
-    await userEvent.clear(input);
-    await userEvent.type(input, "10000");
-    fireEvent.submit(form);
-    expect(postCalls).toHaveLength(1);
-
-    // While the first request is still pending, the owner edits the value
-    // and tries to re-submit (e.g. hitting Enter again) — this must be a
-    // no-op, not a second in-flight request.
-    fireEvent.change(input, { target: { value: "20000" } });
-    fireEvent.submit(form);
-    expect(postCalls).toHaveLength(1);
-
-    await act(async () => {
-      resolveFirst({
-        data: scenario({ assumedExpectedMonthlyExpenses: 10000 }),
-      });
-    });
-
-    expect(
-      await screen.findByText("Hypothetical. Not saved."),
-    ).toBeInTheDocument();
-    // Only the one request that was actually sent (10000) is reflected —
-    // the blocked re-submit attempt (20000) never overwrote it.
-    expect(screen.getAllByText("PHP 10,000").length).toBeGreaterThan(0);
-  });
-
-  it("shows a fresh submission's own result normally once a prior request has fully resolved", async () => {
-    // Sanity check alongside the guard test above: the `submitSeq` ref
-    // must not somehow "get stuck" and block/mis-tag legitimate later
-    // submissions once the in-flight one they follow has actually
-    // completed — only *overlapping* requests are meant to be affected.
-    renderPage();
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Try a scenario" }),
-    );
-
-    const input = screen.getByLabelText(
-      /Assumed monthly expenses/,
-    ) as HTMLInputElement;
-
-    await userEvent.clear(input);
-    await userEvent.type(input, "10000");
-    await userEvent.click(
-      screen.getByRole("button", { name: "See hypothetical target" }),
-    );
-    await screen.findByText("Hypothetical. Not saved.");
-    expect(screen.getAllByText("PHP 10,000").length).toBeGreaterThan(0);
-
-    postHandler = () => ({
-      data: scenario({ assumedExpectedMonthlyExpenses: 20000 }),
-    });
-    await userEvent.clear(input);
-    await userEvent.type(input, "20000");
-    await userEvent.click(
-      screen.getByRole("button", { name: "See hypothetical target" }),
-    );
-
-    await screen.findByText(/Assumed value used:/);
-    expect(document.body.textContent).toContain("PHP 20,000");
-    expect(postCalls).toHaveLength(2);
-    expect(postCalls[1]).toEqual({
-      url: "/insights/recovery-scenario",
-      body: {
-        businessProfileId: profile.id,
-        assumedExpectedMonthlyExpenses: 20000,
-      },
-    });
   });
 });
 
@@ -786,130 +527,6 @@ describe("Recovery Target — operating calendar (plan §7.2-§7.4/§8.3/§11 Ph
     expect(
       screen.queryByText(/Open days left is an estimate/),
     ).not.toBeInTheDocument();
-  });
-});
-
-describe("Recovery Target — scenario deltas (plan §10.7, Phase 4)", () => {
-  async function openScenarioWith(value: string) {
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Try a scenario" }),
-    );
-    const input = screen.getByLabelText(/Assumed monthly expenses/);
-    await userEvent.clear(input);
-    await userEvent.type(input, value);
-    await userEvent.click(
-      screen.getByRole("button", { name: "See hypothetical target" }),
-    );
-    await screen.findByText("Hypothetical. Not saved.");
-  }
-
-  it("shows peso and percentage deltas for expected monthly expenses, remaining target, and adjusted daily target", async () => {
-    renderPage();
-    await openScenarioWith("15000");
-
-    // Expected monthly expenses and remaining target both move by -5000 (one
-    // -25%, one -50%), so the peso figure appears twice.
-    expect(screen.getAllByText(/−PHP 5,000/).length).toBe(2);
-    expect(screen.getByText(/-25%/)).toBeInTheDocument();
-    // Adjusted daily target's own -50% delta appears alongside remaining target's.
-    expect(screen.getAllByText(/-50%/).length).toBe(2);
-    // Adjusted daily target: 1250 -> 625, -625.
-    expect(screen.getByText(/−PHP 625/)).toBeInTheDocument();
-  });
-
-  it("shows the peso delta only, without a percentage, when the current figure is 0", async () => {
-    // A zero current remaining target (fully covered already) must not divide by zero.
-    postHandler = () =>
-      ({
-        data: scenario({
-          current: { ...scenario().current, remainingTarget: 0 },
-          hypothetical: { ...scenario().hypothetical, remainingTarget: 2000 },
-        }),
-      }) as unknown as ReturnType<typeof postHandler>;
-    renderPage();
-    await openScenarioWith("15000");
-
-    // The peso delta for remaining target renders...
-    expect(screen.getByText(/\+PHP 2,000/)).toBeInTheDocument();
-    // ...but nowhere does a NaN%/Infinity% leak through.
-    expect(screen.queryByText(/NaN%/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Infinity%/)).not.toBeInTheDocument();
-  });
-
-  it("shows the peso delta only, without a percentage, when the current figure is a fraction of a peso", async () => {
-    // A near-zero (but nonzero) current remaining target — plausible near
-    // month-end as sales approach the coverage goal — must not produce a
-    // technically-finite but meaningless percentage like "+99999900%".
-    // Distinct from the current === 0 case above: this exercises the
-    // Math.abs(current) < 1 floor itself.
-    postHandler = () =>
-      ({
-        data: scenario({
-          current: { ...scenario().current, remainingTarget: 0.5 },
-          hypothetical: { ...scenario().hypothetical, remainingTarget: 300.5 },
-        }),
-      }) as unknown as ReturnType<typeof postHandler>;
-    renderPage();
-    await openScenarioWith("15000");
-
-    // The peso delta for remaining target renders...
-    expect(screen.getByText(/\+PHP 300/)).toBeInTheDocument();
-    // ...but no percentage accompanies it — a delta of 300 over a 0.5
-    // denominator would otherwise render a technically-finite but
-    // meaningless "+60000%".
-    expect(screen.queryByText(/60000%/)).not.toBeInTheDocument();
-    // The "Remaining target" row's own value cell has no "%" in it at all —
-    // scoped to that row specifically, since the other rows in this
-    // scenario (expected monthly expenses, adjusted daily target) still
-    // have normal-sized denominators and legitimately show a percentage.
-    const comparisonHeading = screen.getByText("Current vs. hypothetical");
-    const comparisonSection = comparisonHeading.parentElement!;
-    const remainingTargetLabel =
-      within(comparisonSection).getByText("Remaining target");
-    const remainingTargetRow = remainingTargetLabel.closest("div")!;
-    expect(remainingTargetRow.textContent).not.toMatch(/%/);
-  });
-
-  it("hides the scenario and brings back the same result when shown again", async () => {
-    renderPage();
-    await openScenarioWith("15000");
-
-    await userEvent.click(screen.getByRole("button", { name: "Hide" }));
-    expect(screen.queryByText("Hypothetical. Not saved.")).not.toBeInTheDocument();
-    expect(screen.getByText(/Last result: at/)).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Show scenario" }));
-    expect(screen.getByText("Hypothetical. Not saved.")).toBeInTheDocument();
-    expect(screen.getByLabelText(/Assumed monthly expenses/)).toHaveValue(15000);
-    // Showing it again re-renders the kept result; it does not re-request it.
-    expect(postCalls).toHaveLength(1);
-  });
-
-  it("runs a quick-try preset against the real basis in one tap", async () => {
-    renderPage();
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Try a scenario" }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "−20%" }));
-
-    await screen.findByText("Hypothetical. Not saved.");
-    expect(postCalls).toEqual([
-      {
-        url: "/insights/recovery-scenario",
-        body: { businessProfileId: profile.id, assumedExpectedMonthlyExpenses: 16000 },
-      },
-    ]);
-  });
-
-  it("shows an explicit, non-alarming note that estimated transactions per day is not available", async () => {
-    renderPage();
-    await openScenarioWith("15000");
-
-    expect(
-      screen.getByText(
-        /Not available\. FinSight can't yet tell whether your sales\s+records represent/,
-      ),
-    ).toBeInTheDocument();
   });
 });
 

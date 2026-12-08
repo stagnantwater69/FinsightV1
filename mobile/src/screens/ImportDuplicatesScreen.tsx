@@ -1,11 +1,12 @@
 import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Card, Disclosure, Screen, T } from "../components/ui";
+import { Button, Card, Disclosure, Screen, T } from "../components/ui";
 import { ContentScrollView } from "../components/ContentScrollView";
 import { useFabClearance } from "../components/floatingTabBarLayout";
 import { ImportDuplicateCards } from "../components/ImportDuplicateCards";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useTheme } from "../context/ThemeContext";
+import { openFlagDetail } from "../lib/flaggedRecordsNavigation";
 import { formatMoney } from "../lib/money";
 import { formatDueDate } from "../lib/recurringAgenda";
 import type { InsightsScreenProps } from "../navigation/types";
@@ -62,6 +63,7 @@ export function ImportDuplicatesScreen({ navigation, route }: InsightsScreenProp
           <T accessibilityRole="header" style={{ fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>What each choice does</T>
           <T style={line}>Keep all: they are real, separate records. They stay and stop being flagged.</T>
           <T style={line}>Discard all: they are copies. They are deleted; the records they copy are not touched.</T>
+          <T style={line}>If the file is a mix, open its rows below and compare one with the record it copies to decide it on its own.</T>
         </Card>
 
         <Disclosure title={`The ${records.length} flagged rows`}>
@@ -73,6 +75,16 @@ export function ImportDuplicatesScreen({ navigation, route }: InsightsScreenProp
                   <T style={{ fontSize: typeScale.bodySm, fontFamily: font.monoSemibold, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(r.amount)}</T>
                 </View>
                 <T variant="caption">{`${formatDueDate(r.date) || r.date.slice(0, 10)}${r.duplicateOfRecordId ? ` · same as record #${r.duplicateOfRecordId}` : ""}`}</T>
+                {/* Settles one row against the one it copies, for when the file is not all one answer. */}
+                {r.duplicateOfRecordId ? (
+                  <Button
+                    title="Compare"
+                    variant="ghost"
+                    onPress={() => openFlagDetail(navigation, r)}
+                    accessibilityLabel={`Compare ${r.description} with the record it copies`}
+                    style={{ alignSelf: "flex-start" }}
+                  />
+                ) : null}
               </View>
             ))}
           </View>

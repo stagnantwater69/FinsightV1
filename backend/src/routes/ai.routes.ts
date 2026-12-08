@@ -20,6 +20,8 @@ aiRouter.post(
   asyncHandler(aiController.ask),
 );
 aiRouter.get("/history", asyncHandler(aiController.history));
+// Rule-picked starter questions: database reads, no model call, so a read limit rather than a billed budget.
+aiRouter.get("/starters", rateLimits(LIMITS.ASK_STARTERS_READ), asyncHandler(aiController.starters));
 /*
  * Spending Impact's "what am I actually buying" card. Billed like the other
  * two, but pressed deliberately rather than fired from a typing debounce —

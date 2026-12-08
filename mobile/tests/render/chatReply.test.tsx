@@ -70,6 +70,19 @@ describe('chat reply record references and actions', () => {
     expect(queries.queryByRole('link', { name: /^Open record Weekly stock/ })).toBeNull();
   });
 
+  it('shows How Fin got this behind a toggle, only when the answer carries steps', async () => {
+    const trace = ['Period: March 2026, named in your question.', 'Checked the peso amounts and percentages in the answer against your records and your question.'];
+    const queries = await render(tree({ ...chatMetadata, trace }));
+    const toggle = queries.getByRole('button', { name: 'How Fin got this', expanded: false });
+    expect(queries.queryByText(`1. ${trace[0]}`)).toBeNull();
+    await fireEvent.press(toggle);
+    expect(queries.getByText(`1. ${trace[0]}`)).toBeTruthy();
+    expect(queries.getByText(`2. ${trace[1]}`)).toBeTruthy();
+    await cleanup();
+    const plain = await render(tree());
+    expect(plain.queryByRole('button', { name: 'How Fin got this' })).toBeNull();
+  });
+
   it('loads record details through the owner endpoint before leaving and navigating', async () => {
     const pending = deferred<RecordItem>();
     apiGet.mockReturnValueOnce(pending.promise);
@@ -237,6 +250,18 @@ describe('chat reply record references and actions', () => {
     expect(queries.getByText(/<script>wrong\(\)<\/script> \[Pay here\]\(https:\/\/example\.invalid\) PHP 1,234\.56/)).toBeTruthy();
     expect(queries.queryByRole('link')).toBeNull();
     expect(apiGet).not.toHaveBeenCalled();
+  });
+
+  it('sets the closing Worth checking paragraph apart from the explanation', async () => {
+    const queries = await render(<ThemeProvider initialMode="light"><ChatMarkdown text={'Sales covered your expenses.\n\nWorth checking: the bills still to pay.'} color="#1a2022" /></ThemeProvider>);
+    const sideLine = (pattern: RegExp) => {
+      for (let node = queries.getByText(pattern).parent; node; node = node.parent) {
+        if (node.props.style?.borderLeftWidth !== undefined) return node.props.style.borderLeftWidth;
+      }
+      return undefined;
+    };
+    expect(sideLine(/^Worth checking/)).toBe(2);
+    expect(sideLine(/^Sales covered/)).toBeUndefined();
   });
 });
 

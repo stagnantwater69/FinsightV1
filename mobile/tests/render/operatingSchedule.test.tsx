@@ -313,7 +313,7 @@ describe('OperatingScheduleScreen — holiday and closure overrides', () => {
     await fireEvent.press(await queries.findByRole('button', { name: 'Add special date' }));
 
     await fireEvent.changeText(queries.getByLabelText('Date'), '2026-09-01');
-    await fireEvent.press(queries.getByRole('button', { name: 'Add' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Add date' }));
 
     await waitFor(() => expect(apiPost).toHaveBeenCalled());
     const [path, body] = apiPost.mock.calls[0];
@@ -330,11 +330,11 @@ describe('OperatingScheduleScreen — holiday and closure overrides', () => {
     const queries = await renderScreen();
     await fireEvent.press(await queries.findByRole('button', { name: 'Add special date' }));
     expect(queries.getByRole('button', { name: 'This date is, Closed' }).props.accessibilityState.selected).toBe(true);
-    expect(queries.getByRole('button', { name: 'Add' }).props.accessibilityState.disabled).toBe(true);
+    expect(queries.getByRole('button', { name: 'Add date' }).props.accessibilityState.disabled).toBe(true);
     await fireEvent.changeText(queries.getByLabelText('Date'), '2026-11-01');
     await fireEvent.press(queries.getByRole('button', { name: 'This date is, Open' }));
     await fireEvent.changeText(queries.getByLabelText('Reason (optional)'), '  Holiday market  ');
-    await fireEvent.press(queries.getByRole('button', { name: 'Add' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Add date' }));
     await waitFor(() => expect(apiPost).toHaveBeenCalledWith(
       `/business-profiles/${fixtures.businessProfile.id}/operating-overrides`,
       { date: '2026-11-01', type: 'OPEN', reason: 'Holiday market' },
@@ -353,7 +353,7 @@ describe('OperatingScheduleScreen — holiday and closure overrides', () => {
     await fireEvent.press(await queries.findByRole('button', { name: 'Add special date' }));
     await fireEvent.changeText(queries.getByLabelText('Date'), '2026-11-01');
     await fireEvent.changeText(queries.getByLabelText('Reason (optional)'), 'Inventory count');
-    await fireEvent.press(queries.getByRole('button', { name: 'Add' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Add date' }));
     expect(await queries.findByText('Could not add this special date.')).toBeTruthy();
     expect(queries.getByRole('header', { name: 'Add special date' })).toBeTruthy();
     expect(queries.getByLabelText('Date').props.value).toBe('2026-11-01');

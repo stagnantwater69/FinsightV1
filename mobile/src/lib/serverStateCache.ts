@@ -233,7 +233,7 @@ export function invalidateRecordDerivedServerState(
     businessProfileId,
     // A record can raise a notification (a large expense, a possible
     // duplicate), so the list is cleared with the records, as web does.
-    pathPrefixes: ["/records", "/dashboard", "/insights", "/notifications", financialPositionPrefix],
+    pathPrefixes: ["/records", "/dashboard", "/insights", "/notifications", "/ai/starters", financialPositionPrefix],
   });
 }
 
@@ -285,14 +285,14 @@ export function invalidateServerStateForMutation(
   }
 
   if (path.startsWith("/records/categories")) {
-    invalidateServerState({ businessProfileId, pathPrefixes: ["/dashboard", "/insights"] });
+    invalidateServerState({ businessProfileId, pathPrefixes: ["/dashboard", "/insights", "/ai/starters"] });
     return;
   }
 
   if (path.startsWith("/insights/findings")) {
     invalidateServerState({
       businessProfileId,
-      pathPrefixes: ["/insights/findings", "/dashboard/summary", "/insights/expense-overview"],
+      pathPrefixes: ["/insights/findings", "/dashboard/summary", "/insights/expense-overview", "/ai/starters"],
     });
     return;
   }
@@ -300,7 +300,7 @@ export function invalidateServerStateForMutation(
   if (path.startsWith("/insights/recurring-")) {
     invalidateServerState({
       businessProfileId,
-      pathPrefixes: ["/insights/recurring-", "/insights/findings", "/notifications", "/dashboard"],
+      pathPrefixes: ["/insights/recurring-", "/insights/findings", "/notifications", "/dashboard", "/ai/starters"],
     });
     return;
   }

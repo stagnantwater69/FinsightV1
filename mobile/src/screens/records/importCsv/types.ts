@@ -1,5 +1,14 @@
 import type { CsvProcessingStatus } from "../../../lib/types";
 
+/** A finished import of the same file bytes, named so the owner recognises it. Mirrors web's PreviousCsvImport. */
+export interface PreviousCsvImport {
+  batchId: number;
+  title: string;
+  /** ISO timestamp the earlier import finished. */
+  importedAt: string;
+  rows: number | null;
+}
+
 /**
  * POST /records/csv-imports/confirm, and the summary shown when an import
  * ends. The backend's ConfirmResult; scripts/check-type-parity.mjs keeps it in

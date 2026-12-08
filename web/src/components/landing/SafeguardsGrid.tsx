@@ -2,9 +2,9 @@ import { FileText, Lock, MessageSquare, UserRound, type LucideIcon } from "lucid
 import { MEASURE, Rise, SectionHead } from "./grid";
 
 const SAFEGUARDS: { icon: LucideIcon; title: string; body: string }[] = [
-  { icon: Lock, title: "Business-scoped records", body: "Access is checked against your active business." },
-  { icon: FileText, title: "Private receipt photos", body: "Photo access uses expiring links." },
-  { icon: MessageSquare, title: "Answers from your records", body: "Ask FinSight uses your active business context." },
+  { icon: Lock, title: "Business-scoped records", body: "Every request is checked against your business profile." },
+  { icon: FileText, title: "Private receipt photos", body: "Viewing links stop working after ten minutes." },
+  { icon: MessageSquare, title: "Clear about AI", body: "Receipt photos and the figures behind an answer go to a third-party AI service." },
   { icon: UserRound, title: "You confirm the details", body: "Review scanned results before saving." },
 ];
 
@@ -14,10 +14,10 @@ export function SafeguardsGrid() {
       <div className={`${MEASURE} grid gap-8 py-10 sm:py-12 lg:grid-cols-[0.95fr_1.65fr] lg:items-center lg:gap-12`}>
         <div className="lg:border-r lg:border-landing-mint/25 lg:pr-10">
           <SectionHead
-            eyebrow="Your privacy, our priority"
+            eyebrow="Your records"
             id="safeguards-title"
             title="Your records stay yours"
-            lede="Clear safeguards for your business records."
+            lede="What protects your records, and where they go."
             tone="dark"
           />
         </div>

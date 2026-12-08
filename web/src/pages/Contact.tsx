@@ -8,9 +8,8 @@ import { CircleHelp, Mail, MessageSquareWarning } from "lucide-react";
  *
  * Deliberately NOT a form. A form implies a mailbox somewhere that a person
  * reads, and there is no endpoint behind one today — a contact form that
- * silently discards messages is worse than no contact page at all. When a
- * support address or an inbox exists, this becomes a form and the placeholder
- * below goes.
+ * silently discards messages is worse than no contact page at all. The
+ * mailbox is the support address, so this page links to it instead.
  *
  * The address lives in lib/marketingContent — one place to change it, and the
  * Android app's Contact screen shows the same one.
@@ -22,7 +21,7 @@ export function Contact() {
       <PublicPageHead
         eyebrow="Help Center"
         title="Contact Us"
-        lede="Questions, problems, or something FinSight read wrong — we would rather hear about it."
+        lede="Questions, problems, or something FinSight read wrong. We would rather hear about it."
       />
 
       <div className="mx-auto max-w-[1240px] px-4 py-14 lg:px-6 lg:py-20">
@@ -38,8 +37,8 @@ export function Contact() {
             {SUPPORT_EMAIL_AVAILABLE ? (
               <>
                 <p className="mt-2 text-sm leading-relaxed text-landing-muted">
-                  The most reliable way to reach us. If a receipt was read wrong, saying which shop it came
-                  from helps more than anything else.
+                  For help, feedback, a copy of your data, or deleting your account. If something went
+                  wrong, tell us whether you were on the website or the Android app.
                 </p>
                 <p className="mt-2.5">
                   <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-tap items-center text-sm font-semibold text-landing-green underline-offset-4 hover:underline">
@@ -64,8 +63,8 @@ export function Contact() {
             </span>
             <h2 className="mt-4 font-landing-display text-lg font-semibold text-landing-charcoal">Check the FAQs first</h2>
             <p className="mt-2 text-sm leading-relaxed text-landing-muted">
-              Most questions — whether it works offline, what it costs, what happens to your receipt
-              photos — are already answered there.
+              Most questions are already answered there: whether it works offline, what it costs,
+              and what happens to your receipt photos.
             </p>
             <p className="mt-2.5">
               <Link to="/faqs" className="inline-flex min-h-tap items-center text-sm font-semibold text-landing-green underline-offset-4 hover:underline">
@@ -80,9 +79,9 @@ export function Contact() {
           <div>
             <h2 className="font-landing-display text-base font-semibold text-landing-charcoal">Reporting something FinSight got wrong</h2>
             <p className="mt-2 max-w-3xl text-sm leading-relaxed text-landing-muted">
-              Receipt reading is the part most likely to be wrong, and the reports that actually help us
-              fix it include the shop, what was printed, and what FinSight read instead. You do not need
-              to send us the photo — the description is usually enough to reproduce it.
+              Tell us what you were trying to do, what you expected, and what happened. For a receipt,
+              include the shop, what was printed, and what FinSight read instead. Please leave out
+              passwords.
             </p>
           </div>
         </div>

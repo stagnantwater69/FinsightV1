@@ -15,6 +15,8 @@ import {
 import { space, typeScale } from "../theme/tokens";
 import type { RecoveryNotificationPreference } from "../lib/types";
 import { FormScreen } from "../components/FormScreen";
+import { InfoTip } from "../components/InfoTip";
+import { AlertFrequencyGuide, CoverageAlertsGuide, QuietHoursGuide } from "../lib/figureGuides";
 import { useDiscardGuard } from "../lib/useDiscardGuard";
 
 /**
@@ -230,9 +232,14 @@ export function RecoveryNotificationPreferencesScreen() {
         ) : (
           <>
             <View style={{ gap: space.sm }}>
-              <T variant="heading" accessibilityRole="header" style={{ color: theme.brandHeading }}>
-                Alert preferences
-              </T>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+                <T variant="heading" accessibilityRole="header" style={{ flex: 1, color: theme.brandHeading }}>
+                  Alert preferences
+                </T>
+                <InfoTip title="What these alerts are for" label="About Sales Coverage Target alerts">
+                  <CoverageAlertsGuide />
+                </InfoTip>
+              </View>
               <Card>
                 <NotificationToggle
                   label="Daily target increase"
@@ -283,7 +290,12 @@ export function RecoveryNotificationPreferencesScreen() {
                 Delivery schedule
               </T>
               <Card>
-                <T variant="heading" style={{ color: theme.textPrimary }}>Quiet hours</T>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+                  <T variant="heading" style={{ flex: 1, color: theme.textPrimary }}>Quiet hours</T>
+                  <InfoTip title="Quiet hours" label="About quiet hours">
+                    <QuietHoursGuide />
+                  </InfoTip>
+                </View>
                 <T style={{ fontSize: typeScale.bodySm, marginTop: space.xs, marginBottom: space.md }}>
                   Pause alerts between these times. Use 24-hour time, or leave both blank for no quiet hours.
                 </T>
@@ -321,9 +333,12 @@ export function RecoveryNotificationPreferencesScreen() {
                 </View>
                 {fieldErrors.quiet ? <ErrorNote>{fieldErrors.quiet}</ErrorNote> : null}
                 <View style={{ borderTopWidth: 1, borderTopColor: theme.border, marginTop: space.sm, marginBottom: space.lg }} />
-                <T variant="heading" style={{ color: theme.textPrimary }}>
-                  Frequency
-                </T>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+                  <T variant="heading" style={{ flex: 1, color: theme.textPrimary }}>Frequency</T>
+                  <InfoTip title="Frequency" label="About notification frequency">
+                    <AlertFrequencyGuide />
+                  </InfoTip>
+                </View>
                 <T style={{ fontSize: typeScale.bodySm, marginTop: space.xs, marginBottom: space.md }}>
                   Set the minimum time between alerts to avoid repeated notifications.
                 </T>

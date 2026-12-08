@@ -2,12 +2,23 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { List } from "lucide-react";
 import { useAiChat } from "../context/AiChatContext";
+import { useBusinessProfiles } from "../context/BusinessProfileContext";
+import { api } from "../lib/api";
+import { periodKey, periodLabel, periodParams } from "../lib/reportingPeriod";
+import { queryServerState } from "../lib/serverStateCache";
 import { useFocusTrap } from "../lib/hooks";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { IconArrowUp, IconPlus } from "./icons";
 import { ChatHistoryOverlay } from "./aiChat/ChatHistoryOverlay";
 import { ChatMessages, MODULE_COPY } from "./aiChat/ChatMessages";
 import { FinAvatar } from "./aiChat/FinAvatar";
+import type { InteractionModule } from "../lib/types";
+
+/** Screens whose chat figures follow the page's period selector; mirrors PAGE_PERIOD_MODULES in the backend's aiContext. */
+const PAGE_PERIOD_MODULES = new Set<InteractionModule>(["Dashboard", "Expense Insights"]);
+
+/** How long the welcome cards wait for data-picked starters before settling on the fixed set. */
+const STARTER_DEADLINE_MS = 800;
 
 /** Roughly seven lines of the composer's 20px line height, plus its padding. */
 const COMPOSER_MAX_PX = 164;
@@ -119,7 +130,71 @@ export function AskFinSightDrawer() {
 
   // A conversation's own origin governs its welcome copy; a blank panel uses
   // whatever screen the owner opened it from.
-  const copy = MODULE_COPY[active?.originModule ?? seedModule];
+  const starterModule = active?.originModule ?? seedModule;
+  const copy = MODULE_COPY[starterModule];
+
+  /*
+   * Starters picked from the owner's own data for this screen and its period.
+   *
+   * ONE LIST PER OPENING. Placeholders show until the request settles or
+   * STARTER_DEADLINE_MS passes, whichever is first; then the list is fixed
+   * until the drawer closes, so a question never changes under a tap. Late
+   * or failed requests leave the fixed set. The read is cached per session
+   * and cleared by record writes (lib/api's mutation invalidation).
+   */
+  const { selected } = useBusinessProfiles();
+  const businessProfileId = selected?.id ?? null;
+  const { seedContext } = chat;
+  const starterPeriod = active ? null : seedContext.period;
+  const starterFindingId = active ? null : seedContext.findingId;
+  const starterKey = `${businessProfileId}:${starterModule}:${starterPeriod ? periodKey(starterPeriod) : ""}:${starterFindingId ?? ""}`;
+  const [settledStarters, setSettledStarters] = useState<{ key: string; starters: string[] | null } | null>(null);
+  useEffect(() => {
+    if (!open || businessProfileId === null) {
+      setSettledStarters(null);
+      return;
+    }
+    const key = starterKey;
+    const controller = new AbortController();
+    let settled = false;
+    const settle = (starters: string[] | null) => {
+      if (settled) return;
+      settled = true;
+      setSettledStarters({ key, starters });
+    };
+    const deadline = window.setTimeout(() => settle(null), STARTER_DEADLINE_MS);
+    const params = {
+      businessProfileId,
+      module: starterModule,
+      ...(starterPeriod ? periodParams(starterPeriod) : {}),
+      ...(starterFindingId ? { findingId: starterFindingId } : {}),
+    };
+    queryServerState(
+      { resource: "/ai/starters", businessProfileId, params, tags: ["financial"] },
+      async (signal) => (await api.get<{ starters?: { text?: unknown }[] }>("/ai/starters", { params, signal })).data,
+      { signal: controller.signal },
+    )
+      .then((data) => {
+        const texts = Array.isArray(data?.starters)
+          ? data.starters.map((s) => s?.text).filter((t): t is string => typeof t === "string" && t.length > 0)
+          : [];
+        settle(texts.length > 0 ? texts : null);
+      })
+      .catch(() => settle(null));
+    return () => {
+      // Settled first, so the abort's rejection cannot publish a list for an opening that has ended.
+      settled = true;
+      window.clearTimeout(deadline);
+      controller.abort();
+    };
+  }, [open, starterKey, businessProfileId, starterModule, starterPeriod, starterFindingId]);
+  const startersReady = settledStarters?.key === starterKey;
+
+  // Said before sending, not discovered in the answer: which window a typed question will cover.
+  const pagePeriodNote = starterPeriod && PAGE_PERIOD_MODULES.has(starterModule)
+    ? `Questions cover ${starterPeriod.kind === "week" ? "this week" : starterPeriod.kind === "all" ? "all time" : periodLabel(starterPeriod)} unless you name another period.`
+    : null;
+  const starters = startersReady && settledStarters.starters ? settledStarters.starters : copy.starters;
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
@@ -166,9 +241,9 @@ export function AskFinSightDrawer() {
    */
   const latestReply = messages.at(-1)?.role === "assistant" ? messages.at(-1) : undefined;
   const followUps = latestReply?.metadata?.followUps ?? [];
-  const suggestions = followUps.length > 0 ? followUps : copy.starters;
+  const suggestions = followUps.length > 0 ? followUps : startersReady ? starters : [];
   // Held back while an answer reveals, so follow-ups arrive with the rest of its extras.
-  const showSuggestions = messages.length > 0 && !busy && freshAnswerId === null && pendingQuestion === null && !historyOpen;
+  const showSuggestions = suggestions.length > 0 && messages.length > 0 && !busy && freshAnswerId === null && pendingQuestion === null && !historyOpen;
 
   return createPortal(
     <>
@@ -257,7 +332,8 @@ export function AskFinSightDrawer() {
             never appears to have swapped into a different screen. */}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <ChatMessages
-            originModule={active?.originModule ?? seedModule}
+            originModule={starterModule}
+            starters={startersReady ? starters : null}
             messages={messages}
             loading={messagesLoading}
             sending={sending}
@@ -379,7 +455,7 @@ export function AskFinSightDrawer() {
               }}
               placeholder="Ask about your numbers…"
               maxLength={FIELD_LIMITS.aiQuestion}
-              aria-describedby="ai-chat-question-hint"
+              aria-describedby={pagePeriodNote ? "ai-chat-question-hint ai-chat-period-note" : "ai-chat-question-hint"}
               className="scroll-none min-h-tap flex-1 resize-none overflow-y-auto border-0 bg-transparent px-0 py-3 text-sm leading-5 text-ink-900 outline-none placeholder:text-ink-400 focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0"
             />
             <p id="ai-chat-question-hint" className="sr-only">
@@ -407,6 +483,7 @@ export function AskFinSightDrawer() {
               <IconArrowUp className="h-5 w-5" />
             </button>
           </div>
+          {pagePeriodNote ? <p id="ai-chat-period-note" className="text-center text-xs text-ink-600">{pagePeriodNote}</p> : null}
           <p className="text-center text-xs text-ink-500">Check important decisions against your records.</p>
         </form>
       </aside>

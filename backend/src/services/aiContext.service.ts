@@ -41,16 +41,17 @@ import {
   simulateRecoveryScenario,
   simulateSpendingImpact,
 } from "./insights.service";
-import { NOTICEABLE_BAND_FRACTION, type RecoveryChangeReason, type RecoveryStatus, type RecoveryTargets } from "./analysis.service";
-import { SUGGESTED_CHECK_CATALOGUE, type ReductionOpportunity } from "./reductionOpportunity.service";
+import { NOTICEABLE_BAND_FRACTION, type ImpactBand, type RecoveryChangeReason, type RecoveryStatus, type RecoveryTargets } from "./analysis.service";
+import { confidenceReason, SUGGESTED_CHECK_CATALOGUE, type ReductionOpportunity } from "./reductionOpportunity.service";
 import { calculateAvailableFundsForOwnedBusiness } from "./financialPosition.service";
 import type { OwnedBusinessContext } from "./ownedBusinessContext.service";
-import { extractQuestionPeriod, type QuestionPeriod } from "../lib/questionPeriod";
+import { extractQuestionPeriod, questionPeriodFromSelection, type QuestionPeriod } from "../lib/questionPeriod";
 import { resolveReportingWindow, windowDateFilter, type PeriodSelection } from "../lib/reportingPeriod";
-import { plainFindingReasons } from "../lib/findingReasons";
+import { amountFlagEvidence, plainFindingReasons } from "../lib/findingReasons";
 import { ApiError } from "../middleware/error.middleware";
 import { recordTag, tagFinancialFacts, type AnswerBasis, type ChatAction, type RecordReference } from "./aiAnswer.service";
 import { logger } from "../config/logger";
+import { EVIDENCE_HEADER, promoteEvidence, starterSignalOf } from "../lib/askStarters";
 
 export const INTERACTION_MODULES = [
   "Expense Insights",
@@ -159,6 +160,13 @@ export class ReferenceRegistry {
 export type ChatFocus =
   | { kind: "finding"; findingId: number }
   | { kind: "record"; recordType: "expense" | "sales"; recordId: number };
+
+/**
+ * Screens whose figures follow the page's period selector. Recovery Target's
+ * chat figures stay month to date, Spending Impact simulates a purchase, and
+ * Records Review is about one flag.
+ */
+const PAGE_PERIOD_MODULES = new Set<InteractionModule>(["Dashboard", "Expense Insights"]);
 
 function periodSelectionOf(period: QuestionPeriod | null): number | PeriodSelection {
   return period?.selection ?? DEFAULT_PERIOD_DAYS;
@@ -429,6 +437,16 @@ export async function buildFinancialSnapshot(
     }
   }
 
+  const meaning = snapshotMeaning({
+    totalCurrent,
+    totalPrevious,
+    salesTotal,
+    trends: behavior.categoryTrends,
+    needsReview: expensesNeedingReview + salesNeedingReview,
+    flagged: flaggedExpenses.length + duplicateCount,
+    recoveryStatus: recovery.status,
+  });
+
   if (recovery.status === "needs_setup") {
     // No estimate: every target would be built on zero, so none is given.
     lines.push(
@@ -437,6 +455,7 @@ export async function buildFinancialSnapshot(
       "- Monthly expenses: not set yet, so there is no daily target or remaining target.",
       `- Sales recorded this month: ${peso(recovery.salesThisMonth)}`,
       `- Overall: ${recoveryStatusPhrase(recovery.status)}`,
+      ...meaning,
     );
     return lines;
   }
@@ -453,10 +472,59 @@ export async function buildFinancialSnapshot(
     )} needed (${recovery.monthCoveragePercent.toFixed(1)}% covered)`,
     `- Remaining target: ${peso(recovery.remainingTarget)} across ${recovery.remainingOperatingDays} remaining operating day(s)`,
     `- New daily goal from here: ${peso(recovery.adjustedDailyTarget)}`,
-    `- Overall: ${recoveryStatusPhrase(recovery.status)}`
+    `- Overall: ${recoveryStatusPhrase(recovery.status)}`,
+    ...meaning,
   );
 
   return lines;
+}
+
+const RECOVERY_MEANING: Record<RecoveryStatus, string> = {
+  needs_setup: "Worth checking: set your monthly expenses in Recovery target so FinSight can tell you how much to sell each day.",
+  no_current_month_data: "Worth checking: no sales are recorded this month yet, so adding them lets FinSight show whether you are on pace.",
+  data_incomplete: "Worth checking: some of this month's records need review, so the recovery pace may change once they are settled.",
+  covered: "What it means: this month's sales already cover the monthly expenses FinSight is tracking.",
+  ahead: "What it means: sales this month are running ahead of the pace needed to cover monthly expenses.",
+  on_pace: "What it means: sales this month are keeping up with the pace needed to cover monthly expenses.",
+  behind: "What it means: sales this month are behind the pace needed to cover monthly expenses. Worth checking: the new daily goal on Recovery target.",
+};
+
+/**
+ * Plain-language readings FinSight works out itself, so Fin can say what the
+ * figures mean without doing arithmetic. Number-free on purpose: the answer
+ * check binds every figure to a fact line, and these lines are not facts.
+ */
+export function snapshotMeaning(input: {
+  totalCurrent: number;
+  totalPrevious: number;
+  salesTotal: number;
+  trends: ReadonlyArray<{ categoryName: string; current: number; previous: number }>;
+  needsReview: number;
+  flagged: number;
+  recoveryStatus: RecoveryStatus;
+}): string[] {
+  const lines: string[] = [];
+  if (input.totalPrevious > 0 && input.totalCurrent !== input.totalPrevious) {
+    const up = input.totalCurrent > input.totalPrevious;
+    const driver = [...input.trends]
+      .filter((t) => (up ? t.current > t.previous : t.current < t.previous))
+      .sort((a, b) => Math.abs(b.current - b.previous) - Math.abs(a.current - a.previous))[0];
+    lines.push(`What it means: spending is ${up ? "higher" : "lower"} than the previous equivalent period` +
+      (driver ? `, and ${driver.categoryName} changed the most in that direction.` : "."));
+  }
+  if (input.salesTotal > 0 && input.totalCurrent > 0) {
+    lines.push(input.salesTotal >= input.totalCurrent
+      ? "What it means: sales recorded this period covered the counted expenses."
+      : "What it means: counted expenses were more than sales recorded this period. Worth checking: whether some sales are not recorded yet, or which categories drove the spending.");
+  }
+  if (input.needsReview > 0) {
+    lines.push("Worth checking: some records are waiting in Needs review; settling them makes these figures more reliable.");
+  }
+  if (input.flagged > 0) {
+    lines.push("Worth checking: some expense records carry a flag. A flag means worth a look, not that something is wrong.");
+  }
+  lines.push(RECOVERY_MEANING[input.recoveryStatus]);
+  return lines.length > 0 ? ["", "What these figures mean (worked out by FinSight; reuse this wording, add no figures to it):", ...lines.map((l) => `- ${l}`)] : [];
 }
 
 // ============================================================
@@ -520,6 +588,7 @@ async function expenseInsightsLines(
       lines.push(`- [${finding.severity}] ${finding.title}: ${reasons.join("; ") || "No additional reason recorded."}${tag}`);
     }
     lines.push("These findings mean unusual or worth reviewing, not confirmed fraud or wrongdoing.");
+    lines.push("Worth checking: open each finding and mark it as expected or unusual, so FinSight learns what is normal for this business.");
   }
 
   return lines;
@@ -563,6 +632,12 @@ async function recoveryLines(
     `Sales recorded today: ${peso(recovery.todaysSales)}`,
     `Today's gap: ${peso(Math.abs(recovery.todaysGap))} ${recovery.todaysStatus} target`,
     `Calendar days left in this month: ${recovery.calendarDaysLeftInMonth} of ${recovery.daysInMonth}`,
+    // A zero target (setup missing, or a closed day) would make "reached" a false comfort.
+    ...(recovery.needsSetup || recovery.todaysTarget <= 0
+      ? []
+      : [recovery.todaysStatus === "below"
+        ? "What it means: today's recorded sales have not reached today's target yet. Worth checking: whether today's sales are all recorded."
+        : "What it means: today's recorded sales have reached today's target."]),
     "",
     "How remaining operating days is derived: the business profile stores a monthly operating-day count, not a weekly schedule, so the remaining operating days figure is an approximation (monthly operating days scaled by the fraction of the month still ahead). Say so if asked how precise it is.",
     "",
@@ -612,6 +687,12 @@ async function recoveryLines(
 
   return lines;
 }
+
+const IMPACT_BAND_REASON: Record<ImpactBand, string> = {
+  "High Impact": "Why: FinSight marks this purchase as High Impact because its share of available funds is above your High Impact threshold. Worth checking: whether the money left would still cover the bills and stock you still need to pay for.",
+  "Noticeable Impact": "Why: FinSight marks this purchase as Noticeable Impact because its share of available funds is at or above where Noticeable Impact starts, but not above your High Impact threshold.",
+  "Low Impact": "Why: FinSight marks this purchase as Low Impact because its share of available funds is below where Noticeable Impact starts.",
+};
 
 export async function spendingImpactLines(
   userId: number,
@@ -664,11 +745,13 @@ export async function spendingImpactLines(
     "FinSight has already calculated this scenario. Use these exact figures; do not recalculate or round them differently:",
     `- Planned amount detected: ${peso(impact.plannedAmount)}${scenario.label ? ` (described as "${scenario.label}")` : ""}`,
     `- Available business funds before: ${peso(impact.funds.before)}`,
-    `- Available business funds after: ${peso(impact.funds.after)}`,
+    `- Available business funds after: ${peso(impact.funds.after)} would remain after this purchase`,
     `- Available funds were calculated from ${peso(impact.availableFundsCalculation.baselineAmount)} opening balance, plus ${peso(impact.availableFundsCalculation.confirmedSalesAdded)} confirmed sales, minus ${peso(impact.availableFundsCalculation.confirmedExpensesDeducted)} confirmed expenses`,
     ...(balanceStateLine ? [balanceStateLine] : []),
-    `- Share of available funds used: ${percentText}`,
+    `- Share of available funds used: ${percentText}${Number.isFinite(impact.percentOfFunds) ? " of your available funds would be used by this purchase" : ""}`,
     thresholdLine,
+    // Number-free on purpose: the model can reuse the "why" without a figure the checker would have to bind.
+    ...(impact.funds.before > 0 && Number.isFinite(impact.percentOfFunds) ? [IMPACT_BAND_REASON[impact.impactBand]] : []),
     // The screen's gauge shows where Noticeable starts; "why is this noticeable?" answers need it too.
     ...(impact.funds.before > 0
       ? [`- Noticeable Impact starts at ${(impact.thresholdPercent * NOTICEABLE_BAND_FRACTION).toFixed(1)}% of available funds, i.e. ${peso(impact.funds.before * impact.thresholdPercent * NOTICEABLE_BAND_FRACTION / 100)}`]
@@ -721,6 +804,8 @@ export function reductionOpportunityLines(opportunity: ReductionOpportunity): st
     `Category: ${opportunity.categoryName}`,
     `Opportunity type: ${opportunity.type}`,
     `Priority: ${opportunity.priority} — Confidence: ${opportunity.confidence}`,
+    // Recomputed from the structured evidence, never an echoed sentence.
+    `Why this confidence (FinSight's own rule, quote it when asked how sure FinSight is): ${confidenceReason(opportunity)}`,
     `Observation (already decided by FinSight's deterministic rules, not by you): ${opportunity.observation}`,
     `Why the rule selected it: ${opportunity.rationale}`
   );
@@ -794,6 +879,21 @@ async function dashboardLines(userId: number, profile: BusinessProfile, period: 
 // Entry point
 // ============================================================
 
+export type PeriodSource = "question" | "follow-up" | "breakdown" | "page";
+
+/**
+ * The what-ifs whose CALCULATED block reached the model, after the budget.
+ * A cut that matched no category, or a block the budget dropped, is not
+ * claimed in "How Fin got this".
+ */
+function whatIfIntents(context: string, hasPurchaseAmount: boolean): string[] {
+  return [
+    ...(hasPurchaseAmount && context.includes("=== SPENDING IMPACT ===") ? ["whatif:purchase"] : []),
+    ...(context.includes("=== RECOVERY WHAT-IF: ") ? ["whatif:recovery"] : []),
+    ...(context.includes("=== COST-CUT WHAT-IF: ") ? ["whatif:cut"] : []),
+  ];
+}
+
 export interface ModuleContext {
   context: string;
   /** Present only for Spending Impact — lets the caller surface what was parsed. */
@@ -804,6 +904,8 @@ export interface ModuleContext {
   actions: ChatAction[];
   /** The period the question named, or null when the default window was used. */
   period: string | null;
+  /** Where `period` came from; null with the default window. */
+  periodSource: PeriodSource | null;
   /** A ranked list FinSight computed for this message, for the clients to draw. */
   table: AnswerTable | null;
   basis: AnswerBasis;
@@ -875,7 +977,13 @@ async function focusLines(
         `- ${reasonSubject}Compared against: the owner's usual ${peso(metadata.categoryMean)} in this category, across ${metadata.historyCount} past record(s)`
       );
     }
-    lines.push("This is the flag the owner opened the chat from. Answer about THIS flag; mention other flags only if asked.");
+    for (const line of amountFlagEvidence(metadata)) lines.push(`- ${reasonSubject}${line}`);
+    lines.push(
+      finding.type === "POSSIBLE_DUPLICATE"
+        ? "Worth checking: compare this record with its match (date, amount, receipt). If it was entered twice, mark it as a duplicate; if they are two real purchases, mark it as a wrong match."
+        : "Worth checking: whether this was a one-off (a bulk buy, a repair, a price change). If it is normal for your business, marking it so teaches FinSight.",
+      "This is the flag the owner opened the chat from. Answer about THIS flag; mention other flags only if asked."
+    );
 
     const options = finding.type === "POSSIBLE_DUPLICATE" ? DUPLICATE_ACTIONS : UNUSUAL_ACTIONS;
     const actions: ChatAction[] =
@@ -907,6 +1015,9 @@ async function focusLines(
   );
   if ("largeExpenseFlag" in record && record.largeExpenseFlag) {
     lines.push(`- It is above the owner's large-expense threshold of ${Number(profile.largeExpenseThresholdPercent)}% of expected monthly expenses. That is advice; the record still counts.`);
+  }
+  if (record.reviewStatus === "Needs Review") {
+    lines.push("Worth checking: this record is in Needs review; confirming its details makes your totals more reliable.");
   }
   lines.push("This is the record the owner opened the chat from. Answer about THIS record first.");
   return { lines, actions: [] };
@@ -1761,8 +1872,9 @@ async function findRecordsBlock(
   today: Date,
   args: Extract<ToolCall, { name: "find_records" }>["args"],
   refs: ReferenceRegistry,
+  pagePeriod: PagePeriodForLookups | null = null,
 ): Promise<RichBlock> {
-  const period = periodFromArg(args.period, today);
+  const period = lookupPeriod(args.period, today, pagePeriod);
   if (!period) return unreadablePeriod("find_records", args.period);
   const sales = args.record_type === "sales";
   let category: { id: number; name: string } | null = null;
@@ -1873,6 +1985,22 @@ async function comparePeriodsBlock(
   return { ...EMPTY_RICH, lines, intents: ["tool:compare_periods"] };
 }
 
+/**
+ * The period a single-period lookup runs for. When the question named none
+ * and the page's period applies, the planner had no period words to copy and
+ * filled one in itself, so the page's period wins, unless the planner's words
+ * really are in the question (a phrasing lib/questionPeriod does not read).
+ */
+function lookupPeriod(arg: string, today: Date, pagePeriod: PagePeriodForLookups | null): QuestionPeriod | null {
+  if (pagePeriod && !pagePeriod.question.toLowerCase().includes(arg.trim().toLowerCase())) return pagePeriod.period;
+  return periodFromArg(arg, today);
+}
+
+interface PagePeriodForLookups {
+  period: QuestionPeriod;
+  question: string;
+}
+
 async function runLookup(
   userId: number,
   profile: BusinessProfile,
@@ -1880,11 +2008,12 @@ async function runLookup(
   call: ToolCall,
   refs: ReferenceRegistry,
   loadRecoveryInsight: () => Promise<RecoveryInsight>,
+  pagePeriod: PagePeriodForLookups | null = null,
 ): Promise<RichBlock> {
   switch (call.name) {
     case "expense_totals":
     case "sales_totals": {
-      const period = periodFromArg(call.args.period, today);
+      const period = lookupPeriod(call.args.period, today, pagePeriod);
       if (!period) return unreadablePeriod(call.name, call.args.period);
       const data = await loadBreakdown(profile, today, {
         subject: call.name === "sales_totals" ? "sales" : "expense",
@@ -1896,7 +2025,7 @@ async function runLookup(
       return richBlockOf(data, `tool:${call.name}:${call.args.group_by}`);
     }
     case "find_records":
-      return findRecordsBlock(profile, today, call.args, refs);
+      return findRecordsBlock(profile, today, call.args, refs, pagePeriod);
     case "compare_periods":
       return comparePeriodsBlock(profile, today, call.args);
     case "recovery_status":
@@ -1920,12 +2049,13 @@ async function lookupBlock(
   plan: (question: string, today: string) => Promise<ToolCall[]>,
   refs: ReferenceRegistry,
   loadRecoveryInsight: () => Promise<RecoveryInsight>,
+  pagePeriod: PagePeriodForLookups | null = null,
 ): Promise<RichBlock> {
   const calls = await plan(question, utcDateKey(today));
   if (calls.length === 0) return EMPTY_RICH;
   const results = await Promise.all(
     calls.map((call) =>
-      runLookup(userId, profile, today, call, refs, loadRecoveryInsight).catch((err: unknown) => {
+      runLookup(userId, profile, today, call, refs, loadRecoveryInsight, pagePeriod).catch((err: unknown) => {
         logger.warn({ err, lookup: call.name }, "Ask FinSight lookup failed; answering without it");
         return EMPTY_RICH;
       }),
@@ -2006,6 +2136,12 @@ export async function buildModuleContext(
     priorQuestions?: string[];
     /** Picks extra lookups for a question the fixed blocks may not cover. Absent = none (tests, old callers). */
     planLookups?: (question: string, today: string) => Promise<ToolCall[]>;
+    /**
+     * The period the page's selector showed when this conversation started.
+     * Used only when the question names, borrows and implies none, and only
+     * on the screens whose figures follow that selector.
+     */
+    pagePeriod?: PeriodSelection | null;
   } = {}
 ): Promise<ModuleContext> {
   // Business-local, not server-UTC — getRecoveryInsight/simulateRecoveryScenario
@@ -2040,13 +2176,31 @@ export async function buildModuleContext(
   //
   // "What about last year?" names a period but no topic: it borrows the topic
   // (and, when it names none, the period) of the question before it.
-  const { followUp, topicText, listedMonths, breakdown, period } = resolveQuestion(
+  const resolved = resolveQuestion(
     question, today, options.priorQuestions, !(askedWhatIf || otherWhatIf || module === "Spending Impact"),
   );
+  const { followUp, topicText, listedMonths, breakdown } = resolved;
+  // Precedence: named in the question > borrowed by a follow-up > implied by a
+  // breakdown ("by month" = this year) > the page's selector > the default window.
+  const fromPage = !resolved.period && options.pagePeriod && PAGE_PERIOD_MODULES.has(module)
+    ? questionPeriodFromSelection(options.pagePeriod)
+    : null;
+  const period = resolved.period ?? fromPage;
+  // Where the period came from, for the answer's "How Fin got this" list. Mirrors resolveQuestion's order.
+  const periodSource: PeriodSource | null = !period
+    ? null
+    : fromPage
+      ? "page"
+      : extractQuestionPeriod(question, today)
+        ? "question"
+        : followUp && options.priorQuestions?.length && extractQuestionPeriod(options.priorQuestions.at(-1)!, today)
+          ? "follow-up"
+          : "breakdown";
   const refs = new ReferenceRegistry();
   const intents = [
     ...(followUp ? ["follow-up"] : []),
     ...(breakdown ? [`breakdown:${breakdown.subject}:${breakdown.groupBy}`] : []),
+    ...(options.focus ? [`focus:${options.focus.kind}`] : []),
   ];
 
   // One expense-behaviour read per message, shared by the snapshot and the
@@ -2092,7 +2246,9 @@ export async function buildModuleContext(
     breakdown
       ? breakdownBlock(profile, today, breakdown, period ?? { selection: { kind: "rolling", days: DEFAULT_PERIOD_DAYS }, label: periodLabelOf(null) }, onlyMonths)
       : Promise.resolve(EMPTY_RICH),
-    plansLookups ? lookupBlock(userId, profile, today, topicText, options.planLookups!, refs, loadRecoveryInsight) : Promise.resolve(EMPTY_RICH),
+    plansLookups
+      ? lookupBlock(userId, profile, today, topicText, options.planLookups!, refs, loadRecoveryInsight, fromPage ? { period: fromPage, question } : null)
+      : Promise.resolve(EMPTY_RICH),
     answerBasis(profile, today, period),
     buildFinancialSnapshot(
       userId,
@@ -2131,28 +2287,37 @@ export async function buildModuleContext(
 
   // What the question asked for comes straight after the snapshot, so the
   // budget drops background blocks before it drops the answer.
+  //
+  // A question in a starter's exact wording gets that starter's evidence block
+  // moved up to sit after the focus, so the budget cannot drop the one fact
+  // the question was picked for (lib/askStarters).
+  const starterSignal = starterSignalOf(question);
+  if (starterSignal) logger.info({ event: "ask_starter_asked", module, signal: starterSignal }, "Ask FinSight starter asked");
+  const blocks = promoteEvidence([
+    snapshot,
+    recordBalanceLines(basis, periodLabelOf(period)),
+    grouped.lines,
+    lookups.lines,
+    recorded.lines,
+    matches,
+    filtered,
+    whatIf,
+    recoveryScenario,
+    costCut,
+    comparison,
+    recurring.lines,
+    completeness,
+    vendors,
+    activity,
+    alerts,
+    ...details,
+    // Last on purpose: the budget drops from the end, so this goes first.
+    upcoming,
+  ], starterSignal ? EVIDENCE_HEADER[starterSignal] : null);
   const priorityLines = [
     ...profileLines(profile),
     ...focus.lines,
-    ...snapshot,
-    ...recordBalanceLines(basis, periodLabelOf(period)),
-    ...grouped.lines,
-    ...lookups.lines,
-    ...recorded.lines,
-    ...matches,
-    ...filtered,
-    ...whatIf,
-    ...recoveryScenario,
-    ...costCut,
-    ...comparison,
-    ...recurring.lines,
-    ...completeness,
-    ...vendors,
-    ...activity,
-    ...alerts,
-    ...details.flat(),
-    // Last on purpose: the budget drops from the end, so this goes first.
-    ...upcoming,
+    ...blocks.flat(),
   ];
   const requiredTailLines = [
     "",
@@ -2160,7 +2325,9 @@ export async function buildModuleContext(
     ...(focus.lines.length > 0
       ? ["The owner opened this chat from the specific item described under \"THE FLAG/RECORD THE OWNER IS ASKING ABOUT\" above. That item comes first."]
       : []),
-    period
+    fromPage
+      ? `The owner did not name a period. The page they asked from shows ${fromPage.label}, so figures labelled with that period cover it; recovery figures are always the current month to date. Say "${fromPage.label}" when you give those figures.`
+      : period
       ? `The owner asked about ${period.label}. Figures labelled with that period cover it; recovery figures are always the current month to date.`
       : `No period was named, so figures cover the last ${DEFAULT_PERIOD_DAYS} days unless labelled otherwise.`,
     `Today's date: ${utcDateKey(today)}. All amounts are Philippine pesos.`,
@@ -2176,8 +2343,9 @@ export async function buildModuleContext(
     references: new Map([...refs.entries].filter(([tag]) => context.includes(tag))),
     actions,
     period: period?.label ?? null,
+    periodSource,
     table: tableBlock?.table ?? null,
     basis,
-    intents: [...intents, ...lookups.intents],
+    intents: [...intents, ...whatIfIntents(context, scenario?.amount != null), ...lookups.intents],
   };
 }

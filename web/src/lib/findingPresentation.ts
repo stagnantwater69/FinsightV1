@@ -135,6 +135,8 @@ export interface ReviewItem {
   reasons: ReviewReason[];
   /** What FinSight compared this against. Null when the detector said nothing. */
   baseline: string | null;
+  /** An amount flag's usual range, rule and learning, one line each (amountFlagEvidence). Empty otherwise. */
+  evidence: string[];
   /** "FinSight's duplicate check" / "Flagged on import" — where it came from. */
   source: string;
   /** ISO timestamp of when it was noticed, or null for a legacy flag. */
@@ -287,6 +289,32 @@ export function comparisonBaseline(finding: AnomalyFinding): string | null {
   }
 }
 
+/**
+ * The rest of an amount flag's evidence: its usual range, the rule that fired,
+ * and whether the owner's reviews made that rule stricter. Only what the
+ * detector stored is said. Same wording as the backend's chat context
+ * (lib/findingReasons amountFlagEvidence) and mobile's lib/findingEvidence.
+ */
+export function amountFlagEvidence(meta: Record<string, unknown> | null | undefined): string[] {
+  const lines: string[] = [];
+  const q1 = num(meta, "q1");
+  const q3 = num(meta, "q3");
+  if (q1 !== null && q3 !== null) lines.push(`Your usual range here is ${formatMoney(q1)} to ${formatMoney(q3)}.`);
+  const z = num(meta, "zScoreThreshold");
+  const fence = num(meta, "iqrFenceMultiplier");
+  const floor = num(meta, "minimumDeviationFraction");
+  if (z !== null && fence !== null) {
+    lines.push(
+      `FinSight flags an amount more than ${z} standard deviations from the average, or more than ${fence} times the usual range's width outside that range` +
+        (floor !== null ? `, when it is also at least ${Math.round(floor * 100)}% away from the average.` : "."),
+    );
+  }
+  if (meta?.stricterAfterFeedback === true) {
+    lines.push("You marked recent flags here as normal, so FinSight now flags only bigger jumps in this category.");
+  }
+  return lines;
+}
+
 /** Where the flag came from, said plainly. */
 export function sourceLabel(finding: AnomalyFinding | null, record: RecordItem | null): string {
   if (finding) {
@@ -431,6 +459,9 @@ export function buildReviewQueue({ findings, records, batches }: ReviewQueueInpu
       // figures, and a fourth line is where a card stops being read.
       reasons: finding.reasons.slice(0, 3).map((text) => ({ text })),
       baseline: comparisonBaseline(finding),
+      evidence: finding.type === "AMOUNT_OUTLIER" || finding.type === "ML_OUTLIER"
+        ? amountFlagEvidence((finding.metadata ?? null) as Record<string, unknown> | null)
+        : [],
       source: sourceLabel(finding, record),
       detectedAt: finding.detectedAt,
       signal: findingSignalStrength(finding.severity, finding.score),
@@ -465,6 +496,7 @@ export function buildReviewQueue({ findings, records, batches }: ReviewQueueInpu
       title: legacyTitle(record),
       reasons: legacyReasons(record),
       baseline: null,
+      evidence: [],
       source: sourceLabel(null, record),
       detectedAt: null,
       // A column flag carries no model behind it. It fired on a rule the owner
@@ -534,29 +566,29 @@ export interface FeedbackAction {
 const CONFIRM_UNUSUAL: FeedbackAction = {
   feedback: "CONFIRMED_UNUSUAL",
   status: "CONFIRMED",
-  label: "Yes — this was unusual",
-  toast: "Noted — you confirmed this one was unusual",
+  label: "Yes, this was unusual",
+  toast: "Noted. You confirmed this one was unusual",
   primary: true,
 };
 const EXPECTED: FeedbackAction = {
   feedback: "EXPECTED_TRANSACTION",
   status: "DISMISSED",
   label: "This is normal for my business",
-  toast: "Noted — FinSight will treat this as normal for you",
+  toast: "Noted. FinSight will treat this as normal for you",
   primary: true,
 };
 const IS_DUPLICATE: FeedbackAction = {
   feedback: "DUPLICATE",
   status: "CONFIRMED",
   label: "It is a duplicate",
-  toast: "Noted — recorded as a duplicate",
+  toast: "Noted. Recorded as a duplicate",
   primary: true,
 };
 const INCORRECT_MATCH: FeedbackAction = {
   feedback: "INCORRECT_MATCH",
   status: "DISMISSED",
-  label: "Wrong match — these are different",
-  toast: "Noted — FinSight matched the wrong record",
+  label: "Wrong match, these are different",
+  toast: "Noted. FinSight matched the wrong record",
   primary: true,
 };
 const NO_LONGER_RELEVANT: FeedbackAction = {

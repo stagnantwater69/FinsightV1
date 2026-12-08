@@ -98,8 +98,10 @@ export function ChatMarkdown({ text, shown }: { text: string; shown?: number }) 
     <div className="flex flex-col gap-2">
       {blocks.map((block, i) => {
         if (block.kind === "p") {
+          // Fin is asked to close with the next step as its own "Worth checking:" paragraph; set it apart so it isn't lost in the explanation.
+          const nextStep = /^\s*(?:\*\*)?Worth checking\b/i.test(block.lines[0]!);
           return (
-            <p key={i} className="whitespace-pre-wrap">
+            <p key={i} className={`whitespace-pre-wrap ${nextStep ? "mt-1 border-l-2 border-edge-brand pl-3 text-ink-800" : ""}`}>
               {block.lines.map((line, j) => (
                 <span key={j}>
                   {j > 0 ? "\n" : null}

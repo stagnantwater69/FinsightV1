@@ -1,5 +1,6 @@
 import { taxonomyEntry, taxonomyKeyForName, type ExpenseKind, type TaxonomyKey } from "./expenseTaxonomy";
 import { editDistance } from "./historyMatching";
+import { LEXICON } from "./itemLexicon";
 
 /**
  * Local, deterministic categorisation of receipt lines — step 3 of D0-03
@@ -69,10 +70,11 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
       "munggo", "garlic", "onion", "sibuyas", "tomato", "kamatis", "potato", "patatas", "carrot", "cabbage",
       "repolyo", "vegetable", "gulay", "calamansi", "butter", "margarine", "cheese", "mayonnaise", "peanut butter",
       "liver spread", "yeast", "shortening", "cooking oil", "palm oil", "canola", "coconut oil", "pepper", "paminta",
-      "sauce", "atsuete", "achuete", "quezo", "queso", "all purp", "fruit cocktail", "hashbrown", "hash brown"],
+      "sauce", "atsuete", "achuete", "quezo", "queso", "all purp", "fruit cocktail", "hashbrown", "hash brown",
+      "spare rib", "pork rib", "beef rib"],
     // "mayo" and "mongo" are whole words: as prefixes they claim "MAYORS PERMIT" and "MONGOL PENCIL".
-    exact: ["salt", "asin", "egg", "eggs", "itlog", "oil", "tea", "ham", "fish", "isda", "baboy", "manok", "beans", "corn",
-      "mayo", "mongo", "sard", "chkn", "htdg", "msg", "spag", "sce"],
+    exact: ["malagkit", "bugas", "humay", "monay", "saging", "salt", "asin", "egg", "eggs", "itlog", "oil", "tea", "ham", "fish", "isda", "baboy", "manok", "beans", "corn",
+      "mayo", "mongo", "sard", "chkn", "htdg", "msg", "spag", "sce", "ribs"],
   },
   snack_drink: {
     strong: ["oishi", "jack n jill", "jnj", "piattos", "nova", "chippy", "super crunch", "cheezy", "rebisco", "skyflakes",
@@ -81,13 +83,13 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
       "starcup", "coco fruit", "fres ", "happy nuts", "super bawang", "boy bawang", "clover", "tortillos", "v cut", "lays",
       "pringles", "nagaraya", "growers", "coke", "coca cola", "pepsi", "sprite", "royal tru", "mountain dew", "7up",
       "rc cola", "tang ", "zesto", "minute maid", "gatorade", "pocari", "powerade", "cobra", "sting", "yakult", "wilkins",
-      "nature spring", "absolute", "summit", "zest o", "presto", "bingo", "combi", "magic flakes", "nissin wafer",
+      "potato crisp", "nature spring", "absolute", "summit", "zest o", "presto", "bingo", "combi", "magic flakes", "nissin wafer",
       "stik o", "chiz curls", "potato corner", "babble", "c2 ", "selecta", "nestea", "eight oclock", "chooey", "stork",
       "vitamilk", "dutch mill", "chuckie", "mogu", "monde", "fudgee", "lemon square", "marie ", "richeese", "nips ",
-      "flat tops", "potchi", "v fresh", "doublemint", "natures spring", "dingdong", "ding dong", "ricola"],
-    words: ["chips", "cracker", "crackling", "biscuit", "bisct", "cookie", "wafer", "candy", "candies", "lollipop",
+      "flat tops", "potchi", "v fresh", "doublemint", "natures spring", "dingdong", "ding dong", "ricola", "nest chuc", "magnum", "sparkle", "dewberry", "ice cream"],
+    words: ["chips", "cracker", "cracklin", "biscuit", "bisct", "cookie", "wafer", "candy", "candies", "lollipop",
       "bubble gum", "chocolate", "choco", "marshmallow", "jelly", "peanut", "popcorn", "pretzel", "snack", "pastry",
-      "ice cream", "softdrink", "soft drink", "soda", "juice", "iced tea", "energy drink", "mineral water", "purified water",
+      "softdrink", "soft drink", "soda", "juice", "iced tea", "energy drink", "mineral water", "purified water",
       "bottled water", "mint candy", "menthol"],
     exact: ["gum", "nuts", "cola", "drink", "drinks", "mint", "cndy", "bsct", "mnthl", "turon", "mismo"],
   },
@@ -98,29 +100,31 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
     exact: ["gin", "rum", "wine", "yosi"],
   },
   personal_care: {
-    strong: ["safeguard", "palmolive", "dove", "lux", "silka", "belo", "olay", "nivea", "pond s", "ponds", "johnson",
-      "babyflo", "bench", "rexona", "closeup", "close up", "colgate", "hapee", "sensodyne", "creamsilk", "cream silk",
+    strong: ["safeguard", "palmolive", "dove", "silka", "belo", "lux ", "petrolatum", "olay", "nivea", "pond s", "ponds", "johnson",
+      "babyflo", "rexona", "closeup", "close up", "colgate", "hapee", "sensodyne", "creamsilk", "cream silk",
       "sunsilk", "head shoulders", "bioderm", "kojie", "likas", "casino", "green cross", "whisper", "modess", "charmee",
-      "pampers", "eq diaper", "huggies", "gillette", "vaseline", "cetaphil", "axe", "grips", "gatsby", "pantene",
+      "pampers", "eq diaper", "huggies", "gillette", "vaseline", "cetaphil", "axe", "grips", "gatsby", "pantene", "maternity pad",
       "rejoice", "clear ", "hygienix", "bluebell", "baby oil", "head and sh", "eq dry", "crmsilk", "sunslk"],
     words: ["shampoo", "conditioner", "soap", "sabon", "body wash", "lotion", "deodorant", "deoltn", "toothpaste",
       "toothbrush", "tooth", "dental", "mouthwash", "cotton bud", "c bud", "napkin", "feminine", "diaper", "wipes",
       "baby powder", "bbypwd", "razor", "shaver", "shaving", "cologne", "perfume", "fragrance", "hair wax", "hairwax",
       "pomade", "hair gel", "facial", "face wash", "sunscreen", "whitening", "whtng", "alcohol", "alco", "ethyl",
-      "isopropyl", "sanitizer", "hand wash", "hanky", "nail cutter", "nail polish", "lipstick", "cosmetic"],
+      "isopropyl", "sanitizer", "petroleum jelly", "hand wash", "hanky", "nail cutter", "nail polish", "lipstick", "cosmetic"],
     exact: ["deo", "gel", "wax", "spf", "comb", "shmp"],
   },
   household: {
     words: ["tissue", "toilet paper", "bathroom tissue", "paper towel", "2ply", "3ply", "matches", "posporo", "lighter",
       "candle", "kandila", "battery", "batteries", "flashlight", "light bulb", "mosquito coil", "katol", "air freshener",
       "charcoal", "uling", "trash bag", "garbage bag", "cling wrap", "aluminum foil", "kitchen towel", "hanger", "clothespin",
-      "insect spray", "baygon", "raid", "sanicare", "eveready", "glade", "planggana", "palanggana"],
-    exact: ["bulb", "ply", "tabo"],
+      "insect spray", "baygon", "raid", "sanicare", "eveready", "glade", "planggana", "palanggana", "mosquito",
+      "glue board", "rat glue"],
+    strong: ["femme", "facial tissue"],
+    exact: ["bulb", "ply", "tabo", "tsu"],
   },
   cleaning: {
     strong: ["zonrox", "clorox", "downy", "surf", "tide", "ariel", "breeze", "champion", "pride", "joy dish", "axion",
       "lysol", "domex", "mr muscle", "smart dish", "smart d", "calla", "wings", "del fabric", "vim", "scotch brite",
-      "scotchbrite", "joy "],
+      "scotchbrite", "joy ", "panlaba"],
     words: ["detergent", "laundry", "bleach", "fabric conditioner", "fabcon", "dishwashing", "dshwshng", "d wshng",
       "dish washing", "disinfectant", "cleaner", "cleanser", "toilet bowl", "sponge", "scrub", "mop", "broom", "walis",
       "basahan", "glass cleaner", "muriatic", "stain remover", "floor wax"],
@@ -148,10 +152,10 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
   },
   packaging: {
     strong: ["ecopro"],
-    words: ["plastic bag", "sando bag", "labo", "cellophane", "ice bag", "paper bag", "styro", "food pack", "meal box",
+    words: ["plastic bag", "sando bag", "cellophane", "ice bag", "paper bag", "styro", "food pack", "meal box",
       "packaging", "bubble wrap", "ziplock", "zip lock", "foil tray", "disposable", "spoon", "fork", "cutlery", "chopstick",
       "container", "paper cup", "plastic cup", "cup lid", "carton", "twine", "label", "sealer", "shrink wrap"],
-    exact: ["cup", "cups", "lid", "lids", "box", "boxes", "straw", "straws"],
+    exact: ["cup", "cups", "lid", "lids", "box", "boxes", "straw", "straws", "labo"],
   },
   store_supply: {
     words: ["uniform", "apron", "hairnet", "hair net", "glove", "price tag", "tag gun", "shopping bag", "name plate"],
@@ -162,11 +166,11 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
   },
   electronics: {
     words: ["laptop", "computer", "desktop", "monitor", "keyboard", "mouse", "cellphone", "smartphone", "charger",
-      "usb", "flash drive", "hard drive", "ssd", "memory card", "sd card", "router", "modem", "headset", "earphone",
+      "usb", "sandisk", "flash drive", "hard drive", "ssd", "memory card", "sd card", "router", "modem", "headset", "earphone",
       "speaker", "cctv", "camera", "power bank", "powerbank", "hdmi", "cable", "ipad", "tablet pc"],
   },
   appliance: {
-    strong: ["rice cooker", "coffee maker", "electric fan", "water dispenser"],
+    strong: ["rice cooker", "coffee maker", "electric fan", "water dispenser", "electric kettle"],
     words: ["refrigerator", "freezer", "chiller", "stove", "oven", "microwave", "rice cooker", "blender", "mixer",
       "air fryer", "fryer", "griddle", "kettle", "electric fan", "aircon", "air conditioner", "water dispenser",
       "weighing scale", "cash register", "showcase", "grill", "juicer", "coffee maker", "vacuum"],
@@ -201,7 +205,7 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
   },
   water: {
     strong: ["mcwd", "maynilad", "manila water"],
-    words: ["water bill", "water district", "cubic meter", "water service"],
+    words: ["water bill", "water district", "cubic meter", "water service", "water consumption"],
   },
   telecom: {
     strong: ["pldt", "converge", "sky cable", "dito", "sun cellular", "globe at home", "gomo", "tnt"],
@@ -248,12 +252,13 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
       "audit fee", "professional fee", "lawyer", "attorney", "retainer"],
   },
   repair: {
+    strong: ["cleaning service"],
     words: ["repair", "maintenance", "spare part", "tune up", "change oil", "vulcaniz", "overhaul", "labor fee",
       "calibration", "cleaning service"],
     exact: ["parts"],
   },
   salary: {
-    words: ["salary", "salaries", "wage", "payroll", "sweldo", "honorarium", "overtime pay", "13th month"],
+    words: ["salary", "salaries", "wage", "payroll", "basic pay", "sweldo", "honorarium", "overtime pay", "13th month"],
   },
   training: {
     words: ["seminar", "training", "workshop", "webinar", "certification", "course fee"],
@@ -269,11 +274,11 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
       "hog feed", "chicken feed", "poultry feed", "feeds", "pellet", "fingerling", "vaccine", "dewormer"],
   },
   restaurant_meal: {
-    strong: ["chickenjoy", "chicken joy", "big mac", "mcchicken", "yumburger", "halo halo", "frappuccino", "milk tea",
+    strong: ["chickenjoy", "chicken joy", "lechon manok", "big mac", "mcchicken", "yumburger", "halo halo", "frappuccino", "milk tea",
       "milktea"],
     words: ["value meal", "combo", "burger", "fries", "rice meal", "silog", "sisig", "bulalo", "lomi", "pizza",
       "sandwich", "latte", "cappuccino", "americano", "frappe", "platter", "pares", "tapsilog", "tosilog", "longsilog", "sundae", "buffet",
-      "dine in", "take out", "takeout"],
+      "dine in"],
     exact: ["meal", "meals"],
   },
   school: {
@@ -285,20 +290,32 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
   },
 };
 
+for (const { phrase, cls, kind } of LEXICON) {
+  const vocabulary = VOCABULARY[cls];
+  if (kind === "strong") (vocabulary.strong ??= []).push(phrase);
+  else if (kind === "exact") (vocabulary.exact ??= []).push(phrase);
+  else vocabulary.words.push(phrase);
+}
+
 function escape(word: string): string {
   // Item text is normalised to single spaces, so a space in a word is literal
   // — including a trailing one, which is what ends a short brand name.
   return word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, " ");
 }
 
-const MATCHERS: { cls: ProductClass; weight: number; pattern: RegExp }[] = [];
+/** One vocabulary entry, matched on its own so a longer phrase is never hidden behind a shorter one. */
+interface Phrase { cls: ProductClass; group: "strong" | "words" | "exact"; weight: number; pattern: RegExp }
+
+/** Entries by their first character: a line is only tested against those its words could start. */
+const PHRASES = new Map<string, Phrase[]>();
 for (const [cls, vocabulary] of Object.entries(VOCABULARY) as [ProductClass, Vocabulary][]) {
-  if (vocabulary.strong?.length) {
-    MATCHERS.push({ cls, weight: 3, pattern: new RegExp(`\\b(?:${vocabulary.strong.map(escape).join("|")})`) });
-  }
-  MATCHERS.push({ cls, weight: 2, pattern: new RegExp(`\\b(?:${vocabulary.words.map(escape).join("|")})`) });
-  if (vocabulary.exact?.length) {
-    MATCHERS.push({ cls, weight: 2, pattern: new RegExp(`\\b(?:${vocabulary.exact.map(escape).join("|")})\\b`) });
+  for (const group of ["strong", "words", "exact"] as const) {
+    for (const entry of vocabulary[group] ?? []) {
+      const pattern = new RegExp(`\\b${escape(entry)}${group === "exact" ? "\\b" : ""}`, "g");
+      const list = PHRASES.get(entry[0]!) ?? [];
+      list.push({ cls, group, weight: group === "strong" ? 3 : 2, pattern });
+      PHRASES.set(entry[0]!, list);
+    }
   }
 }
 
@@ -308,16 +325,38 @@ function normaliseItemText(text: string): string {
 }
 
 function bestClass(text: string): ProductClass | null {
+  const spans: { phrase: Phrase; start: number; end: number }[] = [];
+  for (const first of new Set(text.split(" ").map((word) => word[0]))) {
+    for (const phrase of PHRASES.get(first ?? "") ?? []) {
+      for (const match of text.matchAll(phrase.pattern)) spans.push({ phrase, start: match.index, end: match.index + match[0].length });
+    }
+  }
+  // A word inside another class's longer phrase is part of that phrase, not
+  // evidence of its own: "soap" in "DISH SOAP", "chicken" in "CHICKEN FEED".
+  const evidence = spans.filter((span) => !spans.some((other) => other.phrase.cls !== span.phrase.cls
+    && other.start <= span.start && other.end >= span.end && other.end - other.start > span.end - span.start));
+
+  // Each group (brands, words, whole words) counts once per class, as before.
+  const scores = new Map<ProductClass, { score: number; last: number; longest: number; groups: Set<string> }>();
+  for (const { phrase, start, end } of evidence) {
+    const found = scores.get(phrase.cls) ?? { score: 0, last: -1, longest: 0, groups: new Set<string>() };
+    if (!found.groups.has(phrase.group)) {
+      found.groups.add(phrase.group);
+      found.score += phrase.weight;
+    }
+    found.last = Math.max(found.last, end);
+    found.longest = Math.max(found.longest, end - start);
+    scores.set(phrase.cls, found);
+  }
   let best: ProductClass | null = null;
-  let bestScore = 0;
-  const scores = new Map<ProductClass, number>();
-  for (const { cls, weight, pattern } of MATCHERS) {
-    if (!pattern.test(text)) continue;
-    const score = (scores.get(cls) ?? 0) + weight;
-    scores.set(cls, score);
-    if (score > bestScore) {
+  let top = { score: 0, last: -1, longest: 0 };
+  // A tie goes to the match that ends later on the line, the noun that ends a
+  // name ("FISH CRACKERS"), then to the longer phrase.
+  for (const [cls, found] of scores) {
+    if (found.score > top.score
+      || (found.score === top.score && (found.last > top.last || (found.last === top.last && found.longest > top.longest)))) {
       best = cls;
-      bestScore = score;
+      top = found;
     }
   }
   return best;
@@ -327,7 +366,7 @@ const OCR_DIGIT: Record<string, string> = { "0": "o", "1": "i", "5": "s", "8": "
 
 /**
  * Undoes the glyph swaps tesseract makes inside a word ("C0LGATE", "SARDlNES")
- * and splits names a register ran together ("WhiteBreadRS").
+ * and splits names a register ran together ("WhiteBreadRS", "FemmeTsu2Ply250").
  * Only tokens that are mostly letters are touched, so sizes ("155G") keep their digits.
  */
 function foldOcrSlips(raw: string): string {
@@ -337,7 +376,10 @@ function foldOcrSlips(raw: string): string {
     .replace(/[A-Za-z0-9]+/g, (token) => {
       const letters = token.replace(/[^A-Za-z]/g, "").length;
       return letters >= 3 && letters > token.length - letters ? token.replace(/[0158]/g, (d) => OCR_DIGIT[d]!) : token;
-    });
+    })
+    // Then part what is still run together with a size: "Tsu2Ply250" reads "Tsu 2 Ply 250".
+    .replace(/([A-Za-z])(\d)/g, "$1 $2")
+    .replace(/(\d)([A-Za-z])/g, "$1 $2");
 }
 
 /**
@@ -488,15 +530,22 @@ export function filesGoodsAsStock(history: { description: string; categoryName: 
  * on it is the other forty lines, not the bottle.
  */
 function isRestock(classes: (ProductClass | null)[], lines: CategorisableLine[]): boolean {
-  const known = classes.filter((cls): cls is ProductClass => cls !== null);
-  if (known.length === 0) return false;
-  const goods = known.filter((cls) => CONSUMER_GOODS.has(cls) || cls === "packaging").length;
-  if (goods / known.length < 0.6) return false;
-  const units = lines.reduce((total, line) => total + (line.quantity ?? 1), 0);
-  const bulkLines = lines.filter((line) => (line.quantity ?? 1) >= 3).length;
-  // Shop quantities, not a long list: ten single items is a household's weekly shop.
-  return bulkLines >= 2 || units >= 12;
+  const goods = lines.filter((_, index) => {
+    const cls = classes[index];
+    return cls != null && (CONSUMER_GOODS.has(cls) || cls === "packaging");
+  });
+  if (goods.length === 0 || goods.length / lines.length < 0.6) return false;
+  const quantities = goods.map((line) => line.quantity ?? 1);
+  const units = quantities.reduce((total, quantity) => total + quantity, 0);
+  // Shop quantities, not a long list: nine lines of one or two each is a household's shop.
+  return quantities.filter((quantity) => quantity >= 3).length >= 2 || (units >= 12 && units / goods.length >= 2.5);
 }
+
+/**
+ * Goods a sari-sari store rarely sells on. For a store they could be stock or
+ * the family's food, and nothing on the receipt says which, so the owner picks.
+ */
+const NOT_SHELF_GOODS = /\b(hash ?brown|frozen|bread loaf|loaf bread|wheat bread|sliced bread)/;
 
 const REASON = {
   stock: "Filed as stock because this receipt looks like a bulk restock.",
@@ -553,12 +602,12 @@ function decideForClass(
   line: CategorisableLine,
   business: BusinessContext,
   restock: boolean,
-): CategoryDecision {
-  const bulk = (line.quantity ?? 1) >= 2;
-  const stockConfidence: CategoryConfidence = restock || bulk ? "medium" : "low";
-
+): CategoryDecision | null {
   if (CONSUMER_GOODS.has(cls)) {
-    if (business === "reseller") return decision("inventory", stockConfidence, restock || bulk ? REASON.stock : REASON.stockSingle);
+    if (business === "reseller") {
+      if (NOT_SHELF_GOODS.test(normaliseItemText(line.name))) return null;
+      return restock ? decision("inventory", "medium", REASON.stock) : decision("inventory", "low", REASON.stockSingle);
+    }
     if (business === "food") {
       if (cls === "staple_food") return decision("raw_materials", "medium", REASON.ingredient);
       if (cls === "snack_drink" || cls === "alcohol_tobacco") {
@@ -569,8 +618,6 @@ function decideForClass(
       // Alcohol and sanitiser keep a food business's kitchen clean; soap and lotion do not.
       if (cls === "personal_care" && SANITATION.test(line.name)) return decision("cleaning_supplies", "low", REASON.business);
     }
-    // A restocking run is stock even when the profile does not say the business sells goods.
-    if (restock && business === "unknown") return decision("inventory", "low", REASON.stock);
     if (cls === "cleaning") return decision("cleaning_supplies", "low", REASON.business);
     if (cls === "personal_care") return decision("personal_care", "low", REASON.personal);
     if (cls === "medicine") return decision("healthcare", "low", REASON.personal);
@@ -644,6 +691,7 @@ export function categoriseReceiptLines(lines: CategorisableLine[], context: Rece
       : classes[index];
     if (cls) {
       const decided = decideForClass(cls, line, business, restock);
+      if (!decided) return null;
       return read[index]!.tolerant && decided.confidence === "medium"
         ? { ...decided, confidence: "low" as const, reason: REASON.misread }
         : decided;

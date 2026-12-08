@@ -220,6 +220,7 @@ function OpportunityCard({
         </View>
       </View>
       <T style={{ color: t.textSecondary }}>{opportunity.observation}</T>
+      {opportunity.confidenceReason ? <T variant="caption">{opportunity.confidenceReason}</T> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md, borderTopWidth: 1, borderBottomWidth: 1, borderColor: t.border, paddingVertical: space.md }}>
         <View style={{ flex: 1, minWidth: 115, gap: space.xs }}>
           <T variant="caption">Share of expenses</T>

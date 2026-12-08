@@ -44,29 +44,29 @@ export interface FeedbackAction {
 const CONFIRM_UNUSUAL: FeedbackAction = {
   feedback: "CONFIRMED_UNUSUAL",
   status: "CONFIRMED",
-  label: "Yes — this was unusual",
-  toast: "Noted — you confirmed this one was unusual",
+  label: "Yes, this was unusual",
+  toast: "Noted. You confirmed this one was unusual",
   primary: true,
 };
 const EXPECTED: FeedbackAction = {
   feedback: "EXPECTED_TRANSACTION",
   status: "DISMISSED",
   label: "This is normal for my business",
-  toast: "Noted — FinSight will treat this as normal for you",
+  toast: "Noted. FinSight will treat this as normal for you",
   primary: true,
 };
 const IS_DUPLICATE: FeedbackAction = {
   feedback: "DUPLICATE",
   status: "CONFIRMED",
   label: "It is a duplicate",
-  toast: "Noted — recorded as a duplicate",
+  toast: "Noted. Recorded as a duplicate",
   primary: true,
 };
 const INCORRECT_MATCH: FeedbackAction = {
   feedback: "INCORRECT_MATCH",
   status: "DISMISSED",
-  label: "Wrong match — these are different",
-  toast: "Noted — FinSight matched the wrong record",
+  label: "Wrong match, these are different",
+  toast: "Noted. FinSight matched the wrong record",
   primary: true,
 };
 const NO_LONGER_RELEVANT: FeedbackAction = {

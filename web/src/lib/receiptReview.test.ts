@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   everyLineIsReady,
   groupByCategory,
+  initialItemCategory,
+  dropStaleProposals,
+  proposedCategories,
   isAddedLineComplete,
   sumCentavos,
   toReviewLines,
@@ -154,5 +157,41 @@ describe("everyLineIsReady", () => {
 
   it("is true for a receipt with no lines at all", () => {
     expect(everyLineIsReady([], {}, [])).toBe(true);
+  });
+});
+
+describe("proposed categories", () => {
+  const items = [
+    { categoryId: 9, suggestedCategoryName: "Inventory / Stock" },
+    { categoryId: 9, suggestedCategoryName: "inventory / stock" },
+    { categoryId: 9, suggestedCategoryName: "Packaging Materials" },
+    { categoryId: 4, suggestedCategoryName: null },
+  ];
+
+  it("names each proposal once, with negative stand-in ids", () => {
+    const proposals = proposedCategories(items);
+    expect(proposals.map((proposal) => proposal.name)).toEqual(["Inventory / Stock", "Packaging Materials"]);
+    expect(proposals.every((proposal) => Number.isInteger(proposal.id) && proposal.id < 0)).toBe(true);
+    expect(new Set(proposals.map((proposal) => proposal.id)).size).toBe(2);
+  });
+
+  it("keeps a proposal's id when another proposed line is removed", () => {
+    const packaging = proposedCategories(items)[1]!;
+    expect(proposedCategories(items.slice(2))[0]).toEqual(packaging);
+  });
+
+  it("clears a line left on a proposal the scan no longer makes, and leaves the rest alone", () => {
+    const [inventory] = proposedCategories(items);
+    const kept = { 1: inventory!.id, 2: 7 };
+    expect(dropStaleProposals<number | "">(kept, proposedCategories(items), "")).toBe(kept);
+    expect(dropStaleProposals<number | "">({ 1: inventory!.id, 2: -1, 3: 7 }, proposedCategories(items), "")).toEqual({ 1: inventory!.id, 2: "", 3: 7 });
+    expect(dropStaleProposals<number | "">({ 1: inventory!.id }, proposedCategories(items.slice(2)), "")).toEqual({ 1: "" });
+  });
+
+  it("starts a line on its proposal, an existing category of that name, or the server's pick", () => {
+    const proposals = proposedCategories(items);
+    const [inventory] = proposals;
+    const categories = [{ id: 7, name: "Packaging materials" }];
+    expect(items.map((item) => initialItemCategory(item, proposals, categories))).toEqual([inventory!.id, inventory!.id, 7, 4]);
   });
 });

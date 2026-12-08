@@ -411,3 +411,22 @@ export function extractQuestionPeriod(question: string, today: Date): QuestionPe
   return null;
 }
 
+/**
+ * The period a page's selector holds, as the chat describes it. Structured in,
+ * structured out: no wording round-trip. Used when a typed question names no
+ * period of its own (see buildModuleContext's `pagePeriod`).
+ */
+export function questionPeriodFromSelection(selection: PeriodSelection): QuestionPeriod {
+  switch (selection.kind) {
+    case "week":
+      return { selection, label: "this week" };
+    case "all":
+      return { selection, label: "all time" };
+    case "month": {
+      const [year, month] = selection.month.split("-").map(Number);
+      return monthSelection(year!, month!);
+    }
+    default:
+      return { selection, label: `the last ${selection.days} day${selection.days === 1 ? "" : "s"}` };
+  }
+}

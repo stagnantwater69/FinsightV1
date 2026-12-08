@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
-import { AiChatProvider } from "../context/AiChatContext";
+import { AiChatProvider, useAiChat } from "../context/AiChatContext";
 import { AskFinSightDrawer } from "./AskFinSightDrawer";
 import { useAskFinSight } from "./AskFinSightButton";
 import { ToastProvider } from "./Toast";
@@ -161,6 +161,7 @@ const reductionOpportunity: ReductionOpportunity = {
 
 function Page({ name, module }: { name: string; module: InteractionModule }) {
   const ask = useAskFinSight(module);
+  const { openChat } = useAiChat();
   return (
     <main>
       <h1>{name}</h1>
@@ -177,6 +178,9 @@ function Page({ name, module }: { name: string; module: InteractionModule }) {
         }
       >
         Ask about opportunity from {name}
+      </button>
+      <button type="button" onClick={() => openChat(module, undefined, undefined, undefined, { kind: "month", month: "2026-03" })}>
+        Ask with March from {name}
       </button>
       <Link to={name === "Dashboard" ? "/records" : "/dashboard"}>Go elsewhere</Link>
     </main>
@@ -256,7 +260,9 @@ describe("the drawer's open flag is not a conversation lifecycle", () => {
     await openHistory();
     await userEvent.click(await screen.findByRole("button", { name: "Why did rent go up?" }));
     await screen.findByText("Rent rose by 8%.");
-    const fetches = get.mock.calls.length;
+    // Starters are re-read on open on purpose; the conversation is not.
+    const chatFetches = () => get.mock.calls.filter(([url]) => url !== "/ai/starters").length;
+    const fetches = chatFetches();
 
     await userEvent.click(screen.getByRole("button", { name: "Close Ask FinSight" }));
     // A different page entirely, with its own module.
@@ -269,7 +275,7 @@ describe("the drawer's open flag is not a conversation lifecycle", () => {
     // fresh thread, and not a reload of the one that was already there.
     expect(screen.getByText("Rent rose by 8%.")).toBeInTheDocument();
     expect(within(drawer()).getByRole("heading", { name: "Why did rent go up?" })).toBeInTheDocument();
-    expect(get.mock.calls).toHaveLength(fetches);
+    expect(chatFetches()).toBe(fetches);
     expect(post).not.toHaveBeenCalled();
   });
 
@@ -540,10 +546,58 @@ describe("what the drawer has always had to say", () => {
   it("asks a starter question as soon as its card is tapped", async () => {
     renderApp();
     await open();
-    await userEvent.click(screen.getByRole("button", { name: "What needs my attention?" }));
+    await userEvent.click(await screen.findByRole("button", { name: "What needs my attention?" }));
 
     await screen.findByText("Here is what I found.");
     expect(post).toHaveBeenCalledWith("/ai/conversations", expect.objectContaining({ question: "What needs my attention?" }));
+  });
+
+  it("swaps in the starters picked from the owner's data for the screen it was opened from", async () => {
+    const fallback = get.getMockImplementation()!;
+    get.mockImplementation(async (url: string, config?: unknown) =>
+      url === "/ai/starters" ? { data: { starters: [{ id: "records-review", text: "Which records need checking first?" }] } } : fallback(url, config));
+    renderApp();
+    await open();
+
+    const picked = await screen.findByRole("button", { name: "Which records need checking first?" });
+    expect(get).toHaveBeenCalledWith("/ai/starters", expect.objectContaining({ params: { businessProfileId: 7, module: "Dashboard" } }));
+    expect(screen.queryByRole("button", { name: "Summarise this month for me" })).not.toBeInTheDocument();
+    await userEvent.click(picked);
+    await screen.findByText("Here is what I found.");
+  });
+
+  it("shows placeholders, settles on the fixed set at the deadline, and ignores a late answer", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const fallback = get.getMockImplementation()!;
+    get.mockImplementation((url: string, config?: unknown) =>
+      url === "/ai/starters" ? new Promise((resolve) => { answer = resolve; }) : fallback(url, config));
+    renderApp();
+    await open();
+
+    expect(screen.queryByRole("button", { name: "What needs my attention?" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "What needs my attention?" }, { timeout: 2000 })).toBeInTheDocument();
+    answer({ data: { starters: [{ id: "records-review", text: "Which records need checking first?" }] } });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole("button", { name: "Which records need checking first?" })).not.toBeInTheDocument();
+  });
+
+  it("says which period a typed question covers, and sends the page's period with the first message only", async () => {
+    renderApp();
+    await userEvent.click(screen.getByRole("button", { name: "Ask with March from Dashboard" }));
+    expect(screen.getByText("Questions cover March 2026 unless you name another period.")).toBeInTheDocument();
+
+    await userEvent.type(box(), "Which category is highest?{Enter}");
+    await screen.findByText("Here is what I found.");
+    expect(post).toHaveBeenLastCalledWith("/ai/conversations", expect.objectContaining({
+      question: "Which category is highest?",
+      pagePeriod: { period: "month", month: "2026-03" },
+    }));
+    // The thread now holds its own period; the note is for new chats only.
+    expect(screen.queryByText(/Questions cover March 2026/)).not.toBeInTheDocument();
+
+    await userEvent.type(box(), "And the lowest?{Enter}");
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1]![1]).not.toHaveProperty("pagePeriod");
   });
 
   it("edits the newest question in its bubble and sends the change", async () => {

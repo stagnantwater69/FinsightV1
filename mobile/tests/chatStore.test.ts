@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createChatStore, type ChatStore, type ChatTransport } from "../src/lib/chatStore";
+import { createPendingChatSend, parsePendingChatSend } from "../src/lib/chatSendIntent";
 import type {
   ChatMessage,
   ChatSendResponse,
@@ -564,5 +565,33 @@ describe("rating a reply", () => {
     await store.rate(reply.id, "down");
     expect(store.getState().messages.at(-1)!.feedback ?? null).toBeNull();
     expect(store.getState().error).toBe("Could not save that.");
+  });
+});
+
+describe("page period", () => {
+  it("sends the screen's period with the first message of a new thread only", async () => {
+    const transport = fakeTransport();
+    const store = ready(transport);
+    store.setSeedPeriod({ kind: "month", month: "2026-03" });
+
+    await store.send("Which category is highest?");
+    expect(transport.createConversation).toHaveBeenCalledWith(expect.objectContaining({
+      question: "Which category is highest?",
+      pagePeriod: { period: "month", month: "2026-03" },
+    }));
+
+    await store.send("And the lowest?");
+    // A follow-up has no create body: the thread keeps its stored period server-side.
+    expect(transport.sendMessage).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(transport.sendMessage).mock.calls[0])).not.toContain("2026-03");
+  });
+
+  it("restores a saved page period and refuses a malformed one", () => {
+    const base = createPendingChatSend("owner", null, { businessProfileId: 1, question: "Which category is highest?", originModule: "Dashboard" });
+    const withPeriod = { ...base, body: { ...base.body, pagePeriod: { period: "week" as const } } };
+    expect(parsePendingChatSend(withPeriod, "owner", 1).body.pagePeriod).toEqual({ period: "week" });
+    for (const pagePeriod of [{ period: "month" }, { period: "year" }, { period: "week", month: "2026-03" }]) {
+      expect(() => parsePendingChatSend({ ...base, body: { ...base.body, pagePeriod } }, "owner", 1)).toThrow();
+    }
   });
 });

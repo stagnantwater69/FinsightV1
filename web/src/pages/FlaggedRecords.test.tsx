@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { FlaggedRecords } from "./FlaggedRecords";
 import { beginServerStateSession, endServerStateSession } from "../lib/serverStateCache";
+import { formatCalendarDate } from "../lib/dates";
 import type { AnomalyFinding, BusinessProfile, RecordItem } from "../lib/types";
 
 /**
@@ -209,6 +210,19 @@ describe("the unified review queue", () => {
     expect(screen.getByRole("link", { name: "Change the threshold" })).toBeInTheDocument();
   });
 
+  it("names the flagged expense's amount and date when it isn't itself a flagged record", async () => {
+    getHandlers["/insights/findings"] = ok({
+      items: [{ ...outlier, expense: { amount: 2400, date: "2026-03-04", description: "Flour 25kg" } }],
+      nextCursor: null,
+    });
+    renderPage();
+
+    const line = await screen.findByText(/Flour 25kg/);
+    expect(line).toHaveTextContent(/PHP 2,400\.00/);
+    expect(line).toHaveTextContent(formatCalendarDate("2026-03-04"));
+    expect(screen.getByRole("link", { name: "Open this record" })).toHaveAttribute("href", "/records/expenses/1/edit");
+  });
+
   it("shows the comparison baseline rather than a raw score", async () => {
     getHandlers["/insights/findings"] = ok({ items: [outlier], nextCursor: null });
     renderPage();
@@ -220,6 +234,26 @@ describe("the unified review queue", () => {
     // panel — present for support, never part of what the owner reads first.
     expect(screen.getByText("Very sure")).toBeInTheDocument();
     expect(screen.getByText("0.91")).not.toBeVisible();
+  });
+
+  it("shows the usual range, the rule and the owner's effect on separate lines", async () => {
+    getHandlers["/insights/findings"] = ok({
+      items: [{
+        ...outlier,
+        metadata: {
+          ...(outlier.metadata ?? {}),
+          q1: 400, q3: 800, zScoreThreshold: 3, iqrFenceMultiplier: 3, minimumDeviationFraction: 0.15, stricterAfterFeedback: true,
+        },
+      }],
+      nextCursor: null,
+    });
+    renderPage();
+
+    const range = await screen.findByText("Your usual range here is PHP 400 to PHP 800.");
+    const rule = screen.getByText(/^FinSight flags an amount more than 3 standard deviations/);
+    const learned = screen.getByText("You marked recent flags here as normal, so FinSight now flags only bigger jumps in this category.");
+    for (const line of [range, rule, learned]) expect(line.tagName).toBe("P");
+    expect(new Set([range, rule, learned]).size).toBe(3);
   });
 
   it("puts the model detail behind an expander, wired to the panel it controls", async () => {
@@ -310,7 +344,7 @@ describe("the unified review queue", () => {
     await screen.findByText("Unusually large Inventory expense");
 
     const expected: [RegExp, string, string][] = [
-      [/^Yes — this was unusual$/, "CONFIRMED", "CONFIRMED_UNUSUAL"],
+      [/^Yes, this was unusual$/, "CONFIRMED", "CONFIRMED_UNUSUAL"],
       [/^This is normal for my business$/, "DISMISSED", "EXPECTED_TRANSACTION"],
       [/^Wrong match/, "DISMISSED", "INCORRECT_MATCH"],
       [/^It is a duplicate$/, "CONFIRMED", "DUPLICATE"],
@@ -356,6 +390,26 @@ describe("the unified review queue", () => {
     expect(screen.getByRole("button", { name: "Discard all 2" })).toBeInTheDocument();
     // One card for the group — not one per record.
     expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(1);
+  });
+
+  it("lets one record in a duplicate group be compared on its own", async () => {
+    getHandlers["/records/flagged"] = ok(
+      flaggedPage([
+        record({ id: 4, importBatchId: 7, duplicateStatus: "Flagged" }),
+        record({ id: 5, importBatchId: 7, duplicateStatus: "Flagged", description: "Sugar" }),
+      ]),
+    );
+    getHandlers["/records/csv-imports/batches"] = ok([
+      { id: 7, title: "March expenses.csv", uploadDate: "2026-03-01T00:00:00.000Z", status: "Reviewed" },
+    ]);
+    getHandlers["/records/expenses/5"] = ok(record({ id: 5, importBatchId: 7, duplicateStatus: "Flagged", description: "Sugar" }));
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Show these 2 records" }));
+    await userEvent.click(screen.getByRole("button", { name: "Compare Sugar with the record it copies" }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(gets.map((g) => g.url)).toContain("/records/expenses/5");
   });
 
   it("offers another page only when the server said there is one", async () => {

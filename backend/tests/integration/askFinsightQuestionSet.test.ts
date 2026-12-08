@@ -183,6 +183,36 @@ describe("Ask FinSight question set", () => {
       expect(built.intents).toContain("tool:expense_totals:vendor");
     });
 
+    it("9c. runs a lookup for the page's period when the question names none", async () => {
+      // The planner had no period words to copy, so it filled one in; the page's period wins.
+      const plan = async (): Promise<ToolCall[]> => [
+        { name: "expense_totals", args: { period: "last 30 days", group_by: "vendor", order: "desc" } },
+      ];
+      const built = await ask(alice, "list who I paid", { planLookups: plan, pagePeriod: { kind: "all" } });
+      const block = section(built.context, "EXPENSES BY VENDOR (all time), highest first");
+      expect(block[1]).toContain("1. Mall admin: PHP 2,500.00");
+      expect(built.context).toContain("The page they asked from shows all time");
+
+      // Words the question really says still decide.
+      const named = await ask(alice, `list who I paid in ${year}`, {
+        planLookups: async () => [{ name: "expense_totals", args: { period: String(year), group_by: "vendor", order: "desc" } }],
+        pagePeriod: { kind: "week" },
+      });
+      expect(named.context).toContain(`EXPENSES BY VENDOR (${year})`);
+      expect(named.context).not.toContain("The page they asked from");
+    });
+
+    it("9d. claims a what-if step only when its calculated result reached the model", async () => {
+      const ran = await ask(alice, `what if I cut Supplies by 10% in ${year}?`);
+      expect(ran.context).toContain("=== COST-CUT WHAT-IF: Supplies, cut by 10%");
+      expect(ran.intents).toContain("whatif:cut");
+
+      // Names no category of hers: FinSight asks which one, so no calculation is claimed.
+      const unmatched = await ask(alice, `what if I cut my payroll by 10% in ${year}?`);
+      expect(unmatched.context).not.toContain("=== COST-CUT WHAT-IF: ");
+      expect(unmatched.intents).not.toContain("whatif:cut");
+    });
+
     it("10. filters records by category and amount, with a button to open them", async () => {
       const plan = async (): Promise<ToolCall[]> => [
         { name: "find_records", args: { record_type: "expense", period: String(year), category: "utilities", sort: "newest" } },

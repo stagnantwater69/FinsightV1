@@ -26,7 +26,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
  */
 const SHEET_HEIGHT = Math.round(Dimensions.get("window").height * 0.88);
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Callout, ErrorNote, RowIcon, T } from "./ui";
+import { Button, ErrorNote, RowIcon, T } from "./ui";
 import { cardSurface, listCard } from "../theme/card";
 import { TAP_FLOOR } from "./touchTarget";
 import { ChatHistoryPanel } from "./ChatHistoryPanel";
@@ -37,9 +37,12 @@ import { useMessageMenu } from "../lib/useMessageMenu";
 import { copyText, messageTime } from "../lib/clipboard";
 import { FinAvatar } from "./FinAvatar";
 import { useAiChat } from "../context/AiChatContext";
+import { api } from "../lib/api";
+import { fetchServerState } from "../lib/serverStateCache";
+import { periodKey, periodLabel, periodParams } from "../lib/reportingPeriod";
+import { useReportingPeriod } from "../context/ReportingPeriodContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import * as haptics from "../lib/haptics";
-import { formatMoney } from "../lib/money";
 import { SETTLE } from "../lib/motion";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { font, radius, space, typeScale } from "../theme/tokens";
@@ -72,12 +75,28 @@ import { FIELD_LIMITS } from "../lib/fieldLimits";
  * ago.
  */
 
-const STARTERS: { module: InteractionModule; question: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { module: "Expense Insights", question: "Which category is highest?", icon: "grid-outline" },
-  { module: "Dashboard", question: "What needs my attention?", icon: "analytics-outline" },
-  { module: "Spending Impact", question: "What if I spend ₱11,000 on a fridge?", icon: "calculator-outline" },
-  { module: "Recovery Target", question: "How much more sales do I need?", icon: "trending-up-outline" },
-];
+/** Screens whose chat figures follow the screen's period selector; mirrors PAGE_PERIOD_MODULES in the backend's aiContext. */
+const PAGE_PERIOD_MODULES = new Set<InteractionModule>(["Dashboard", "Expense Insights"]);
+
+/** How long the welcome cards wait for data-picked starters before settling on the fixed set. */
+const STARTER_DEADLINE_MS = 800;
+
+/** Used when the data-picked starters fail or miss the deadline. Same sets as web and the backend. */
+const STATIC_STARTERS: Record<InteractionModule, string[]> = {
+  Dashboard: ["Summarise this month for me", "What needs my attention?", "How can I reduce my expenses?"],
+  "Expense Insights": ["Why did my expenses increase?", "Which category is highest?", "How can I reduce my expenses?"],
+  "Spending Impact": ["What if I spend ₱11,000 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
+  "Records Review": ["Why was this flagged?", "What does FinSight compare against?", "How do I stop this being flagged again?"],
+  "Recovery Target": ["How much more sales do I need?", "Did I reach today's target?", "What is my adjusted daily target?"],
+};
+
+const MODULE_ICON: Record<InteractionModule, keyof typeof Ionicons.glyphMap> = {
+  Dashboard: "analytics-outline",
+  "Expense Insights": "grid-outline",
+  "Spending Impact": "calculator-outline",
+  "Records Review": "flag-outline",
+  "Recovery Target": "trending-up-outline",
+};
 
 interface SendAttempt {
   question: string;
@@ -109,6 +128,59 @@ export function AskFinSight({
   const active = chat.conversations.find((c) => c.id === chat.activeId) ?? null;
   const currentModule = active?.originModule ?? chat.seedModule;
   const businessId = selected?.id ?? null;
+
+  /*
+   * Starters picked from the owner's data for this screen and the period it
+   * is showing (the sheet sits inside the screen's period scope).
+   *
+   * ONE LIST PER OPENING. Placeholders show until the request settles or
+   * STARTER_DEADLINE_MS passes, whichever is first; then the list is fixed
+   * until the sheet closes, so a question never changes under a tap. Late
+   * or failed requests leave the fixed set. The read is cached per session
+   * and cleared by record writes (lib/serverStateCache).
+   */
+  const pagePeriod = useReportingPeriod(true)?.selection ?? null;
+  const starterPeriod = active ? null : pagePeriod;
+  // The flag a finding screen queued for the next message, so its questions come first.
+  const starterFindingId = !active && chat.pendingFocus?.kind === "finding" ? chat.pendingFocus.findingId : null;
+  const starterKey = `${businessId}:${currentModule}:${starterPeriod ? periodKey(starterPeriod) : ""}:${starterFindingId ?? ""}`;
+  const [settledStarters, setSettledStarters] = useState<{ key: string; starters: { id: string; text: string }[] | null } | null>(null);
+  useEffect(() => {
+    if (!visible || businessId === null) {
+      setSettledStarters(null);
+      return;
+    }
+    const key = starterKey;
+    let settled = false;
+    const settle = (starters: { id: string; text: string }[] | null) => {
+      if (settled) return;
+      settled = true;
+      setSettledStarters({ key, starters });
+    };
+    const deadline = setTimeout(() => settle(null), STARTER_DEADLINE_MS);
+    const query = {
+      businessProfileId: businessId,
+      module: currentModule,
+      ...(starterPeriod ? periodParams(starterPeriod) : {}),
+      ...(starterFindingId ? { findingId: starterFindingId } : {}),
+    };
+    fetchServerState({
+      path: "/ai/starters",
+      query,
+      fetcher: () => api.get<{ starters?: { id?: unknown; text?: unknown }[] }>("/ai/starters", query),
+    })
+      .then(({ data }) => {
+        const picked = Array.isArray(data?.starters)
+          ? data.starters.flatMap((s) => (typeof s?.text === "string" && s.text.length > 0 ? [{ id: String(s.id ?? "static"), text: s.text }] : []))
+          : [];
+        settle(picked.length > 0 ? picked : null);
+      })
+      .catch(() => settle(null));
+    return () => {
+      settled = true;
+      clearTimeout(deadline);
+    };
+  }, [visible, starterKey, businessId, currentModule, starterPeriod, starterFindingId]);
 
   /*
    * The sheet's own animation.
@@ -281,7 +353,7 @@ export function AskFinSight({
    * asks for the history list, which the store fetches once per business and
    * then serves from memory. Reopening the sheet costs no request.
    */
-  const { setSeedModule, ensureList, getState } = chat;
+  const { setSeedModule, setSeedPeriod, ensureList, getState } = chat;
   useEffect(() => {
     if (!visible) {
       // A view reset and nothing more: the sheet should reopen on the
@@ -293,11 +365,13 @@ export function AskFinSight({
     const chosen = starterDraft.current;
     const preserveStarter = chosen && chosen.businessId === businessId && state.activeId === null && state.input.trim() && state.input === chosen.draft && !state.pendingFocus && !state.pendingReductionOpportunity;
     setSeedModule(preserveStarter ? chosen.module : module);
+    // Typed questions in a new thread cover what this screen is showing (the server ignores it where figures don't follow it).
+    setSeedPeriod(pagePeriod);
     ensureList();
     // The store's own methods are stable for its lifetime, so this effect runs
     // on open and on a module change — never on every state update, which
     // would re-ask for the list after a failed fetch in a loop.
-  }, [visible, module, businessId, getState, setSeedModule, ensureList]);
+  }, [visible, module, businessId, getState, setSeedModule, setSeedPeriod, pagePeriod, ensureList]);
 
   const messages = chat.messages;
   /*
@@ -350,7 +424,16 @@ export function AskFinSight({
 
   const latestPeriod = [...messages].reverse().find((message) => message.role === "assistant")?.metadata?.period;
   const showWelcome = chat.activeId === null && messages.length === 0 && !chat.messagesLoading && !chat.sending;
-  const starters = [...STARTERS].sort((a, b) => Number(b.module === currentModule) - Number(a.module === currentModule));
+  const startersReady = settledStarters?.key === starterKey;
+
+  // Said before sending, not discovered in the answer: which window a typed question will cover.
+  const pagePeriodNote = starterPeriod && PAGE_PERIOD_MODULES.has(currentModule)
+    ? `Questions cover ${starterPeriod.kind === "week" ? "this week" : starterPeriod.kind === "all" ? "all time" : periodLabel(starterPeriod)} unless you name another period.`
+    : null;
+  const starterItems = startersReady
+    ? settledStarters.starters ?? STATIC_STARTERS[currentModule].map((text) => ({ id: "static", text }))
+    : [];
+  const starters = starterItems.map(({ id, text }) => ({ id, module: currentModule, question: text, icon: MODULE_ICON[currentModule] }));
   const canRetry = failedSend && failedSend.businessId === businessId && failedSend.conversationId === chat.activeId;
 
   /*
@@ -361,7 +444,7 @@ export function AskFinSight({
   const followUps = latestReply?.metadata?.followUps ?? [];
   const suggestions = followUps.length > 0 ? followUps : starters.map((starter) => starter.question);
   const busy = chat.sending || chat.regenerating !== null;
-  const showSuggestions = messages.length > 0 && !busy && !chat.pendingSend && !historyOpen;
+  const showSuggestions = suggestions.length > 0 && messages.length > 0 && !busy && !chat.pendingSend && !historyOpen;
 
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   /** An answer landed while the owner was scrolled up reading something else. */
@@ -391,11 +474,13 @@ export function AskFinSight({
   const onSwitch = useCallback((id: number) => void chatRef.current.switchVersion(id), []);
   const pendingQuestion = chat.sending && chat.lastArrivedId === null ? chat.pendingSend?.body.question : undefined;
 
-  function startStarter(module: InteractionModule, question: string) {
+  function startStarter(module: InteractionModule, question: string, id: string) {
     haptics.tapped();
     chat.setSeedModule(module);
     // Clears any flag or opportunity a screen had queued: the owner chose this question instead.
-    chat.prepareQuestion(question);
+    // A question about that flag ("review-…") keeps it, since the flag is what it asks about.
+    const keepFocus = id.startsWith("review-") && chat.pendingFocus?.kind === "finding" ? chat.pendingFocus : undefined;
+    chat.prepareQuestion(question, undefined, keepFocus);
     starterDraft.current = { businessId, module, draft: question };
     void submit(question);
   }
@@ -563,15 +648,24 @@ export function AskFinSight({
                       </TealPanel>
                       <View style={{ gap: space.sm }}>
                         <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.textSecondary }}>Tap a question and Fin answers it</T>
+                        {/* Not buttons: nothing can be tapped until the list is settled for this opening. */}
+                        {!startersReady ? [0, 1, 2].map((i) => (
+                          <View
+                            key={i}
+                            accessibilityElementsHidden
+                            importantForAccessibility="no-hide-descendants"
+                            style={{ ...listCard(t), minHeight: 56, opacity: 0.5 }}
+                          />
+                        )) : null}
                         {starters.map((starter) => (
                           <Pressable
-                            key={starter.module}
+                            key={starter.question}
                             accessibilityRole="button"
                             accessibilityLabel={`Ask: ${starter.question}`}
                             accessibilityHint={`Sends this question about ${starter.module}.`}
                             disabled={chat.sending}
                             accessibilityState={{ disabled: chat.sending }}
-                            onPress={() => startStarter(starter.module, starter.question)}
+                            onPress={() => startStarter(starter.module, starter.question, starter.id)}
                             // The tabs' list card, so a starter looks like the records it asks about.
                             style={({ pressed }) => ({
                               ...listCard(t),
@@ -585,7 +679,6 @@ export function AskFinSight({
                             <RowIcon name={starter.icon} />
                             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                               <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodySm, lineHeight: 20, color: t.textPrimary }}>{starter.question}</T>
-                              <T variant="caption">{starter.module}</T>
                             </View>
                             {/* The composer's send mark: pressing this asks it. */}
                             <Ionicons name="arrow-up-circle" size={26} color={t.brandText} />
@@ -632,6 +725,7 @@ export function AskFinSight({
                     onRate={onRate}
                     onRegenerate={onRegenerate}
                     onSwitch={onSwitch}
+                    detectedAmount={index === messages.length - 1 ? chat.detectedAmount : null}
                   />
                 )
               }
@@ -657,18 +751,6 @@ export function AskFinSight({
                       FinSight's AI assistant is unreachable right now. The message above is a placeholder. Your other
                       screens still show figures calculated by FinSight.
                     </ErrorNote>
-                  ) : null}
-                  {/*
-                    The figure drives a real calculation, so it is shown: if the
-                    server misread "11,000" the owner should be able to see that
-                    before trusting the answer built on it. Same disclosure web
-                    makes, in the app's own Callout.
-                  */}
-                  {chat.detectedAmount !== null ? (
-                    <Callout>
-                      FinSight read {formatMoney(chat.detectedAmount)} from your question and used that figure in its
-                      calculation.
-                    </Callout>
                   ) : null}
                   {chat.error ? <ErrorNote>{chat.error}</ErrorNote> : null}
                   {chat.messagesError && chat.activeId !== null ? <Button title="Reload conversation" variant="secondary" loading={chat.messagesLoading} onPress={() => void chat.reloadConversation()} /> : null}
@@ -912,6 +994,7 @@ export function AskFinSight({
               </Pressable>
             )}
             </View>
+            {pagePeriodNote ? <T variant="caption" style={{ textAlign: "center", color: t.textSecondary }}>{pagePeriodNote}</T> : null}
             <T variant="caption" style={{ textAlign: "center" }}>Check important decisions against your records.</T>
           </View>
           )}

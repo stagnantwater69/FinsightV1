@@ -79,6 +79,8 @@ const AWAY_FROM_LATEST_PX = 240;
 interface Props {
   /** Governs the welcome copy only — the origin module, not a binding. */
   originModule: InteractionModule;
+  /** The welcome cards; defaults to the module's fixed set. Null = still picking, so placeholders show. */
+  starters?: string[] | null;
   messages: ChatMessage[];
   /** A conversation's messages are in flight. */
   loading: boolean;
@@ -116,6 +118,7 @@ interface Props {
 
 export function ChatMessages({
   originModule,
+  starters,
   messages,
   loading,
   sending,
@@ -201,8 +204,12 @@ export function ChatMessages({
               </div>
 
               <p className="mb-2 mt-6 px-1 text-xs font-semibold text-ink-500">Tap a question and Fin answers it</p>
-              <div className="flex flex-col gap-2">
-                {copy.starters.map((s) => (
+              <div className="flex flex-col gap-2" aria-busy={starters === null}>
+                {/* Not buttons: nothing can be tapped until the list is settled for this opening. */}
+                {starters === null ? [0, 1, 2].map((i) => (
+                  <div key={i} aria-hidden className="skeleton min-h-tap rounded-2xl bg-ink-100" />
+                )) : null}
+                {(starters === null ? [] : starters ?? copy.starters).map((s) => (
                   <button
                     key={s}
                     type="button"
@@ -323,6 +330,12 @@ export function ChatMessages({
                   )}
                   {rewriting || revealing ? null : (
                     <div className={`flex flex-col gap-2 ${m.id === settledId ? "motion-safe:animate-fade-up" : ""}`}>
+                      {/* Shown because the figure drives a real calculation: a misread "11,000" should be visible before the owner trusts the answer. */}
+                      {latest && detectedAmount !== null ? (
+                        <p className="text-xs text-ink-500">
+                          FinSight read <span className="figure text-ink-700">{formatMoney(detectedAmount)}</span> from your question and used it in this calculation.
+                        </p>
+                      ) : null}
                       {m.metadata ? (
                         <AnswerExtras
                           metadata={m.metadata}
@@ -375,19 +388,6 @@ export function ChatMessages({
             <p className="rounded-xl bg-tint-danger p-3 text-xs text-tone-danger">
               FinSight's AI assistant is unreachable right now, so the message above is a placeholder rather than a real
               answer. Your numbers on the rest of the app are unaffected — they're calculated by FinSight, not by AI.
-            </p>
-          ) : null}
-
-          {/*
-            What the server read as an amount out of a plainly-worded question.
-            Shown because the figure drives a real calculation: if it misread
-            "11,000" the owner should be able to see that before trusting the
-            answer built on it.
-          */}
-          {detectedAmount !== null ? (
-            <p className="rounded-xl bg-tint-neutral p-3 text-xs text-tone-neutral">
-              FinSight read <span className="figure">{formatMoney(detectedAmount)}</span> from your question and used that
-              figure in its calculation.
             </p>
           ) : null}
 

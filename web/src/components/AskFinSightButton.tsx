@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useAiChat } from "../context/AiChatContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
+import { useOptionalReportingPeriod } from "../context/ReportingPeriodContext";
 import type { ChatFocus, InteractionModule, ReductionOpportunity } from "../lib/types";
 
 /**
@@ -44,14 +45,13 @@ export interface AskFinSightNavState {
  */
 export function useAskFinSight(originModule: InteractionModule) {
   const { openChat } = useAiChat();
+  // The period this page is showing, so its starter questions cover the same window.
+  const period = useOptionalReportingPeriod()?.selection;
   return useCallback(
     (initialQuestion?: string, reductionOpportunity?: ReductionOpportunity, focus?: ChatFocus) => {
-      // The focus is only passed when there is one, so every existing caller
-      // still opens the drawer exactly as before.
-      if (focus) openChat(originModule, initialQuestion, reductionOpportunity, focus);
-      else openChat(originModule, initialQuestion, reductionOpportunity);
+      openChat(originModule, initialQuestion, reductionOpportunity, focus, period);
     },
-    [openChat, originModule],
+    [openChat, originModule, period],
   );
 }
 

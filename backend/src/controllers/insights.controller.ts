@@ -265,10 +265,17 @@ export async function findings(req: Request, res: Response) {
   res.status(200).json({
     // Reasons are translated out of detector shorthand ("Detected by iqr") on
     // the way out; the stored rows keep the detector's wording for audit.
-    items: items.map((item) => ({
+    items: items.map(({ expenseRecord, ...item }) => ({
       ...item,
       score: item.score === null ? null : Number(item.score),
       reasons: plainFindingReasons(item.reasons),
+      expense: expenseRecord
+        ? {
+            amount: Number(expenseRecord.amount),
+            date: expenseRecord.date.toISOString().slice(0, 10),
+            description: expenseRecord.description,
+          }
+        : null,
     })),
     nextCursor: items.length === query.take ? items.at(-1)!.id : null,
   });

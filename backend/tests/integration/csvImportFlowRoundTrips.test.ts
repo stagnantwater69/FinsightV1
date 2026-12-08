@@ -30,7 +30,8 @@ import { disconnectDb, makeOwnerWithProfile, resetDb, utcDayString } from "../se
 const AUTH = ["Authorization", "Bearer synthetic-token"] as const;
 /** Counts measured on 2026-10-18. At 60 ms per round trip: stage 0.93 s, review 0.48 s, confirm 1.65 s. */
 // confirm and import read the owner's category rules once (CategoryRule, 2026-12-06).
-const BUDGET = { stage: 11, review: 8, confirm: 23 } as const;
+// stage and review: one more each since the "you already imported this file" notice (a lookup by file hash within the business).
+const BUDGET = { stage: 12, review: 9, confirm: 23 } as const;
 const MAPPING = { date: "Date", description: "Description", amount: "Amount", category: "Category" };
 let ctx: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
 let finished: CompletedRequestTiming[] = [];

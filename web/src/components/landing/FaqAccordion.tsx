@@ -7,10 +7,10 @@ import { Card, Eyebrow, MEASURE, Rise } from "./grid";
 const LANDING_QUESTIONS = [
   "What is FinSight and who is it for?",
   "Do I need to know accounting to use it?",
-  "Can I bring in records I already keep in a spreadsheet?",
-  "What if it reads my receipt wrong?",
   "Is FinSight available on mobile and desktop?",
+  "What if it reads my receipt wrong?",
   "Does the AI assistant see my records?",
+  "Is FinSight free to use?",
 ];
 
 const SHOWN_FAQS = LANDING_QUESTIONS.flatMap((question) => FAQS.filter((faq) => faq.q === question));

@@ -5,7 +5,6 @@ import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { CategorySelect } from "../components/CategorySelect";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { api } from "../lib/api";
-import { saveCategoryRules } from "../lib/categoryRules";
 import type { CategoryAlternative } from "../lib/types";
 import { getErrorMessage, isFutureDateError } from "../lib/errors";
 import { FUTURE_DATE_MESSAGE, futureDateError, todayIso } from "../lib/dates";
@@ -16,7 +15,15 @@ import { FUTURE_DATE_MESSAGE, futureDateError, todayIso } from "../lib/dates";
  * missing an item — there the items are the trustworthy figure.
  */
 import { buildReceiptConfirmPayload, type GapPlan } from "../lib/receiptConfirm";
-import { everyLineIsReady, groupByCategory, sumCentavos, toReviewLines } from "../lib/receiptReview";
+import {
+  dropStaleProposals,
+  everyLineIsReady,
+  groupByCategory,
+  initialItemCategory,
+  proposedCategories,
+  sumCentavos,
+  toReviewLines,
+} from "../lib/receiptReview";
 /*
  * The confidence BAND, not the raw percentage, is what the owner is shown —
  * ADR-4. One mapping for the whole product replaces the three inconsistent
@@ -206,9 +213,6 @@ function ScanReceiptForm() {
    * owner — every row is editable and nothing is written until Confirm.
    */
   const [itemCategories, setItemCategories] = useState<Record<number, number | "">>({});
-  const [alwaysFileItemIds, setAlwaysFileItemIds] = useState<ReadonlySet<number>>(new Set());
-  /** The proposed category currently being created, so its row can show progress. */
-  const [creatingCategoryFor, setCreatingCategoryFor] = useState<string | null>(null);
 
   /** Lines the owner added because OCR missed them. */
   const [addedItems, setAddedItems] = useState<AddedItem[]>([]);
@@ -384,6 +388,11 @@ function ScanReceiptForm() {
     { date, description, vendor, amount, splits, itemCategories, addedItems, gapPlan, gapCategoryId, keptRepeatItemIds, editingItem },
   );
 
+  // Removing a line, a refresh or an older draft can leave a line on a proposal that is gone.
+  useEffect(() => {
+    if (scan) setItemCategories(dropStaleProposals(itemCategories, proposedCategories(scan.items), ""));
+  }, [scan, itemCategories]);
+
   if (!selected) return <NoBusinessProfile />;
 
   async function ensureReceiptBatch(expectedReceiptCount: number): Promise<number> {
@@ -533,7 +542,7 @@ function ScanReceiptForm() {
     setDescription(data.extractedDescription ?? "");
     setVendor(data.extractedVendor ?? "");
     setAmount(data.extractedAmount ?? "");
-    setItemCategories(Object.fromEntries(data.items.map((item) => [item.id, item.categoryId ?? ""])));
+    setItemCategories(startingCategories(data.items));
     setSplits([{ categoryId: "", amount: "" }]);
     setReviewDirty(false);
     setReviewMode("review");
@@ -550,9 +559,10 @@ function ScanReceiptForm() {
     setVendor(draft.vendor);
     setAmount(draft.amount);
     setSplits(draft.splits);
+    const starting = startingCategories(data.items);
     setItemCategories(Object.fromEntries(data.items.map((item) => [
       item.id,
-      draft.itemCategories[item.id] ?? item.categoryId ?? "",
+      draft.itemCategories[item.id] ?? starting[item.id] ?? "",
     ])));
     setAddedItems(draft.addedItems);
     setGapPlan(draft.gapPlan);
@@ -582,7 +592,7 @@ function ScanReceiptForm() {
     setDescription(scan.extractedDescription ?? "");
     setVendor(scan.extractedVendor ?? "");
     setAmount(scan.extractedAmount ?? "");
-    setItemCategories(Object.fromEntries(scan.items.map((item) => [item.id, item.categoryId ?? ""])));
+    setItemCategories(startingCategories(scan.items));
     setSplits([{
       categoryId: singleCategory && singleCategory.name.toLowerCase() !== "uncategorized" ? singleCategory.id : "",
       amount: "",
@@ -905,51 +915,42 @@ function ScanReceiptForm() {
 
 
   /**
-   * Accepts a category FinSight proposed for items nothing existing fitted.
-   *
-   * Creates it, then files every UNPLACED row FinSight proposed it for — not
-   * only the row that was clicked. A grocery run proposes "Packaging" on all
-   * four packaging lines, and making the owner create it once and then assign
-   * it three more times by hand would be busywork on a decision they have
-   * just made. Rows they have already placed themselves are left alone, and
-   * every row stays editable afterwards.
+   * Each line's starting category. A line FinSight proposed a new category for
+   * starts on that proposal, as CSV import does; it is created only when the
+   * owner saves the receipt (D0-03), and stays changeable until then.
    */
-  async function acceptSuggestedCategory(name: string) {
-    setCreatingCategoryFor(name);
-    setConfirmError(null);
-    try {
-      const created = await createCategory({ name });
-      setItemCategories((prev) => {
-        const next = { ...prev };
-        for (const item of items) {
-          const isUnplaced = next[item.id] === "" || next[item.id] === undefined || next[item.id] === uncategorisedId;
-          if (isUnplaced && item.suggestedCategoryName?.toLowerCase() === name.toLowerCase()) {
-            next[item.id] = created.id;
-          }
-        }
-        return next;
-      });
-      setReviewDirty(true);
-      toast(`Category "${created.name}" created`);
-    } catch {
-      setConfirmError(`Couldn't create the category "${name}". Try again, or pick one from the list.`);
-    } finally {
-      setCreatingCategoryFor(null);
+  function startingCategories(list: ScannedItem[]): Record<number, number | ""> {
+    const proposed = proposedCategories(list);
+    return Object.fromEntries(list.map((item) => [item.id, initialItemCategory(item, proposed, categories)]));
+  }
+
+  /**
+   * Creates the proposed categories the owner kept, at save time, and returns
+   * the category per line with real ids. A proposal whose name now exists is
+   * reused rather than created twice.
+   */
+  function keptProposals() {
+    return proposals.filter((proposal) => items.some((item) => itemCategories[item.id] === proposal.id));
+  }
+
+  async function resolveProposedCategories(): Promise<Record<number, number | "">> {
+    const kept = keptProposals();
+    const realIds = new Map<number, number>();
+    for (const proposal of kept) {
+      const existing = categories.find((category) => category.name.toLowerCase() === proposal.name.toLowerCase());
+      realIds.set(proposal.id, existing ? existing.id : (await createCategory({ name: proposal.name })).id);
     }
+    const resolved = Object.fromEntries(Object.entries(itemCategories).map(([id, categoryId]) => [
+      id,
+      typeof categoryId === "number" && realIds.has(categoryId) ? realIds.get(categoryId)! : categoryId,
+    ])) as Record<number, number | "">;
+    // A failed save keeps the created categories; the retry must not offer to create them again.
+    setItemCategories(resolved);
+    return resolved;
   }
 
   async function finishConfirmedReceipt(saved: { id: number }[] | null) {
     if (scan) removeReceiptReviewDraft(selected!.id, scan.id);
-    // Saved only once the receipt is: a rule from an abandoned review would file things the owner never confirmed.
-    const rules = items
-      .filter((item) => alwaysFileItemIds.has(item.id) && alwaysFileOffered(item))
-      .map((item) => ({ kind: "item" as const, text: item.name, categoryId: itemCategories[item.id] as number }));
-    if (rules.length > 0) {
-      void saveCategoryRules(selected!.id, rules).then(
-        () => toast(rules.length === 1 ? `Filing rule saved for ${rules[0]!.text}.` : `${rules.length} filing rules saved.`),
-        () => toast("Couldn't save the filing rule. You can add it on the Categories page."),
-      );
-    }
     if (saved) {
       toast(saved.length === 1 ? "Expense saved from receipt" : `${saved.length} expenses saved from receipt`);
     } else {
@@ -1042,7 +1043,7 @@ function ScanReceiptForm() {
     const acknowledged = duplicateReview && duplicateListComplete && duplicateAcknowledged
       ? duplicateReview
       : null;
-    const send = (candidateSetHash: string | null) => api.post(
+    const send = (candidateSetHash: string | null, savedCategories: Record<number, number | "">) => api.post(
       `/records/receipts/${scan.id}/confirm`,
       // Two shapes, one endpoint — both built in lib/receiptConfirm, where
       // they are tested against the server's real schema. This request is the
@@ -1058,7 +1059,7 @@ function ScanReceiptForm() {
           vendor,
           amount: Number(amount),
           isItemised,
-          itemAssignments: items.map((i) => ({ itemId: i.id, categoryId: Number(itemCategories[i.id]) })),
+          itemAssignments: items.map((i) => ({ itemId: i.id, categoryId: Number(savedCategories[i.id]) })),
           additionalItems: addedItems.map((a) => ({
             name: a.name.trim(),
             amount: Number(a.amount),
@@ -1076,15 +1077,18 @@ function ScanReceiptForm() {
       { signal, serverStateScope: { businessProfileId: selected!.id } },
     );
     try {
+      // No await when nothing is proposed: the save request leaves in the same tick as before.
+      // A single line saves through the splits, so its proposal is never used.
+      const savedCategories = isItemised && keptProposals().length > 0 ? await resolveProposedCategories() : itemCategories;
       let records;
       try {
-        records = await send(acknowledged?.candidateSetHash ?? null);
+        records = await send(acknowledged?.candidateSetHash ?? null, savedCategories);
       } catch (err) {
         // The set hash covers the confirm-time identity, so a field edit changes it
         // even when the matches are the same records the owner already acknowledged.
         const retryHash = acknowledged && !signal.aborted ? sameMatchesHash(err, acknowledged) : null;
         if (retryHash === null) throw err;
-        records = await send(retryHash);
+        records = await send(retryHash, savedCategories);
       }
       signal.throwIfAborted();
       const saved = records.data as { id: number }[];
@@ -1142,8 +1146,6 @@ function ScanReceiptForm() {
     setPausedScan(null);
     setSplits([{ categoryId: "", amount: "" }]);
     setItemCategories({});
-    setAlwaysFileItemIds(new Set());
-    setCreatingCategoryFor(null);
     setAddedItems([]);
     setEditingItem(null);
     setUpdatingItemId(null);
@@ -1276,7 +1278,10 @@ function ScanReceiptForm() {
   const isItemised = items.length > 1;
   /** True when the item lines came from AI reading the photo, not from OCR text. */
   const itemsAreFromPhoto = items.some((i) => i.extractedByVision);
+  /** New categories this scan proposes, under stand-in ids until the receipt is saved. */
+  const proposals = proposedCategories(items);
   const isPlaced = (item: ScannedItem) => {
+    if (item.suggestedCategoryName) return true;
     if (item.categoryId === null) return false;
     const category = categories.find((candidate) => candidate.id === item.categoryId);
     return Boolean(category && category.name.toLowerCase() !== "uncategorized");
@@ -1302,14 +1307,14 @@ function ScanReceiptForm() {
   function categoryReviewNote(item: ScannedItem): string | null {
     const categorisation = item.categorisation;
     if (categorisation?.confidence !== "low" || !categorisation.reason) return null;
-    return Number(itemCategories[item.id]) === item.categoryId ? categorisation.reason : null;
+    return itemCategories[item.id] === initialItemCategory(item, proposals, categories) ? categorisation.reason : null;
   }
 
   /** Next-best categories while FinSight's pick stands; mirrors mobile's alternativesToOffer. */
   function alternativesFor(item: ScannedItem): CategoryAlternative[] {
     const categorisation = item.categorisation;
     const current = Number(itemCategories[item.id]);
-    if (!categorisation || categorisation.confidence === "high" || current !== item.categoryId) return [];
+    if (!categorisation || categorisation.confidence === "high" || current !== initialItemCategory(item, proposals, categories)) return [];
     return (categorisation.alternatives ?? []).filter((alt) => alt.categoryId !== current && categories.some((c) => c.id === alt.categoryId));
   }
 
@@ -1554,51 +1559,9 @@ function ScanReceiptForm() {
 
   /** Category id -> its name, for the subtotal lines. */
   function categoryName(id: number | ""): string {
+    const proposal = proposals.find((candidate) => candidate.id === id);
+    if (proposal) return `${proposal.name} (new)`;
     return categories.find((c) => c.id === id)?.name ?? "Category";
-  }
-
-  /**
-   * The standing "nothing fitted this" category, if this business has one.
-   *
-   * Created server-side on demand during a scan, so it may not exist at all,
-   * and matched case-insensitively because an owner who already had their own
-   * "Uncategorized" keeps it — the same rule the server follows.
-   */
-  const uncategorisedId = categories.find((c) => c.name.toLowerCase() === "uncategorized")?.id ?? null;
-
-  /** "Always file here" is offered once the owner moves a line to another real category. */
-  function alwaysFileOffered(item: ScannedItem): boolean {
-    const current = itemCategories[item.id];
-    return typeof current === "number" && current !== item.categoryId && current !== uncategorisedId;
-  }
-
-  function setAlwaysFile(itemId: number, on: boolean) {
-    setAlwaysFileItemIds((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(itemId);
-      else next.delete(itemId);
-      return next;
-    });
-  }
-
-  /**
-   * The new category FinSight proposed for a row, when it is still worth
-   * offering.
-   *
-   * Withheld once the owner has placed the row themselves: the suggestion
-   * answers "nothing here fits this", which stops being true the moment they
-   * say what does. Withheld too once the category exists — which happens as
-   * soon as it is accepted for a sibling row — because the offer would then
-   * be to create a duplicate.
-   */
-  function suggestedNewCategoryFor(item: ScannedItem): string | null {
-    const name = item.suggestedCategoryName;
-    if (!name) return null;
-    const current = itemCategories[item.id];
-    const isUnplaced = current === "" || current === undefined || current === uncategorisedId;
-    if (!isUnplaced) return null;
-    if (categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) return null;
-    return name;
   }
 
   const receiptPreview = scan && (reviewFiles.length > 0 || (scan.pageEvidence?.length ?? 0) > 0) ? (
@@ -1982,6 +1945,7 @@ function ScanReceiptForm() {
                     <>
                       FinSight {itemsAreFromPhoto ? "found" : "read"} {items.length} items and filed each
                       under a category. {hasCategoryNotes ? "Check the ones marked below." : "Change any that do not fit."}
+                      {proposals.length > 0 ? " Categories marked (new) are added when you save." : ""}
                     </>
                   )}
                 </p>
@@ -2000,12 +1964,7 @@ function ScanReceiptForm() {
                   setReviewDirty={setReviewDirty}
                   categoryReviewNote={categoryReviewNote}
                   alternativesFor={alternativesFor}
-                  alwaysFileOffered={alwaysFileOffered}
-                  alwaysFileItemIds={alwaysFileItemIds}
-                  setAlwaysFile={setAlwaysFile}
-                  suggestedNewCategoryFor={suggestedNewCategoryFor}
-                  creatingCategoryFor={creatingCategoryFor}
-                  acceptSuggestedCategory={acceptSuggestedCategory}
+                  proposals={proposals}
                   saveItemEdit={saveItemEdit}
                   beginItemEdit={beginItemEdit}
                   removeScannedItem={removeScannedItem}

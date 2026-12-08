@@ -7,7 +7,7 @@ import { ReportingPeriodScope } from "../context/ReportingPeriodContext";
 import { invalidateServerState } from "../lib/serverStateCache";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
-import { todayIso } from "../lib/dates";
+import { formatCalendarDate, todayIso, toLocalIsoDate } from "../lib/dates";
 import { Callout, Card, PageHead } from "../components/ui";
 import { classifyTypeValue, parseSignedAmount, type RowRecordType } from "../lib/recordTypeDetection";
 import { Button } from "../components/Button";
@@ -31,6 +31,7 @@ import type {
   PreviewResult,
   RowCategory,
   RowCorrection,
+  PreviousCsvImport,
   StagedPreviewResult,
 } from "./importCsv/types";
 import { NoBusinessProfile } from "../components/NoBusinessProfile";
@@ -86,6 +87,7 @@ function ImportCsvForm() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [stagedUploadId, setStagedUploadId] = useState<string | null>(null);
+  const [previousImport, setPreviousImport] = useState<PreviousCsvImport | null>(null);
   const [stage, setStage] = useState<"upload" | "review">("upload");
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -352,6 +354,7 @@ function ImportCsvForm() {
       const preserveDraft = restaging.current;
       restaging.current = false;
       setStagedUploadId(data.stagedUploadId);
+      setPreviousImport(data.previousImport ?? null);
       setPreview(data);
       setCheck(null);
       setCheckedKey(null);
@@ -428,6 +431,7 @@ function ImportCsvForm() {
     checkSeq.current += 1;
     restaging.current = false;
     setStagedUploadId(null);
+    setPreviousImport(null);
     setIdempotencyKey(null);
     setDateFormat("");
     setProgress(null);
@@ -642,6 +646,22 @@ function ImportCsvForm() {
         <CsvImportStepper current={confirming ? 3 : 2} />
         <CsvFileSummary file={file!} totalRows={preview.totalRows} onChange={handleChooseDifferentFile} disabled={confirming} />
 
+        {/* Said before the rows go in: importing the same file twice is the commonest way a month gets doubled. */}
+        {previousImport ? (
+          <Callout tone="warn">
+            <p role="status">
+              <b className="font-semibold">You already imported this file</b> on{" "}
+              {formatCalendarDate(toLocalIsoDate(new Date(previousImport.importedAt), selected?.timezone))} as
+              &ldquo;{previousImport.title}&rdquo;
+              {previousImport.rows !== null ? `, ${previousImport.rows.toLocaleString()} row${previousImport.rows === 1 ? "" : "s"}` : ""}. Importing it again
+              adds every row a second time.
+            </p>
+            <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={confirming} onClick={handleChooseDifferentFile}>
+              Choose a different file
+            </Button>
+          </Callout>
+        ) : null}
+
         <form onSubmit={(event) => void handleImport(event)}>
           <fieldset disabled={confirming} className="min-w-0 space-y-5">
             {/*
@@ -793,8 +813,10 @@ function ImportCsvForm() {
                     ? "Checking…"
                     : "Importing…"
                   : readyCount !== null && !stale
-                    ? `Import ${readyCount.toLocaleString()} row${readyCount === 1 ? "" : "s"}`
-                    : "Import"}
+                    ? `Import ${readyCount.toLocaleString()} row${readyCount === 1 ? "" : "s"}${previousImport ? " anyway" : ""}`
+                    : previousImport
+                      ? "Import anyway"
+                      : "Import"}
               </Button>
             </div>
           </fieldset>

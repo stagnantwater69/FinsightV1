@@ -14,6 +14,8 @@ import {
 } from "../components/ui";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DateField } from "../components/DateField";
+import { InfoTip } from "../components/InfoTip";
+import { OperatingScheduleGuide, SpecialDatesGuide, UsualWeekGuide } from "../lib/figureGuides";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { api, errorMessage } from "../lib/api";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
@@ -377,14 +379,24 @@ export function OperatingScheduleScreen({ route }: { route?: { params?: { busine
       <ContentScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2, gap: space.lg }}>
         <View style={{ gap: space.sm }}>
           <T variant="caption">{business.name}</T>
-          <T style={{ color: t.textSecondary }}>Tell FinSight when your business is open.</T>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+            <T style={{ flex: 1, color: t.textSecondary }}>Set the days you are open so FinSight can count real operating days, not an estimate.</T>
+            <InfoTip title="What the operating schedule is for" label="About the operating schedule">
+              <OperatingScheduleGuide />
+            </InfoTip>
+          </View>
         </View>
 
         <View style={{ gap: space.lg }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: t.brandSurface, borderRadius: radius.md, padding: space.lg }}>
             <Ionicons name="storefront-outline" size={32} color={t.textMuted} />
             <View style={{ flex: 1, gap: space.xs }}>
-              <T variant="heading" accessibilityRole="header">Your usual week</T>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+                <T variant="heading" accessibilityRole="header" style={{ flex: 1 }}>Your usual week</T>
+                <InfoTip title="Your usual week" label="About your usual week">
+                  <UsualWeekGuide />
+                </InfoTip>
+              </View>
               <T style={{ color: t.textSecondary }}>{loadingSchedule || !scheduleReady ? "Loading…" : `${entries.filter((entry) => entry.isOpen).length} open days · every week`}</T>
               {!loadingSchedule && scheduleReady && (!scheduleConfigured || scheduleDirty) ? <T variant="caption">{scheduleConfigured ? "Unsaved changes" : "Suggested starting week · not saved yet"}</T> : null}
             </View>
@@ -410,8 +422,13 @@ export function OperatingScheduleScreen({ route }: { route?: { params?: { busine
         </View>
 
         <View style={{ borderTopWidth: 1, borderTopColor: t.border, paddingTop: space.lg, gap: space.md }}>
-          <T variant="heading" accessibilityRole="header">Special dates</T>
-          <T style={{ color: t.textSecondary }}>Close for a holiday or open on a day you usually close.</T>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+            <T variant="heading" accessibilityRole="header" style={{ flex: 1 }}>Special dates</T>
+            <InfoTip title="Special dates" label="About special dates">
+              <SpecialDatesGuide />
+            </InfoTip>
+          </View>
+          <T style={{ color: t.textSecondary }}>Add a holiday or a one-time opening. It overrides your usual week for that day only.</T>
           <Pressable accessibilityRole="button" accessibilityLabel="Add special date" accessibilityState={{ disabled: !overridesReady }} disabled={!overridesReady} onPress={() => { setAddError(null); setSpecialDateOpen(true); }} style={({ pressed }) => ({ minHeight: TAP_FLOOR, paddingHorizontal: space.md, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, borderWidth: 1, borderColor: t.brandText, borderRadius: radius.md, backgroundColor: t.surface, opacity: !overridesReady ? 0.6 : pressed ? 0.7 : 1 })}>
             <Ionicons name="add" size={22} color={t.brandText} />
             <T style={{ color: t.brandText, fontFamily: font.sansSemibold, fontSize: typeScale.bodySm }}>Add special date</T>
@@ -485,9 +502,10 @@ export function OperatingScheduleScreen({ route }: { route?: { params?: { busine
                 <DateField label="Date" value={newDate} onChange={setNewDate} allowFuture today={businessToday(business.timezone)} />
                 <T variant="label">This date is</T>
                 <SegmentedControl options={[{ label: "Closed", value: "CLOSED" }, { label: "Open", value: "OPEN" }]} value={newType} onChange={setNewType} accessibilityLabel="This date is" />
+                <T variant="caption">{newType === "CLOSED" ? "A holiday or closure on a day you usually open." : "A special opening on a day you usually close."}</T>
                 <Field label="Reason (optional)" value={newReason} onChangeText={setNewReason} maxLength={FIELD_LIMITS.operatingOverrideReason} placeholder="e.g. Typhoon, fiesta, inventory day" />
                 {addError ? <ErrorNote>{addError}</ErrorNote> : null}
-                <Button title="Add" variant="primary" onPress={addOverride} loading={addingOverride} disabled={!newDate} />
+                <Button title="Add date" variant="primary" onPress={addOverride} loading={addingOverride} disabled={!newDate} />
               </ScrollView>
             </View>
           </RisingSheet>

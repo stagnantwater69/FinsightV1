@@ -94,9 +94,6 @@ test("Recovery Target switches between its supported periods at narrow width", a
   await page.route("**/records/months**", (route) =>
     route.fulfill({ json: { months: ["2026-10", "2026-09"] } }),
   );
-  await page.route("**/business-profiles/10/recovery-plans**", (route) =>
-    route.fulfill({ json: [] }),
-  );
   await page.route("**/api/v1/insights/recovery**", async (route) => {
     const url = new URL(route.request().url());
     if (!url.pathname.endsWith("/insights/recovery")) return route.fallback();

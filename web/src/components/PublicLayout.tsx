@@ -444,7 +444,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <div className="sm:col-span-2 lg:col-span-1">
               <Brand size="sm" />
               <p className="mt-2 max-w-sm text-sm leading-relaxed text-landing-muted">
-                A clearer view of your business records.
+                Sales and expense tracking for small businesses in the Philippines.
               </p>
             </div>
 

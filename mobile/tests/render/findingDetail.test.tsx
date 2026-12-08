@@ -72,10 +72,10 @@ describe('FindingDetailScreen', () => {
   });
 
   it.each([
-    ['Yes — this was unusual', 'CONFIRMED_UNUSUAL', 'CONFIRMED'],
+    ['Yes, this was unusual', 'CONFIRMED_UNUSUAL', 'CONFIRMED'],
     ['This is normal for my business', 'EXPECTED_TRANSACTION', 'DISMISSED'],
     ['It is a duplicate', 'DUPLICATE', 'CONFIRMED'],
-    ['Wrong match — these are different', 'INCORRECT_MATCH', 'DISMISSED'],
+    ['Wrong match, these are different', 'INCORRECT_MATCH', 'DISMISSED'],
     ['No longer relevant', 'NO_LONGER_RELEVANT', 'RESOLVED'],
   ])('keeps the answer "%s" reachable, sends it scoped to the business, and goes back', async (label, feedback, status) => {
     const q = await renderScreen({ finding });

@@ -673,51 +673,6 @@ export type RecoveryStatus =
 export type RecoveryConfidence = "unavailable" | "limited" | "moderate" | "strong";
 
 /**
- * `POST /insights/recovery-scenario` — plan §13.2/§15 Phase 5. A read-only,
- * non-persisting "what if expected monthly expenses were X" scenario — the
- * ONLY valid Recovery Target hypothetical per the plan. `current` is the
- * real, currently-configured target (unchanged); `hypothetical` is what it
- * would be under the owner-supplied assumption. Neither writes anything —
- * see insights.service.ts `simulateRecoveryScenario`.
- */
-/**
- * Comparisons between `current` and `hypothetical` — plan §8.4/§9.9, Phase 4.
- * Optional so an older server response (predating this field) still renders.
- */
-export interface RecoveryScenarioDelta {
-  /**
-   * `hypothetical.expectedMonthlyExpenses - current.expectedMonthlyExpenses`.
-   * No safety-buffer feature exists yet, so this is currently the same
-   * quantity as the expected-monthly-expenses delta itself.
-   */
-  totalCoverageGoal: number;
-  remainingTarget: number;
-  adjustedDailyTarget: number;
-  /**
-   * ALWAYS `null` for now — the backend cannot yet tell whether sales
-   * references are transaction-level or daily aggregates (plan §9.9/§19 #7),
-   * so it deliberately never guesses. See
-   * `estimatedTransactionsPerDayUnavailableReason`.
-   */
-  estimatedTransactionsPerDay: number | null;
-  /** Why `estimatedTransactionsPerDay` is null. */
-  estimatedTransactionsPerDayUnavailableReason: "transaction_provenance_unknown";
-}
-
-export interface RecoveryScenario {
-  /** The explicit hypothetical the owner supplied — never derived automatically. */
-  assumedExpectedMonthlyExpenses: number;
-  /** Unchanged passthrough of the real, currently-configured target. */
-  current: RecoveryTargets;
-  /** What the target would be if `expectedMonthlyExpenses` were the assumed value. Not saved anywhere. */
-  hypothetical: RecoveryTargets;
-  /** Phase 4 addition — optional for older servers. */
-  delta?: RecoveryScenarioDelta;
-  /** Always `false` when present — confirms nothing here was persisted. Optional for older servers. */
-  persisted?: false;
-}
-
-/**
  * `GET`/`PUT /business-profiles/:id/recovery-notification-preferences` — plan
  * §7.5/§10.8/§11 Phase 6. Purely owner-controlled opt-in settings for the
  * Recovery Target notification triggers; GET returns sensible defaults (all
@@ -744,26 +699,6 @@ export interface RecoveryNotificationPreference {
   quietHoursEnd: string | null;
   /** 1-168 (one week). */
   minHoursBetweenNotifications: number;
-}
-
-/**
- * `GET`/`PUT`/`DELETE /business-profiles/:id/recovery-plans[/:month]` — plan
- * §7.5/§10.7/§11 Phase 6.
- *
- * CRITICAL: purely a separate, owner-visible planning artifact. It has ZERO
- * effect on the real Recovery Target calculation — never imply in UI copy
- * that saving a plan changes the real target, the business profile, or any
- * recorded sales.
- */
-export interface RecoveryPlan {
-  /** "YYYY-MM" */
-  month: string;
-  bufferPercent: number | null;
-  /** "YYYY-MM-DD" */
-  deadline: string | null;
-  ownerTargetAmount: number | null;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface CategoryTrend {
@@ -870,6 +805,8 @@ export interface ReductionOpportunity {
   suggestedChecks: string[];
   relatedRecordIds: number[];
   limitations: string[];
+  /** Why `confidence` is what it is, in plain words. Absent from older servers. */
+  confidenceReason?: string;
 }
 
 /**
@@ -987,6 +924,8 @@ export interface AnomalyFinding {
   detectorVersion?: string;
   metadata?: AnomalyFindingMetadata;
   feedback?: AnomalyFindingFeedback | null;
+  /** The flagged expense, on the findings list. Absent from older servers and from review responses. */
+  expense?: { amount: number; date: string; description: string } | null;
 }
 
 export interface AnomalyFindingPage {
@@ -1452,6 +1391,8 @@ export interface ChatAnswerMetadata {
   basis?: ChatAnswerBasis;
   /** What the question was read as; for rating analysis, not shown. */
   intents?: string[];
+  /** "How Fin got this": the steps the server ran for this answer, in plain words. Absent on older answers. */
+  trace?: string[];
 }
 
 /** The flag or record a chat was opened from — ids only; the server loads the row. */

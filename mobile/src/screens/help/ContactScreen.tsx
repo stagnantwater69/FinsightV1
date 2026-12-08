@@ -32,7 +32,7 @@ export function ContactScreen({ navigation }: { navigation: HelpNavigation }) {
   }
 
   return (
-    <HelpPage title="Contact us" navigation={navigation} intro="Help with your account, records, or a receipt scan.">
+    <HelpPage title="Contact us" navigation={navigation} intro="Questions, problems, or something FinSight read wrong. We would rather hear about it.">
       <SubpageCard tone="mint" style={{ gap: space.lg }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
           <HelpIcon name="mail-outline" />
@@ -47,7 +47,12 @@ export function ContactScreen({ navigation }: { navigation: HelpNavigation }) {
         </View>
         {emailAvailable ? (
           <View style={{ gap: space.md }}>
-            <T style={{ fontSize: typeScale.bodySm }}>Tell us what happened and what you were trying to do.</T>
+            <T style={{ fontSize: typeScale.bodySm }}>
+              For help, feedback, a copy of your data, or deleting your account. If something went wrong, tell us whether you were on the Android app or the website.
+            </T>
+            <T style={{ fontSize: typeScale.bodySm }}>
+              Tell us what you were trying to do, what you expected, and what happened. Please leave out passwords.
+            </T>
             <T selectable style={{ color: t.brandText, fontSize: typeScale.body }}>{SUPPORT_EMAIL}</T>
             <Button title="Open email app" variant="primary" loading={opening} onPress={openEmail} />
             {error ? <ErrorNote>{error}</ErrorNote> : null}

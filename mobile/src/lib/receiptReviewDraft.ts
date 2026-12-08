@@ -99,7 +99,8 @@ function verifiedEdits(value: unknown): ReceiptReviewEdits {
     || !nullableId(edits.categoryId) || !nullableId(edits.gapCategoryId)
     || ![null, "proportional", "category", "shrink"].includes(edits.plan)
     || !categories || typeof categories !== "object" || Array.isArray(categories)
-    || Object.entries(categories).some(([id, category]) => !positiveId(Number(id)) || !nullableId(category))
+    // A negative id is a proposed category not created yet (categorySuggestion.proposedCategories).
+    || Object.entries(categories).some(([id, category]) => !positiveId(Number(id)) || !(nullableId(category) || (Number.isSafeInteger(category) && Number(category) < 0)))
     || !Array.isArray(added) || added.length > MAX_ADDED_ITEMS
     || added.some((row) => !row || !text(row.key, 100) || !text(row.name) || !text(row.amount, 32) || !nullableId(row.categoryId))
     || (editing !== null && (!editing || !positiveId(editing.id) || !text(editing.name) || !text(editing.amount, 32)))) {

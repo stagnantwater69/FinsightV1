@@ -1,17 +1,19 @@
 import type { ReceiptReviewEdits } from "../../../lib/receiptReviewDraft";
 import type { ReceiptScanResult } from "./types";
+import { initialItemCategory, proposedCategories } from "../../../lib/categorySuggestion";
 
 type ReviewItem = Pick<ReceiptScanResult["items"][number], "id" | "name" | "amount" | "categoryId">;
 
 /** The form exactly as a fresh reading seeds it, before the owner touches anything. */
-export function reviewEditsFromScan(result: ReceiptScanResult): ReceiptReviewEdits {
+export function reviewEditsFromScan(result: ReceiptScanResult, categories: { id: number; name: string }[] = []): ReceiptReviewEdits {
+  const proposals = proposedCategories(result.items);
   return {
     date: result.extractedDate ? String(result.extractedDate).slice(0, 10) : "",
     vendor: result.extractedVendor ?? "",
     description: result.extractedDescription ?? "",
     categoryId: result.items.length === 1 ? result.items[0]!.categoryId : null,
     amount: result.extractedAmount != null ? result.extractedAmount.toFixed(2) : "",
-    itemCategories: Object.fromEntries(result.items.map((item) => [item.id, item.categoryId ?? null])),
+    itemCategories: Object.fromEntries(result.items.map((item) => [item.id, initialItemCategory(item, proposals, categories)])),
     addedItems: [],
     plan: null,
     gapCategoryId: null,

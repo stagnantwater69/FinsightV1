@@ -12,7 +12,7 @@
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** Same integer-or-decimal shape recoveryScenarioForm/reductionSimulationForm use, without a leading minus — every field here is a positive count. */
+/** Same integer-or-decimal shape reductionSimulationForm uses, without a leading minus — every field here is a positive count. */
 const NUMBER_SHAPE = /^\d*(\.\d*)?$/;
 
 export function parsePreferenceNumber(raw: string): number | null {

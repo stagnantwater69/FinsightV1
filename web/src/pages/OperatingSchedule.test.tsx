@@ -265,7 +265,7 @@ describe("OperatingSchedule — date overrides", () => {
     const visibleDate = (screen.getByLabelText("From") as HTMLInputElement).value;
     fireEvent.change(screen.getByLabelText("Date"), { target: { value: visibleDate } });
     await userEvent.type(screen.getByLabelText(/Reason/), "Holiday");
-    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add date" }));
 
     await waitFor(() => expect(postCalls).toHaveLength(1));
     expect(postCalls[0]!.url).toBe("/business-profiles/1/operating-overrides");

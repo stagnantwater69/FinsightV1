@@ -98,7 +98,7 @@ export function BentoGridFeatures() {
           lede="From daily records to a clearer view of your business."
         />
         <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-6 lg:gap-4">
-          <FeatureCard title="Dynamic recovery meter" body="See how you're doing against your goal." icon={BarChart3} wide>
+          <FeatureCard title="Monthly target" body="The sales you need this month to cover your expenses." icon={BarChart3} wide>
             <RecoveryPreview />
           </FeatureCard>
           <FeatureCard title="Ask FinSight" body="Get answers from your business records." icon={MessageSquare} wide>
@@ -110,7 +110,7 @@ export function BentoGridFeatures() {
             </div>
             <FeatureNote><Check className="h-4 w-4 text-landing-green" aria-hidden />Review, then save.</FeatureNote>
           </FeatureCard>
-          <FeatureCard title="Unusual expense alerts" body="Get notified about higher than usual amounts." icon={Bell}>
+          <FeatureCard title="Unusual expense alerts" body="Spot amounts higher than usual and possible duplicates." icon={Bell}>
             <div className="flex min-h-[190px] flex-1 items-center rounded-xl border border-landing-red/25 bg-landing-red/5 p-4">
               <div className="flex items-start gap-3">
                 <TrendingUp className="mt-0.5 h-6 w-6 shrink-0 text-landing-red" aria-hidden />
@@ -128,9 +128,9 @@ export function BentoGridFeatures() {
             </div>
             <FeatureNote>Compare your recorded totals</FeatureNote>
           </FeatureCard>
-          <FeatureCard title="Phone + web" body="Use the same records on your phone and computer." icon={MonitorSmartphone} wide>
+          <FeatureCard title="Phone + web" body="Use the same records in any browser, on your phone or computer." icon={MonitorSmartphone} wide>
             <CrossDeviceDashboardPreview />
-            <FeatureNote>Keep your records together</FeatureNote>
+            <FeatureNote>Android app in testing, not yet in app stores</FeatureNote>
           </FeatureCard>
           <FeatureCard title="Bring in your spreadsheet" body="Already keep records in Excel? Import the CSV and start with your history." icon={Upload} wide>
             <div className="flex min-h-[220px] flex-1 flex-col justify-center gap-3">
