@@ -1,12 +1,13 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Button } from "../../components/Button";
 import { CategorySelect } from "../../components/CategorySelect";
-import { Checkbox, MoneyInput, TextInput } from "../../components/Field";
+import { MoneyInput, TextInput } from "../../components/Field";
 import { Money } from "../../components/Money";
 import { BAND_COPY, confidenceBand } from "../../lib/confidenceBands";
 import { scannedItemRemoveId, scannedItemRowId } from "./helpers";
 import type { AddedItem, ReceiptScanResult, ScannedItem } from "./types";
 import type { CategoryAlternative } from "../../lib/types";
+import type { ProposedCategory } from "../../lib/receiptReview";
 
 // Temporarily hidden; set to true to restore the per-item photo extraction label.
 const SHOW_AI_PHOTO_EXTRACTION_LABEL = false;
@@ -32,12 +33,7 @@ export function ScannedItemsTable({
   setReviewDirty,
   categoryReviewNote,
   alternativesFor,
-  alwaysFileOffered,
-  alwaysFileItemIds,
-  setAlwaysFile,
-  suggestedNewCategoryFor,
-  creatingCategoryFor,
-  acceptSuggestedCategory,
+  proposals,
   saveItemEdit,
   beginItemEdit,
   removeScannedItem,
@@ -58,13 +54,8 @@ export function ScannedItemsTable({
   setReviewDirty: (dirty: boolean) => void;
   categoryReviewNote: (item: ScannedItem) => string | null;
   alternativesFor: (item: ScannedItem) => CategoryAlternative[];
-  /** Whether to offer "Always file here": the owner moved the line to another real category. */
-  alwaysFileOffered: (item: ScannedItem) => boolean;
-  alwaysFileItemIds: ReadonlySet<number>;
-  setAlwaysFile: (itemId: number, on: boolean) => void;
-  suggestedNewCategoryFor: (item: ScannedItem) => string | null;
-  creatingCategoryFor: string | null;
-  acceptSuggestedCategory: (name: string) => Promise<void>;
+  /** New categories FinSight proposes, offered in each row's picker and created on save. */
+  proposals: ProposedCategory[];
   saveItemEdit: () => Promise<void>;
   beginItemEdit: (item: ScannedItem) => void;
   removeScannedItem: (item: ScannedItem) => Promise<void>;
@@ -251,18 +242,12 @@ export function ScannedItemsTable({
                 <CategorySelect
                   id={`item-category-${item.id}`}
                   value={itemCategories[item.id] ?? ""}
+                  proposed={proposals}
                   onChange={(categoryId) => {
                     setReviewDirty(true);
                     setItemCategories((prev) => ({ ...prev, [item.id]: categoryId }));
                   }}
                 />
-                {alwaysFileOffered(item) ? (
-                  <Checkbox
-                    label={`Always file "${item.name}" here`}
-                    checked={alwaysFileItemIds.has(item.id)}
-                    onChange={(on) => setAlwaysFile(item.id, on)}
-                  />
-                ) : null}
                 {/*
                   Why FinSight is unsure of this line's category,
                   in the row's own "check this" style (the amount
@@ -273,60 +258,27 @@ export function ScannedItemsTable({
                     {categoryReviewNote(item)}
                   </p>
                 ) : null}
-                {/* The next-best categories, each with its reason, one click to choose. */}
+                {/* The next-best categories as one row of chips; the reason is on hover and for screen readers. */}
                 {alternativesFor(item).length > 0 ? (
-                  <div className="mt-1.5 text-xs leading-relaxed text-ink-500">
-                    <p>Or file it under:</p>
-                    <ul className="space-y-0.5">
-                      {alternativesFor(item).map((alt) => (
-                        <li key={alt.categoryId}>
-                          <button
-                            type="button"
-                            className="tap-inline link"
-                            onClick={() => {
-                              setReviewDirty(true);
-                              setItemCategories((prev) => ({ ...prev, [item.id]: alt.categoryId }));
-                            }}
-                          >
-                            {alt.categoryName}
-                            <span className="sr-only"> for {item.name}</span>
-                          </button>{" "}
-                          {alt.reason}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-                {/*
-                  A category FinSight thinks is missing.
-
-                  Shown only where it is still useful — see
-                  suggestedNewCategoryFor. Phrased as an offer
-                  rather than an assignment, because nothing is
-                  created until the owner says so; the whole
-                  reason this is a suggestion and not a decision
-                  is that inventing categories in someone's books
-                  is not FinSight's call to make.
-                */}
-                {suggestedNewCategoryFor(item) ? (
-                  <p className="mt-1.5 text-xs leading-relaxed text-ink-500">
-                    <span aria-hidden className="text-tone-accent">
-                      ✦
-                    </span>{" "}
-                    Nothing fits this. FinSight suggests a new category,{" "}
-                    <b className="font-semibold text-ink-700">{item.suggestedCategoryName}</b>.{" "}
-                    <button
-                      type="button"
-                      onClick={() => acceptSuggestedCategory(item.suggestedCategoryName!)}
-                      disabled={creatingCategoryFor !== null}
-                      className="tap-inline disabled:opacity-50 link"
-                    >
-                      {creatingCategoryFor === item.suggestedCategoryName
-                        ? "Creating…"
-                        : "Create it"}
-                      <span className="sr-only"> and file {item.name} under it</span>
-                    </button>
-                  </p>
+                  <ul className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs" aria-label={`Other categories for ${item.name}`}>
+                    <li className="text-ink-500">Or:</li>
+                    {alternativesFor(item).map((alt) => (
+                      <li key={alt.categoryId}>
+                        <button
+                          type="button"
+                          title={alt.reason}
+                          className="tap-inline rounded-full bg-paper-100 px-2.5 py-0.5 font-medium text-ink-700 ring-1 ring-paper-200 transition hover:bg-tint-brand hover:text-tone-brand hover:ring-edge-brand"
+                          onClick={() => {
+                            setReviewDirty(true);
+                            setItemCategories((prev) => ({ ...prev, [item.id]: alt.categoryId }));
+                          }}
+                        >
+                          {alt.categoryName}
+                          <span className="sr-only"> for {item.name}. {alt.reason}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 ) : null}
               </td>
               <td className="px-3 py-2">

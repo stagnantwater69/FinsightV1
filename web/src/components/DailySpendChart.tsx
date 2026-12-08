@@ -1,5 +1,7 @@
 import { Area, AreaChart, CartesianGrid, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useState } from "react";
 import { ChartTooltip } from "./ChartTooltip";
+import { Modal } from "./Modal";
 import { formatMoney } from "./Money";
 import type { DailyExpenseTotal } from "../lib/types";
 
@@ -62,6 +64,7 @@ function DayTooltip({ active, payload, bucket }: TooltipPayload) {
 }
 
 export function DailySpendChart({ daily, bucket = "day" }: { daily: DailyExpenseTotal[]; bucket?: SpendBucket }) {
+  const [tableOpen, setTableOpen] = useState(false);
   if (daily.length === 0) return null;
   const unit = bucket === "month" ? "month" : "day";
   const shortDate = (iso: string) => pointLabel(iso, bucket);
@@ -75,6 +78,10 @@ export function DailySpendChart({ daily, bucket = "day" }: { daily: DailyExpense
   let lastRecorded = -1;
   daily.forEach((d, i) => { if (d.count > 0) lastRecorded = i; });
   const plotted = daily.map((d, i) => ({ ...d, plotted: i <= lastRecorded ? d.total : null }));
+  const perColumn = Math.ceil(daily.length / 3);
+  const columns = [0, 1, 2]
+    .map((c) => daily.slice(c * perColumn, (c + 1) * perColumn))
+    .filter((rows) => rows.length > 0);
   const trailingEmpty = lastRecorded >= 0 && lastRecorded < daily.length - 1;
 
   return (
@@ -195,15 +202,20 @@ export function DailySpendChart({ daily, bucket = "day" }: { daily: DailyExpense
       {/* The table twin.
           Without it, every daily figure would be reachable only by hovering
           the plot — which means not reachable at all by keyboard, by screen
-          reader, or on a touch screen. Collapsed by default because the chart
-          is the point and thirty rows are not, but it is real markup in the
-          DOM, so assistive tech and Ctrl-F find it either way. */}
-      <details className="mt-4 border-t border-paper-200 pt-3">
-        <summary className="disclosure">Show as table</summary>
-        <div className="scroll-slim mt-3 max-h-64 overflow-y-auto">
-          <table className="w-full border-collapse text-left text-[12.5px]">
-            <caption className="sr-only">Expenses recorded in each {unit} of the period.</caption>
-            <thead className="sticky top-0 bg-paper">
+          reader, or on a touch screen. In a popup because the chart is the point
+          and thirty rows are not. */}
+      <div className="mt-4 border-t border-paper-200 pt-3">
+        <button type="button" className="disclosure" onClick={() => setTableOpen(true)}>
+          Show as table
+        </button>
+      </div>
+      <Modal open={tableOpen} onClose={() => setTableOpen(false)} title={`Spending by ${unit}`} size="wide">
+        {/* Three side-by-side tables so a month fits without scrolling; they stack on a phone. */}
+        <div className="grid gap-x-8 sm:grid-cols-3">
+          {columns.map((rows, i) => (
+          <table key={i} className="w-full border-collapse text-left text-[12.5px]">
+            <caption className="sr-only">Expenses recorded in each {unit} of the period, part {i + 1} of {columns.length}.</caption>
+            <thead>
               <tr className="border-b border-paper-200">
                 <th scope="col" className="py-1.5 pr-3 font-semibold text-ink-500">
                   {bucket === "month" ? "Month" : "Day"}
@@ -217,7 +229,7 @@ export function DailySpendChart({ daily, bucket = "day" }: { daily: DailyExpense
               </tr>
             </thead>
             <tbody>
-              {daily.map((d) => (
+              {rows.map((d) => (
                 <tr key={d.date} className="border-b border-paper-200 last:border-0">
                   <th scope="row" className="py-1.5 pr-3 text-left font-normal text-ink-600">
                     {shortDate(d.date)}
@@ -234,8 +246,9 @@ export function DailySpendChart({ daily, bucket = "day" }: { daily: DailyExpense
               ))}
             </tbody>
           </table>
+          ))}
         </div>
-      </details>
+      </Modal>
     </div>
   );
 }

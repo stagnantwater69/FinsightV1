@@ -3,9 +3,9 @@ import { MEASURE } from "./grid";
 import { CurveDivider } from "./FinancialTrail";
 
 const ITEMS = [
-  { icon: BadgeCheck, title: "₱0 to start", caption: "No credit card required" },
+  { icon: BadgeCheck, title: "Free to use", caption: "No card needed at sign-up" },
   { icon: ReceiptText, title: "Review first", caption: "Confirm scanned details" },
-  { icon: MonitorSmartphone, title: "Phone + Web", caption: "One view of your business" },
+  { icon: MonitorSmartphone, title: "Phone + Web", caption: "Same records in any browser" },
   { icon: Lock, title: "Your records", caption: "Scoped to your business" },
 ];
 

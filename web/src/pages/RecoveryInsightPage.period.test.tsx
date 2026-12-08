@@ -95,9 +95,6 @@ vi.mock("../lib/api", () => ({
         recoveryRequests.push(params);
         return { data: await recoveryHandler(params) };
       }
-      if (url === "/business-profiles/1/recovery-plans") {
-        return { data: [] };
-      }
       throw new Error(`unmocked GET ${url}`);
     },
   },

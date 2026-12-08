@@ -140,6 +140,7 @@ describe('help and legal screens', () => {
   it('does not offer a placeholder support inbox and opens available help destinations', async () => {
     const navigate = vi.fn();
     const openEmail = vi.spyOn(Linking, 'openURL');
+    support.email = 'support@finsight.example';
     const screen = await render(withTheme(<ContactScreen navigation={{ navigate }} />));
     expect(screen.getByText('Email support is not available yet.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Open email app' })).toBeNull();

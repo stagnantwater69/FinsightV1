@@ -601,8 +601,6 @@ describe("a business-profile switch during a slow read", () => {
     const slow = deferred<{ data: unknown }>();
     getHandlers = {
       "/insights/recovery": perProfile(slow.promise, recoveryWith(12_345)),
-      "/business-profiles/1/recovery-plans": alwaysEmpty([]),
-      "/business-profiles/2/recovery-plans": alwaysEmpty([]),
     };
     const tree = () => <MemoryRouter><RecoveryInsightPage /></MemoryRouter>;
     const { rerender } = render(tree());

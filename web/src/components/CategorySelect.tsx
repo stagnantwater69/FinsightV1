@@ -17,9 +17,11 @@ interface Props {
   id?: string;
   /** Lets an enclosing form show its own validation once the field is left. */
   onBlur?: () => void;
+  /** Categories FinSight proposes but has not created, under negative stand-in ids. */
+  proposed?: { id: number; name: string }[];
 }
 
-export function CategorySelect({ value, onChange, id, onBlur }: Props) {
+export function CategorySelect({ value, onChange, id, onBlur, proposed = [] }: Props) {
   const { categories, createCategory, loading, loadingError, refresh, recentCategoryIds = [], rememberCategory } = useExpenseCategories();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
@@ -30,7 +32,7 @@ export function CategorySelect({ value, onChange, id, onBlur }: Props) {
   const recent = recentCategoryIds.map((recentId) => categories.find((category) => category.id === recentId)).filter((category) => category !== undefined);
 
   function choose(categoryId: number) {
-    rememberCategory?.(categoryId);
+    if (categoryId > 0) rememberCategory?.(categoryId);
     onChange(categoryId);
   }
 
@@ -169,7 +171,12 @@ export function CategorySelect({ value, onChange, id, onBlur }: Props) {
         show a category its value does not refer to; if the name can't be
         resolved, it has to say so rather than name a different one.
       */}
-      {value !== "" && !loading && !categories.some((c) => c.id === value) ? (
+      {proposed.length > 0 ? (
+        <optgroup label="Suggested">
+          {proposed.map((proposal) => <option key={proposal.id} value={proposal.id}>{proposal.name} (new)</option>)}
+        </optgroup>
+      ) : null}
+      {value !== "" && !loading && !categories.some((c) => c.id === value) && !proposed.some((p) => p.id === value) ? (
         <option value={value}>Category unavailable. Please choose</option>
       ) : null}
       <option value="__new__">+ New category…</option>

@@ -157,6 +157,34 @@ describe("business first, from the receipt's own context", () => {
     expect(decisions.every((decision) => decision?.category === "Inventory / Stock" && decision.confidence === "medium")).toBe(true);
   });
 
+  // A real DALI receipt a sari-sari store owner scanned: retail quantities, not a restock.
+  const DALI = [
+    line("Vicente Vidal Original Potato Crisp 150"), line("LM!Go Cup Chicken Sotanghon 28g", 2), line("Unoprimo Brown Sugar 1/2 kg", 2),
+    line("AllGourmet Hashbrown 620g"), line("Twist-O Super 250 Orange Drink 250ml", 3), line("Skyflakes Crackers 250g (25g x 10)"),
+    line("Kulina Real Mayonnaise 200ml"), line("Ding Dong Mixed Nuts Original 100g"), line("Pan Americano Wheat Bread 450g"),
+  ];
+
+  it("does not call a household-sized grocery run a restock, and leaves what a store rarely sells to the owner", () => {
+    const decisions = categoriseReceiptLines(DALI, { businessType: "Sari-sari store", vendor: "DALI Everyday Grocery" });
+    expect(decisions.map((decision) => decision && `${decision.key} ${decision.confidence}`)).toEqual([
+      "inventory low", "inventory low", "inventory low", null, "inventory low", "inventory low", "inventory low", "inventory low", null,
+    ]);
+  });
+
+  it("does not turn an unknown business's grocery run into stock", () => {
+    const decisions = categoriseReceiptLines(DALI, { businessType: null, vendor: "DALI Everyday Grocery" });
+    expect(decisions.every((decision) => decision?.key === "groceries" && decision.confidence === "low")).toBe(true);
+  });
+
+  it("files shop quantities as stock with confidence, but still leaves a frozen line to the owner", () => {
+    const decisions = categoriseReceiptLines([line("COKE 250ML", 6), line("SKYFLAKES 250G", 6), line("HASHBROWN 620G")], { businessType: "Sari-sari store", vendor: null });
+    expect(decisions.map((decision) => decision && `${decision.key} ${decision.confidence}`)).toEqual(["inventory medium", "inventory medium", null]);
+  });
+
+  it("keeps cup noodles an ingredient for a food stall", () => {
+    expect(filed([line("LM!Go Cup Chicken Sotanghon 28g", 2)], "Food business")[0]?.category).toBe("Raw Materials");
+  });
+
   it("files office supplies and equipment as business costs", () => {
     expect(filed([line("BOND PAPER A4", 2), line("BALLPEN BLACK", 12), line("FOLDER LONG", 20), line("EPSON L3210 PRINTER")], "Services")).toEqual([
       { category: "Office Supplies", kind: "business", confidence: "medium" },

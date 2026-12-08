@@ -126,3 +126,75 @@ export function everyLineIsReady(
   );
   return everyScannedHasCategory && addedItems.every(isAddedLineComplete);
 }
+
+/** A category FinSight proposed for scanned lines, held under a stand-in id until the receipt is saved. */
+export interface ProposedCategory {
+  /** Negative, so it can never collide with a real category id. */
+  id: number;
+  name: string;
+}
+
+/**
+ * The new categories this scan proposes, once each (case-insensitive), in
+ * first-seen order. Each stand-in id comes from the name, not the position, so
+ * removing a line or restoring a draft never moves a choice onto another
+ * proposal. Nothing is created until the owner saves (D0-03).
+ */
+export function proposedCategories(items: { suggestedCategoryName?: string | null }[]): ProposedCategory[] {
+  const byKey = new Map<string, ProposedCategory>();
+  const used = new Set<number>();
+  for (const item of items) {
+    const name = item.suggestedCategoryName?.trim();
+    if (!name || byKey.has(name.toLowerCase())) continue;
+    let id = standInId(name.toLowerCase());
+    while (used.has(id)) id -= 1;
+    used.add(id);
+    byKey.set(name.toLowerCase(), { id, name });
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * Clears a line still filed under a proposal the scan no longer makes (its
+ * only source line was removed, or a draft predates the current ids), so the
+ * owner picks again instead of the save failing on an id nothing creates.
+ * Returns the same object when nothing changes.
+ */
+export function dropStaleProposals<T extends number | "" | null>(
+  itemCategories: Record<number, T>,
+  proposals: ProposedCategory[],
+  empty: T,
+): Record<number, T> {
+  const live = new Set(proposals.map((proposal) => proposal.id));
+  const stale = Object.entries(itemCategories).filter(([, id]) => typeof id === "number" && id < 0 && !live.has(id));
+  if (stale.length === 0) return itemCategories;
+  return { ...itemCategories, ...Object.fromEntries(stale.map(([key]) => [key, empty])) };
+}
+
+// shortcut: a 31-bit hash, so two names can collide and the bumped one then depends on order;
+// upgrade to a wider hash if proposals ever stop coming from the fixed category names.
+function standInId(key: string): number {
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + char.codePointAt(0)!) | 0;
+  return -(Math.abs(hash) % 1_000_000_000) - 1;
+}
+
+/**
+ * What a scanned line starts out filed under: the proposed category when there
+ * is one (an existing category of that name if the owner has since made it),
+ * otherwise the server's pick.
+ */
+export function initialItemCategory(
+  item: { categoryId: number | null; suggestedCategoryName?: string | null },
+  proposals: ProposedCategory[],
+  categories: { id: number; name: string }[],
+): number | "" {
+  const name = item.suggestedCategoryName?.trim().toLowerCase();
+  if (name) {
+    const existing = categories.find((category) => category.name.toLowerCase() === name);
+    if (existing) return existing.id;
+    const proposal = proposals.find((candidate) => candidate.name.toLowerCase() === name);
+    if (proposal) return proposal.id;
+  }
+  return item.categoryId ?? "";
+}

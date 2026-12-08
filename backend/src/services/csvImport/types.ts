@@ -111,9 +111,20 @@ export interface PreviewResult {
   };
 }
 
+/** A finished import of the same file bytes into this business. */
+export interface PreviousCsvImport {
+  batchId: number;
+  title: string;
+  /** ISO timestamp the earlier import finished. */
+  importedAt: string;
+  rows: number | null;
+}
+
 export interface StagedPreviewResult extends PreviewResult {
   stagedUploadId: string;
   stageExpiresAt: string;
+  /** Set when this exact file was already imported here; the client warns before confirming. */
+  previousImport: PreviousCsvImport | null;
 }
 
 export interface CsvOperationTimings {

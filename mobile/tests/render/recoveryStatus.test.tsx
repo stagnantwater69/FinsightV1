@@ -152,9 +152,6 @@ const navigation = { navigate: vi.fn(), goBack: vi.fn(), setOptions: vi.fn() };
 async function renderScreen(insight: RecoveryInsight) {
   apiGet.mockImplementation((path: string) => {
     if (path === '/insights/recovery') return Promise.resolve(insight);
-    // §7.5 saved-plan lookup, fetched alongside the main load — absent by
-    // default in these tests, none of which are about it.
-    if (path.endsWith('/recovery-plans')) return Promise.resolve([]);
     if (path === '/records/months') return Promise.resolve({ months: [] });
     return Promise.reject(new Error(`unexpected path ${path}`));
   });
@@ -599,7 +596,6 @@ describe('RecoveryTargetScreen — reporting period', () => {
     expect(queries.getByText('PHP 350 / day')).toBeTruthy();
     // Month-to-date only: these would show monthly figures under a weekly heading.
     expect(queries.queryByRole('header', { name: /Today's goal/ })).toBeNull();
-    expect(queries.queryByRole('button', { name: 'Type amount' })).toBeNull();
     expect(queries.queryByText('Remaining recovery target')).toBeNull();
   });
 
@@ -609,8 +605,7 @@ describe('RecoveryTargetScreen — reporting period', () => {
       status: 'behind',
       reportingPeriod: { ...weekPeriod, kind: 'month', month: '2026-08', start: '2026-08-01', end: '2026-08-31' },
     });
-    expect(await queries.findByRole('button', { name: 'Type amount' })).toBeTruthy();
-    expect(queries.getByRole('header', { name: /Today's goal/ })).toBeTruthy();
+    expect(await queries.findByRole('header', { name: /Today's goal/ })).toBeTruthy();
     expect(queries.getByText('Remaining recovery target')).toBeTruthy();
   });
 });

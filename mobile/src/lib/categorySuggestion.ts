@@ -1,68 +1,76 @@
 /**
- * When a proposed new category is still worth offering.
+ * New categories a scan proposes, and where each line starts.
  *
- * A scan can carry a category name the business does not have — the item
- * lands in Uncategorized and the suggestion rides along for the owner to
- * accept or ignore. This is how the server proposes a standard category the
- * business lacks; categoriesCreatedByScan only covers scans from before it
- * stopped creating them itself.
- *
- * Extracted from the screen because the rule has three separate conditions
- * and a case-insensitive match, which is the kind of thing that quietly stops
- * working. Web applies the same rule inline in ScanReceipt.tsx.
+ * A scan can carry a category name the business does not have (the line sits
+ * in Uncategorized server-side). The review starts the line on that proposal,
+ * as CSV import does, under a negative stand-in id; the category is created
+ * only when the owner saves the receipt (D0-03). Web has the same rule in
+ * lib/receiptReview.ts.
  */
-
-export interface SuggestionCandidate {
-  suggestedCategoryName?: string | null;
-}
-
-export function suggestedNewCategory(
-  item: SuggestionCandidate,
-  /** The category the row is in right now, or null. */
-  currentCategoryId: number | null,
-  /** The standing "nothing fitted" category, if this business has one. */
-  uncategorisedId: number | null,
-  /** Every category the business already has. */
-  existingCategoryNames: string[],
-): string | null {
-  const name = item.suggestedCategoryName?.trim();
-  if (!name) return null;
-
-  // Withheld once the owner has placed the row themselves. The suggestion
-  // answers "nothing here fits this", which stops being true the moment they
-  // say what does. Sitting in Uncategorized is not being placed — that is the
-  // absence of a decision.
-  if (currentCategoryId !== null && currentCategoryId !== uncategorisedId) return null;
-
-  // Withheld once the category exists, which happens as soon as it is
-  // accepted for a sibling row. Offering again would be offering a duplicate.
-  if (existingCategoryNames.some((c) => c.toLowerCase() === name.toLowerCase())) return null;
-
-  return name;
+export interface ProposedCategory {
+  /** Negative, so it can never collide with a real category id. */
+  id: number;
+  name: string;
 }
 
 /**
- * The rows a newly accepted category should be applied to.
- *
- * Every UNPLACED row it was proposed for, not only the one that was tapped. A
- * grocery run proposes "Packaging" on all four packaging lines, and making the
- * owner create it once and then assign it three more times by hand would be
- * busywork on a decision they have already made. Rows they placed themselves
- * are left alone.
+ * Each proposal once (case-insensitive), in first-seen order. The stand-in id
+ * comes from the name, not the position, so removing a line or restoring a
+ * draft never moves a choice onto another proposal.
  */
-export function rowsToApplySuggestionTo<T extends { id: number; suggestedCategoryName?: string | null }>(
-  items: T[],
-  name: string,
-  assignments: Record<number, number | null>,
-  uncategorisedId: number | null,
-): number[] {
-  return items
-    .filter((item) => {
-      const current = assignments[item.id] ?? null;
-      const unplaced = current === null || current === uncategorisedId;
-      return unplaced && item.suggestedCategoryName?.toLowerCase() === name.toLowerCase();
-    })
-    .map((item) => item.id);
+export function proposedCategories(items: { suggestedCategoryName?: string | null }[]): ProposedCategory[] {
+  const byKey = new Map<string, ProposedCategory>();
+  const used = new Set<number>();
+  for (const item of items) {
+    const name = item.suggestedCategoryName?.trim();
+    if (!name || byKey.has(name.toLowerCase())) continue;
+    let id = standInId(name.toLowerCase());
+    while (used.has(id)) id -= 1;
+    used.add(id);
+    byKey.set(name.toLowerCase(), { id, name });
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * Clears a line still filed under a proposal the scan no longer makes (its
+ * only source line was removed, or a draft predates the current ids), so the
+ * owner picks again instead of the save failing on an id nothing creates.
+ * Returns the same object when nothing changes.
+ */
+export function dropStaleProposals<T extends number | "" | null>(
+  itemCategories: Record<number, T>,
+  proposals: ProposedCategory[],
+  empty: T,
+): Record<number, T> {
+  const live = new Set(proposals.map((proposal) => proposal.id));
+  const stale = Object.entries(itemCategories).filter(([, id]) => typeof id === "number" && id < 0 && !live.has(id));
+  if (stale.length === 0) return itemCategories;
+  return { ...itemCategories, ...Object.fromEntries(stale.map(([key]) => [key, empty])) };
+}
+
+// shortcut: a 31-bit hash, so two names can collide and the bumped one then depends on order;
+// upgrade to a wider hash if proposals ever stop coming from the fixed category names.
+function standInId(key: string): number {
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + char.codePointAt(0)!) | 0;
+  return -(Math.abs(hash) % 1_000_000_000) - 1;
+}
+
+/** The proposal (or an existing category of that name), otherwise the server's pick. */
+export function initialItemCategory(
+  item: { categoryId: number | null; suggestedCategoryName?: string | null },
+  proposals: ProposedCategory[],
+  categories: { id: number; name: string }[],
+): number | null {
+  const name = item.suggestedCategoryName?.trim().toLowerCase();
+  if (name) {
+    const existing = categories.find((category) => category.name.toLowerCase() === name);
+    if (existing) return existing.id;
+    const proposal = proposals.find((candidate) => candidate.name.toLowerCase() === name);
+    if (proposal) return proposal.id;
+  }
+  return item.categoryId ?? null;
 }
 
 interface CategorisedRow {
@@ -81,9 +89,15 @@ interface CategorisedRow {
  * rule, and only categories the business still has. Web applies the same rule
  * inline in ScanReceipt.tsx.
  */
-export function alternativesToOffer(item: CategorisedRow, currentCategoryId: number | null, categoryIds: ReadonlySet<number>) {
+export function alternativesToOffer(
+  item: CategorisedRow,
+  currentCategoryId: number | null,
+  categoryIds: ReadonlySet<number>,
+  /** Where FinSight started the row; a proposal when there is one. */
+  pickedCategoryId: number | null = item.categoryId,
+) {
   const categorisation = item.categorisation;
-  if (!categorisation || categorisation.confidence === "high" || currentCategoryId !== item.categoryId) return [];
+  if (!categorisation || categorisation.confidence === "high" || currentCategoryId !== pickedCategoryId) return [];
   return (categorisation.alternatives ?? []).filter((alt) => alt.categoryId !== currentCategoryId && categoryIds.has(alt.categoryId));
 }
 
@@ -92,10 +106,14 @@ export function alternativesToOffer(item: CategorisedRow, currentCategoryId: num
  * owner answers by choosing a category themselves, at which point the doubt
  * is theirs to have settled and the note goes.
  */
-export function categoryReviewNote(item: CategorisedRow, currentCategoryId: number | null): string | null {
+export function categoryReviewNote(
+  item: CategorisedRow,
+  currentCategoryId: number | null,
+  pickedCategoryId: number | null = item.categoryId,
+): string | null {
   const categorisation = item.categorisation;
   if (categorisation?.confidence !== "low" || !categorisation.reason) return null;
-  return currentCategoryId === item.categoryId ? categorisation.reason : null;
+  return currentCategoryId === pickedCategoryId ? categorisation.reason : null;
 }
 
 /** The categories this scan created, by name, once each, in the order the rows use them. */

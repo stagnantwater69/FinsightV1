@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   patch: vi.fn(),
   delete: vi.fn(),
   confirm: vi.fn(),
+  createCategory: vi.fn(),
   selected: { id: 1 },
 }));
 vi.mock("../lib/api", () => ({
@@ -31,7 +32,7 @@ vi.mock("../lib/api", () => ({
 vi.mock("../context/BusinessProfileContext", () => ({ useBusinessProfiles: () => ({ selected: mocks.selected }) }));
 vi.mock("../context/ExpenseCategoryContext", () => ({ useExpenseCategories: () => ({
   categories: [{ id: 2, name: "Supplies" }, { id: 3, name: "Uncategorized" }],
-  refresh: async () => {}, createCategory: vi.fn(), loading: false,
+  refresh: async () => {}, createCategory: mocks.createCategory, loading: false,
 }) }));
 vi.mock("../components/Toast", () => ({ useToast: () => vi.fn() }));
 vi.mock("../components/ConfirmDialog", () => ({ useConfirm: () => mocks.confirm }));
@@ -1443,6 +1444,36 @@ describe("receipt upload and review", () => {
     await user.click(screen.getByRole("button", { name: "Confirm & save expense" }));
     const save = mocks.post.mock.calls.find(([url]) => url === "/records/receipts/10/confirm");
     expect(save?.[1]).toMatchObject({ expectedScanRevision: 4 });
+  });
+
+  it("files lines under a proposed category and creates it only when the receipt is saved", async () => {
+    const user = userEvent.setup();
+    const proposed = {
+      ...receipt,
+      items: [
+        { id: 51, lineNumber: 1, name: "Skyflakes Crackers", quantity: 1, unitPrice: 250, amount: 250, categoryId: 3, suggestedCategoryName: "Inventory / Stock" },
+        { id: 52, lineNumber: 2, name: "Sprite Can", quantity: 1, unitPrice: 250, amount: 250, categoryId: 3, suggestedCategoryName: "Inventory / Stock" },
+      ],
+    } satisfies ReceiptScanResult;
+    mocks.post.mockImplementation(async (url: string) =>
+      url.endsWith("/confirm") ? { data: [{ id: 601 }] } : { data: proposed });
+    mocks.createCategory.mockResolvedValue({ id: 9, name: "Inventory / Stock" });
+
+    render(page());
+    await user.upload(screen.getByLabelText(/Receipt photo/), photo());
+    await user.click(screen.getByRole("button", { name: "Scan receipt" }));
+    await screen.findByRole("heading", { name: "Review receipt" });
+
+    const picker = screen.getByLabelText("Category for Skyflakes Crackers") as HTMLSelectElement;
+    expect(picker.selectedOptions[0]?.textContent).toBe("Inventory / Stock (new)");
+    expect(mocks.createCategory).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Confirm & save expense" }));
+    await waitFor(() => expect(mocks.post.mock.calls.some(([url]) => url === "/records/receipts/10/confirm")).toBe(true));
+    expect(mocks.createCategory).toHaveBeenCalledTimes(1);
+    expect(mocks.createCategory).toHaveBeenCalledWith({ name: "Inventory / Stock" });
+    const save = mocks.post.mock.calls.find(([url]) => url === "/records/receipts/10/confirm");
+    expect(save?.[1]).toMatchObject({ itemAssignments: [{ itemId: 51, categoryId: 9 }, { itemId: 52, categoryId: 9 }] });
   });
 
   it("keeps an item draft and refreshes its revision after a stale edit", async () => {

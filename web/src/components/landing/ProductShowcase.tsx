@@ -35,7 +35,7 @@ function AiPanel() {
     <div className="grid gap-8 py-2 lg:grid-cols-[.8fr_1.2fr] lg:items-center lg:gap-16">
       <div>
         <h3 className="max-w-[22ch] font-landing-display text-2xl font-extrabold leading-[1.15] tracking-[-0.04em] text-landing-charcoal sm:text-[30px]">Ask a question. Find it in your records.</h3>
-        <p className="mt-4 max-w-[42ch] font-landing-sans text-[15px] leading-relaxed text-landing-muted">Ask about sales, expenses, or spending patterns in plain language. FinSight uses your active business's records to help explain the numbers.</p>
+        <p className="mt-4 max-w-[42ch] font-landing-sans text-[15px] leading-relaxed text-landing-muted">Ask about sales, expenses, or spending patterns in plain language. FinSight answers from your own business's records, and tells you when they don't cover the question.</p>
       </div>
       <figure className="m-0">
         <div className="flex flex-col gap-4 rounded-2xl border border-landing-mint-light/70 bg-landing-cream/40 p-5 sm:p-7">
@@ -44,7 +44,7 @@ function AiPanel() {
             <img src="/newmascotlogo.png" width="44" height="44" className="h-11 w-11 shrink-0 rounded-full bg-white p-1 object-contain" alt="" />
             <div className="max-w-[88%] rounded-xl rounded-tl-sm border border-landing-mint-light/70 bg-landing-surface px-4 py-3 font-landing-sans text-sm leading-relaxed text-landing-charcoal">
               <p>Supplies account for <strong>₱<Money value={12400} bare /></strong> this month, your largest recorded expense category.</p>
-              <p className="mt-3 border-t border-landing-mint-light/70 pt-3 text-xs text-landing-muted">Based on this business's October expense records.</p>
+              <p className="mt-3 border-t border-landing-mint-light/70 pt-3 text-xs text-landing-muted">Example figures. Answers cite your own records.</p>
             </div>
           </div>
         </div>
@@ -62,7 +62,7 @@ export function ProductShowcase() {
       <CurveDivider from="raised" />
       <div className={`${MEASURE} pb-14 pt-7 sm:pb-16 sm:pt-8`}>
         <div className="mx-auto max-w-[46rem] text-center">
-          <p className="font-landing-sans text-[11px] font-bold uppercase tracking-[0.14em] text-landing-green">Show, don't tell</p>
+          <p className="font-landing-sans text-[11px] font-bold uppercase tracking-[0.14em] text-landing-green">See it work</p>
           <h2 id="showcase-title" className="mx-auto mt-3 max-w-[30ch] font-landing-display text-[clamp(1.7rem,3.3vw,2.35rem)] font-extrabold leading-[1.14] tracking-[-0.04em] text-landing-charcoal">See how FinSight handles your daily financial records</h2>
           <p className="mt-3 font-landing-sans text-[15px] leading-relaxed text-landing-muted sm:text-base">Capture a receipt. Check the details. Save a record you can use.</p>
           <div role="tablist" aria-label="Product demonstrations" aria-orientation="horizontal" onKeyDown={onTabKeys} className="relative mx-auto mt-5 inline-flex max-w-full flex-wrap justify-center gap-1 rounded-full border border-landing-mint-light/70 bg-landing-surface p-1 shadow-sm">

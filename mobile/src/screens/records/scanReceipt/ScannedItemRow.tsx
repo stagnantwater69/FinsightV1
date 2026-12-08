@@ -1,6 +1,6 @@
 import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Checkbox, Field, Money, T } from "../../../components/ui";
+import { Button, Field, Money, T } from "../../../components/ui";
 import { TAP_FLOOR } from "../../../components/touchTarget";
 import { useTheme } from "../../../context/ThemeContext";
 import { BAND_COPY, confidenceBand, needsAttention } from "../../../lib/confidenceBands";
@@ -22,8 +22,7 @@ export function ScannedItemRow({
   removing,
   repeatKept,
   suspect,
-  suggestedCategory,
-  creatingCategory,
+  pickedCategoryId,
   onStartEdit,
   onEditName,
   onEditAmount,
@@ -32,10 +31,6 @@ export function ScannedItemRow({
   onRemove,
   onKeepRepeat,
   onCategory,
-  onAcceptSuggestion,
-  alwaysFileOffered,
-  alwaysFile,
-  onAlwaysFile,
 }: {
   item: ScannedItem;
   categories: ExpenseCategory[];
@@ -49,8 +44,8 @@ export function ScannedItemRow({
   removing: boolean;
   repeatKept: boolean;
   suspect: boolean;
-  suggestedCategory: string | null;
-  creatingCategory: string | null;
+  /** Where FinSight started this row: a negative id is a proposed category created on save. */
+  pickedCategoryId: number | null;
   onStartEdit: () => void;
   onEditName: (name: string) => void;
   onEditAmount: (amount: string) => void;
@@ -59,14 +54,9 @@ export function ScannedItemRow({
   onRemove: () => void;
   onKeepRepeat: () => void;
   onCategory: (id: number | null) => void;
-  onAcceptSuggestion: () => void;
-  /** The owner moved this line to a category; offer to remember that. */
-  alwaysFileOffered: boolean;
-  alwaysFile: boolean;
-  onAlwaysFile: (on: boolean) => void;
 }) {
   const { brand, ink, paper, statusText, statusSurface } = useTheme();
-  const offered = alternativesToOffer(item, categoryId, new Set(categories.map((category) => category.id)));
+  const offered = alternativesToOffer(item, categoryId, new Set(categories.map((category) => category.id)), pickedCategoryId);
   return (
     <View
       /*
@@ -248,21 +238,13 @@ export function ScannedItemRow({
           label={item.name}
         />
       </View>
-      {alwaysFileOffered ? (
-        <Checkbox
-          label={`Always file "${item.name}" here`}
-          checked={alwaysFile}
-          onChange={onAlwaysFile}
-          style={{ marginBottom: 0 }}
-        />
-      ) : null}
       {/*
         Why FinSight is unsure about this line's category, until
         the owner answers it by choosing one themselves.
       */}
-      {categoryReviewNote(item, categoryId) ? (
+      {categoryReviewNote(item, categoryId, pickedCategoryId) ? (
         <T variant="caption" style={{ marginTop: space.xs, color: statusText.warning }}>
-          {categoryReviewNote(item, categoryId)}
+          {categoryReviewNote(item, categoryId, pickedCategoryId)}
         </T>
       ) : null}
 
@@ -285,29 +267,6 @@ export function ScannedItemRow({
             </Pressable>
           ))}
         </View>
-      ) : null}
-
-      {/*
-        A category FinSight thinks is missing.
-
-        Phrased as an offer rather than an assignment, because
-        nothing is created until the owner says so — inventing
-        categories in someone's books is not FinSight's call.
-      */}
-      {suggestedCategory ? (
-        <Pressable
-          onPress={onAcceptSuggestion}
-          disabled={creatingCategory !== null}
-          accessibilityRole="button"
-          accessibilityLabel={`Create the category ${item.suggestedCategoryName} and file ${item.name} under it`}
-          style={{ minHeight: TAP_FLOOR, justifyContent: "center", opacity: creatingCategory !== null ? 0.5 : 1 }}
-        >
-          <T variant="label" style={{ color: brand[700] }}>
-            {creatingCategory === item.suggestedCategoryName
-              ? "Creating…"
-              : `+ Create category "${item.suggestedCategoryName}"`}
-          </T>
-        </Pressable>
       ) : null}
     </View>
   );

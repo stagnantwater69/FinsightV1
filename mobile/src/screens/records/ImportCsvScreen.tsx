@@ -83,6 +83,8 @@ interface ImportPreview {
   totalRows: number;
   stagedUploadId: string;
   stageExpiresAt: string;
+  /** Set when this exact file was already imported here. Absent from older servers. */
+  previousImport?: { batchId: number; title: string; importedAt: string; rows: number | null } | null;
   detectedTypeColumn?: string | null;
   columnsWithNegatives?: string[];
   detectedDateFormat?: CsvDateFormat;
@@ -154,6 +156,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
   const [previewRows, setPreviewRows] = useState<Record<string, string>[]>([]);
   const [totalRows, setTotalRows] = useState(0);
   const [stagedUploadId, setStagedUploadId] = useState<string | null>(null);
+  const [previousImport, setPreviousImport] = useState<ImportPreview["previousImport"] | null>(null);
   const [stageExpired, setStageExpired] = useState(false);
   const [extraRows, setExtraRows] = useState<Map<number, Record<string, string>>>(new Map());
   const [reviewRowsTruncated, setReviewRowsTruncated] = useState(false);
@@ -265,6 +268,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
     setPreviewRows([]);
     setTotalRows(0);
     setStagedUploadId(null);
+    setPreviousImport(null);
     setStageExpired(false);
     setExtraRows(new Map());
     setReviewRowsTruncated(false);
@@ -491,6 +495,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
         stageLifecycle.current = { id: preview.stagedUploadId, businessId: task.businessId, confirmationAttempted: false };
       }
       setStagedUploadId(preview.stagedUploadId);
+      setPreviousImport(preview.previousImport ?? null);
       setStageExpired(false);
       setHeaders(preview.headers);
       setPreviewRows(preview.previewRows ?? []);
@@ -1104,6 +1109,11 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
     );
   }
 
+  // Said before the rows go in: importing the same file twice is the commonest way a month gets doubled.
+  const alreadyImported = previousImport
+    ? `You already imported this file on ${new Date(previousImport.importedAt).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: selected.timezone ?? "Asia/Manila" })} as "${previousImport.title}"${previousImport.rows !== null ? `, ${previousImport.rows.toLocaleString()} row${previousImport.rows === 1 ? "" : "s"}` : ""}. Importing it again adds every row a second time.`
+    : null;
+
   if ((confirmOpen || busy && confirming.current) && validation && !confirmRecovery) {
     return (
       <Screen>
@@ -1118,6 +1128,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
           newCategories={categorySummary?.newCategories.map((category) => category.name) ?? newCategories}
           bottomPadding={footerPadding}
           busy={busy}
+          alreadyImported={alreadyImported}
           onImport={() => void confirm()}
           onBack={() => setConfirmOpen(false)}
         />
@@ -1172,6 +1183,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
                   ]}
                 />
                 {!validation ? <T variant="caption">{busy ? "Checking the whole file…" : "Tap Check & continue to recount."}</T> : null}
+                {alreadyImported ? <Callout tone="warn">{alreadyImported}</Callout> : null}
                 {totalRows === 0 ? <Callout tone="warn">No records in this file. Add one record per row.</Callout> : null}
                 {dateAmbiguous ? (
                   <View style={{ gap: space.sm }}>

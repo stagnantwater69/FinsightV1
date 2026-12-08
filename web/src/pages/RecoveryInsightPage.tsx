@@ -27,7 +27,7 @@ import { useAddRecordPopups } from "../components/useAddRecordPopups";
 import { PageTip } from "../components/PageTip";
 import { CumulativeSalesChart } from "./recovery/RecoveryCharts";
 import { buildCumulativeSeries } from "./recovery/recoverySeries";
-import type { RecoveryInsight, RecoveryPlan } from "../lib/types";
+import type { RecoveryInsight } from "../lib/types";
 import { AiCard, Callout, Card, Kw, PageHead, Panel } from "../components/ui";
 import { formatMoney } from "../components/Money";
 import { progressPercentText, roundMoneyToCentavos } from "../lib/money";
@@ -47,10 +47,6 @@ import {
 import { RecoveryDailyCoverage } from "./recovery/RecoveryDailyCoverage";
 import { RecoveryCheckpoints } from "./recovery/RecoveryCheckpoints";
 import { RecoverySectionNav } from "./recovery/RecoverySectionNav";
-import {
-  SavedRecoveryPlanPanel,
-  RecoveryScenarioPanel,
-} from "./recovery/RecoveryPlanning";
 import {
   RecoveryPrimaryAction,
   RecoveryChangeSincePreviousDay,
@@ -133,107 +129,7 @@ function RecoveryInsightContent() {
   const isCurrentMonthView = Boolean(
     reportingPeriod?.kind === "month" && reportingPeriod.isCurrent,
   );
-  const monthKey =
-    reportingPeriod?.kind === "month" && reportingPeriod.month
-      ? reportingPeriod.month
-      : null;
-  const planScopeKey =
-    selected && isCurrentMonthView && monthKey
-      ? `${selected.id}:${monthKey}`
-      : null;
-  const [planResult, setPlanResult] = useState<{
-    scopeKey: string | null;
-    plan: RecoveryPlan | null;
-    state: "loading" | "ready" | "stale" | "unavailable";
-    updatedAt: number | null;
-  }>({ scopeKey: null, plan: null, state: "ready", updatedAt: null });
-  const [planLoading, setPlanLoading] = useState(false);
-  const planRequestId = useRef(0);
   const addRecord = useAddRecordPopups(() => void load(undefined, true));
-  const ownsPlanResult = planScopeKey !== null && planResult.scopeKey === planScopeKey;
-  const plan = ownsPlanResult ? planResult.plan : null;
-  const planState = ownsPlanResult ? planResult.state : "ready";
-  const planUpdatedAt = ownsPlanResult ? planResult.updatedAt : null;
-
-  async function loadPlan(
-    businessProfileId: number,
-    planMonth: string,
-    signal?: AbortSignal,
-    force = false,
-  ) {
-    const thisPlanRequestId = ++planRequestId.current;
-    const requestPlanScopeKey = `${businessProfileId}:${planMonth}`;
-    const url = `/business-profiles/${businessProfileId}/recovery-plans`;
-    const params = { month: planMonth };
-    const scope = {
-      businessProfileId,
-      period: { month: planMonth },
-      tags: ["recovery-plan", "financial"],
-    };
-    const cached = peekCachedApiData<RecoveryPlan[]>(url, { params }, scope);
-    const retainedPlan = cached?.data[0] ?? (
-      planResult.scopeKey === requestPlanScopeKey ? planResult.plan : null
-    );
-    const retainedUpdatedAt = cached?.updatedAt ?? (
-      planResult.scopeKey === requestPlanScopeKey ? planResult.updatedAt : null
-    );
-
-    setPlanLoading(!cached || cached.stale || force);
-    if (cached) {
-      setPlanResult({
-        scopeKey: requestPlanScopeKey,
-        plan: cached.data[0] ?? null,
-        state: "ready",
-        updatedAt: cached.updatedAt,
-      });
-    } else if (!force) {
-      setPlanResult({ scopeKey: requestPlanScopeKey, plan: null, state: "loading", updatedAt: null });
-    }
-    try {
-      const { data } = await cachedApiGet<RecoveryPlan[]>(
-        url,
-        { signal, params },
-        scope,
-        { force },
-      );
-      if (
-        signal?.aborted ||
-        thisPlanRequestId !== planRequestId.current ||
-        planScopeKey !== requestPlanScopeKey
-      ) return;
-      const snapshot = peekCachedApiData<RecoveryPlan[]>(url, { params }, scope);
-      setPlanResult({
-        scopeKey: requestPlanScopeKey,
-        plan: data[0] ?? null,
-        state: "ready",
-        updatedAt: snapshot?.updatedAt ?? Date.now(),
-      });
-    } catch {
-      if (
-        signal?.aborted ||
-        thisPlanRequestId !== planRequestId.current ||
-        planScopeKey !== requestPlanScopeKey
-      ) return;
-      setPlanResult({
-        scopeKey: requestPlanScopeKey,
-        plan: retainedPlan,
-        state: cached || retainedUpdatedAt !== null ? "stale" : "unavailable",
-        updatedAt: retainedUpdatedAt,
-      });
-    } finally {
-      if (!signal?.aborted && thisPlanRequestId === planRequestId.current) setPlanLoading(false);
-    }
-  }
-
-  function applyPlanChange(nextPlan: RecoveryPlan | null) {
-    if (!planScopeKey) return;
-    setPlanResult({
-      scopeKey: planScopeKey,
-      plan: nextPlan,
-      state: "ready",
-      updatedAt: Date.now(),
-    });
-  }
 
   async function load(signal?: AbortSignal, force = false) {
     const requestScopeKey = recoveryScopeKey;
@@ -313,24 +209,6 @@ function RecoveryInsightContent() {
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, selectionKey, periodReady]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    if (selected && planScopeKey && monthKey) {
-      void loadPlan(selected.id, monthKey, controller.signal);
-    } else {
-      planRequestId.current += 1;
-      setPlanResult({
-        scopeKey: null,
-        plan: null,
-        state: "ready",
-        updatedAt: null,
-      });
-      setPlanLoading(false);
-    }
-    return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planScopeKey]);
 
   const isInitialLoad = recoveryLoading && !data;
   const isRefreshing = recoveryLoading && data !== null;
@@ -502,8 +380,6 @@ function RecoveryInsightContent() {
                 data.weeklyCheckpoints?.length,
             )}
             showDailyPlan={!reportingPeriod.isComplete}
-            showPlanning={isCurrentMonthView}
-            hasSavedPlan={plan !== null}
           />
 
           <div
@@ -836,72 +712,6 @@ function RecoveryInsightContent() {
               </div>
             );
           })()}
-
-          {isCurrentMonthView &&
-          monthKey &&
-          (planState === "stale" || planState === "unavailable") ? (
-            <div role="status">
-              <Callout tone="warn">
-                <b className="font-semibold">
-                  {planState === "stale"
-                    ? plan
-                      ? "Showing the last loaded saved plan."
-                      : "Showing the last saved-plan check."
-                    : "Couldn't check for a saved plan."}
-                </b>{" "}
-                {planState === "stale"
-                  ? `${plan ? "The latest refresh failed" : "It found no plan, but the latest refresh failed"}${
-                      planUpdatedAt
-                        ? `; last checked at ${new Date(planUpdatedAt).toLocaleTimeString(undefined, {
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })}`
-                        : ""
-                    }.`
-                  : "Your recovery target is still available, but saved-plan details are temporarily unavailable."}
-                <div className="mt-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      void loadPlan(selected.id, monthKey, undefined, true)
-                    }
-                    disabled={planLoading}
-                  >
-                    {planLoading ? "Retrying saved plan…" : "Retry saved plan"}
-                  </Button>
-                </div>
-              </Callout>
-            </div>
-          ) : null}
-
-          {isCurrentMonthView && monthKey && plan ? (
-            <div id="recovery-saved-plan" className="scroll-mt-6">
-              <SavedRecoveryPlanPanel
-                key={`${selected.id}-${monthKey}`}
-                businessProfileId={selected.id}
-                monthKey={monthKey}
-                plan={plan}
-                onPlanChange={applyPlanChange}
-              />
-            </div>
-          ) : null}
-
-          {isCurrentMonthView && monthKey ? (
-            <div id="recovery-scenario" className="scroll-mt-6">
-              <RecoveryScenarioPanel
-                // Forces a remount on profile or planning month switch so the
-                // scenario's local input and result cannot leak across scope.
-                key={`${selected.id}-${monthKey}`}
-                businessProfileId={selected.id}
-                currentExpectedMonthlyExpenses={reportingPeriod.target}
-                monthKey={monthKey}
-                hasSavedPlan={plan !== null}
-                onPlanSaved={applyPlanChange}
-              />
-            </div>
-          ) : null}
 
           <RecoveryDailyCoverage
             rows={data.dailyCoverage}

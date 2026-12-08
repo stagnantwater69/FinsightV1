@@ -134,6 +134,12 @@ describe("ChatMarkdown", () => {
     expect(container.textContent).not.toContain("**");
   });
 
+  it("sets the closing Worth checking paragraph apart from the explanation", () => {
+    render(<ChatMarkdown text={"Sales covered your expenses.\n\nWorth checking: the bills still to pay."} />);
+    expect(screen.getByText(/^Worth checking/).closest("p")).toHaveClass("border-l-2");
+    expect(screen.getByText("Sales covered your expenses.").closest("p")).not.toHaveClass("border-l-2");
+  });
+
   it("never turns model text into markup", () => {
     const { container } = render(<ChatMarkdown text={'<img src=x onerror="alert(1)"> **<b>bold</b>**'} />);
     expect(container.querySelector("img")).toBeNull();

@@ -10,6 +10,7 @@ import { useToast } from "../components/Toast";
 import { Button, ButtonLink } from "../components/Button";
 import { Field, FormError, SelectInput, TextInput } from "../components/Field";
 import { Callout, PageHead, Panel, Pill } from "../components/ui";
+import { InfoTip } from "../components/InfoTip";
 import { EmptyState } from "../components/EmptyState";
 import { SkeletonPanel } from "../components/Skeleton";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
@@ -255,7 +256,13 @@ export function OperatingSchedule() {
       <PageHead
         eyebrow={profile.name}
         title="Operating schedule"
-        subtitle="Set which days this business is normally open, plus any one-off holidays or special openings. FinSight uses this to calculate exact operating days instead of an estimate."
+        info={
+          <InfoTip title="What the operating schedule is for" label="About the operating schedule">
+            <p>FinSight counts the days your business is actually open. That count drives your daily averages, such as average daily sales, and the daily targets in your recovery plan.</p>
+            <p>Without a schedule, FinSight has to estimate open days, so those daily figures can be off. Days you mark closed don't count against you.</p>
+          </InfoTip>
+        }
+        subtitle="Set the days this business is open so FinSight can count real operating days, not an estimate."
         actions={
           <ButtonLink to={`/business-profiles/${profile.id}/edit`} variant="secondary" size="sm">
             <ArrowLeft size={16} aria-hidden />
@@ -284,6 +291,12 @@ export function OperatingSchedule() {
           <Panel
             title="Weekly schedule"
             eyebrow="Recurring"
+            action={
+              <InfoTip title="Weekly schedule" label="About the weekly schedule">
+                <p>These are the days you are normally open, every week. Select a day to switch it between open and closed, then save.</p>
+                <p>For a single holiday or a one-time opening, use Holidays and closures below instead of changing your weekly days.</p>
+              </InfoTip>
+            }
           >
             <form onSubmit={handleSaveSchedule} className="space-y-4">
               <p className="text-sm text-ink-500">Select a day to switch it between open and closed.</p>
@@ -302,7 +315,7 @@ export function OperatingSchedule() {
                       className={`tap flex-col rounded-xl border px-2 py-2.5 text-sm font-semibold sm:py-3.5 transition motion-safe:active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                         isOpen
                           ? "border-edge-brand bg-tint-brand text-tone-brand"
-                          : "border-paper-200 bg-paper-100 text-ink-600 hover:text-ink-700"
+                          : "border-dashed border-paper-200 bg-paper-50 text-ink-500 hover:text-ink-700"
                       }`}
                     >
                       <span>{w.short}</span>
@@ -328,10 +341,19 @@ export function OperatingSchedule() {
             </form>
           </Panel>
 
-          <Panel title="Holidays and closures" eyebrow="One-off dates">
+          <Panel
+            title="Holidays and closures"
+            eyebrow="One-off dates"
+            action={
+              <InfoTip title="Holidays and closures" label="About holidays and closures">
+                <p><b className="font-semibold text-ink-900">Closed</b> marks a day you would normally open but didn't, such as a holiday, a typhoon or an emergency.</p>
+                <p><b className="font-semibold text-ink-900">Open</b> marks a special opening on a day you are normally closed.</p>
+                <p>A date you add here always wins over the weekly schedule for that day. Remove it with the × and the day follows your weekly schedule again.</p>
+              </InfoTip>
+            }
+          >
             <p className="mb-4 text-sm text-ink-500">
-              Mark a specific date as closed (a holiday, an emergency) or open (a special opening on a day
-              you'd normally be closed). A date override always takes precedence over the weekly schedule.
+              Add a holiday or a one-time opening. It overrides the weekly schedule for that day only.
             </p>
 
             <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
@@ -355,8 +377,8 @@ export function OperatingSchedule() {
                       value={overrideType}
                       onChange={(e) => setOverrideType(e.target.value as OperatingDayOverrideType)}
                     >
-                      <option value="CLOSED">Closed</option>
-                      <option value="OPEN">Open</option>
+                      <option value="CLOSED">Closed (holiday or closure)</option>
+                      <option value="OPEN">Open (special opening)</option>
                     </SelectInput>
                   </Field>
                   <div className="sm:col-span-2">
@@ -371,7 +393,7 @@ export function OperatingSchedule() {
                     </Field>
                   </div>
                   <Button type="submit" variant="brand" disabled={addingOverride} className="sm:col-span-2">
-                    {addingOverride ? "Adding…" : "Add"}
+                    {addingOverride ? "Adding…" : "Add date"}
                   </Button>
                 </div>
                 {overrideError ? (

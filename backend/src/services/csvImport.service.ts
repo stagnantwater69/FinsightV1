@@ -60,6 +60,7 @@ import type {
   MixedStrategy,
   PreviewOptions,
   PreviewResult,
+  PreviousCsvImport,
   RowCorrections,
   SkippedRow,
   StagedConfirmInput,
@@ -882,10 +883,10 @@ async function compensateCsvUploadAttempt(
   }
 }
 
-function stageResponse(
-  batch: Pick<StagedBatchWithChunks, "stageId" | "stageExpiresAt">,
+async function stageResponse(
+  batch: Pick<StagedBatchWithChunks, "stageId" | "stageExpiresAt" | "businessProfileId" | "fileHash">,
   result: PreviewResult,
-): StagedPreviewResult {
+): Promise<StagedPreviewResult> {
   if (!batch.stageId || !batch.stageExpiresAt) {
     throw new ApiError(409, "Staged CSV data is unavailable. Choose the file again.", {
       code: "CSV_STAGE_UNAVAILABLE",
@@ -895,7 +896,30 @@ function stageResponse(
     ...result,
     stagedUploadId: batch.stageId,
     stageExpiresAt: batch.stageExpiresAt.toISOString(),
+    previousImport: await previousImportOf(batch.businessProfileId, batch.fileHash),
   };
+}
+
+/**
+ * The latest finished import of byte-identical content into this business, so
+ * the owner hears "you already imported this file" before the rows go in, not
+ * after. A warning only: re-importing on purpose stays possible.
+ */
+async function previousImportOf(businessProfileId: number, fileHash: string | null): Promise<PreviousCsvImport | null> {
+  if (!fileHash) return null;
+  const earlier = await prisma.cSVImportBatch.findFirst({
+    where: { businessProfileId, fileHash, processingStatus: CsvImportProcessingStatus.COMPLETE },
+    orderBy: { id: "desc" },
+    select: { id: true, title: true, totalRows: true, completedAt: true, createdAt: true },
+  });
+  return earlier
+    ? {
+        batchId: earlier.id,
+        title: earlier.title,
+        importedAt: (earlier.completedAt ?? earlier.createdAt).toISOString(),
+        rows: earlier.totalRows,
+      }
+    : null;
 }
 
 async function ownedBatchByStageId(
@@ -1031,7 +1055,7 @@ export async function stageCsvUpload(
     }
     await assertStageUsable(existing);
     const decoded = await decodeStageChunks(existing);
-    const result = stageResponse(existing, prepareParsedCsvPreview(decoded.parsed, undefined, input.originalname).result);
+    const result = await stageResponse(existing, prepareParsedCsvPreview(decoded.parsed, undefined, input.originalname).result);
     const timings = {
       totalMs: performance.now() - totalStartedAt,
       chunkLoadMs: performance.now() - replayStartedAt - decoded.decompressMs,
@@ -1175,7 +1199,7 @@ export async function stageCsvUpload(
           await assertStageUsable(winner);
           const decoded = await decodeStageChunks(winner);
           return {
-            result: stageResponse(winner, prepareParsedCsvPreview(decoded.parsed, undefined, input.originalname).result),
+            result: await stageResponse(winner, prepareParsedCsvPreview(decoded.parsed, undefined, input.originalname).result),
             timings: {
               totalMs: performance.now() - totalStartedAt,
               parseMs,
@@ -1198,7 +1222,7 @@ export async function stageCsvUpload(
       await assertStageUsable(batch);
       const decoded = await decodeStageChunks(batch);
       return {
-        result: stageResponse(batch, prepareParsedCsvPreview(decoded.parsed, undefined, input.originalname).result),
+        result: await stageResponse(batch, prepareParsedCsvPreview(decoded.parsed, undefined, input.originalname).result),
         timings: {
           totalMs: performance.now() - totalStartedAt,
           parseMs,
@@ -1287,7 +1311,7 @@ export async function stageCsvUpload(
       { batchId: batch.id, rows: parsed.records.length, bytes: input.buffer.byteLength, replayed: false, ...roundedTimings(timings) },
       "CSV upload stage ready",
     );
-    return { result: stageResponse(batch, preview), timings };
+    return { result: await stageResponse(batch, preview), timings };
 }
 
 export async function previewStagedCsv(
@@ -1315,7 +1339,7 @@ export async function previewStagedCsv(
     { batchId: batch.id, rows: batch.totalRows, ...roundedTimings(timings) },
     "CSV staged preview validated",
   );
-  return { result: stageResponse(batch, preview), timings };
+  return { result: await stageResponse(batch, preview), timings };
 }
 
 export async function deleteStagedCsvUpload(userId: number, stageId: string): Promise<void> {

@@ -75,6 +75,9 @@ export async function listFindings(
       status: filters.status && filters.status !== "SHADOW" ? filters.status : { not: "SHADOW" },
       severity: filters.severity,
     },
+    // The flagged expense itself, so the review card can show what it is about.
+    // The foreign key keeps it inside this business.
+    include: { expenseRecord: { select: { amount: true, date: true, description: true } } },
     orderBy: { id: "desc" },
     take: Math.max(1, Math.min(filters.take ?? 50, 100)),
     ...(filters.cursorId ? { cursor: { id: filters.cursorId }, skip: 1 } : {}),

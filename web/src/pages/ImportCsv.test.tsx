@@ -200,6 +200,27 @@ describe("CSV import: upload, review, import", () => {
     expect(previews().filter((post) => post.fields.file !== undefined)).toHaveLength(1);
   });
 
+  it("warns before importing a file that was already imported, and still allows it", async () => {
+    const user = userEvent.setup();
+    stagedExtra = { previousImport: { batchId: 9, title: "March books", importedAt: "2026-04-14T02:00:00.000Z", rows: 1 } };
+    renderPage();
+    await reachReview(user);
+
+    expect(screen.getByText(/You already imported this file/)).toBeInTheDocument();
+    expect(screen.getByText(/“March books”, 1 row\. Importing it again adds every row a second time\./)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Import 1 row anyway$/ })).toBeEnabled();
+    expect(confirms()).toHaveLength(0);
+  });
+
+  it("says nothing about earlier imports for a new file", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await reachReview(user);
+
+    expect(screen.queryByText(/You already imported this file/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Import 1 row$/ })).toBeInTheDocument();
+  });
+
   it("hides the detected columns when every field matched", async () => {
     const user = userEvent.setup();
     renderPage();

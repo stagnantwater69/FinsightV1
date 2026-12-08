@@ -83,7 +83,7 @@ export function CategoryRulesCard({ businessProfileId, categories }: { businessP
         </View>
       ) : rules.length === 0 ? (
         <T variant="caption">
-          No rules yet. When you change an item's category on a receipt, turn on "Always file here" to make one, or add one below.
+          No rules yet. Add one below to always file an item or a shop under the same category.
         </T>
       ) : (
         rules.map((rule) => (

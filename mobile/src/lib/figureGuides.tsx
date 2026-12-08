@@ -254,3 +254,58 @@ function shortMonth(key: string): string {
 function shortDate(key: string): string {
   return new Date(`${key.slice(0, 10)}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
+
+export function OperatingScheduleGuide() {
+  return (
+    <>
+      <P>FinSight counts the days your business is actually open. That count drives your daily averages, such as average daily sales, and the daily targets in your Sales Coverage Target.</P>
+      <P>Without a schedule, FinSight has to estimate open days, so those daily figures can be off. Days you mark closed don&rsquo;t count against you.</P>
+    </>
+  );
+}
+
+export function UsualWeekGuide() {
+  return (
+    <>
+      <P>These are the days you are normally open, every week. Tap a day to switch it between open and closed, then save.</P>
+      <P>For a single holiday or a one-time opening, add a special date below instead of changing your usual week.</P>
+    </>
+  );
+}
+
+export function SpecialDatesGuide() {
+  return (
+    <>
+      <P>Closed marks a day you would normally open but didn&rsquo;t, such as a holiday, a typhoon or an emergency.</P>
+      <P>Open marks a special opening on a day you are normally closed.</P>
+      <P>A special date always wins over your usual week for that day. Remove it and the day follows your usual week again.</P>
+    </>
+  );
+}
+
+export function CoverageAlertsGuide() {
+  return (
+    <>
+      <P>FinSight watches your Sales Coverage Target and can notify you when something worth acting on happens, such as falling behind or reaching the month&rsquo;s goal. They appear in Notifications.</P>
+      <P>Turn on the alerts you want. Each one is checked when FinSight updates your target. These settings only control when you are notified; they never change your target, your business profile or your recorded sales.</P>
+    </>
+  );
+}
+
+export function QuietHoursGuide() {
+  return (
+    <>
+      <P>No Sales Coverage Target notifications are sent between the start and end time, in your business&rsquo;s time zone. A window can run past midnight, for example 22:00 to 07:00.</P>
+      <P>An alert that comes up during quiet hours is skipped, not saved for later. FinSight checks it again after quiet hours end and notifies you then if it still applies.</P>
+    </>
+  );
+}
+
+export function AlertFrequencyGuide() {
+  return (
+    <>
+      <P>After an alert notifies you, FinSight waits at least this many hours before sending that same alert again, so a condition that stays true doesn&rsquo;t notify you on every update.</P>
+      <P>Each alert has its own wait, so one alert never holds back another. The default is 24 hours.</P>
+    </>
+  );
+}

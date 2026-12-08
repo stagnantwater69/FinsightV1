@@ -1,11 +1,9 @@
 import { ContentScrollView } from "../components/ContentScrollView";
 import { InfoSheet } from "../components/InfoSheet";
 import { useEffect, useRef, useState } from "react";
-import { type ScrollViewInstance, Alert as RNAlert, Pressable, View } from "react-native";
+import { type ScrollViewInstance, Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Card, Disclosure, ErrorNote, Field, Money, Screen, T } from "../components/ui";
-import { DateField } from "../components/DateField";
-import { RecoveryScenarioSheet } from "../components/RecoveryScenarioSheet";
+import { Button, Card, Disclosure, ErrorNote, Money, Screen, T } from "../components/ui";
 import { SkeletonCard } from "../components/Skeleton";
 import { CumulativeSalesChart } from "../components/charts";
 import { PeriodPill, PeriodStatus } from "../components/PeriodSelector";
@@ -23,7 +21,6 @@ import { SectionTitle } from "../components/CoachKit";
 import { Mascot } from "../components/MascotState";
 import { useHero } from "../theme/hero";
 import { TAP_FLOOR } from "../components/touchTarget";
-import { RecoveryWhatIfCard } from "../components/RecoveryWhatIf";
 import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPeriodContext";
 import { useAiChat } from "../context/AiChatContext";
 import { THIS_WEEK, periodKey, periodParams } from "../lib/reportingPeriod";
@@ -37,16 +34,11 @@ import {
 import { AskFinSight } from "../components/AskFinSight";
 import { AskFinSightFab } from "../components/AskFinSightFab";
 import { useFabClearance } from "../components/floatingTabBarLayout";
-import { ConnectionNotice, FreshnessStatus } from "../components/ConnectionNotice";
 import { InsightHeader } from "../components/InsightsShared";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useInsight } from "../lib/useInsight";
-import { api, errorMessage } from "../lib/api";
-import { useImportOperation } from "../lib/useImportOperation";
-import { describeLoadFailure, toLoadFailure } from "../lib/connectionState";
 import { monthlyExpenseBasisProvenance } from "../lib/financialPosition";
 import { formatMoney, roundMoneyToCentavos } from "../lib/money";
-import { bufferPercentError, currentMonthKey, ownerTargetAmountError, parsePlanNumber } from "../lib/recoveryPlanForm";
 import { dayStatusTone } from "../lib/recoveryTone";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
@@ -58,7 +50,6 @@ import type {
   RecoveryCheckpoint,
   RecoveryCheckpointStatus,
   RecoveryInsight,
-  RecoveryPlan,
   RecoveryStatus,
 } from "../lib/types";
 import type { InsightsScreenProps } from "../navigation/types";
@@ -92,8 +83,6 @@ function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarg
   }, [setSelection, sharedSelection]);
   const [askOpen, setAskOpen] = useState(false);
   const [showDefinition, setShowDefinition] = useState(false);
-  /** The full what-if sheet, for a typed amount. */
-  const [scenarioOpen, setScenarioOpen] = useState(false);
   // In-page jumps for the primary action: "View today's plan" and "Review month summary".
   const scrollRef = useRef<ScrollViewInstance>(null);
   const planY = useRef<number | null>(null);
@@ -107,34 +96,8 @@ function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarg
     { enabled: Boolean(selected && periodReady) },
   );
   const period = data ? reportingPeriodOf(data) : null;
-  /** Today's figures, the saved plan and the scenario only describe the current month. */
+  /** Today's figures only describe the current month. */
   const isCurrentMonthView = Boolean(period && period.kind === "month" && period.isCurrent);
-  const planMonth = currentMonthKey();
-  const planState = useInsight<RecoveryPlan[]>(
-    `/business-profiles/${selected?.id ?? "none"}/recovery-plans`,
-    { month: planMonth },
-    [selected?.id, planMonth],
-    { enabled: Boolean(selected && isCurrentMonthView) },
-  );
-  const [planOverride, setPlanOverride] = useState<{
-    businessProfileId: number;
-    plan: RecoveryPlan | null;
-  } | null>(null);
-  useEffect(() => {
-    if (planState.data !== null) setPlanOverride(null);
-  }, [planState.data]);
-  const plan =
-    selected && planOverride?.businessProfileId === selected.id
-      ? planOverride.plan
-      : planState.data?.[0] ?? null;
-  const planNotice = describeLoadFailure(
-    planState.rawError ? toLoadFailure(planState.rawError) : null,
-    {
-      hasData: planState.data !== null,
-      lastUpdatedAt: planState.lastUpdatedAt,
-      subject: "your saved recovery plan",
-    },
-  );
   const monthlyBasis = data?.monthlyExpenseBasis ?? null;
 
   if (!selected) return null;
@@ -337,35 +300,6 @@ function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarg
               </View>
             ) : null}
 
-            {/*
-              The saved plan: an owner-visible reference note only. Absent when
-              nothing has been saved for the current month.
-            */}
-            {isCurrentMonthView ? (
-              <>
-                {planState.loading && planState.data === null ? <SkeletonCard style={{ height: 96 }} /> : null}
-                <ConnectionNotice notice={planNotice} onRetry={() => void planState.load()} busy={planState.refreshing} />
-                {plan ? <FreshnessStatus refreshing={planState.refreshing} /> : null}
-                {plan ? (
-                  <SavedPlanCard
-                    businessProfileId={selected.id}
-                    plan={plan}
-                    onChanged={(next) => setPlanOverride({ businessProfileId: selected.id, plan: next })}
-                  />
-                ) : null}
-              </>
-            ) : null}
-
-            {isCurrentMonthView && !needsSetup ? (
-              <RecoveryWhatIfCard
-                businessProfileId={selected.id}
-                basis={data.expectedMonthlyExpenses}
-                plan={plan}
-                onTypeAmount={() => setScenarioOpen(true)}
-                onPlanSaved={(next) => setPlanOverride({ businessProfileId: selected.id, plan: next })}
-              />
-            ) : null}
-
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${askPrompt}${askPrompt.endsWith("?") ? "" : "."} Ask FinSight`}
@@ -425,17 +359,6 @@ function RecoveryTargetContent({ navigation }: InsightsScreenProps<"RecoveryTarg
 
       <AskFinSight visible={askOpen} onClose={() => setAskOpen(false)} module="Recovery Target" />
 
-      {selected && data ? (
-        <RecoveryScenarioSheet
-          // Forces a remount on profile switch so the scenario's local state
-          // (input, result) can't leak from one business into another.
-          key={selected.id}
-          visible={scenarioOpen}
-          businessProfileId={selected.id}
-          currentExpectedMonthlyExpenses={data.expectedMonthlyExpenses}
-          onClose={() => setScenarioOpen(false)}
-        />
-      ) : null}
     </Screen>
   );
 }
@@ -810,194 +733,6 @@ function CheckpointListRow({ checkpoint, first }: { checkpoint: RecoveryCheckpoi
         )}
         <T style={{ fontSize: typeScale.micro, color: tone }}>{checkpointStatusLabel[checkpoint.status]}</T>
       </View>
-    </View>
-  );
-}
-
-/**
- * "This month's saved plan" — plan §7.5/§10.7/§11 Phase 6. A view of the
- * reference note the owner saved from the scenario sheet, with edit/delete
- * in place. Never reads or writes anything the real Recovery Target
- * calculation touches — see RecoveryPlan's own type-level warning.
- */
-function SavedPlanCard({
-  businessProfileId,
-  plan,
-  onChanged,
-}: {
-  businessProfileId: number;
-  plan: RecoveryPlan;
-  onChanged: (plan: RecoveryPlan | null) => void;
-}) {
-  const t = useTheme();
-  const [editing, setEditing] = useState(false);
-  const [amountRaw, setAmountRaw] = useState(plan.ownerTargetAmount !== null ? String(plan.ownerTargetAmount) : "");
-  const [deadline, setDeadline] = useState(plan.deadline ?? "");
-  const [bufferRaw, setBufferRaw] = useState(plan.bufferPercent !== null ? String(plan.bufferPercent) : "");
-  const [amountFieldError, setAmountFieldError] = useState<string | null>(null);
-  const [bufferFieldError, setBufferFieldError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const operation = useImportOperation(businessProfileId);
-  const activeRef = useRef(true);
-  useEffect(() => () => {
-    activeRef.current = false;
-  }, []);
-
-  function startEditing() {
-    setAmountRaw(plan.ownerTargetAmount !== null ? String(plan.ownerTargetAmount) : "");
-    setDeadline(plan.deadline ?? "");
-    setBufferRaw(plan.bufferPercent !== null ? String(plan.bufferPercent) : "");
-    setAmountFieldError(null);
-    setBufferFieldError(null);
-    setSaveError(null);
-    setEditing(true);
-  }
-
-  async function saveEdits() {
-    const amountErr = ownerTargetAmountError(amountRaw);
-    const bufferErr = bufferPercentError(bufferRaw);
-    if (amountErr || bufferErr) {
-      setAmountFieldError(amountErr);
-      setBufferFieldError(bufferErr);
-      return;
-    }
-    const task = operation.begin();
-    if (!task) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const updated = await api.put<RecoveryPlan>(`/business-profiles/${businessProfileId}/recovery-plans/${plan.month}`, {
-        ownerTargetAmount: amountRaw.trim() === "" ? null : parsePlanNumber(amountRaw),
-        deadline: deadline.trim() === "" ? null : deadline,
-        bufferPercent: bufferRaw.trim() === "" ? null : parsePlanNumber(bufferRaw),
-      }, { signal: task.controller.signal });
-      if (!operation.current(task)) return;
-      onChanged(updated);
-      setEditing(false);
-    } catch (err) {
-      if (operation.current(task)) setSaveError(errorMessage(err));
-    } finally {
-      if (operation.current(task)) setSaving(false);
-      operation.finish(task);
-    }
-  }
-
-  function confirmDelete() {
-    if (saving) return;
-    RNAlert.alert(
-      "Remove this saved plan?",
-      "This only removes your own reference note for this month. Your business profile and recorded sales stay the same.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: async () => {
-            // Native alerts outlive the React subtree that opened them. A
-            // business switch unmounts this card, so a delayed tap must not
-            // delete the plan from the business that is no longer selected.
-            if (!activeRef.current) return;
-            const task = operation.begin();
-            if (!task) return;
-            setSaving(true);
-            try {
-              await api.delete(`/business-profiles/${businessProfileId}/recovery-plans/${plan.month}`, undefined, { signal: task.controller.signal });
-              if (!operation.current(task)) return;
-              onChanged(null);
-            } catch (err) {
-              if (operation.current(task)) setSaveError(errorMessage(err));
-            } finally {
-              if (operation.current(task)) setSaving(false);
-              operation.finish(task);
-            }
-          },
-        },
-      ],
-    );
-  }
-
-  if (editing) {
-    return (
-      <Card style={{ gap: space.sm }}>
-        <T variant="heading" accessibilityRole="header">
-          Edit this month&apos;s saved plan
-        </T>
-        <Field
-          label="Owner target amount (optional)"
-          value={amountRaw}
-          onChangeText={(v) => {
-            setAmountRaw(v);
-            setAmountFieldError(null);
-          }}
-          keyboardType="decimal-pad"
-          error={amountFieldError}
-        />
-        <DateField label="Deadline (optional)" value={deadline} onChange={setDeadline} allowFuture optional onClear={() => setDeadline("")} />
-        <Field
-          label="Extra cushion, % (optional)"
-          value={bufferRaw}
-          onChangeText={(v) => {
-            setBufferRaw(v);
-            setBufferFieldError(null);
-          }}
-          keyboardType="decimal-pad"
-          error={bufferFieldError}
-        />
-        {saveError ? <ErrorNote>{saveError}</ErrorNote> : null}
-        <View style={{ flexDirection: "row", gap: space.sm }}>
-          <Button title="Save changes" variant="primary" onPress={saveEdits} loading={saving} style={{ flex: 1 }} />
-          <Button title="Cancel" variant="secondary" disabled={saving} onPress={() => setEditing(false)} style={{ flex: 1 }} />
-        </View>
-        <Button title="Delete" variant="danger" disabled={saving} onPress={confirmDelete} />
-      </Card>
-    );
-  }
-
-  const deadlineText = plan.deadline
-    ? new Date(`${plan.deadline.slice(0, 10)}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })
-    : null;
-
-  return (
-    <View>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: space.md,
-          padding: space.md,
-          borderRadius: 20,
-          borderWidth: 1,
-          borderColor: t.border,
-          backgroundColor: t.surface,
-        }}
-      >
-        <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
-          <Ionicons name="bookmark-outline" size={18} color={t.textMuted} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <T variant="caption" accessibilityRole="header">My saved plan · for reference only</T>
-          <T style={{ fontSize: typeScale.bodySm, fontFamily: font.sansSemibold, color: t.textPrimary }}>
-            {plan.ownerTargetAmount !== null ? (
-              <Money value={plan.ownerTargetAmount} size={typeScale.bodySm} weight="semibold" />
-            ) : (
-              "No amount"
-            )}
-            {deadlineText ? ` by ${deadlineText}` : ""}
-            {plan.bufferPercent !== null ? ` · ${plan.bufferPercent}% buffer` : ""}
-          </T>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Edit"
-          onPress={startEditing}
-          hitSlop={8}
-          style={({ pressed }) => ({ minHeight: TAP_FLOOR, minWidth: TAP_FLOOR, alignItems: "flex-end", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
-        >
-          <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.brandText }}>Edit</T>
-        </Pressable>
-      </View>
-      {saveError ? <View style={{ marginTop: space.sm }}><ErrorNote>{saveError}</ErrorNote></View> : null}
     </View>
   );
 }

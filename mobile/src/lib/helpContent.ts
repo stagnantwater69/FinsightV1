@@ -42,57 +42,97 @@ export const FAQS: Faq[] = [
   {
     topic: "Getting started",
     q: "What is FinSight and who is it for?",
-    a: "FinSight is a financial monitoring tool for small businesses — sari-sari stores, food stalls, small shops. It keeps the records you already keep, does the adding up, and tells you what the numbers mean while there is still time to act on them.",
+    a: "FinSight helps small business owners in the Philippines keep track of sales and expenses. It is built for sari-sari stores, food stalls, small shops and similar businesses, and it shows what your own numbers say while there is still time to act on them.",
   },
   {
     topic: "Getting started",
     q: "Do I need to know accounting to use it?",
-    a: "No. There is no chart of accounts to set up and no bookkeeping terms to learn. You record what you spent and what you sold, in your own words, and FinSight organises it.",
+    a: "No. There is no chart of accounts to set up and no bookkeeping terms to learn. You record what you sold and what you spent, in your own words, and FinSight adds it up.",
   },
   {
     topic: "Getting started",
     q: "How do I start?",
-    a: "Create a free account, add your business, and record about a week of expenses and sales. That is usually enough for the dashboard to start telling you something you did not already know.",
+    a: "Sign up with an email and password, or with Google. Add your business, enter how much cash you have now, and give a rough monthly expense estimate. Then record your sales and expenses as they happen.",
+  },
+  {
+    topic: "Getting started",
+    q: "What if I don't know my monthly expenses yet?",
+    a: "Choose \"I'm not sure yet\" during setup. FinSight leaves the estimate blank instead of guessing, and it won't build a sales target or a large-expense limit on it. Once you mark a full month of records complete, that month's confirmed expenses take over.",
   },
   {
     topic: "Getting started",
     q: "Is it suitable for a business that is just starting?",
-    a: "Yes. FinSight needs your own records and nothing else — no history to import and no minimum size. The insights get sharper as more weeks build up, but it is useful from the first month.",
+    a: "Yes. FinSight needs your own records and nothing else, with no history to import and no minimum size. Your dashboard gets more useful as the weeks of records build up.",
   },
   {
-    topic: "Using FinSight",
-    q: "How does scanning a receipt work?",
-    a: "You photograph the receipt and FinSight reads the date, store, total and item lines from it. Everything is shown to you to check, and nothing is saved until you confirm it.",
-  },
-  {
-    topic: "Using FinSight",
-    q: "What if it reads my receipt wrong?",
-    a: "You can change any of it before saving. FinSight also checks whether the item prices add up to the printed total, and when they do not, it points at the line it was least sure of instead of leaving you to find it.",
-  },
-  {
-    topic: "Using FinSight",
-    q: "Can I bring in records I already keep in a spreadsheet?",
-    a: "Yes. You can import a CSV, match up your columns, and preview every row before anything is added. Nothing is written until you confirm the preview.",
+    topic: "Getting started",
+    q: "I signed up with Google. Can I also use a password?",
+    a: "Yes. Open Profile and set a password. After that you can sign in either way.",
   },
   {
     topic: "Using FinSight",
     q: "Is FinSight available on mobile and desktop?",
-    a: "Both. There is an Android app with the core features — expenses, sales, receipt scanning and the dashboard — so a phone alone is enough to run it. The web version works in any browser, on the same records.",
+    a: "Yes. The web version works in any browser, on a phone or a computer, and both use the same records. There is also an Android app, but it is not on Google Play or any other app store yet.",
+  },
+  {
+    topic: "Using FinSight",
+    q: "How does scanning a receipt work?",
+    a: "Take a photo of the receipt and FinSight reads the date, store, total and item lines. You check everything it read, and nothing is saved until you confirm it.",
+  },
+  {
+    topic: "Using FinSight",
+    q: "What if it reads my receipt wrong?",
+    a: "You can change any of it before saving. FinSight also checks whether the item prices add up to the printed total. When they don't, it points at the line it was least sure of so you don't have to hunt for it.",
+  },
+  {
+    topic: "Using FinSight",
+    q: "How does FinSight pick a category?",
+    a: "It suggests one from the item's words and the categories you chose before. You can add your own filing rules too. Nothing is filed until you confirm the category.",
+  },
+  {
+    topic: "Using FinSight",
+    q: "Can I bring in records I already keep in a spreadsheet?",
+    a: "Yes. Save the spreadsheet as a CSV file, match your columns to FinSight's, and preview every row. Nothing is added until you confirm the preview.",
+  },
+  {
+    topic: "Using FinSight",
+    q: "What is the recovery target?",
+    a: "It is the sales you need this month to cover your monthly expenses. The dashboard shows your recorded sales against it and how much is left. It is based on your monthly expense estimate until you mark a past month complete; after that it uses the confirmed expenses from the last complete month.",
+  },
+  {
+    topic: "Using FinSight",
+    q: "What does \"Large expense\" mean?",
+    a: "The expense is bigger than a set share of your monthly expense estimate. It is a heads-up, not a hold: the expense already counts in your totals. You can find these under the Large expense filter, or mark one as normal for your business.",
+  },
+  {
+    topic: "Using FinSight",
+    q: "Why was one of my expenses flagged?",
+    a: "FinSight looks for amounts higher than usual, possible duplicates and changes in repeating bills. A flag does not mean something is wrong. Open the record it points to and check it.",
+  },
+  {
+    topic: "Using FinSight",
+    q: "Can it remind me about regular bills?",
+    a: "Yes. Add your recurring expenses and they appear on a payment calendar. If a scheduled bill hasn't been recorded, FinSight reminds you.",
   },
   {
     topic: "Using FinSight",
     q: "Can it replace my accountant?",
-    a: "No, and it is not meant to. FinSight is a monitoring tool: it shows you what your own numbers say. It does not produce official financial statements and it does not file anything for you.",
+    a: "No, and it is not meant to. FinSight shows you what your own numbers say. It does not produce official financial statements and it does not file anything for you.",
   },
   {
     topic: "Your data",
     q: "Is my data safe?",
-    a: "Your records are tied to your business profile and every request is checked against it on the server, so one owner's records are never reachable from another's account. Receipt photos are kept in private storage — opening one creates a link that stops working after ten minutes.",
+    a: "Your records are tied to your business profile, and the server checks every request against it, so other accounts cannot open your records. Receipt photos are kept in private storage. Opening one creates a link that stops working after ten minutes.",
   },
   {
     topic: "Your data",
     q: "Does the AI assistant see my records?",
-    a: "It answers using figures from your own records and nothing else. It is never given another business's data, and when your records do not contain the answer it says so rather than estimating.",
+    a: "It answers using figures from the business you have open and nothing else, and it says so when your records don't contain the answer. To do this, FinSight sends those figures to a third-party AI service. Receipt scanning works the same way: the photo is sent to a third-party AI service to be read.",
+  },
+  {
+    topic: "Your data",
+    q: "Can I get a copy of my data or delete my account?",
+    a: "Yes. Email us from the Contact page and say which one you want.",
   },
   {
     topic: "Cost and limits",
@@ -102,12 +142,12 @@ export const FAQS: Faq[] = [
   {
     topic: "Cost and limits",
     q: "Can I use the app offline?",
-    a: "Not yet. Recording and receipt scanning both need a connection, because the reading and the analysis happen on the server. Offline recording is something we want to add, not something that works today.",
+    a: "Not yet. Recording, receipt scanning and Ask FinSight all need an internet connection, because the reading and the analysis happen on the server.",
   },
 ];
 
 /** How many appear on the landing page before "See all FAQs". */
-export const LANDING_FAQ_COUNT = 8;
+export const LANDING_FAQ_COUNT = 6;
 
 // ---------------------------------------------------------------- Tutorials
 
@@ -164,7 +204,7 @@ export const TUTORIALS: Tutorial[] = [
  * someone reads, and there is no endpoint behind one today — a contact form
  * that silently discards messages is worse than no contact page at all.
  */
-export const SUPPORT_EMAIL = "support@finsight.example";
+export const SUPPORT_EMAIL = "finsight777@gmail.com";
 /** `.example` is a reserved domain that never receives mail; the website's Contact page applies the same rule. */
 export const SUPPORT_EMAIL_AVAILABLE = Boolean(SUPPORT_EMAIL) && !SUPPORT_EMAIL.toLowerCase().endsWith(".example");
 

@@ -80,7 +80,7 @@ export function CategoryRules({ businessProfileId, categories }: { businessProfi
         <p role="status" className="text-sm text-ink-500">Loading rules…</p>
       ) : rules.length === 0 ? (
         <p className="text-sm text-ink-500">
-          No rules yet. When you change an item's category on a receipt, tick "Always file here" to make one, or add one below.
+          No rules yet. Add one below to always file an item or a shop under the same category.
         </p>
       ) : (
         <ul className="divide-y divide-paper-200">

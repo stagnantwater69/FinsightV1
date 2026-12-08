@@ -3,7 +3,7 @@ import { ArrowRight, Check } from "lucide-react";
 import { CTA_PRIMARY, MEASURE, Rise } from "./grid";
 import "./landing-preview.css";
 
-const REASSURANCES = ["No credit card required", "Works on phone & web"];
+const REASSURANCES = ["Free while in development", "Works in any browser"];
 
 export function ClosingCta() {
   return (
@@ -38,10 +38,10 @@ export function ClosingCta() {
                 id="cta-title"
                 className="max-w-[29ch] font-landing-display text-[clamp(1.5rem,2.6vw,1.9rem)] font-extrabold leading-[1.13] tracking-[-0.025em] text-landing-charcoal"
               >
-                Start with just one week of sales &amp; receipt records.
+                Start with today's sales and receipts.
               </h2>
               <p className="mt-3 max-w-[35ch] text-sm leading-relaxed text-landing-muted">
-                Build a clearer picture from the records you already have.
+                Your dashboard fills in as the weeks of records build up.
               </p>
             </div>
 

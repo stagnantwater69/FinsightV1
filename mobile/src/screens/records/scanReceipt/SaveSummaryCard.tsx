@@ -14,6 +14,7 @@ export function SaveSummaryCard({
   itemGroups,
   itemsTotal,
   categories,
+  proposed = [],
   everyItemHasCategory,
   planResolved,
   canFileGapOnItsOwn,
@@ -28,6 +29,8 @@ export function SaveSummaryCard({
   itemGroups: [number | null, { total: number; count: number }][];
   itemsTotal: number;
   categories: ExpenseCategory[];
+  /** New categories FinSight proposes, labelled until saving creates them. */
+  proposed?: { id: number; name: string }[];
   everyItemHasCategory: boolean;
   planResolved: boolean;
   canFileGapOnItsOwn: boolean;
@@ -37,6 +40,7 @@ export function SaveSummaryCard({
   onGapCategory: (id: number | null) => void;
   stackedFigures: boolean;
 }) {
+  const proposedLabel = (id: number) => { const p = proposed.find((c) => c.id === id); return p ? `${p.name} (new)` : "Category"; };
   const { brand, border, ink, statusText, statusSurface } = useTheme();
   return (
     <Card emphasis>
@@ -98,7 +102,7 @@ export function SaveSummaryCard({
             <T style={{ flex: 1, fontSize: typeScale.label, color: catId == null ? statusText.warning : ink[700] }}>
               {catId == null
                 ? "Not categorised yet"
-                : (categories.find((c) => c.id === catId)?.name ?? "Category")}
+                : (categories.find((c) => c.id === catId)?.name ?? proposedLabel(catId))}
               <T variant="caption"> ({g.count} item{g.count === 1 ? "" : "s"})</T>
             </T>
             <Money value={g.total} size={13} decimals />

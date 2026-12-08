@@ -71,7 +71,7 @@ describe("receipt review draft storage", () => {
     ["a wrong version", { version: 2 }],
     ["a non-numeric amount", { edits: { amount: "500" } }],
     ["no splits", { edits: { splits: [] } }],
-    ["a bad item category", { edits: { itemCategories: { 41: -1 } } }],
+    ["a bad item category", { edits: { itemCategories: { 41: 0 } } }],
     ["an unknown gap plan", { edits: { gapPlan: "guess" } }],
     ["a malformed item edit", { edits: { editingItem: { id: "41", name: "Ink", amount: 1 } } }],
   ])("ignores a draft with %s", (_case, change) => {

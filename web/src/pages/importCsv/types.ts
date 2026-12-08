@@ -63,6 +63,17 @@ export interface PreviewResult {
  */
 export interface StagedPreviewResult extends PreviewResult {
   stagedUploadId: string;
+  /** Set when this exact file was already imported into the business. Absent from older servers. */
+  previousImport?: PreviousCsvImport | null;
+}
+
+/** A finished import of the same file bytes, named so the owner recognises it. */
+export interface PreviousCsvImport {
+  batchId: number;
+  title: string;
+  /** ISO timestamp the earlier import finished. */
+  importedAt: string;
+  rows: number | null;
 }
 
 export interface ImportResult {

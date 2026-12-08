@@ -41,9 +41,14 @@ function score(cases: LabelledDescription[]) {
  * cards printing" wrongly, and that fallback was dropped. Both wrong answers
  * file a salary ("Sweldo ni Ate Joy") as Inventory from the sari-sari
  * business type alone.
+ *
+ * 2026-12-08: tuning missed went 2 -> 3. A tie between two product words now
+ * goes to the one that ends the line, so "Bond paper and ink" reads as
+ * printing, which that profile has no category for, instead of office
+ * supplies. No answer, not a wrong one; the tie rule gained more elsewhere.
  */
 const CEILING = {
-  tuning: { wrong: 0, missed: 2 },
+  tuning: { wrong: 0, missed: 3 },
   heldOut: { wrong: 2, missed: 8 },
 };
 

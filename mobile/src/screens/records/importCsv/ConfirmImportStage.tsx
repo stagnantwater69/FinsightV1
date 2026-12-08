@@ -1,12 +1,12 @@
 import { View } from "react-native";
 import { CONTENT_WIDTH, ContentScrollView } from "../../../components/ContentScrollView";
-import { Button, T } from "../../../components/ui";
+import { Button, Callout, T } from "../../../components/ui";
 import { useTheme } from "../../../context/ThemeContext";
 import { space } from "../../../theme/tokens";
 import { ImportSteps } from "./ImportSteps";
 import { ImportSummaryCard, type SummaryNote } from "./ImportSummaryCard";
 
-export function ConfirmImportStage({ businessName, title, fileName, ready, skipped, excluded, duplicates, newCategories, bottomPadding, busy, onImport, onBack }: {
+export function ConfirmImportStage({ businessName, title, fileName, ready, skipped, excluded, duplicates, newCategories, bottomPadding, busy, alreadyImported, onImport, onBack }: {
   businessName: string;
   title: string;
   fileName: string;
@@ -17,6 +17,8 @@ export function ConfirmImportStage({ businessName, title, fileName, ready, skipp
   newCategories: string[];
   bottomPadding: number;
   busy: boolean;
+  /** The repeat-file warning, when this exact file was imported before. */
+  alreadyImported?: string | null;
   onImport: () => void;
   onBack: () => void;
 }) {
@@ -34,10 +36,11 @@ export function ConfirmImportStage({ businessName, title, fileName, ready, skipp
           <T variant="title" accessibilityRole="header">Import these records?</T>
           <T variant="caption">Adding to {businessName}</T>
         </View>
+        {alreadyImported ? <Callout tone="warn">{alreadyImported}</Callout> : null}
         <ImportSummaryCard title={title} fileName={fileName} counts={{ ready, skipped }} notes={notes} />
       </ContentScrollView>
       <View style={{ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center", borderTopWidth: 1, borderTopColor: t.border, backgroundColor: t.surface, padding: space.md, paddingBottom: bottomPadding, gap: space.sm }}>
-        <Button title={`Import ${ready.toLocaleString()} record${ready === 1 ? "" : "s"}`} variant="primary" onPress={onImport} loading={busy} disabled={ready === 0} />
+        <Button title={`Import ${ready.toLocaleString()} record${ready === 1 ? "" : "s"}${alreadyImported ? " anyway" : ""}`} variant="primary" onPress={onImport} loading={busy} disabled={ready === 0} />
         <Button title="Back to review" variant="secondary" onPress={onBack} disabled={busy} />
       </View>
     </>

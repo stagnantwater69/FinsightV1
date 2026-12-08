@@ -9,6 +9,7 @@ import { Button, ButtonLink } from "../components/Button";
 import { Field, FormError, TextInput } from "../components/Field";
 import { SettingSwitch } from "../components/Switch";
 import { Callout, PageHead, Panel, Pill } from "../components/ui";
+import { InfoTip } from "../components/InfoTip";
 import { SkeletonPanel } from "../components/Skeleton";
 import type { RecoveryNotificationPreference } from "../lib/types";
 
@@ -135,7 +136,13 @@ export function RecoveryNotificationPreferences() {
       <PageHead
         eyebrow={profile.name}
         title="Recovery Target notifications"
-        subtitle="Choose when FinSight should notify you about this business's Recovery Target. Nothing here changes your target, business profile, or recorded sales."
+        info={
+          <InfoTip title="What these notifications are for" label="About Recovery Target notifications">
+            <p>FinSight watches your Recovery Target and can notify you when something worth acting on happens, such as falling behind or reaching the month's goal. Notifications appear under the bell at the top of the app.</p>
+            <p>These settings only control when you are notified. They never change your target, your business profile or your recorded sales.</p>
+          </InfoTip>
+        }
+        subtitle="Choose when FinSight notifies you about this business's Recovery Target."
         actions={
           <ButtonLink to={`/business-profiles/${profile.id}/edit`} variant="secondary" size="sm">
             <ArrowLeft size={16} aria-hidden />
@@ -160,7 +167,16 @@ export function RecoveryNotificationPreferences() {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:items-start">
-            <Panel title="Alerts" eyebrow="What can notify you">
+            <Panel
+              title="Alerts"
+              eyebrow="What can notify you"
+              action={
+                <InfoTip title="Alerts" label="About alerts">
+                  <p>Turn on the alerts you want. Each one is checked when FinSight updates your Recovery Target, and you get a notification when its condition is met.</p>
+                  <p>Alerts marked <b className="font-semibold text-ink-900">Coming soon</b> don't send anything yet. Your choice is saved so it applies once they are ready.</p>
+                </InfoTip>
+              }
+            >
               <div className="space-y-2.5">
                 <div>
                   <SettingSwitch
@@ -225,7 +241,7 @@ export function RecoveryNotificationPreferences() {
                   description={
                     <>
                       <span className="mb-1 block"><Pill tone="info">Coming soon</Pill></span>
-                      Not active yet — FinSight can't yet reliably tell an open day is ending. This toggle is saved for when that capability ships; it does nothing today.
+                      Not active yet — FinSight can't yet reliably tell an open day is ending. Your choice is saved for when it's ready.
                     </>
                   }
                   checked={pref.openDayNoSalesAlertEnabled}
@@ -237,7 +253,7 @@ export function RecoveryNotificationPreferences() {
                   description={
                     <>
                       <span className="mb-1 block"><Pill tone="info">Coming soon</Pill></span>
-                      Not active yet — this projection isn't available yet. This toggle is saved for when that capability ships; it does nothing today.
+                      Not active yet — this projection isn't available yet. Your choice is saved for when it's ready.
                     </>
                   }
                   checked={pref.projectionShortfallAlertEnabled}
@@ -247,10 +263,19 @@ export function RecoveryNotificationPreferences() {
             </Panel>
 
             <div className="space-y-4">
-              <Panel title="Quiet hours" eyebrow="Optional">
+              <Panel
+                title="Quiet hours"
+                eyebrow="Optional"
+                action={
+                  <InfoTip title="Quiet hours" label="About quiet hours">
+                    <p>No Recovery Target notifications are sent between the start and end time, in your business's time zone. A window can run past midnight, for example 22:00 to 07:00.</p>
+                    <p>An alert that comes up during quiet hours is skipped, not saved for later. FinSight checks it again after quiet hours end and notifies you then if it still applies.</p>
+                    <p>Set both times, or leave both blank to allow notifications at any hour.</p>
+                  </InfoTip>
+                }
+              >
                 <p className="mb-3 text-sm text-ink-500">
-                  No Recovery Target notifications will be sent during this window. Set both a start and an end,
-                  or leave both blank to allow notifications at any hour.
+                  Set both times, or leave both blank to allow notifications at any hour.
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Start" htmlFor="quiet-hours-start" optional>
@@ -272,7 +297,16 @@ export function RecoveryNotificationPreferences() {
                 </div>
               </Panel>
 
-              <Panel title="Frequency" eyebrow="Cooldown between notifications">
+              <Panel
+                title="Frequency"
+                eyebrow="Cooldown"
+                action={
+                  <InfoTip title="Frequency" label="About notification frequency">
+                    <p>After an alert notifies you, FinSight waits at least this many hours before sending that same alert again, so a condition that stays true doesn't notify you on every update.</p>
+                    <p>Each alert has its own wait, so one alert never holds back another. The default is 24 hours.</p>
+                  </InfoTip>
+                }
+              >
                 <div>
                   <Field
                     label="Minimum hours between notifications"

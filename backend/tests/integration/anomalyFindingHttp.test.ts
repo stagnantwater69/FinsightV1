@@ -11,6 +11,7 @@ vi.mock("../../src/config/supabase", async (importOriginal) => {
 
 import request from "supertest";
 import { app } from "../../src/app";
+import { prisma } from "../../src/config/prisma";
 import { saveFinding } from "../../src/services/anomalyDetection/finding.service";
 import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
 
@@ -30,6 +31,35 @@ beforeEach(async () => {
 afterAll(disconnectDb);
 
 describe("anomaly finding HTTP API", () => {
+  it("lists the flagged expense's amount, date and description with its finding", async () => {
+    const expense = await prisma.expenseRecord.create({
+      data: {
+        businessProfileId: ctx.profile.id,
+        categoryId: ctx.categories.Inventory!,
+        date: new Date("2026-12-07T00:00:00.000Z"),
+        description: "Flour 25kg",
+        amount: 1850.5,
+        source: "MANUAL_ENTRY",
+      },
+    });
+    await saveFinding({
+      fingerprint: "http-test-expense", businessProfileId: ctx.profile.id, expenseRecordId: expense.id,
+      type: AnomalyFindingType.AMOUNT_OUTLIER, severity: AnomalyFindingSeverity.HIGH,
+      score: 0.9, method: "test", title: "Unusual Inventory expense", reasons: ["Test reason"], detectorVersion: "test-v1",
+    });
+
+    const list = await request(app).get("/api/v1/insights/findings")
+      .set(...AUTH).query({ businessProfileId: ctx.profile.id, status: "OPEN" });
+    expect(list.status).toBe(200);
+    const byTitle = new Map(list.body.items.map((item: { title: string }) => [item.title, item]));
+    expect(byTitle.get("Unusual Inventory expense")).toMatchObject({
+      expenseRecordId: expense.id,
+      expense: { amount: 1850.5, date: "2026-12-07", description: "Flour 25kg" },
+    });
+    expect(byTitle.get("Unusual Inventory expense")).not.toHaveProperty("expenseRecord");
+    expect(byTitle.get("Test finding")).toMatchObject({ expense: null });
+  });
+
   it("lists and reviews an owned finding", async () => {
     const list = await request(app).get("/api/v1/insights/findings")
       .set(...AUTH).query({ businessProfileId: ctx.profile.id, status: "OPEN" });

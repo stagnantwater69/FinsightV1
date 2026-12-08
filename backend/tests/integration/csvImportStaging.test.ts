@@ -206,6 +206,22 @@ describe("single-upload CSV staging", () => {
     expect(await prisma.expenseRecord.count()).toBe(2);
   });
 
+  it("names the earlier import of the same file before the second one is confirmed", async () => {
+    const buffer = csvOf(2);
+    const first = await createStage(buffer, "first-upload");
+    expect(first.result.previousImport).toBeNull();
+    const done = await confirmStagedImport(ctx.user.id, ctx.profile.id, first.result.stagedUploadId, confirmInput("March books"));
+
+    const again = await createStage(buffer, "second-upload");
+    expect(again.result.previousImport).toMatchObject({ batchId: done.result.batchId, title: "March books", rows: 2 });
+    const rechecked = await previewStagedCsv(ctx.user.id, ctx.profile.id, again.result.stagedUploadId, PREVIEW_OPTIONS);
+    expect(rechecked.result.previousImport).toMatchObject({ batchId: done.result.batchId });
+
+    // Different bytes are a different file, even with the same name.
+    const other = await createStage(csvOf(3), "third-upload");
+    expect(other.result.previousImport).toBeNull();
+  });
+
   it("persists the balance decision and row override for the asynchronous worker", async () => {
     const baselineAt = new Date("2026-09-15T03:00:00.000Z");
     await prisma.businessProfile.update({

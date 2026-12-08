@@ -77,7 +77,8 @@ function validEdits(value: unknown): value is ReceiptReviewDraftEdits {
       && maybeNumber((split as Record<string, unknown>).amount))
     && Boolean(itemCategories) && typeof itemCategories === "object" && !Array.isArray(itemCategories)
     && Object.entries(itemCategories as Record<string, unknown>)
-      .every(([id, categoryId]) => validId(Number(id)) && maybeId(categoryId))
+      // A negative id is a proposed category not created yet (receiptReview.proposedCategories).
+      .every(([id, categoryId]) => validId(Number(id)) && (maybeId(categoryId) || (Number.isSafeInteger(categoryId) && Number(categoryId) < 0)))
     && Array.isArray(edits.addedItems)
     && edits.addedItems.every((added) => added && typeof added === "object"
       && typeof (added as Record<string, unknown>).key === "string"

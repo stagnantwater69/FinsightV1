@@ -25,7 +25,8 @@ import {
   buildReceiptConfirmPayload,
   gapCentavos,
 } from "../../lib/receiptConfirm";
-import { rowsToApplySuggestionTo, suggestedNewCategory } from "../../lib/categorySuggestion";
+import { dropStaleProposals, initialItemCategory, proposedCategories } from "../../lib/categorySuggestion";
+import type { ExpenseCategory } from "../../lib/types";
 import { scanConfidenceBand } from "../../lib/confidenceBands";
 import { fieldsNeedingAttention } from "../../lib/receiptWarnings";
 import { ReceiptCamera } from "../../components/receipt-camera";
@@ -33,7 +34,6 @@ import type { ReceiptCameraHandle } from "../../components/receipt-camera/Receip
 import { CAPTURE_QUALITY } from "../../lib/receiptCapture";
 import { analysisImageUri } from "../../lib/analysisImage";
 import { setFlash } from "../../lib/flash";
-import { saveCategoryRules } from "../../lib/categoryRules";
 import { DateField } from "../../components/DateField";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as haptics from "../../lib/haptics";
@@ -122,7 +122,6 @@ import type {
   ReceiptPurgeJob,
   ReceiptScanResult,
   ReviewNotice,
-  ScannedItem,
 } from "./scanReceipt/types";
 import type { RecordsScreenProps } from "../../navigation/types";
 
@@ -219,11 +218,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     editingItemErrors, setEditingItemErrors,
     clear: clearReview,
   } = review;
-  // Items the owner moved to a category and asked FinSight to remember.
-  const [alwaysFileItemIds, setAlwaysFileItemIds] = useState<Set<number>>(() => new Set());
-
-  /** The proposed category currently being created, so its row can show progress. */
-  const [creatingCategoryFor, setCreatingCategoryFor] = useState<string | null>(null);
   /** The extracted line currently being removed, so its row can show progress. */
   const [removingItemId, setRemovingItemId] = useState<number | null>(null);
   const [savingItemId, setSavingItemId] = useState<number | null>(null);
@@ -268,7 +262,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     setDeletingScanId(null);
     setSavingItemId(null);
     setRemovingItemId(null);
-    setCreatingCategoryFor(null);
   }, [operation]));
 
   useEffect(() => {
@@ -296,6 +289,11 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     setError(null);
     resetReviewDraft();
   }, [selected?.id, clearReview, resetReviewDraft]);
+
+  // Removing a line, a refresh or an older draft can leave a line on a proposal that is gone.
+  useEffect(() => {
+    if (scan) setItemCategories(dropStaleProposals(itemCategories, proposedCategories(scan.items), null));
+  }, [scan, itemCategories, setItemCategories]);
 
   const currentDuplicateIdentity = `${date.trim()}\u0000${vendor.trim()}\u0000${description.trim()}\u0000${amount.trim()}`;
   useEffect(() => {
@@ -370,7 +368,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     setPicking(false);
     setPhase("Uploading receipt…");
     clearReview();
-    setCreatingCategoryFor(null);
     setRemovingItemId(null);
     setSavingItemId(null);
     setDuplicateReview(null);
@@ -498,7 +495,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     setDuplicateReview(null);
     setDuplicateCandidatesError(null);
     duplicateReviewIdentity.current = "";
-    const seeded = reviewEditsFromScan(result);
+    const seeded = reviewEditsFromScan(result, categories);
     review.apply(seeded);
     // The scan may have created categories this screen has never loaded (the
     // standard ones FinSight adds, or Uncategorized). Without them the rows
@@ -1143,23 +1140,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     (plan === "category" && canFileGapOnItsOwn && gapCategoryId != null);
 
 
-  /** Saves the ticked "Always file here" rules; returns a sentence for the flash. */
-  async function saveAlwaysFileRules(): Promise<string> {
-    const rules = items
-      .filter((item) => alwaysFileItemIds.has(item.id) && alwaysFileOffered(item))
-      .map((item) => ({ kind: "item" as const, text: item.name, categoryId: itemCategories[item.id]! }));
-    setAlwaysFileItemIds(new Set());
-    if (rules.length === 0 || !selected) return "";
-    try {
-      await saveCategoryRules(selected.id, rules);
-      return rules.length === 1 ? ` Filing rule saved for ${rules[0]!.text}.` : ` ${rules.length} filing rules saved.`;
-    } catch {
-      return " Couldn't save the filing rule. You can add it on the Categories page.";
-    }
-  }
-
   async function finishReceiptConfirmation(task: NonNullable<ReturnType<typeof operation.begin>>) {
-    const rulesNote = await saveAlwaysFileRules();
     if (!operation.current(task)) return;
     // Cache cleanup must not delay or overturn a confirmed financial write.
     void deleteReceiptScannerFiles(scannerFileUris(pages));
@@ -1182,7 +1163,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
       setUploadIssuePageKeys({});
       setScan(null);
       clearReview();
-      setFlash(`Receipt saved. ${remaining.length + 1} stored receipt${remaining.length === 0 ? "" : "s"} remain to review.${rulesNote}`);
+      setFlash(`Receipt saved. ${remaining.length + 1} stored receipt${remaining.length === 0 ? "" : "s"} remain to review.`);
       operation.finish(task);
       await scanSingleReceipt(storedPages, { batchChild: next.batchChild });
       return;
@@ -1205,7 +1186,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
     setPhase("Uploading receipt…");
     clearReview();
     setError(null);
-    setFlash(`Receipt saved to your records.${rulesNote}`);
+    setFlash("Receipt saved to your records.");
     navigation.goBack();
   }
 
@@ -1229,6 +1210,8 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
       // Both shapes and their rules live in lib/receiptConfirm, where they can
       // be tested against the server's schema — this call is what silently
       // broke against it before.
+      const savedCategories = isItemised ? await resolveProposedCategories() : itemCategories;
+      if (!operation.current(task)) return;
       const details = isItemised
         ? buildItemisedConfirmPayload({
             date,
@@ -1236,7 +1219,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
             vendor,
             totalAmount: value,
             itemsTotal,
-            itemAssignments: items.map((i) => ({ itemId: i.id, categoryId: itemCategories[i.id]! })),
+            itemAssignments: items.map((i) => ({ itemId: i.id, categoryId: savedCategories[i.id]! })),
             additionalItems: usableAddedItems.map((a) => ({
               name: a.name.trim(),
               amount: parseAmountInput(a.amount) ?? 0,
@@ -1365,62 +1348,24 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
   }
 
   /**
-   * The standing "nothing fitted this" category, if this business has one.
-   *
-   * Created server-side on demand during a scan, so it may not exist at all,
-   * and matched case-insensitively because an owner who already had their own
-   * keeps it — the same rule the server follows.
+   * Creates the proposed categories the owner kept, at save time, and returns
+   * each line's category with real ids. A name that now exists is reused.
    */
-  const uncategorisedId = categories.find((c) => c.name.toLowerCase() === "uncategorized")?.id ?? null;
-  const alwaysFileOffered = (item: ScannedItem) => {
-    const chosen = itemCategories[item.id];
-    return typeof chosen === "number" && chosen !== item.categoryId && chosen !== uncategorisedId;
-  };
-
-  /** See lib/categorySuggestion — the rule has edge cases worth testing. */
-  function suggestedNewCategoryFor(item: { id: number; suggestedCategoryName?: string | null }): string | null {
-    return suggestedNewCategory(
-      item,
-      itemCategories[item.id] ?? null,
-      uncategorisedId,
-      categories.map((c) => c.name),
-    );
-  }
-
-  /**
-   * Accepts a category FinSight proposed for items nothing existing fitted.
-   *
-   * Creates it, then files every UNPLACED row it was proposed for — not only
-   * the row that was tapped. A grocery run proposes "Packaging" on all four
-   * packaging lines, and making the owner create it once then assign it three
-   * more times by hand would be busywork on a decision already made. Rows they
-   * placed themselves are left alone, and everything stays editable.
-   */
-  async function acceptSuggestedCategory(name: string) {
-    const task = operation.begin();
-    if (!task) return;
-    setCreatingCategoryFor(name);
-    setError(null);
-    try {
-      // createCategory puts the new row into the shared list itself, so the
-      // refreshCategories() that used to follow this is gone — it was a second
-      // round trip to learn what the response already said.
-      const created = await createCategory({ name });
-      if (!operation.current(task)) return;
-      setItemCategories((prev) => {
-        const next = { ...prev };
-        for (const id of rowsToApplySuggestionTo(items, name, prev, uncategorisedId)) {
-          next[id] = created.id;
-        }
-        return next;
-      });
-    } catch (err) {
-      if (!operation.current(task)) return;
-      setError(describeActionFailure(toLoadFailure(err), "The category wasn't created; your rows are unchanged."));
-    } finally {
-      if (operation.current(task)) setCreatingCategoryFor(null);
-      operation.finish(task);
+  async function resolveProposedCategories(): Promise<Record<number, number | null>> {
+    const kept = proposals.filter((proposal) => items.some((item) => itemCategories[item.id] === proposal.id));
+    if (kept.length === 0) return itemCategories;
+    const realIds = new Map<number, number>();
+    for (const proposal of kept) {
+      const existing = categories.find((category) => category.name.toLowerCase() === proposal.name.toLowerCase());
+      realIds.set(proposal.id, existing ? existing.id : (await createCategory({ name: proposal.name })).id);
     }
+    const resolved = Object.fromEntries(Object.entries(itemCategories).map(([id, categoryId]) => [
+      id,
+      categoryId !== null && realIds.has(categoryId) ? realIds.get(categoryId)! : categoryId,
+    ])) as Record<number, number | null>;
+    // A failed save keeps the created categories; the retry must not create them again.
+    setItemCategories(resolved);
+    return resolved;
   }
 
   async function saveScannedItem() {
@@ -1580,6 +1525,13 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
   const attentionFields = fieldsNeedingAttention(scan?.warnings ?? []);
 
   const reviewNotices: ReviewNotice[] = scan ? reviewNoticesFor(scan, categories) : [];
+
+  /** New categories this scan proposes, offered first in each row's picker and created on save. */
+  const proposals = proposedCategories(items);
+  const rowCategoryOptions: ExpenseCategory[] = [
+    ...proposals.map((proposal) => ({ id: proposal.id, businessProfileId: scan?.businessProfileId ?? 0, name: `${proposal.name} (new)`, description: null, createdAt: "" })),
+    ...categories,
+  ];
 
   /** Items and completed added lines, grouped by category with a subtotal each. */
   const itemGroups = (() => {
@@ -1987,7 +1939,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                     <ScannedItemRow
                       key={item.id}
                       item={item}
-                      categories={categories}
+                      categories={rowCategoryOptions}
                       categoryId={itemCategories[item.id] ?? null}
                       editing={editingItem?.id === item.id ? editingItem : null}
                       editingErrors={editingItemErrors}
@@ -1996,8 +1948,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                       removing={removingItemId === item.id}
                       repeatKept={keptRepeatItemIds.has(item.id)}
                       suspect={scan.suspectItemId === item.id}
-                      suggestedCategory={suggestedNewCategoryFor(item)}
-                      creatingCategory={creatingCategoryFor}
+                      pickedCategoryId={initialItemCategory(item, proposals, categories)}
                       onStartEdit={() => {
                         setEditingItem({ id: item.id, name: item.name, amount: item.amount.toFixed(2) });
                         setEditingItemErrors({});
@@ -2019,14 +1970,6 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                       onRemove={() => void removeScannedItem(item.id)}
                       onKeepRepeat={() => setKeptRepeatItemIds((current) => new Set(current).add(item.id))}
                       onCategory={(id) => setItemCategories((prev) => ({ ...prev, [item.id]: id }))}
-                      alwaysFileOffered={alwaysFileOffered(item)}
-                      alwaysFile={alwaysFileItemIds.has(item.id)}
-                      onAlwaysFile={(on) => setAlwaysFileItemIds((prev) => {
-                        const next = new Set(prev);
-                        if (on) next.add(item.id); else next.delete(item.id);
-                        return next;
-                      })}
-                      onAcceptSuggestion={() => void acceptSuggestedCategory(item.suggestedCategoryName!)}
                     />
                   ))}
 
@@ -2082,6 +2025,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                   itemGroups={itemGroups}
                   itemsTotal={itemsTotal}
                   categories={categories}
+                  proposed={proposals}
                   everyItemHasCategory={everyItemHasCategory}
                   planResolved={planResolved}
                   canFileGapOnItsOwn={canFileGapOnItsOwn}
@@ -2098,7 +2042,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                   review={duplicateReview}
                   loadError={duplicateCandidatesError}
                   busy={busy}
-                  locked={deletingScanId !== null || removingItemId !== null || creatingCategoryFor !== null || editingItem !== null || savingItemId !== null}
+                  locked={deletingScanId !== null || removingItemId !== null || editingItem !== null || savingItemId !== null}
                   onLoadMore={() => { void loadRemainingDuplicateCandidates(); }}
                   onSaveAnyway={() => { void confirm({ action: "SAVE_ANYWAY", candidateSetHash: duplicateReview.candidateSetHash }); }}
                   onGoBack={() => {
@@ -2134,20 +2078,20 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                     variant="primary"
                     onPress={() => { void confirm(); }}
                     loading={busy}
-                    disabled={deletingScanId !== null || removingItemId !== null || creatingCategoryFor !== null || editingItem !== null || savingItemId !== null}
+                    disabled={deletingScanId !== null || removingItemId !== null || editingItem !== null || savingItemId !== null}
                   />
                 ) : null}
                 <Button
                   title="Retake photo"
                   variant="ghost"
-                  disabled={deletingScanId !== null || busy || removingItemId !== null || creatingCategoryFor !== null || savingItemId !== null}
+                  disabled={deletingScanId !== null || busy || removingItemId !== null || savingItemId !== null}
                   onPress={() => reviewDraft.confirmDiscard(resetForAnotherReceipt)}
                 />
                 <Button
                   title="Delete scan"
                   variant="danger"
                   loading={deletingScanId === scan.id}
-                  disabled={busy || removingItemId !== null || creatingCategoryFor !== null || savingItemId !== null}
+                  disabled={busy || removingItemId !== null || savingItemId !== null}
                   onPress={() => confirmDeleteStoredScan(scan.id)}
                 />
               </View>

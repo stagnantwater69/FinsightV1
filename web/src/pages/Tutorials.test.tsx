@@ -13,8 +13,8 @@ describe("Tutorials", () => {
   it("lists every web chapter and loads YouTube only after Play is pressed", () => {
     renderAt();
     const all = WEB_TUTORIAL_VIDEOS.flatMap((g) => g.videos);
-    expect(all).toHaveLength(32);
-    expect(new Set(all.map((v) => v.code)).size).toBe(32);
+    expect(all).toHaveLength(31);
+    expect(new Set(all.map((v) => v.code)).size).toBe(31);
     expect(document.querySelector("iframe")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Play video: W01 · Register and confirm email" }));

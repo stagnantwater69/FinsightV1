@@ -18,6 +18,7 @@ const gallery = vi.fn();
 const document = vi.fn();
 const localFileByteSize = vi.fn();
 const deleteScannerFiles = vi.fn();
+const createCategory = vi.fn();
 let selectedBusiness = fixtures.businessProfile;
 let cameraSections: any[] = [];
 let cameraCompletionsPerPress = 1;
@@ -78,7 +79,7 @@ vi.mock("../../src/components/receipt-camera", async () => {
 });
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true, usePreventRemove: () => {}, useFocusEffect: (effect: () => (() => void)) => React.useEffect(effect, [effect]) }));
 vi.mock("../../src/context/BusinessProfileContext", () => ({
-  useBusinessProfiles: () => ({ selected: selectedBusiness, categories: fixtures.categories, createCategory: vi.fn(), refreshCategories: vi.fn() }),
+  useBusinessProfiles: () => ({ selected: selectedBusiness, categories: fixtures.categories, createCategory, refreshCategories: vi.fn() }),
 }));
 vi.mock("../../src/context/AuthContext", () => ({ useAuth: () => ({ profile: { id: 17 } }) }));
 vi.mock("../../src/screens/records/scanReceipt/helpers", async (importOriginal) => ({ ...(await importOriginal<object>()), pollUntilRead: poll }));
@@ -197,6 +198,34 @@ async function readyReceipt() {
 }
 
 describe("receipt scan review workflow", () => {
+  it("files lines under a proposed category and creates it only when the receipt is saved", async () => {
+    const proposed = {
+      ...complete,
+      extractedAmount: 300,
+      items: [
+        { id: 5, name: "Skyflakes", amount: 150, categoryId: 99, suggestedCategoryName: "Inventory / Stock" },
+        { id: 6, name: "Sprite", amount: 150, categoryId: 99, suggestedCategoryName: "Inventory / Stock" },
+      ],
+    };
+    poll.mockImplementation(async () => proposed);
+    get.mockImplementation(async (path: string) => {
+      if (path.includes("provider-consent")) return unavailableConsent;
+      if (path === "/records/receipts") return { items: [], nextCursor: null };
+      return proposed;
+    });
+    createCategory.mockReset();
+    createCategory.mockResolvedValue({ id: 77, name: "Inventory / Stock" });
+    const q = await readyReceipt();
+    await fireEvent.press(q.getByRole("button", { name: "Scan this receipt" }));
+    await waitFor(() => expect(q.getAllByText("Inventory / Stock (new)").length).toBeGreaterThanOrEqual(2));
+    expect(createCategory).not.toHaveBeenCalled();
+    await fireEvent.press(q.getByRole("button", { name: "Save this expense" }));
+    await waitFor(() => expect(post.mock.calls.some(([path]) => path === "/records/receipts/41/confirm")).toBe(true));
+    expect(createCategory).toHaveBeenCalledExactlyOnceWith({ name: "Inventory / Stock" });
+    const confirmation = post.mock.calls.find(([path]) => path === "/records/receipts/41/confirm")!;
+    expect(confirmation[1]).toMatchObject({ itemAssignments: [{ itemId: 5, categoryId: 77 }, { itemId: 6, categoryId: 77 }] });
+  });
+
   it("aborts a pending confirmation when the review screen unmounts and ignores its late outcome", async () => {
     const q = await readyReceipt();
     await fireEvent.press(q.getByRole("button", { name: "Scan this receipt" }));

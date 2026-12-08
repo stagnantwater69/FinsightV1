@@ -23,6 +23,7 @@ import {
   shiftMonth,
   type CalendarEntry,
 } from "../lib/paymentCalendar";
+import { HOLIDAY_KIND_LABEL, holidaysOn, type HolidayKind } from "../lib/phHolidays";
 import { recurringAvailability } from "../lib/recurringAgenda";
 import { useInsight } from "../lib/useInsight";
 import type {
@@ -78,6 +79,13 @@ function entryColor(entry: CalendarEntry, t: Palette): string {
   if (entry.kind === "due") return t.brandFill;
   if (entry.kind === "suggested") return t.brandText;
   return t.textFaint;
+}
+
+/** Red for a regular holiday, as printed calendars do; amber for a special day. */
+function holidayColor(kind: HolidayKind, t: Palette): string {
+  if (kind === "regular") return t.statusText.critical;
+  if (kind === "special") return t.statusText.warning;
+  return t.textSecondary;
 }
 
 /** Filled for a watched payment, a ring for a suggestion, so the two differ by shape and not only colour. */
@@ -494,6 +502,12 @@ export function PaymentCalendarScreen({ navigation, route }: DashboardScreenProp
               <View style={{ gap: space.md }}>
                 <View>
                   <T variant="title" accessibilityRole="header">{dayLabel(openDay)}</T>
+                  {holidaysOn(openDay).map((h) => (
+                    <T key={h.name} variant="caption">
+                      <T variant="caption" style={{ fontFamily: font.sansSemibold, color: holidayColor(h.kind, t) }}>{h.name}</T>
+                      {` · ${HOLIDAY_KIND_LABEL[h.kind]}${h.proclaimed ? "" : " (usual date; not yet proclaimed)"}`}
+                    </T>
+                  ))}
                   <T variant="caption">
                     {openDay === today ? "Today · " : ""}
                     {openClosed ? "Business closed" : openEntries.length === 0 ? "Nothing due" : plural(openEntries.length, "payment")}
@@ -625,7 +639,11 @@ function DayCell({
   onSelect: () => void;
 }) {
   const t = useTheme();
+  const holidays = holidaysOn(day);
+  // A cell is too narrow for the name, so the date takes the holiday's colour; the day details name it.
+  const holiday = holidays.find((h) => h.kind === "regular") ?? holidays.find((h) => h.kind === "special");
   const summary = [
+    ...holidays.map((h) => `${h.name} (${HOLIDAY_KIND_LABEL[h.kind].toLowerCase()})`),
     closed ? "closed" : null,
     entries.some((e) => e.overdue) ? "overdue" : null,
     entries.length > 0 ? plural(entries.length, "payment") : "nothing due",
@@ -663,7 +681,7 @@ function DayCell({
           style={{
             fontFamily: font.monoMedium,
             fontSize: typeScale.label,
-            color: isToday ? t.onBrandSolid : inMonth ? t.textPrimary : t.textFaint,
+            color: isToday ? t.onBrandSolid : holiday && inMonth ? holidayColor(holiday.kind, t) : inMonth ? t.textPrimary : t.textFaint,
             textDecorationLine: closed && !isToday ? "line-through" : "none",
           }}
         >
@@ -691,6 +709,9 @@ function Legend() {
     { label: "Suggested — check it", mark: <Dot entry={sample("suggested")} size={8} /> },
     { label: "Closed day", mark: <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: t.surfaceMuted, borderWidth: 1, borderColor: t.border }} /> },
   ];
+  const holidayKey = (kind: HolidayKind) => (
+    <T variant="caption" style={{ fontFamily: font.sansSemibold, color: holidayColor(kind, t) }}>{HOLIDAY_KIND_LABEL[kind]}</T>
+  );
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space.md, rowGap: space.xs }}>
       {items.map((item) => (
@@ -699,6 +720,9 @@ function Legend() {
           <T variant="caption">{item.label}</T>
         </View>
       ))}
+      {holidayKey("regular")}
+      {holidayKey("special")}
+      <T variant="caption" style={{ width: "100%" }}>Philippine holidays from the yearly Malacañang proclamations.</T>
     </View>
   );
 }

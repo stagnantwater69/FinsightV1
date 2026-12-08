@@ -6,6 +6,7 @@ import { TAP_FLOOR } from "./touchTarget";
 import { FinAvatar } from "./FinAvatar";
 import { ChatMarkdown, ChatReplyExtras, ReplyActions } from "./ChatReply";
 import { copyText, plainReply } from "../lib/clipboard";
+import { formatMoney } from "../lib/money";
 import { CHAT_VERSION_CAP } from "../lib/chatStore";
 import { REVEAL_TICK_MS, revealPrefix, wordEnds, wordsPerTick } from "../lib/chatReveal";
 import * as haptics from "../lib/haptics";
@@ -149,6 +150,7 @@ export const AnswerBubble = memo(function AnswerBubble({
   onRate,
   onRegenerate,
   onSwitch,
+  detectedAmount = null,
 }: {
   message: ChatMessage;
   /** The newest message in the thread: the only answer that can be replaced or switched. */
@@ -164,6 +166,8 @@ export const AnswerBubble = memo(function AnswerBubble({
   onRate: (id: number, feedback: "up" | "down" | null) => void;
   onRegenerate: (id: number) => void;
   onSwitch: (id: number) => void;
+  /** The amount the server read from the question; passed for the newest answer only. */
+  detectedAmount?: number | null;
 }) {
   const t = useTheme();
   const reduceMotion = useReducedMotion();
@@ -306,6 +310,10 @@ export const AnswerBubble = memo(function AnswerBubble({
       </Pressable>
       {regenerating || revealing ? null : (
         <Animated.View style={{ gap: space.md, opacity: extras }}>
+          {/* The figure drives a real calculation, so a misread "11,000" must be visible before the owner trusts the answer. */}
+          {detectedAmount !== null ? (
+            <T variant="caption">{`FinSight read ${formatMoney(detectedAmount)} from your question and used it in this calculation.`}</T>
+          ) : null}
           {message.metadata ? (
             <ChatReplyExtras metadata={message.metadata} scopeKey={scopeKey} latest={latest && !busy} onLeave={onLeave} />
           ) : null}
