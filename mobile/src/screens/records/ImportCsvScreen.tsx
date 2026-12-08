@@ -60,7 +60,7 @@ import { CsvKeyboardFrame } from "./importCsv/CsvKeyboardFrame";
 import { useCsvFooterPadding } from "./importCsv/useCsvFooterPadding";
 import type { RecordsScreenProps } from "../../navigation/types";
 import type { CsvImportStatus, CsvProcessingStatus } from "../../lib/types";
-import type { ImportResult } from "./importCsv/types";
+import type { ImportResult, PreviousCsvImport } from "./importCsv/types";
 
 /** What the progress view needs from a large import still running on the worker. */
 interface ImportProgressState {
@@ -84,7 +84,7 @@ interface ImportPreview {
   stagedUploadId: string;
   stageExpiresAt: string;
   /** Set when this exact file was already imported here. Absent from older servers. */
-  previousImport?: { batchId: number; title: string; importedAt: string; rows: number | null } | null;
+  previousImport?: PreviousCsvImport | null;
   detectedTypeColumn?: string | null;
   columnsWithNegatives?: string[];
   detectedDateFormat?: CsvDateFormat;
