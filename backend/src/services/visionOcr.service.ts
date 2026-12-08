@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { performance } from "node:perf_hooks";
 import { env } from "../config/env";
-import { GEMINI_ENDPOINT } from "./ai.service";
+import { GEMINI_ENDPOINT, postToGemini } from "./ai.service";
 import { logger } from "../config/logger";
 import { moneyAmountSchema } from "../lib/money";
 import { isModelWarningCode, MODEL_WARNING_CODES, type ReceiptWarningCode } from "../lib/receiptWarnings";
@@ -619,12 +619,7 @@ type GeminiFetchResult =
 async function fetchGemini(body: string, timeoutMs: number): Promise<GeminiFetchResult> {
   const startedAt = performance.now();
   try {
-    const response = await fetch(GEMINI_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GOOGLE_GEMINI_API_KEY },
-      body,
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response = await postToGemini(body, timeoutMs);
     return { response, failure: null, providerMs: elapsedMs(startedAt) };
   } catch (error) {
     return { response: null, failure: classifyVisionTransportFailure(error), providerMs: elapsedMs(startedAt) };
