@@ -28,6 +28,7 @@ import {
   type RegisterField,
   type ResetPasswordField,
 } from "../lib/authValidation";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { createRecoveryClient } from "../lib/supabase";
 import type { AuthLinkTokens } from "../lib/authLinkTokens";
 import { suggestEmail } from "../lib/emailSuggestion";
@@ -1367,6 +1368,11 @@ export function ResetPasswordScreen({
         access_token: tokens.accessToken,
         refresh_token: tokens.refreshToken,
       });
+      if (sessionError && isAuthRetryableFetchError(sessionError)) {
+        // A dropped connection or a Supabase 5xx says nothing about the code; keep the pair so Save can retry.
+        setError("We couldn't reach the server. Check your connection and tap Save new password again.");
+        return;
+      }
       if (sessionError) {
         /*
          * Clearing the pair is what puts the code form back on screen: the
