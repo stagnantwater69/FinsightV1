@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export const RECEIPT_BUCKET_ID = "receipts";
 export const CSV_IMPORT_BUCKET_ID = "csv-imports";
+export const PAYMENT_PROOF_BUCKET_ID = "payment-proofs";
 
 export interface BucketContract {
   id: string;
@@ -22,6 +23,12 @@ export const BUCKET_CONTRACTS: readonly BucketContract[] = [
     public: false,
     fileSizeLimit: 5_242_880,
     allowedMimeTypes: ["text/csv"],
+  },
+  {
+    id: PAYMENT_PROOF_BUCKET_ID,
+    public: false,
+    fileSizeLimit: 5_242_880,
+    allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"],
   },
 ];
 

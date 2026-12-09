@@ -524,6 +524,8 @@ export const LIMITS = {
   CSV_CONFIRM_BURST: { name: "csv-confirm-burst", limit: 10, windowMs: 60_000 },
   CSV_CONFIRM_HOURLY: { name: "csv-confirm-hourly", limit: 60, windowMs: 60 * 60_000 },
   PHOTO_UPLOAD: { name: "photo-upload", limit: 20, windowMs: 60_000 },
+  // A manual payment is a few a month at most; this only stops a stuck retry loop.
+  PAYMENT_SUBMIT: { name: "payment-submit", limit: 5, windowMs: 60 * 60_000 },
   ASK_BURST: { name: "ai-ask-burst", limit: 20, windowMs: 60_000 },
   ASK_HOURLY: { name: "ai-ask-hourly", limit: 200, windowMs: 60 * 60_000 },
   SUGGEST_CATEGORY: { name: "ai-suggest-category", limit: 60, windowMs: 60_000 },

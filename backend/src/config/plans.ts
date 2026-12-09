@@ -35,6 +35,25 @@ export const BUSINESS_PROFILE_LIMITS: Record<PlanCode, number> = {
   PLUS: env.PLAN_PLUS_BUSINESS_PROFILES,
 };
 
+/** Proof images are removed this long after the payment was decided. */
+export const PAYMENT_PROOF_RETENTION_DAYS = 365;
+/** How long an admin's link to a proof image stays valid. */
+export const PAYMENT_PROOF_URL_TTL_SECONDS = 5 * 60;
+export const PAYMENT_PROOF_MAX_BYTES = 5 * 1024 * 1024;
+/** Days before Plus ends that the owner's reminder banner appears, and turns urgent. */
+export const PLUS_REMINDER_DAYS = { first: 7, last: 1 } as const;
+
+export type PaymentAccount = { name: string; number: string } | null;
+
+/** The collection accounts, or null for a channel without both a name and a number. */
+export function paymentAccounts(): { GCASH: PaymentAccount; MAYA: PaymentAccount } {
+  const account = (name: string, number: string): PaymentAccount => (name && number ? { name, number } : null);
+  return {
+    GCASH: account(env.PAYMENT_GCASH_NAME, env.PAYMENT_GCASH_NUMBER),
+    MAYA: account(env.PAYMENT_MAYA_NAME, env.PAYMENT_MAYA_NUMBER),
+  };
+}
+
 /** What GET /subscription and the admin Plans page show. */
 export function planCatalogue() {
   return {

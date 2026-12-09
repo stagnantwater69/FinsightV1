@@ -535,6 +535,7 @@ model User {
   subscription                 Subscription?
   usage                        SubscriptionUsage[]
   usageReservations            UsageReservation[]
+  paymentSubmissions           PaymentSubmission[]
 
   @@index([status, deletionNextAttemptAt, deletionRequestedAt, id], map: "User_DeletionQueue_idx")
   @@map("User")
@@ -2169,4 +2170,57 @@ model VeryfiUsage {
   updatedAt DateTime @updatedAt @map("VeryfiUsage_UpdatedAt")
 
   @@map("VeryfiUsage")
+}
+
+enum PaymentChannel {
+  GCASH
+  MAYA
+
+  @@map("PaymentChannel")
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("PaymentStatus")
+}
+
+/// An owner's proof of a manual GCash or Maya payment for Plus, waiting for an
+/// administrator. Price and period are copied in at submission, so a later
+/// price change never alters what this payment bought. A reference can be
+/// pending or approved once per channel (partial unique index in the
+/// migration); a rejected one may be submitted again. The proof image lives
+/// in the private payment-proofs bucket and is purged a year after the decision.
+model PaymentSubmission {
+  id                  Int            @id @default(autoincrement()) @map("PaymentSubmission_ID")
+  userId              Int            @map("User_ID")
+  plan                PlanCode       @default(PLUS) @map("PaymentSubmission_Plan")
+  priceCentavos       Int            @map("PaymentSubmission_PriceCentavos")
+  periodDays          Int            @map("PaymentSubmission_PeriodDays")
+  amountCentavos      Int            @map("PaymentSubmission_AmountCentavos")
+  channel             PaymentChannel @map("PaymentSubmission_Channel")
+  /// As the owner typed it, trimmed.
+  reference           String         @map("PaymentSubmission_Reference") @db.VarChar(40)
+  /// Uppercase, spaces and dashes removed: what uniqueness is checked on.
+  referenceNormalized String         @map("PaymentSubmission_ReferenceNormalized") @db.VarChar(40)
+  paidOn              DateTime       @map("PaymentSubmission_PaidOn") @db.Date
+  /// Null once the purge has removed the image.
+  proofKey            String?        @map("PaymentSubmission_ProofKey") @db.VarChar(200)
+  proofMime           String         @map("PaymentSubmission_ProofMime") @db.VarChar(20)
+  proofPurgedAt       DateTime?      @map("PaymentSubmission_ProofPurgedAt")
+  status              PaymentStatus  @default(PENDING) @map("PaymentSubmission_Status")
+  reviewerId          Int?           @map("PaymentSubmission_ReviewerID")
+  decidedAt           DateTime?      @map("PaymentSubmission_DecidedAt")
+  rejectReason        String?        @map("PaymentSubmission_RejectReason") @db.VarChar(500)
+  createdAt           DateTime       @default(now()) @map("PaymentSubmission_CreatedAt")
+  updatedAt           DateTime       @updatedAt @map("PaymentSubmission_UpdatedAt")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([decidedAt])
+  @@map("PaymentSubmission")
 }

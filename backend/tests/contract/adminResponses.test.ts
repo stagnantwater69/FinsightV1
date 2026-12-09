@@ -32,7 +32,22 @@ const ALLOWED_KEYS = new Set([
   "database", "uptimeSeconds", "checkedAt", "queues",
   // security
   "totpFactors",
+  // subscriptions on the overview
+  "subscriptions", "pendingPayments", "expiringSoon", "ownersAtLimit",
+  // payments: the amount paid and the plan price are the only money values here
+  "payments", "userId", "channel", "reference", "amountCentavos", "priceCentavos", "periodDays", "paidOn",
+  "rejectReason", "reviewerId", "decidedAt", "proofPurgedAt", "hasProof", "user", "reviewer", "ownerPlan", "plan", "endsAt",
+  // plan and usage (counts only)
+  "lapsedAt", "cycle", "start", "resetsAt", "features", "feature", "used", "limit", "businessProfiles",
+  // plans and settings (read-only configuration)
+  "provisional", "cycleTimezone", "plus", "limits", "FREE", "PLUS", "RECEIPT_SCAN", "AI_CREDIT", "CSV_IMPORT",
+  "BUSINESS_PROFILES", "paymentAccounts", "GCASH", "MAYA", "proofRetentionDays", "proofLinkMinutes",
+  "stepUpMinutes", "reminderDays",
 ]);
+
+/** Keys that carry money. Only payment amounts and the plan price may reach an administrator. */
+const MONEY_KEY = /amount|price|centavo|fund|balance|revenue|expense|sales|income|cost/i;
+const PERMITTED_MONEY_KEYS = new Set(["amountCentavos", "priceCentavos"]);
 
 function keysOf(value: unknown, into = new Set<string>()): Set<string> {
   if (Array.isArray(value)) value.forEach((item) => keysOf(item, into));
@@ -48,6 +63,7 @@ function keysOf(value: unknown, into = new Set<string>()): Set<string> {
 let token = "";
 let ownerId = 0;
 let ownerAuthId = "";
+let paymentId = 0;
 
 beforeAll(async () => {
   await resetDb();
@@ -71,6 +87,14 @@ beforeAll(async () => {
       source: "MANUAL_ENTRY",
     },
   });
+  const payment = await prisma.paymentSubmission.create({
+    data: {
+      userId: user.id, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GCASH",
+      reference: "REF123456", referenceNormalized: "REF123456", paidOn: new Date(), proofKey: "users/x/proof.png", proofMime: "image/png",
+    },
+  });
+  paymentId = payment.id;
+  await prisma.subscriptionUsage.create({ data: { userId: user.id, feature: "RECEIPT_SCAN", cycleStart: new Date(Date.UTC(2026, 0, 1)), used: 3 } });
   // An audit row so the history and audit-log responses are not empty.
   await request(app)
     .patch(`/api/v1/admin/users/${user.id}/status`)
@@ -82,16 +106,21 @@ beforeAll(async () => {
 afterAll(disconnectDb);
 
 describe("admin responses expose only allowlisted account fields", () => {
-  const paths = () => ["/overview", "/users", `/users/${ownerId}`, "/audit-log", "/admins"];
+  const paths = () => [
+    "/overview", "/users", `/users/${ownerId}`, "/audit-log", "/admins",
+    "/payments", `/payments/${paymentId}`, `/users/${ownerId}/plan`, "/plans", "/settings",
+  ];
 
-  it.each([0, 1, 2, 3, 4])("endpoint #%i returns only allowed keys and no owner bookkeeping", async (index) => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])("endpoint #%i returns only allowed keys and no owner bookkeeping", async (index) => {
     const path = paths()[index]!;
     const res = await request(app).get(`/api/v1/admin${path}`).set("Authorization", `Bearer ${token}`);
     expect(res.status, path).toBe(200);
-    const unexpected = [...keysOf(res.body)].filter((key) => !ALLOWED_KEYS.has(key));
+    const keys = [...keysOf(res.body)];
+    const unexpected = keys.filter((key) => !ALLOWED_KEYS.has(key));
     expect(unexpected, path).toEqual([]);
+    expect(keys.filter((key) => MONEY_KEY.test(key) && !PERMITTED_MONEY_KEYS.has(key)), path).toEqual([]);
     const text = JSON.stringify(res.body);
-    for (const secret of ["Aling Nena Secret Store", "Secret supplier", "Secret Vendor", "98765", "Hiddenmiddle", "09171234567", "avatar.png", ownerAuthId, "identity_data"]) {
+    for (const secret of ["Aling Nena Secret Store", "Secret supplier", "Secret Vendor", "98765", "Hiddenmiddle", "09171234567", "avatar.png", ownerAuthId, "identity_data", "users/x/proof.png"]) {
       expect(text, `${path} leaked ${secret}`).not.toContain(secret);
     }
   });

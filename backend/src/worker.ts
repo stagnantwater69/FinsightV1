@@ -31,6 +31,7 @@ import {
 } from "./services/receiptPurge.service";
 import { reconcileStaleReceiptProviderDispatches } from "./services/receiptProviderDispatch.service";
 import { runCsvSourcePurgeWorkerOnce, sweepRetainedCsvSources } from "./services/csvSourcePurge.service";
+import { sweepPaymentProofs } from "./services/payment.service";
 import { sendWeeklySummaries } from "./services/weeklySummary.service";
 
 const SELECTED_LANES = env.WORKER_LANES;
@@ -283,6 +284,12 @@ function startMaintenanceSchedules(): void {
         if (redriven.enqueued > 0) logger.info(redriven, "re-drove stranded receipt purges");
       })
       .catch((error) => logger.error({ err: error }, "stranded receipt purge re-drive failed"));
+    // Payment proofs a year past their decision.
+    void sweepPaymentProofs()
+      .then((swept) => {
+        if (swept.purged > 0 || swept.due > swept.purged) logger.info(swept, "swept payment proofs");
+      })
+      .catch((error) => logger.error({ err: error }, "payment proof sweep failed"));
   }, 60 * 60_000);
 }
 

@@ -4,11 +4,14 @@ import { SUPABASE_REQUEST_TIMEOUT_MS, supabaseAdmin } from "../config/supabase";
 import { env } from "../config/env";
 import { ApiError } from "../middleware/error.middleware";
 import { logger } from "../config/logger";
+import { PAYMENT_PROOF_URL_TTL_SECONDS } from "../config/plans";
 
 // [ADDED] Not provisioned by the Supabase connection step (which only
 // created "receipts") — CSVImportBatch.fileReference is NOT NULL in the
 // data dictionary, so a real stored reference is needed, not a fake one.
 const CSV_IMPORT_BUCKET = "csv-imports";
+/** Private: payment proofs are reached only through a short signed link (admin) or not at all (owner). */
+const PAYMENT_PROOF_BUCKET = "payment-proofs";
 
 // Public, unlike receipts/csv-imports — a profile photo or business logo is
 // rendered directly as an <img src>, so the URL has to work with no auth
@@ -603,4 +606,28 @@ export async function uploadBusinessLogo(
   validated?: ValidatedPublicImage,
 ) {
   return uploadPublicImage(`businesses/${businessProfileId}`, buffer, mimetype, originalname, validated);
+}
+
+/** Stores an owner's payment proof under their id; `mimetype` is the sniffed type. */
+export async function uploadPaymentProof(userId: number, buffer: Buffer, mimetype: string): Promise<string> {
+  const ext = RECEIPT_IMAGE_EXTENSIONS[mimetype];
+  if (!ext) throw new ApiError(400, "The proof must be a JPEG, PNG or WebP image.");
+  const path = `users/${userId}/${randomUUID()}.${ext}`;
+  await uploadWithRetry(PAYMENT_PROOF_BUCKET, path, buffer, mimetype);
+  return path;
+}
+
+/** A five-minute link for an administrator; null when it could not be minted. */
+export async function signedPaymentProofUrl(path: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.storage.from(PAYMENT_PROOF_BUCKET).createSignedUrl(path, PAYMENT_PROOF_URL_TTL_SECONDS);
+  if (error || !data?.signedUrl) {
+    logger.error({ bucket: PAYMENT_PROOF_BUCKET }, "Could not sign payment proof URL");
+    return null;
+  }
+  return data.signedUrl;
+}
+
+/** True once the object is gone (already-missing counts). */
+export async function deletePaymentProof(path: string): Promise<boolean> {
+  return removeObject(PAYMENT_PROOF_BUCKET, path);
 }

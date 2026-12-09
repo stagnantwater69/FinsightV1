@@ -17,6 +17,7 @@ import {
   listPublicImagePaths,
   PUBLIC_IMAGE_UPLOAD_SETTLE_MS,
   publicImagePathFromUrl,
+  deletePaymentProof,
 } from "./storage.service";
 import {
   CSV_AMBIGUOUS_UPLOAD_TOMBSTONE_GRACE_MS,
@@ -162,6 +163,12 @@ async function loadStoragePlan(userId: number) {
           select: { id: true, fileReference: true, processingStatus: true, heartbeatAt: true, createdAt: true },
         })),
       ]);
+  const proofs = await readAllById((afterId, take) => prisma.paymentSubmission.findMany({
+    where: { userId, proofKey: { not: null }, id: { gt: afterId } },
+    orderBy: { id: "asc" },
+    take,
+    select: { id: true, proofKey: true },
+  }));
   const queuedCsvPurges = profileIds.length > 0
     ? await prisma.cSVSourcePurgeJob.findMany({
         where: { businessProfileId: { in: profileIds } },
@@ -173,7 +180,7 @@ async function loadStoragePlan(userId: number) {
   const liveUploadCutoff = Date.now() - STAGING_UPLOAD_LEASE_MS;
   let hasLiveCsvUpload = false;
   let csvUploadNotBefore: Date | null = null;
-  const add = (kind: "receipt" | "csv" | "public", value: string | null, remove: () => Promise<boolean>) => {
+  const add = (kind: "receipt" | "csv" | "public" | "proof", value: string | null, remove: () => Promise<boolean>) => {
     if (!value) return;
     const key = `${kind}:${value}`;
     if (!byKey.has(key)) byKey.set(key, { key, remove });
@@ -226,6 +233,9 @@ async function loadStoragePlan(userId: number) {
   }
   for (const path of publicPaths) {
     add("public", path, () => deletePublicImagePath(path));
+  }
+  for (const proof of proofs) {
+    add("proof", proof.proofKey, () => deletePaymentProof(proof.proofKey!));
   }
 
   const now = Date.now();

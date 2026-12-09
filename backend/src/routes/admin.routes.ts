@@ -22,3 +22,24 @@ adminRouter.patch(
 adminRouter.get("/audit-log", asyncHandler(adminController.auditLog));
 adminRouter.get("/system", asyncHandler(adminController.system));
 adminRouter.get("/admins", asyncHandler(adminController.admins));
+
+adminRouter.get("/payments", asyncHandler(adminController.listPayments));
+adminRouter.get("/payments/:id", asyncHandler(adminController.getPayment));
+// POST: each view writes an audit row.
+adminRouter.post("/payments/:id/proof-url", rateLimit(LIMITS.ADMIN_WRITE), asyncHandler(adminController.paymentProof));
+adminRouter.post(
+  "/payments/:id/approve",
+  requireRecentTotp,
+  rateLimit(LIMITS.ADMIN_WRITE),
+  asyncHandler(adminController.approvePayment),
+);
+adminRouter.post("/payments/:id/reject", rateLimit(LIMITS.ADMIN_WRITE), asyncHandler(adminController.rejectPayment));
+adminRouter.get("/users/:id/plan", asyncHandler(adminController.userPlan));
+adminRouter.patch(
+  "/users/:id/subscription",
+  requireRecentTotp,
+  rateLimit(LIMITS.ADMIN_WRITE),
+  asyncHandler(adminController.adjustSubscription),
+);
+adminRouter.get("/plans", asyncHandler(adminController.plans));
+adminRouter.get("/settings", asyncHandler(adminController.settings));

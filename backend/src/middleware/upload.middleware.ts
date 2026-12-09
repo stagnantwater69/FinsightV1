@@ -9,6 +9,7 @@ import multer from "multer";
 import type { StorageEngine } from "multer";
 import { logger } from "../config/logger";
 import { env } from "../config/env";
+import { PAYMENT_PROOF_MAX_BYTES } from "../config/plans";
 import { ApiError } from "./error.middleware";
 import { CSV_MAX_FILE_BYTES } from "../lib/csvUploadValidation";
 import {
@@ -244,6 +245,26 @@ export const uploadPhoto = multer({
     const allowed = ["image/jpeg", "image/png", "image/webp"];
     if (!allowed.includes(file.mimetype)) {
       cb(new ApiError(400, "Photo must be JPEG, PNG, or WEBP"));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+/** One proof image plus the four payment fields. The bytes are sniffed again in payment.service. */
+export const uploadPaymentProofImage = multer({
+  storage,
+  limits: {
+    fileSize: PAYMENT_PROOF_MAX_BYTES,
+    files: 1,
+    fields: 4,
+    parts: 5,
+    fieldNameSize: 100,
+    fieldSize: 200,
+  },
+  fileFilter: (_req, file, cb) => {
+    if (!receiptMimeTypes.has(file.mimetype)) {
+      cb(new ApiError(400, "The proof must be a JPEG, PNG or WebP image."));
       return;
     }
     cb(null, true);

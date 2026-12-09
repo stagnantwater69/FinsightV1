@@ -31,6 +31,7 @@ vi.mock("../../src/middleware/upload.middleware", () => {
   return {
     uploadPhoto: { single: () => pass }, uploadCsv: { single: () => pass },
     uploadReceiptImage: { single: () => pass }, uploadReceiptEvidence: { fields: () => pass },
+    uploadPaymentProofImage: { single: () => pass },
     prepareReceiptUploadTemporaryFiles: pass,
   };
 });
