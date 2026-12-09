@@ -179,16 +179,17 @@ describe("Account settings", () => {
   it("keeps Fin still on this device only, without touching the account", async () => {
     renderPage();
     const stillSwitch = await screen.findByRole("switch", { name: /keep fin still/i });
-    expect(stillSwitch).not.toBeChecked();
+    // Still by default.
+    expect(stillSwitch).toBeChecked();
 
     await userEvent.click(stillSwitch);
 
-    expect(stillSwitch).toBeChecked();
-    expect(window.localStorage.getItem("finsight.greetingMotion")).toBe("paused");
+    expect(stillSwitch).not.toBeChecked();
+    expect(window.localStorage.getItem("finsight.greetingMotion")).toBe("playing");
     expect(patched).toEqual([]);
 
     await userEvent.click(stillSwitch);
-    expect(window.localStorage.getItem("finsight.greetingMotion")).toBe("playing");
+    expect(window.localStorage.getItem("finsight.greetingMotion")).toBe("paused");
   });
 
   describe("the guided tour panel", () => {
