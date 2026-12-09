@@ -10,6 +10,8 @@ export interface Profile {
   status: string;
   avatarUrl: string | null;
   createdAt: string;
+  /** "ADMIN" opens the administrator portal on web; the server checks it on every admin request. */
+  role?: "OWNER" | "ADMIN";
   /**
    * Only GET /auth/me carries this. The sibling writers — PATCH /auth/me and
    * the avatar upload — deliberately answer with the bare identity block, so

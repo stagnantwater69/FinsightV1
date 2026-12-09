@@ -102,7 +102,18 @@ interface TransitionOptions {
   reason: string;
   /** Extra columns to write in the same database transition. */
   data?: Prisma.UserUpdateManyMutationInput;
+  /**
+   * Runs inside the status write's transaction, after the row has changed. A
+   * throw rolls the status back, so whatever it writes (an audit row) commits
+   * or rolls back with the change. Throw an ApiError with code
+   * {@link REFUSED_IN_TRANSACTION} to refuse: a ban already applied for this
+   * call is then lifted again.
+   */
+  inTransaction?: (tx: Prisma.TransactionClient, updated: User) => Promise<void>;
 }
+
+/** The code an inTransaction callback uses to refuse the transition itself. */
+export const REFUSED_IN_TRANSACTION = "TRANSITION_REFUSED";
 
 /**
  * Moves an account to a new state, or refuses.
@@ -116,7 +127,7 @@ interface TransitionOptions {
 export async function transition(
   user: Pick<User, "id" | "authId" | "status">,
   to: AccountStatus,
-  { reason, data }: TransitionOptions,
+  { reason, data, inTransaction }: TransitionOptions,
 ): Promise<User> {
   if (user.status !== to && !ALLOWED[user.status].includes(to)) {
     throw new ApiError(409, `An account cannot go from ${user.status} to ${to}.`);
@@ -143,29 +154,45 @@ export async function transition(
       const [clock] = await tx.$queryRaw<Array<{ now: Date }>>(Prisma.sql`
         SELECT CURRENT_TIMESTAMP AS now
       `);
-      return tx.user.update({
+      const requested = await tx.user.update({
         where: { id: user.id },
         data: {
           deletionRequestedAt: clock!.now,
           deletionNextAttemptAt: clock!.now,
         },
       });
+      await inTransaction?.(tx, requested);
+      return requested;
     }, { timeout: DELETION_TRANSITION_TIMEOUT_MS });
 
     securityEvent("account.status_changed", { userId: user.id, from: user.status, to, reason });
     return updated;
   }
 
-  const changed = await prisma.user.updateMany({
-    where: { id: user.id, status: user.status },
-    data: { ...(data ?? {}), status: to },
-  });
-  if (changed.count !== 1) {
-    const current = await prisma.user.findUnique({ where: { id: user.id } });
-    if (current?.status === to) return current;
-    throw new ApiError(409, "The account changed state while this request was running. Please try again.");
+  let updated: User;
+  try {
+    updated = await prisma.$transaction(async (tx) => {
+      const changed = await tx.user.updateMany({
+        where: { id: user.id, status: user.status },
+        data: { ...(data ?? {}), status: to },
+      });
+      if (changed.count !== 1) {
+        const current = await tx.user.findUnique({ where: { id: user.id } });
+        if (current?.status === to) return current;
+        throw new ApiError(409, "The account changed state while this request was running. Please try again.");
+      }
+      const row = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
+      await inTransaction?.(tx, row);
+      return row;
+    });
+  } catch (error) {
+    // Only an explicit refusal lifts the ban: after any other failure the
+    // account may have been moved by someone else, and staying banned is the safe side.
+    if (revoking && error instanceof ApiError && error.code === REFUSED_IN_TRANSACTION) {
+      await restoreSessions(user.authId);
+    }
+    throw error;
   }
-  const updated = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
 
   if (!revoking && user.status !== AccountStatus.PENDING_VERIFICATION) {
     // Coming back from SUSPENDED or DELETION_PENDING, the ban has to be lifted.

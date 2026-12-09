@@ -25,6 +25,8 @@ export interface Profile {
   /** A public URL for the owner's photo, or null if they haven't set one. */
   avatarUrl: string | null;
   createdAt: string;
+  /** "ADMIN" opens the administrator portal on web; the server checks it on every admin request. */
+  role?: "OWNER" | "ADMIN";
   /**
    * Only GET /auth/me carries this. The sibling writers — PATCH /auth/me and
    * the avatar upload — answer with the bare identity block, so this is

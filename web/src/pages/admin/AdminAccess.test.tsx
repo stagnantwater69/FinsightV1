@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountMenu } from "../../components/AccountMenu";
+import { AdminApp } from "./AdminApp";
+
+const mocks = vi.hoisted(() => ({
+  role: "OWNER" as "OWNER" | "ADMIN",
+  aal: { currentLevel: "aal1", nextLevel: "aal2" },
+  challengeAndVerify: vi.fn(),
+  enroll: vi.fn(),
+}));
+
+vi.mock("../../context/AuthContext", () => ({
+  useAuth: () => ({
+    profile: { id: 1, firstName: "Ana", lastName: "Reyes", email: "ana@example.com", role: mocks.role },
+    logout: vi.fn(),
+  }),
+}));
+vi.mock("../../context/NotificationContext", () => ({ useNotifications: () => ({ unreadCount: 0 }) }));
+vi.mock("../../context/TourContext", () => ({ useTourOptional: () => null }));
+vi.mock("../../context/ThemeContext", () => ({ THEMES: ["light"], useTheme: () => ({ theme: "light", setTheme: vi.fn() }) }));
+vi.mock("../../lib/supabaseClient", () => ({
+  supabase: {
+    auth: {
+      mfa: {
+        getAuthenticatorAssuranceLevel: async () => ({ data: mocks.aal, error: null }),
+        listFactors: async () => ({ data: { totp: [{ id: "factor-1" }], all: [] }, error: null }),
+        challengeAndVerify: mocks.challengeAndVerify,
+        enroll: mocks.enroll,
+        unenroll: vi.fn(),
+      },
+    },
+  },
+}));
+vi.mock("./adminApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./adminApi")>()),
+  adminApi: {
+    overview: async () => ({
+      totalAccounts: 3,
+      statusCounts: { ACTIVE: 2, SUSPENDED: 1, PENDING_VERIFICATION: 0, DELETION_PENDING: 0 },
+      admins: 1,
+      weeklySignUps: [],
+      recentActions: [],
+    }),
+  },
+}));
+
+function renderAdmin() {
+  return render(
+    <MemoryRouter initialEntries={["/admin"]}>
+      <Routes>
+        <Route path="/admin/*" element={<AdminApp />} />
+        <Route path="/dashboard" element={<p>Owner dashboard</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  mocks.role = "OWNER";
+  mocks.aal = { currentLevel: "aal1", nextLevel: "aal2" };
+  mocks.challengeAndVerify.mockReset().mockResolvedValue({ data: {}, error: null });
+  mocks.enroll.mockReset();
+});
+
+describe("admin link", () => {
+  it("is hidden from owners and shown to admins", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<MemoryRouter><AccountMenu /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: /account menu/i }));
+    expect(screen.queryByRole("link", { name: "Admin portal" })).toBeNull();
+    unmount();
+
+    mocks.role = "ADMIN";
+    render(<MemoryRouter><AccountMenu /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: /account menu/i }));
+    expect(screen.getByRole("link", { name: "Admin portal" })).toHaveAttribute("href", "/admin");
+  });
+});
+
+describe("admin portal gate", () => {
+  it("sends an owner who types /admin back to their dashboard", () => {
+    renderAdmin();
+    expect(screen.getByText("Owner dashboard")).toBeInTheDocument();
+  });
+
+  it("asks an admin for an authenticator code before showing any admin page", async () => {
+    mocks.role = "ADMIN";
+    const user = userEvent.setup();
+    renderAdmin();
+    expect(await screen.findByRole("heading", { name: "Enter your authenticator code" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Overview" })).toBeNull();
+
+    await user.type(screen.getByLabelText("6-digit code"), "123456");
+    await waitFor(() => expect(mocks.challengeAndVerify).toHaveBeenCalledWith({ factorId: "factor-1", code: "123456" }));
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+  });
+
+  it("keeps the gate closed when the code is wrong", async () => {
+    mocks.role = "ADMIN";
+    mocks.challengeAndVerify.mockResolvedValue({ data: null, error: { message: "Invalid TOTP code" } });
+    const user = userEvent.setup();
+    renderAdmin();
+    await user.type(await screen.findByLabelText("6-digit code"), "000000");
+    expect(await screen.findByText(/didn't match/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Overview" })).toBeNull();
+  });
+
+  it("offers enrolment to an admin with no authenticator yet", async () => {
+    mocks.role = "ADMIN";
+    mocks.aal = { currentLevel: "aal1", nextLevel: "aal1" };
+    mocks.enroll.mockResolvedValue({ data: { id: "new-factor", totp: { qr_code: "data:image/svg+xml;base64,AA==", secret: "SECRETKEY" } }, error: null });
+    renderAdmin();
+    expect(await screen.findByRole("heading", { name: "Set up your authenticator" })).toBeInTheDocument();
+    expect(await screen.findByText("SECRETKEY")).toBeInTheDocument();
+  });
+
+  it("opens straight away for a session that already passed MFA", async () => {
+    mocks.role = "ADMIN";
+    mocks.aal = { currentLevel: "aal2", nextLevel: "aal2" };
+    renderAdmin();
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(await screen.findByText("All accounts")).toBeInTheDocument();
+  });
+});

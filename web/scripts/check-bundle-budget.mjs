@@ -45,8 +45,13 @@ const WARN_THRESHOLD_BYTES = 300 * 1024;
 // the entry chunk instead of ~16 preloaded siblings: first load went from
 // 680 KB over 16 files to 522 KB in one, so the entry is held to its own,
 // larger line. A lazy page turning eager still trips it.
-const ENTRY_ERROR_THRESHOLD_BYTES = 600 * 1024;
-const ENTRY_WARN_THRESHOLD_BYTES = 560 * 1024;
+// The first 600 KiB line came from a build with no VITE_SUPABASE_* values:
+// supabaseClient.ts then throws at import time and the minifier drops every
+// module after it, so the "522 KB" entry was a broken bundle. Built with the
+// values set (as CI now does), the real entry is about 740 KiB, almost all of
+// it react-dom, @supabase/* and axios.
+const ENTRY_ERROR_THRESHOLD_BYTES = 800 * 1024;
+const ENTRY_WARN_THRESHOLD_BYTES = 760 * 1024;
 const isEntry = (name) => /^index-[\w-]+\.js$/.test(name);
 
 if (!existsSync(assetsDir)) {

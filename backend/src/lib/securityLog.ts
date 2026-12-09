@@ -53,6 +53,8 @@ export type SecurityEvent =
   | "handoff.redeemed"
   | "handoff.failed"
   | "account.status_changed"
+  | "admin.refused_role"
+  | "admin.role_changed"
   | "account.deletion_requested"
   | "account.deletion_stage"
   | "account.deletion_completed"

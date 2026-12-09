@@ -306,6 +306,16 @@ enum AccountStatus {
   @@map("AccountStatus")
 }
 
+/// Fixed in code: OWNER runs a business, ADMIN runs the administrator portal.
+/// Set only from the database (scripts/grant-admin.ts), never from signup or
+/// Supabase user metadata.
+enum UserRole {
+  OWNER
+  ADMIN
+
+  @@map("UserRole")
+}
+
 // [ADDED] How far a deletion has irreversibly progressed. Recorded BEFORE each
 // stage runs, so a crash resumes at the stage that was in flight rather than
 // replaying one that already destroyed something.
@@ -472,6 +482,7 @@ model User {
   email       String        @unique @map("User_Email") @db.VarChar(150)
   phoneNumber String?       @map("User_PhoneNumber") @db.VarChar(20)
   status      AccountStatus @default(ACTIVE) @map("User_Status")
+  role        UserRole      @default(OWNER) @map("User_Role")
   avatarUrl   String?       @map("User_AvatarURL") @db.VarChar(500) // [ADDED] see schema header note
   createdAt   DateTime      @default(now()) @map("User_CreatedAt")
 
@@ -1290,6 +1301,29 @@ model ReceiptScanItem {
 /// Persistent fixed-window counters used for costly/API-abuse limits. They
 /// live in Postgres so limits do not reset on a deploy or multiply when the
 /// backend is scaled horizontally.
+/// What an administrator did, one row per action, written in the same
+/// transaction as the action. A trigger refuses UPDATE and DELETE, so a row
+/// cannot be edited or removed after the fact. No foreign keys on purpose: a
+/// row must outlive the deletion of the account it names.
+model AdminAuditLog {
+  id         Int      @id @default(autoincrement()) @map("AdminAuditLog_ID")
+  /// The admin who acted; null when run from the server console (grant-admin.ts).
+  actorId    Int?     @map("AdminAuditLog_ActorID")
+  action     String   @map("AdminAuditLog_Action") @db.VarChar(60)
+  targetType String   @map("AdminAuditLog_TargetType") @db.VarChar(30)
+  targetId   String   @map("AdminAuditLog_TargetID") @db.VarChar(64)
+  reason     String   @map("AdminAuditLog_Reason") @db.VarChar(500)
+  requestId  String?  @map("AdminAuditLog_RequestID") @db.VarChar(100)
+  before     Json?    @map("AdminAuditLog_Before")
+  after      Json?    @map("AdminAuditLog_After")
+  createdAt  DateTime @default(now()) @map("AdminAuditLog_CreatedAt")
+
+  @@index([createdAt, id])
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("AdminAuditLog")
+}
+
 model ApiRateLimit {
   key         String   @id @map("ApiRateLimit_Key") @db.VarChar(255)
   windowStart DateTime @map("ApiRateLimit_WindowStart")

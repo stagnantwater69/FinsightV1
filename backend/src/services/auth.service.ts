@@ -1,4 +1,4 @@
-import { AccountStatus, Prisma, type User } from "@prisma/client";
+import { AccountStatus, Prisma, UserRole, type User } from "@prisma/client";
 import { supabaseAdmin, createAnonAuthClient, createPasswordAuthClient } from "../config/supabase";
 import { prisma } from "../config/prisma";
 import { env } from "../config/env";
@@ -93,6 +93,8 @@ function toProfile(user: User) {
     status: user.status,
     avatarUrl: user.avatarUrl,
     createdAt: user.createdAt,
+    // Shown so the web app can offer the admin link; every admin route re-checks it server-side.
+    role: user.role,
   };
 }
 
@@ -1163,6 +1165,10 @@ export async function updateAvatar(userId: number, buffer: Buffer, mimetype: str
 export async function deleteAccount(userId: number, currentPassword: string): Promise<{ message: string }> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new ApiError(404, "Profile not found");
+  // Self-deletion would skip the admin audit log and the last-administrator check.
+  if (user.role === UserRole.ADMIN) {
+    throw new ApiError(409, "Administrator accounts can't be deleted here. Remove the admin role from the server console first.");
+  }
 
   if (!(await verifyPassword(user.email, currentPassword))) {
     securityEvent("login.failed", { userId, email: user.email, reason: "wrong password on account deletion" });

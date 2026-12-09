@@ -1,4 +1,4 @@
-import { getReceiptProviderConfiguration } from "../src/config/receiptProvider";
+import { getReceiptProviderConfiguration, RECEIPT_PROVIDER_PHASE1_MONTHLY_UNIT_CAP } from "../src/config/receiptProvider";
 
 type Scenario = {
   name: string;
@@ -34,7 +34,7 @@ const scenarios: Scenario[] = [
   },
   {
     name: "over-cap resource budget",
-    environment: { ...operationalBase, RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT: "101" },
+    environment: { ...operationalBase, RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT: String(RECEIPT_PROVIDER_PHASE1_MONTHLY_UNIT_CAP + 1) },
     expectedOperational: false,
   },
   {
