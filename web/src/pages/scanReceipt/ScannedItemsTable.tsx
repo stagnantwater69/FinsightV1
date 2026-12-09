@@ -30,7 +30,6 @@ export function ScannedItemsTable({
   itemCategories,
   setItemCategories,
   setReviewDirty,
-  categoryReviewNote,
   proposals,
   saveItemEdit,
   beginItemEdit,
@@ -50,7 +49,6 @@ export function ScannedItemsTable({
   itemCategories: Record<number, number | "">;
   setItemCategories: Dispatch<SetStateAction<Record<number, number | "">>>;
   setReviewDirty: (dirty: boolean) => void;
-  categoryReviewNote: (item: ScannedItem) => string | null;
   /** New categories FinSight proposes, offered in each row's picker and created on save. */
   proposals: ProposedCategory[];
   saveItemEdit: () => Promise<void>;
@@ -245,16 +243,6 @@ export function ScannedItemsTable({
                     setItemCategories((prev) => ({ ...prev, [item.id]: categoryId }));
                   }}
                 />
-                {/*
-                  Why FinSight is unsure of this line's category,
-                  in the row's own "check this" style (the amount
-                  band above uses the same tone).
-                */}
-                {categoryReviewNote(item) ? (
-                  <p className="mt-1.5 text-xs leading-relaxed text-tone-accent">
-                    {categoryReviewNote(item)}
-                  </p>
-                ) : null}
               </td>
               <td className="px-3 py-2">
                 <div className="flex items-center justify-end gap-1">

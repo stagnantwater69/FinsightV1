@@ -5,7 +5,6 @@ import { TAP_FLOOR } from "../../../components/touchTarget";
 import { RisingSheet } from "../../../components/RisingSheet";
 import { useTheme } from "../../../context/ThemeContext";
 import { BAND_COPY, confidenceBand, needsAttention } from "../../../lib/confidenceBands";
-import { categoryReviewNote } from "../../../lib/categorySuggestion";
 import { font, radius, space, typeScale } from "../../../theme/tokens";
 import { CategoryChips } from "./CategoryChips";
 import type { ExpenseCategory } from "../../../lib/types";
@@ -23,7 +22,6 @@ export function ScannedItemRow({
   removing,
   repeatKept,
   suspect,
-  pickedCategoryId,
   onStartEdit,
   onEditName,
   onEditAmount,
@@ -206,15 +204,6 @@ export function ScannedItemRow({
           <Ionicons name="trash-outline" size={20} color={t.textMuted} />
         </Pressable>
       </View>
-      {/*
-        Why FinSight is unsure about this line's category, until
-        the owner answers it by choosing one themselves.
-      */}
-      {categoryReviewNote(item, categoryId, pickedCategoryId) ? (
-        <T variant="caption" style={{ marginTop: space.xs, color: statusText.warning }}>
-          {categoryReviewNote(item, categoryId, pickedCategoryId)}
-        </T>
-      ) : null}
 
     </View>
   );

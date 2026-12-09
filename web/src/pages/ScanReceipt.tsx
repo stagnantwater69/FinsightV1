@@ -1295,19 +1295,12 @@ function ScanReceiptForm() {
     ? items.some((item) => item.categorisation?.source === "history")
     : items.some(isPlaced);
   const placedItemCount = items.filter(isPlaced).length;
-  const hasCategoryNotes = items.some((item) => item.categorisation?.confidence === "low" && item.categorisation.reason);
   /** Categories this scan added to the business's list, named once each. */
   const createdCategoryNames = [...new Set(items
     .filter((item) => item.categorisation?.newCategory)
     .map((item) => categories.find((category) => category.id === item.categoryId)?.name)
     .filter((name): name is string => Boolean(name)))];
 
-  /** Why FinSight is unsure of an item's category, until the owner chooses one themselves. */
-  function categoryReviewNote(item: ScannedItem): string | null {
-    const categorisation = item.categorisation;
-    if (categorisation?.confidence !== "low" || !categorisation.reason) return null;
-    return itemCategories[item.id] === initialItemCategory(item, proposals, categories) ? categorisation.reason : null;
-  }
 
 
   /**
@@ -1936,7 +1929,7 @@ function ScanReceiptForm() {
                   ) : (
                     <>
                       FinSight {itemsAreFromPhoto ? "found" : "read"} {items.length} items and filed each
-                      under a category. {hasCategoryNotes ? "Check the ones marked below." : "Change any that do not fit."}
+                      under a category. Change any that do not fit.
                       {proposals.length > 0 ? " Categories marked (new) are added when you save." : ""}
                     </>
                   )}
@@ -1954,7 +1947,6 @@ function ScanReceiptForm() {
                   itemCategories={itemCategories}
                   setItemCategories={setItemCategories}
                   setReviewDirty={setReviewDirty}
-                  categoryReviewNote={categoryReviewNote}
                   proposals={proposals}
                   saveItemEdit={saveItemEdit}
                   beginItemEdit={beginItemEdit}
