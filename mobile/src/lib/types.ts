@@ -1524,4 +1524,30 @@ export interface SubscriptionSummary {
     plus: { priceCentavos: number; periodDays: number };
     limits: { FREE: PlanAllowance; PLUS: PlanAllowance };
   };
+  /** The owner's latest payments, newest first. */
+  payments: OwnerPayment[];
+  /** Where to send a Plus payment; null for a channel that is not set up. */
+  paymentAccounts: { GCASH: PaymentAccount | null; MAYA: PaymentAccount | null };
+}
+
+export type PaymentChannel = "GCASH" | "MAYA";
+export type PaymentStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface PaymentAccount {
+  name: string;
+  number: string;
+}
+
+/** A Plus payment as its owner sees it. */
+export interface OwnerPayment {
+  id: number;
+  channel: PaymentChannel;
+  reference: string;
+  amountCentavos: number;
+  /** YYYY-MM-DD. */
+  paidOn: string;
+  status: PaymentStatus;
+  rejectReason: string | null;
+  createdAt: string;
+  decidedAt: string | null;
 }

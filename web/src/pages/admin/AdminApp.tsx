@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes, Link } from "react-router-dom";
-import { Activity, ArrowLeft, LayoutDashboard, LogOut, ScrollText, ShieldCheck, Users } from "lucide-react";
+import { Activity, ArrowLeft, LayoutDashboard, ListChecks, LogOut, ReceiptText, ScrollText, Settings, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { MfaGate } from "./MfaGate";
 import { fullName } from "./adminApi";
@@ -9,13 +9,18 @@ import { AdminUsersPage } from "./AdminUsersPage";
 import { AdminAuditPage } from "./AdminAuditPage";
 import { AdminSystemPage } from "./AdminSystemPage";
 import { AdminSecurityPage } from "./AdminSecurityPage";
+import { AdminPaymentsPage } from "./AdminPaymentsPage";
+import { AdminPlansPage, AdminSettingsPage } from "./AdminPlansPage";
 
 const NAV = [
   { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
   { to: "/admin/users", label: "Users", icon: Users },
+  { to: "/admin/payments", label: "Payments", icon: ReceiptText },
+  { to: "/admin/plans", label: "Plans", icon: ListChecks },
   { to: "/admin/audit-log", label: "Audit log", icon: ScrollText },
   { to: "/admin/system", label: "System status", icon: Activity },
   { to: "/admin/security", label: "Security", icon: ShieldCheck },
+  { to: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
 /**
@@ -36,6 +41,9 @@ export function AdminApp() {
           <Route path="audit-log" element={<AdminAuditPage />} />
           <Route path="system" element={<AdminSystemPage />} />
           <Route path="security" element={<AdminSecurityPage />} />
+          <Route path="payments" element={<AdminPaymentsPage />} />
+          <Route path="plans" element={<AdminPlansPage />} />
+          <Route path="settings" element={<AdminSettingsPage />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </AdminLayout>
@@ -94,6 +102,10 @@ const STATUS_STYLE: Record<string, string> = {
   SUSPENDED: "bg-tint-danger text-tone-danger ring-edge-danger",
   PENDING_VERIFICATION: "bg-tint-neutral text-tone-neutral ring-edge-neutral",
   DELETION_PENDING: "bg-tint-accent text-tone-accent ring-edge-accent",
+  // payments
+  PENDING: "bg-tint-accent text-tone-accent ring-edge-accent",
+  APPROVED: "bg-tint-brand text-tone-brand ring-edge-brand",
+  REJECTED: "bg-tint-danger text-tone-danger ring-edge-danger",
 };
 
 export function StatusChip({ status, label }: { status: string; label: string }) {

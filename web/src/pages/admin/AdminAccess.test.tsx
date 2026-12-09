@@ -44,6 +44,7 @@ vi.mock("./adminApi", async (importOriginal) => ({
       admins: 1,
       weeklySignUps: [],
       recentActions: [],
+      subscriptions: { pendingPayments: 2, expiringSoon: 1, ownersAtLimit: 0 },
     }),
   },
 }));
@@ -124,5 +125,6 @@ describe("admin portal gate", () => {
     renderAdmin();
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
     expect(await screen.findByText("All accounts")).toBeInTheDocument();
+    expect(screen.getByText("Payments to review").closest("a")).toHaveAttribute("href", "/admin/payments");
   });
 });

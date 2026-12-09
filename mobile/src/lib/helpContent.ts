@@ -251,6 +251,18 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     ],
   },
   {
+    /*
+     * Added with the admin portal and Plus payments. Every item is what the
+     * admin endpoints return (backend tests/contract/adminResponses.test.ts
+     * holds the allowlist); change both together.
+     */
+    heading: "What FinSight's administrators can see",
+    body: [
+      "The people who run FinSight have an administrator view. It shows your name, email address, how you sign in, whether your account is active, when you joined, how many businesses you have, your plan, and how many receipt scans, AI credits and CSV imports you have used this month. It does not show your sales, expenses, receipts, business names or Ask FinSight chats, and there is no administrator page that opens them.",
+      "If you pay for Plus, an administrator checks the payment against what you sent: the channel, reference number, amount, date and your screenshot. Every time an administrator opens the screenshot, that is written to a log. The screenshot is kept in private storage and deleted a year after your payment is approved or rejected. The payment details stay, so there is a record of what you paid. Deleting your account removes both.",
+    ],
+  },
+  {
     heading: "Where AI is involved",
     body: [
       "Two features send data to third-party AI providers: reading a receipt photograph, and answering a question you ask the assistant. Reading a receipt sends the image; asking a question sends figures drawn from your own records. The assistant is never given another business's data, and when your records do not contain an answer it says so rather than estimating one.",

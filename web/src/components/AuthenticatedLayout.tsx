@@ -13,6 +13,7 @@ import { FutureDateGate } from "./FutureDateGate";
 import { AppShell } from "./AppShell";
 import { AskFinSightDrawer } from "./AskFinSightDrawer";
 import { UpgradePrompt } from "./UpgradePrompt";
+import { PlusReminder } from "./PlusReminder";
 import { RequireBusinessProfile } from "./RequireBusinessProfile";
 import { RouteContentFallback } from "./RouteContentFallback";
 import { BusinessOwnedBoundary } from "./BusinessOwnedBoundary";
@@ -54,6 +55,7 @@ export function AuthenticatedLayout() {
                       {/* Lets nav links start a screen's main read on intent. */}
                       <RouteDataPrefetchProvider>
                         <AppShell>
+                          <PlusReminder />
                           <FutureDateGate>
                             <Suspense fallback={<RouteContentFallback />}>
                               <RequireBusinessProfile />

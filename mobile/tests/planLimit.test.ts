@@ -6,7 +6,7 @@ vi.mock("../src/lib/supabase", () => ({
 }));
 
 const { api } = await import("../src/lib/api");
-const { onPlanLimit } = await import("../src/lib/planLimit");
+const { onPlanLimit, reminderStage } = await import("../src/lib/planLimit");
 
 function reply(status: number, body: unknown) {
   return { ok: false, status, json: async () => body, text: async () => JSON.stringify(body) } as unknown as Response;
@@ -72,5 +72,18 @@ describe("plan limit announcement", () => {
     vi.mocked(globalThis.fetch).mockResolvedValueOnce(reply(409, { error: "Conflict", code: "PLAN_LIMIT_REACHED", limit }));
     await api.get("/subscription").catch(() => undefined);
     expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe("Plus reminder stage", () => {
+  const end = Date.parse("2026-12-20T00:00:00Z");
+  const day = 86_400_000;
+  const iso = new Date(end).toISOString();
+  it("starts 7 days out, turns final 1 day out, and stops at the end, like web", () => {
+    expect(reminderStage(iso, end - 8 * day)).toBeNull();
+    expect(reminderStage(iso, end - 7 * day)).toBe("first");
+    expect(reminderStage(iso, end - day)).toBe("last");
+    expect(reminderStage(iso, end)).toBeNull();
+    expect(reminderStage(null, end)).toBeNull();
   });
 });

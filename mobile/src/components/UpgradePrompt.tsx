@@ -53,7 +53,7 @@ export function UpgradePrompt({ onOpenPlan }: { onOpenPlan: () => void }) {
       {FEATURE_NOTE[limit.feature] ? <T style={{ color: t.textMuted }}>{FEATURE_NOTE[limit.feature]}</T> : null}
       {limit.plan === "FREE" && plus && plusLimit !== undefined ? (
         <T style={{ color: t.textSecondary }}>
-          {`Plus gives you ${plusLimit}${monthly ? " a month" : ""} for ${pesos(plus.plus.priceCentavos)} every ${plus.plus.periodDays} days. Paying by GCash or Maya is coming to the Plan and usage screen.`}
+          {`Plus gives you ${plusLimit}${monthly ? " a month" : ""} for ${pesos(plus.plus.priceCentavos)} every ${plus.plus.periodDays} days. You can pay by GCash or Maya on the Plan and usage screen.`}
         </T>
       ) : null}
       <View style={{ gap: space.sm }}>

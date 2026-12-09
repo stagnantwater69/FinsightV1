@@ -14,8 +14,10 @@ export function AuditList({ entries, empty, showTarget = true }: { entries: Audi
         <li key={entry.id} className="py-2.5 text-sm">
           <p className="font-semibold text-ink-900">
             {ACTION_LABEL[entry.action] ?? entry.action}
-            {showTarget ? <span className="font-normal text-ink-500"> · account #{entry.targetId}</span> : null}
-            <span className="font-normal text-ink-500"> · {describeChange(entry)}</span>
+            {showTarget ? (
+              <span className="font-normal text-ink-500"> · {entry.targetType === "payment" ? "payment" : "account"} #{entry.targetId}</span>
+            ) : null}
+            {describeChange(entry) ? <span className="font-normal text-ink-500"> · {describeChange(entry)}</span> : null}
           </p>
           <p className="text-ink-700">“{entry.reason}”</p>
           <p className="text-xs text-ink-500">

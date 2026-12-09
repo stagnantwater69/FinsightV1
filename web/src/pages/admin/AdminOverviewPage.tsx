@@ -11,7 +11,7 @@ export function AdminOverviewPage() {
 
   return (
     <>
-      <AdminPageHeader title="Overview">Accounts by status, sign-ups over the last eight weeks, and what administrators did last.</AdminPageHeader>
+      <AdminPageHeader title="Overview">Accounts by status, Plus payments, sign-ups over the last eight weeks, and what administrators did last.</AdminPageHeader>
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data ? (
         <div className="space-y-5">
@@ -31,6 +31,24 @@ export function AdminOverviewPage() {
                 <p className="figure text-3xl font-bold text-ink-900">{data.statusCounts[status]}</p>
               </Link>
             ))}
+          </section>
+
+          <section aria-label="Plus" className="grid gap-3 sm:grid-cols-3">
+            <Link
+              to="/admin/payments"
+              className="rounded-xl border border-paper-200 bg-paper p-4 transition-colors duration-150 ease-shell hover:border-brand-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              <p className="text-sm text-ink-500">Payments to review</p>
+              <p className="figure text-3xl font-bold text-ink-900">{data.subscriptions.pendingPayments}</p>
+            </Link>
+            <div className="rounded-xl border border-paper-200 bg-paper p-4">
+              <p className="text-sm text-ink-500">Plus ending within 7 days</p>
+              <p className="figure text-3xl font-bold text-ink-900">{data.subscriptions.expiringSoon}</p>
+            </div>
+            <div className="rounded-xl border border-paper-200 bg-paper p-4">
+              <p className="text-sm text-ink-500">Owners at a monthly limit</p>
+              <p className="figure text-3xl font-bold text-ink-900">{data.subscriptions.ownersAtLimit}</p>
+            </div>
           </section>
 
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
