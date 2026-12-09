@@ -1,4 +1,6 @@
 import { ContentScrollView } from "../../components/ContentScrollView";
+import { barAreaHeight } from "../../components/floatingTabBarLayout";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type TextInputInstance,
@@ -144,6 +146,7 @@ const MIB = 1024 * 1024;
  */
 export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceipt">) {
   const { width, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const stackedFigures = width < 390 || fontScale > 1.2;
   const t = useTheme();
   const { brand, statusText } = t;
@@ -1702,7 +1705,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
         keyboard is up.
       */
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ContentScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2, gap: space.lg }}>
+        <ContentScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 + barAreaHeight(insets.bottom, fontScale), gap: space.lg }}>
           {!scan ? (
             <Card>
               <T variant="title" style={{ marginBottom: 4 }}>Scan a receipt</T>
