@@ -45,7 +45,8 @@ export function receiptProviderGateTimeoutMs(provider: EnabledReceiptProvider | 
   const calls = provider === null ? 1 : PROVIDER_SEQUENTIAL_CALLS[provider];
   return RECEIPT_PROVIDER_TIMEOUT_MS * calls + GATE_OVERHEAD_MS;
 }
-export const RECEIPT_PROVIDER_PHASE1_MONTHLY_UNIT_CAP = 100 as const;
+// Raised from 100 on the paid key: a limit above the cap reads as 0 and switches the provider off.
+export const RECEIPT_PROVIDER_PHASE1_MONTHLY_UNIT_CAP = 1000 as const;
 export const RECEIPT_PROVIDER_ALLOWED_DATA_CLASSES = ["RECEIPT_IMAGE", "DERIVED_RECEIPT_IMAGE"] as const;
 export const RECEIPT_PROVIDER_PURPOSE = "RECEIPT_EXTRACTION" as const;
 

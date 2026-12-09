@@ -10,6 +10,7 @@ import { flushErrorReporting, reportError, startErrorReporting } from "./config/
 import { assertMigrationsApplied } from "./config/migrationGuard";
 import { hasWorkerLane, type WorkerLane } from "./config/workerLanes";
 import { runReceiptWorkerOnce } from "./services/receiptScan/worker";
+import { getReceiptProviderConfiguration } from "./config/receiptProvider";
 import { shutdownOcr, warmOcrPool } from "./services/ocr.service";
 import { workerHeartbeatPath, writeWorkerHeartbeat } from "./lib/workerHeartbeat";
 import { registerProcessFaultHandlers } from "./lib/processFaults";
@@ -384,6 +385,13 @@ void (async () => {
   await assertMigrationsApplied("worker");
   if (shuttingDown) return;
   if (hasWorkerLane(SELECTED_LANES, "receipt")) {
+    // A mistyped provider setting must not quietly leave every scan to local OCR.
+    const provider = getReceiptProviderConfiguration();
+    if (provider.dispatchEnabled && !provider.killSwitchActive && !provider.operational) {
+      const error = new Error("Receipt provider is enabled but its configuration is incomplete; scans fall back to local OCR");
+      logger.error({ provider: provider.provider, unitLimit: provider.resourceMonthlyUnitLimit }, error.message);
+      reportError(error, { level: "fatal" });
+    }
     try {
       const workers = await warmOcrPool();
       logger.info({ workers }, "OCR worker pool warmed");

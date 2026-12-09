@@ -1,4 +1,6 @@
 import { ContentScrollView } from "../../components/ContentScrollView";
+import { barAreaHeight } from "../../components/floatingTabBarLayout";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type TextInputInstance,
@@ -144,6 +146,7 @@ const MIB = 1024 * 1024;
  */
 export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceipt">) {
   const { width, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const stackedFigures = width < 390 || fontScale > 1.2;
   const t = useTheme();
   const { brand, statusText } = t;
@@ -200,6 +203,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
    */
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraIntent, setCameraIntent] = useState<ReceiptCameraIntent>({ kind: "replace-all" });
+  const [cameraBatch, setCameraBatch] = useState(false);
   const receiptCameraRef = useRef<ReceiptCameraHandle>(null);
   const cameraCompletionHandled = useRef(false);
 
@@ -1041,8 +1045,9 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
    * for, offer the gallery instead, and point at Settings once the system has
    * stopped asking — none of which a one-line error on this card could do.
    */
-  function openCamera(intent: ReceiptCameraIntent) {
+  function openCamera(intent: ReceiptCameraIntent, batch = false) {
     if (busy || picking || scanStarted) return;
+    setCameraBatch(batch);
     haptics.committed();
     setError(null);
     cameraCompletionHandled.current = false;
@@ -1070,6 +1075,15 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
       groupKey: receiptGroupKey(group[0]),
       groupId: group[0].receiptGroupId,
     });
+  }
+
+  /** Same question the web asks for several photos: a separate receipt, or more of this one? */
+  function addAnotherPhoto() {
+    Alert.alert("Add another photo", "Is it a separate receipt, or the next part of this long receipt?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Next part", onPress: () => openCamera({ kind: "replace-all" }, true) },
+      { text: "Separate receipt", onPress: captureSeparateReceipt },
+    ]);
   }
 
   function captureSeparateReceipt() {
@@ -1611,6 +1625,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
         <ReceiptCamera
           ref={receiptCameraRef}
           initialSections={sectionsFromPages(cameraSeedPages)}
+          startInBatch={cameraBatch}
           maxReceipts={cameraMaxReceipts}
           /*
            * Closing the camera — for any reason, including zero pages —
@@ -1690,7 +1705,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
         keyboard is up.
       */
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ContentScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2, gap: space.lg }}>
+        <ContentScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl * 2 + barAreaHeight(insets.bottom, fontScale), gap: space.lg }}>
           {!scan ? (
             <Card>
               <T variant="title" style={{ marginBottom: 4 }}>Scan a receipt</T>
@@ -1701,7 +1716,7 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                     ? `${capturedReceiptGroups.length} separate receipts are ready. FinSight will upload and review them one at a time.`
                     : pages.length > 1
                       ? `One long receipt in ${pages.length} parts, top to bottom. FinSight reads the parts together as one receipt.`
-                      : "Your receipt is ready. For a long receipt, open Review photos and use Batch to add the next part."}
+                      : "Your receipt is ready. Use Add another photo for the next part of a long receipt or a separate receipt."}
               </T>
 
               {pages.length === 0 && !busy ? (
@@ -1824,7 +1839,9 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
                             disabled={picking || scanStarted}
                           />
                         ))}
-                        {!scanStarted && capturedReceiptGroups.length < MAX_RECEIPTS_PER_CAPTURE_BATCH ? (
+                        {!scanStarted && capturedReceiptGroups.length === 1 ? (
+                          <Button title="Add another photo" variant="ghost" onPress={addAnotherPhoto} disabled={picking} />
+                        ) : !scanStarted && capturedReceiptGroups.length < MAX_RECEIPTS_PER_CAPTURE_BATCH ? (
                           <Button title="Capture a separate receipt" variant="ghost" onPress={captureSeparateReceipt} disabled={picking} />
                         ) : null}
                       </>

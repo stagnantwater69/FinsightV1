@@ -6,7 +6,6 @@ import { Money } from "../../components/Money";
 import { BAND_COPY, confidenceBand } from "../../lib/confidenceBands";
 import { scannedItemRemoveId, scannedItemRowId } from "./helpers";
 import type { AddedItem, ReceiptScanResult, ScannedItem } from "./types";
-import type { CategoryAlternative } from "../../lib/types";
 import type { ProposedCategory } from "../../lib/receiptReview";
 
 // Temporarily hidden; set to true to restore the per-item photo extraction label.
@@ -31,8 +30,6 @@ export function ScannedItemsTable({
   itemCategories,
   setItemCategories,
   setReviewDirty,
-  categoryReviewNote,
-  alternativesFor,
   proposals,
   saveItemEdit,
   beginItemEdit,
@@ -52,8 +49,6 @@ export function ScannedItemsTable({
   itemCategories: Record<number, number | "">;
   setItemCategories: Dispatch<SetStateAction<Record<number, number | "">>>;
   setReviewDirty: (dirty: boolean) => void;
-  categoryReviewNote: (item: ScannedItem) => string | null;
-  alternativesFor: (item: ScannedItem) => CategoryAlternative[];
   /** New categories FinSight proposes, offered in each row's picker and created on save. */
   proposals: ProposedCategory[];
   saveItemEdit: () => Promise<void>;
@@ -248,38 +243,6 @@ export function ScannedItemsTable({
                     setItemCategories((prev) => ({ ...prev, [item.id]: categoryId }));
                   }}
                 />
-                {/*
-                  Why FinSight is unsure of this line's category,
-                  in the row's own "check this" style (the amount
-                  band above uses the same tone).
-                */}
-                {categoryReviewNote(item) ? (
-                  <p className="mt-1.5 text-xs leading-relaxed text-tone-accent">
-                    {categoryReviewNote(item)}
-                  </p>
-                ) : null}
-                {/* The next-best categories as one row of chips; the reason is on hover and for screen readers. */}
-                {alternativesFor(item).length > 0 ? (
-                  <ul className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs" aria-label={`Other categories for ${item.name}`}>
-                    <li className="text-ink-500">Or:</li>
-                    {alternativesFor(item).map((alt) => (
-                      <li key={alt.categoryId}>
-                        <button
-                          type="button"
-                          title={alt.reason}
-                          className="tap-inline rounded-full bg-paper-100 px-2.5 py-0.5 font-medium text-ink-700 ring-1 ring-paper-200 transition hover:bg-tint-brand hover:text-tone-brand hover:ring-edge-brand"
-                          onClick={() => {
-                            setReviewDirty(true);
-                            setItemCategories((prev) => ({ ...prev, [item.id]: alt.categoryId }));
-                          }}
-                        >
-                          {alt.categoryName}
-                          <span className="sr-only"> for {item.name}. {alt.reason}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
               </td>
               <td className="px-3 py-2">
                 <div className="flex items-center justify-end gap-1">

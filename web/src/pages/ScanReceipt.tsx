@@ -5,7 +5,6 @@ import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { CategorySelect } from "../components/CategorySelect";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { api } from "../lib/api";
-import type { CategoryAlternative } from "../lib/types";
 import { getErrorMessage, isFutureDateError } from "../lib/errors";
 import { FUTURE_DATE_MESSAGE, futureDateError, todayIso } from "../lib/dates";
 /*
@@ -1296,27 +1295,13 @@ function ScanReceiptForm() {
     ? items.some((item) => item.categorisation?.source === "history")
     : items.some(isPlaced);
   const placedItemCount = items.filter(isPlaced).length;
-  const hasCategoryNotes = items.some((item) => item.categorisation?.confidence === "low" && item.categorisation.reason);
   /** Categories this scan added to the business's list, named once each. */
   const createdCategoryNames = [...new Set(items
     .filter((item) => item.categorisation?.newCategory)
     .map((item) => categories.find((category) => category.id === item.categoryId)?.name)
     .filter((name): name is string => Boolean(name)))];
 
-  /** Why FinSight is unsure of an item's category, until the owner chooses one themselves. */
-  function categoryReviewNote(item: ScannedItem): string | null {
-    const categorisation = item.categorisation;
-    if (categorisation?.confidence !== "low" || !categorisation.reason) return null;
-    return itemCategories[item.id] === initialItemCategory(item, proposals, categories) ? categorisation.reason : null;
-  }
 
-  /** Next-best categories while FinSight's pick stands; mirrors mobile's alternativesToOffer. */
-  function alternativesFor(item: ScannedItem): CategoryAlternative[] {
-    const categorisation = item.categorisation;
-    const current = Number(itemCategories[item.id]);
-    if (!categorisation || categorisation.confidence === "high" || current !== initialItemCategory(item, proposals, categories)) return [];
-    return (categorisation.alternatives ?? []).filter((alt) => alt.categoryId !== current && categories.some((c) => c.id === alt.categoryId));
-  }
 
   /**
    * The one confidence cue this screen shows, resolved from the page reading,
@@ -1944,7 +1929,7 @@ function ScanReceiptForm() {
                   ) : (
                     <>
                       FinSight {itemsAreFromPhoto ? "found" : "read"} {items.length} items and filed each
-                      under a category. {hasCategoryNotes ? "Check the ones marked below." : "Change any that do not fit."}
+                      under a category. Change any that do not fit.
                       {proposals.length > 0 ? " Categories marked (new) are added when you save." : ""}
                     </>
                   )}
@@ -1962,8 +1947,6 @@ function ScanReceiptForm() {
                   itemCategories={itemCategories}
                   setItemCategories={setItemCategories}
                   setReviewDirty={setReviewDirty}
-                  categoryReviewNote={categoryReviewNote}
-                  alternativesFor={alternativesFor}
                   proposals={proposals}
                   saveItemEdit={saveItemEdit}
                   beginItemEdit={beginItemEdit}

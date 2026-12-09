@@ -36,6 +36,8 @@ import { deleteReceiptScannerFiles } from '../../lib/receiptScannerCache';
 export interface ReceiptCameraProps {
   initialSections?: ReceiptSection[];
   maxReceipts?: number;
+  /** Open in Batch so the next capture is another part of this receipt. */
+  startInBatch?: boolean;
   onCancel: () => void;
   onDone: (sections: ReceiptSection[]) => void;
 }
@@ -66,7 +68,7 @@ export const ReceiptCamera = forwardRef<ReceiptCameraHandle, ReceiptCameraProps>
     : <CustomReceiptCamera {...props} handleRef={ref} />;
 });
 
-function CustomReceiptCamera({ initialSections = [], maxReceipts = MAX_RECEIPTS_PER_CAPTURE_BATCH, onCancel, onDone, handleRef }: ReceiptCameraProps & { handleRef: ForwardedRef<ReceiptCameraHandle> }) {
+function CustomReceiptCamera({ initialSections = [], startInBatch = false, maxReceipts = MAX_RECEIPTS_PER_CAPTURE_BATCH, onCancel, onDone, handleRef }: ReceiptCameraProps & { handleRef: ForwardedRef<ReceiptCameraHandle> }) {
   const t = useTheme(); const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const batchReceiptLimit = Number.isFinite(maxReceipts)
@@ -94,7 +96,7 @@ function CustomReceiptCamera({ initialSections = [], maxReceipts = MAX_RECEIPTS_
   // Batch so another part can be added below the last one.
   const [restoredInitialSession] = useState<ScannerSession>(() => createScannerSession(
     initialSections,
-    initialSections.length > 1 && groupReceiptMembers([...initialSections]).length === 1 ? 'batch' : undefined,
+    (initialSections.length > 1 || (startInBatch && initialSections.length > 0)) && groupReceiptMembers([...initialSections]).length === 1 ? 'batch' : undefined,
   ));
   const [sections, setSections] = useState<ReceiptSection[]>(() => flattenScannerSession(restoredInitialSession));
   const [mode, setMode] = useState<'standard' | 'long'>('standard');

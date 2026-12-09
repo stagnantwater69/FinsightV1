@@ -1,10 +1,10 @@
-import { Pressable, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Field, Money, T } from "../../../components/ui";
 import { TAP_FLOOR } from "../../../components/touchTarget";
+import { RisingSheet } from "../../../components/RisingSheet";
 import { useTheme } from "../../../context/ThemeContext";
 import { BAND_COPY, confidenceBand, needsAttention } from "../../../lib/confidenceBands";
-import { alternativesToOffer, categoryReviewNote } from "../../../lib/categorySuggestion";
 import { font, radius, space, typeScale } from "../../../theme/tokens";
 import { CategoryChips } from "./CategoryChips";
 import type { ExpenseCategory } from "../../../lib/types";
@@ -22,7 +22,6 @@ export function ScannedItemRow({
   removing,
   repeatKept,
   suspect,
-  pickedCategoryId,
   onStartEdit,
   onEditName,
   onEditAmount,
@@ -55,8 +54,16 @@ export function ScannedItemRow({
   onKeepRepeat: () => void;
   onCategory: (id: number | null) => void;
 }) {
-  const { brand, ink, paper, statusText, statusSurface } = useTheme();
-  const offered = alternativesToOffer(item, categoryId, new Set(categories.map((category) => category.id)), pickedCategoryId);
+  const t = useTheme();
+  const { ink, paper, statusText, statusSurface } = t;
+  const iconButton = {
+    width: TAP_FLOOR,
+    height: TAP_FLOOR,
+    borderRadius: radius.full,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    opacity: locked ? 0.4 : 1,
+  };
   return (
     <View
       /*
@@ -73,101 +80,51 @@ export function ScannedItemRow({
         paddingBottom: space.md,
       }}
     >
-      {/* Name and amount get the full width; the row's controls sit on the line below, beside the quantity. */}
+      {/* Name and quantity on the left, the amount on the right. */}
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.md }}>
-        <T style={{ flex: 1, minWidth: 0, fontSize: typeScale.bodySm, color: ink[900], fontFamily: font.sansSemibold, lineHeight: 20 }}>
-          {item.name}
-        </T>
-        {/*
-          `decimals` is not cosmetic here. Without it
-          toLocaleString ROUNDS to whole pesos, so a 123.50
-          line printed as "PHP 124" — a figure that appears
-          nowhere on the receipt — and a column of them stopped
-          adding up to the total shown above. Whole pesos are
-          right for a summary; they are wrong for a line the
-          owner is checking against paper. Web's own scan
-          review passes it on every amount for this reason.
-        */}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T style={{ fontSize: typeScale.bodySm, color: ink[900], fontFamily: font.sansSemibold, lineHeight: 20 }}>
+            {item.name}
+          </T>
+          {item.quantity != null ? <T variant="caption">Qty {item.quantity}</T> : null}
+        </View>
+        {/* `decimals`: whole pesos would round 123.50 to a figure not on the receipt. */}
         <Money value={item.amount} size={14} weight="semibold" decimals />
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", marginTop: -space.xs, marginRight: -space.md }}>
-        <T variant="caption" style={{ flex: 1 }}>{item.quantity != null ? `Qty ${item.quantity}` : ""}</T>
-        <Pressable
-          onPress={onStartEdit}
-          disabled={locked}
-          accessibilityRole="button"
-          accessibilityLabel={`Edit ${item.name}`}
-          style={{
-            width: TAP_FLOOR,
-            height: TAP_FLOOR,
-            borderRadius: radius.full,
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: locked ? 0.4 : 1,
-          }}
-        >
-          <Ionicons name="pencil-outline" size={18} color={ink[600]} />
-        </Pressable>
-        {/* Removing a line OCR should never have read. */}
-        <Pressable
-          onPress={onRemove}
-          disabled={locked}
-          accessibilityRole="button"
-          accessibilityLabel={`Remove ${item.name} — this was not a purchase`}
-          style={{
-            width: TAP_FLOOR,
-            height: TAP_FLOOR,
-            borderRadius: radius.full,
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: locked ? 0.4 : 1,
-          }}
-        >
-          {/*
-            An icon rather than a "×" glyph: the glyph rendered
-            at whatever weight the system font gave it, which
-            beside a bold amount read as punctuation rather
-            than as a control.
-          */}
-          <Ionicons name="close" size={18} color={ink[600]} />
-        </Pressable>
-      </View>
 
-      {editing ? (
-        <View style={{ marginTop: space.sm }}>
-          <Field
-            label="Item name"
-            accessibilityLabel={`Edit item name for ${item.name}`}
-            value={editing.name}
-            maxLength={255}
-            error={editingErrors.name}
-            onChangeText={onEditName}
-            returnKeyType="next"
-          />
-          <Field
-            label="Item amount (PHP)"
-            accessibilityLabel={`Edit item amount for ${item.name}`}
-            value={editing.amount}
-            error={editingErrors.amount}
-            onChangeText={onEditAmount}
-            keyboardType="decimal-pad"
-            returnKeyType="done"
-            onSubmitEditing={onSaveEdit}
-          />
-          <Button
-            title="Save item changes"
-            variant="secondary"
-            loading={saving}
-            onPress={onSaveEdit}
-          />
-          <Button
-            title="Cancel item edit"
-            variant="ghost"
-            disabled={saving}
-            onPress={onCancelEdit}
-          />
-        </View>
-      ) : null}
+      <Modal visible={editing !== null} transparent animationType="fade" statusBarTranslucent onRequestClose={onCancelEdit}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: t.scrim, paddingHorizontal: space.lg }}>
+          <RisingSheet dialog>
+            <Pressable onPress={saving ? undefined : onCancelEdit} accessibilityRole="button" accessibilityLabel="Close without saving" style={StyleSheet.absoluteFill} />
+            {editing ? (
+              <View style={{ backgroundColor: t.surfaceRaised, borderRadius: radius.xl, padding: space.lg, gap: space.xs }}>
+                <T variant="heading" accessibilityRole="header" style={{ color: t.brandHeading, marginBottom: space.sm }}>Edit item</T>
+                <Field
+                  label="Item name"
+                  accessibilityLabel={`Edit item name for ${item.name}`}
+                  value={editing.name}
+                  maxLength={255}
+                  error={editingErrors.name}
+                  onChangeText={onEditName}
+                  returnKeyType="next"
+                />
+                <Field
+                  label="Item amount (PHP)"
+                  accessibilityLabel={`Edit item amount for ${item.name}`}
+                  value={editing.amount}
+                  error={editingErrors.amount}
+                  onChangeText={onEditAmount}
+                  keyboardType="decimal-pad"
+                  returnKeyType="done"
+                  onSubmitEditing={onSaveEdit}
+                />
+                <Button title="Save item changes" variant="primary" loading={saving} onPress={onSaveEdit} />
+                <Button title="Cancel item edit" variant="ghost" disabled={saving} onPress={onCancelEdit} />
+              </View>
+            ) : null}
+          </RisingSheet>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {/*
         A line that may be the overlap between two photos read
@@ -228,46 +185,26 @@ export function ScannedItemRow({
         </T>
       ) : null}
 
-      <View style={{ marginTop: space.sm }}>
-        <CategoryChips
-          categories={categories}
-          value={categoryId}
-          // No haptic here: the chip fires its own, and firing a
-          // second would buzz twice for one tap.
-          onChange={onCategory}
-          label={item.name}
-        />
-      </View>
-      {/*
-        Why FinSight is unsure about this line's category, until
-        the owner answers it by choosing one themselves.
-      */}
-      {categoryReviewNote(item, categoryId, pickedCategoryId) ? (
-        <T variant="caption" style={{ marginTop: space.xs, color: statusText.warning }}>
-          {categoryReviewNote(item, categoryId, pickedCategoryId)}
-        </T>
-      ) : null}
-
-      {/* The next-best categories, each with its reason, one tap to choose. */}
-      {offered.length > 0 ? (
-        <View style={{ marginTop: space.xs }}>
-          <T variant="caption">Or file it under:</T>
-          {offered.map((alt) => (
-            <Pressable
-              key={alt.categoryId}
-              onPress={() => onCategory(alt.categoryId)}
-              accessibilityRole="button"
-              accessibilityLabel={`File ${item.name} under ${alt.categoryName}. ${alt.reason}`}
-              style={({ pressed }) => ({ minHeight: TAP_FLOOR, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
-            >
-              <T variant="caption">
-                <T variant="caption" style={{ color: brand[700] }}>{alt.categoryName}</T>
-                {`  ${alt.reason}`}
-              </T>
-            </Pressable>
-          ))}
+      {/* The category and the row's two controls share one line. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.sm }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <CategoryChips
+            categories={categories}
+            value={categoryId}
+            // No haptic here: the chip fires its own, and firing a
+            // second would buzz twice for one tap.
+            onChange={onCategory}
+            label={item.name}
+          />
         </View>
-      ) : null}
+        <Pressable onPress={onStartEdit} disabled={locked} accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`} style={iconButton}>
+          <Ionicons name="create-outline" size={20} color={t.textMuted} />
+        </Pressable>
+        <Pressable onPress={onRemove} disabled={locked} accessibilityRole="button" accessibilityLabel={`Remove ${item.name} — this was not a purchase`} style={iconButton}>
+          <Ionicons name="trash-outline" size={20} color={t.textMuted} />
+        </Pressable>
+      </View>
+
     </View>
   );
 }
