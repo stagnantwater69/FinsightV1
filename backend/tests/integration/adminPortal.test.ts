@@ -14,6 +14,7 @@ import { resetRateLimits } from "../../src/middleware/rateLimit.middleware";
 import { clearVerifiedTokenCache } from "../../src/lib/verifiedTokenCache";
 import { transition } from "../../src/services/accountLifecycle.service";
 import { setUserRole, writeAudit } from "../../src/services/admin.service";
+import { deleteAccount } from "../../src/services/auth.service";
 import { sessionToken, supabaseCalls } from "../helpers/adminSession";
 import { disconnectDb, makeUser, resetDb } from "../setup/testDb";
 
@@ -196,6 +197,13 @@ describe("the last active administrator", () => {
     await expect(setUserRole("ONLY@example.com", UserRole.OWNER, "test")).resolves.toEqual({ userId: only.id, changed: true });
     const row = await prisma.adminAuditLog.findFirstOrThrow();
     expect(row).toMatchObject({ actorId: null, action: "user.role_changed", before: { role: "ADMIN" }, after: { role: "OWNER" } });
+  });
+
+  it("cannot delete their own account through the owner flow", async () => {
+    const admin = await makeAdmin();
+    await expect(deleteAccount(admin.id, "any password")).rejects.toThrow(/server console/);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).status).toBe(AccountStatus.ACTIVE);
+    expect(supabaseCalls).toEqual([]);
   });
 });
 
