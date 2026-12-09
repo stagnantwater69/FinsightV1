@@ -468,6 +468,8 @@ export const LIMITS = {
   // Shared across authenticated writes; allows tour advances and bulk review without an unbounded retry loop.
   AUTHENTICATED_WRITE: { name: "authenticated-write", limit: 120, windowMs: 60_000 },
   PROVIDER_CONSENT_WRITE: { name: "provider-consent-write", limit: 20, windowMs: 60_000 },
+  // Suspending or reactivating an account needs a reason typed each time; ten a minute is already a lot.
+  ADMIN_WRITE: { name: "admin-write", limit: 10, windowMs: 60_000 },
   SCAN_RECEIPT_BURST: { name: "scan-receipt-burst", limit: 15, windowMs: 60_000 },
   SCAN_RECEIPT_HOURLY: { name: "scan-receipt-hourly", limit: 200, windowMs: 60 * 60_000 },
   RECEIPT_DELETE_WRITE: { name: "receipt-delete-write", limit: 10, windowMs: 60_000 },

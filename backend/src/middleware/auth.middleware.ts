@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
-import { verifyAccessToken } from "../lib/accessToken";
+import type { UserRole } from "@prisma/client";
+import { sessionAssurance, verifyAccessToken, type SessionAssurance } from "../lib/accessToken";
 import { prisma } from "../config/prisma";
 import { asyncHandler } from "../lib/asyncHandler";
 import { isUsable, statusRefusal } from "../services/accountLifecycle.service";
@@ -16,13 +17,17 @@ declare global {
         id: number;
         authId: string;
         email: string;
+        /** Read from the database on this request; only requireAdmin acts on it. */
+        role?: UserRole;
+        /** From the verified token; only requireAdmin acts on it. */
+        assurance?: SessionAssurance;
       };
     }
   }
 }
 
-// Every authenticated route uses this. There is only one role in this
-// system (Small Business Owner) — do not add a role check here.
+// Every authenticated route uses this. It loads the role but never checks it:
+// owner routes ignore it, and the admin routes add requireAdmin on top.
 //
 // It MUST stay wrapped in `asyncHandler` (see the export below). Express 4
 // does not forward a rejected promise from middleware, and Node then treats it
@@ -93,7 +98,7 @@ async function authenticate(req: Request, res: Response, next: NextFunction) {
     return res.status(403).json({ error: statusRefusal(user.status), code: "ACCOUNT_NOT_ACTIVE" });
   }
 
-  req.user = { id: user.id, authId: user.authId, email: user.email };
+  req.user = { id: user.id, authId: user.authId, email: user.email, role: user.role, assurance: sessionAssurance(token) };
   next();
 }
 

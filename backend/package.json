@@ -25,6 +25,7 @@
     "doctor": "tsx scripts/doctor.ts",
     "db:check:direct": "tsx scripts/check-database.ts",
     "ratelimit:clear": "tsx scripts/clear-rate-limits.ts",
+    "admin:grant": "tsx scripts/grant-admin.ts",
     "migrate:author": "tsx scripts/migrate-workflow/author.ts",
     "migrate:validate": "tsx scripts/migrate-workflow/validate.ts",
     "migrate:verify-phase2-reconciliation": "tsx scripts/migrate-workflow/verify-phase2-reconciliation.ts",

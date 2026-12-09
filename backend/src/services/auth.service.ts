@@ -93,6 +93,8 @@ function toProfile(user: User) {
     status: user.status,
     avatarUrl: user.avatarUrl,
     createdAt: user.createdAt,
+    // Shown so the web app can offer the admin link; every admin route re-checks it server-side.
+    role: user.role,
   };
 }
 

@@ -23,9 +23,8 @@ import { notificationRouter } from "./routes/notification.routes";
 import { insightsRouter } from "./routes/insights.routes";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware";
 import { requestTiming } from "./lib/requestTiming";
-import { countStalledAccountDeletions } from "./services/accountDeletion.service";
-import { countStalledReceiptPurges } from "./services/receiptPurge.service";
-import { countFailedCsvSourcePurges } from "./services/csvSourcePurge.service";
+import { readinessDetail } from "./services/systemStatus.service";
+import { adminRouter } from "./routes/admin.routes";
 
 export const app = express();
 
@@ -135,118 +134,7 @@ app.get(["/api/v1/health", "/api/v1/health/ready"], async (req, res) => {
   }
   try {
     await prisma.$queryRaw`SELECT 1`;
-    const readinessNow = new Date();
-    const [
-      queuedScans,
-      oldestQueuedScan,
-      queuedCsvImports,
-      oldestQueuedCsvImport,
-      pendingCsvImports,
-      oldestPendingCsvImport,
-      processingCsvImports,
-      oldestProcessingCsvImport,
-      queuedAnalysisJobs,
-      oldestQueuedAnalysisJob,
-      failedAnalysisJobs,
-      queuedReceiptPurges,
-      oldestQueuedReceiptPurge,
-      failedReceiptPurges,
-      queuedCsvSourcePurges,
-      oldestQueuedCsvSourcePurge,
-      failedCsvSourcePurges,
-      stagedCsvUploads,
-      oldestStagedCsvUpload,
-      stalledAccountDeletions,
-    ] = await Promise.all([
-      prisma.receiptScan.count({ where: { processingStatus: "Processing" } }),
-      prisma.receiptScan.findFirst({
-        where: { processingStatus: "Processing" },
-        orderBy: { createdAt: "asc" },
-        select: { createdAt: true },
-      }),
-      prisma.cSVImportBatch.count({ where: { processingStatus: { in: ["PENDING", "PROCESSING"] } } }),
-      prisma.cSVImportBatch.findFirst({
-        where: { processingStatus: { in: ["PENDING", "PROCESSING"] } },
-        orderBy: { createdAt: "asc" },
-        select: { createdAt: true },
-      }),
-      prisma.cSVImportBatch.count({
-        where: { processingStatus: "PENDING", nextAttemptAt: { lte: readinessNow } },
-      }),
-      prisma.cSVImportBatch.findFirst({
-        where: { processingStatus: "PENDING", nextAttemptAt: { lte: readinessNow } },
-        orderBy: { createdAt: "asc" },
-        select: { createdAt: true },
-      }),
-      prisma.cSVImportBatch.count({ where: { processingStatus: "PROCESSING" } }),
-      prisma.cSVImportBatch.findFirst({
-        where: { processingStatus: "PROCESSING" },
-        orderBy: { createdAt: "asc" },
-        select: { createdAt: true },
-      }),
-      prisma.analysisJob.count({ where: { status: { in: ["PENDING", "PROCESSING"] } } }),
-      prisma.analysisJob.findFirst({
-        where: { status: { in: ["PENDING", "PROCESSING"] } },
-        orderBy: { createdAt: "asc" },
-        select: { createdAt: true },
-      }),
-      prisma.analysisJob.count({ where: { status: "FAILED" } }),
-      prisma.receiptPurgeJob.count({ where: { status: { in: ["PENDING", "PROCESSING", "RETRY"] } } }),
-      prisma.receiptPurgeJob.findFirst({
-        where: { status: { in: ["PENDING", "PROCESSING", "RETRY"] } },
-        orderBy: { requestedAt: "asc" },
-        select: { requestedAt: true },
-      }),
-      countStalledReceiptPurges(),
-      prisma.cSVSourcePurgeJob.count({ where: { status: { in: ["PENDING", "PROCESSING", "RETRY"] } } }),
-      prisma.cSVSourcePurgeJob.findFirst({
-        where: { status: { in: ["PENDING", "PROCESSING", "RETRY"] } },
-        orderBy: { requestedAt: "asc" },
-        select: { requestedAt: true },
-      }),
-      countFailedCsvSourcePurges(),
-      prisma.cSVImportBatch.count({ where: { processingStatus: { in: ["STAGING", "STAGED"] } } }),
-      prisma.cSVImportBatch.findFirst({
-        where: { processingStatus: { in: ["STAGING", "STAGED"] } },
-        orderBy: { createdAt: "asc" },
-        select: { createdAt: true },
-      }),
-      // Surfaced because a deletion that has exhausted its retries is a data
-      // obligation nobody is working on. It is quiet by design — the owner was
-      // already told their account was gone — so it needs somewhere to be loud.
-      countStalledAccountDeletions(),
-    ]);
-    // Age of the oldest job still waiting on a worker, per queue — a coarse
-    // backlog signal that doesn't need a dashboard: if this climbs, the
-    // worker process is behind or down.
-    const ageSeconds = (row: { createdAt: Date } | null): number | null =>
-      row ? Math.max(0, Math.floor((Date.now() - row.createdAt.getTime()) / 1000)) : null;
-    const requestedAgeSeconds = (row: { requestedAt: Date } | null): number | null =>
-      row ? Math.max(0, Math.floor((Date.now() - row.requestedAt.getTime()) / 1000)) : null;
-    res.status(200).json({
-      status: "ready",
-      database: "ok",
-      queuedReceiptScans: queuedScans,
-      oldestQueuedReceiptScanAgeSeconds: ageSeconds(oldestQueuedScan),
-      queuedCsvImports,
-      oldestQueuedCsvImportAgeSeconds: ageSeconds(oldestQueuedCsvImport),
-      pendingCsvImports,
-      oldestPendingCsvImportAgeSeconds: ageSeconds(oldestPendingCsvImport),
-      processingCsvImports,
-      oldestProcessingCsvImportAgeSeconds: ageSeconds(oldestProcessingCsvImport),
-      queuedAnalysisJobs,
-      oldestQueuedAnalysisJobAgeSeconds: ageSeconds(oldestQueuedAnalysisJob),
-      failedAnalysisJobs,
-      queuedReceiptPurges,
-      oldestQueuedReceiptPurgeAgeSeconds: requestedAgeSeconds(oldestQueuedReceiptPurge),
-      failedReceiptPurges,
-      queuedCsvSourcePurges,
-      oldestQueuedCsvSourcePurgeAgeSeconds: requestedAgeSeconds(oldestQueuedCsvSourcePurge),
-      failedCsvSourcePurges,
-      stagedCsvUploads,
-      oldestStagedCsvUploadAgeSeconds: ageSeconds(oldestStagedCsvUpload),
-      stalledAccountDeletions,
-    });
+    res.status(200).json({ status: "ready", database: "ok", ...(await readinessDetail()) });
   } catch (error) {
     logger.error({ err: error }, "readiness check failed");
     res.status(503).json({ status: "not-ready", database: "unavailable" });
@@ -266,6 +154,7 @@ app.use("/api/v1/records", recordsRouter);
 app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/notifications", notificationRouter);
 app.use("/api/v1/insights", insightsRouter);
+app.use("/api/v1/admin", adminRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

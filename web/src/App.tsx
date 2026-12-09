@@ -7,6 +7,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { SettingsLayout } from "./components/SettingsTabs";
 import { ToastProvider } from "./components/Toast";
 import { ConfirmProvider } from "./components/ConfirmDialog";
+import { ProtectedRoute } from "./components/ProtectedRoute";
 import { landingRouteTarget } from "./lib/landingRoute";
 import * as route from "./lib/routeLoaders";
 /*
@@ -66,6 +67,8 @@ const EditRecurringSchedule = lazy(() => route.loadRecurringScheduleRoute().then
 const Categories = lazy(() => route.loadCategoriesRoute().then((m) => ({ default: m.Categories })));
 const Notifications = lazy(() => route.loadNotificationsRoute().then((m) => ({ default: m.Notifications })));
 const Onboarding = lazy(() => route.loadOnboardingRoute().then((m) => ({ default: m.Onboarding })));
+// Its own chunk and layout: owners never download it, and it mounts none of the owner-data providers.
+const AdminApp = lazy(() => import("./pages/admin/AdminApp").then((m) => ({ default: m.AdminApp })));
 
 /**
  * `/` serves the public landing page to visitors and skips straight to the
@@ -141,6 +144,8 @@ function App() {
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
+
+                <Route path="/admin/*" element={<ProtectedRoute><AdminApp /></ProtectedRoute>} />
 
                 {/* Its own layout, without the app chrome — see OnboardingLayout. */}
                 <Route element={<OnboardingLayout />}>

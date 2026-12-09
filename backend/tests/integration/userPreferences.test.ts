@@ -52,6 +52,8 @@ const LEGACY_PROFILE_KEYS = [
   "status",
   "avatarUrl",
   "createdAt",
+  // Added with the admin portal so web can show its link; additive like preferences.
+  "role",
 ] as const;
 
 let owner: Awaited<ReturnType<typeof makeUser>>;

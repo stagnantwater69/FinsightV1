@@ -191,6 +191,7 @@ const COVERED: Record<string, string> = {
 const WEB_ONLY: Record<string, string> = {
   "/": "The marketing landing page. The app opens to a login or the dashboard — there is no equivalent surface, and an installed app has already done the job a landing page exists to do.",
   "/blogs": "Marketing content for visitors deciding whether to sign up. A signed-in owner opening the app is past that decision, and the app is not where they would look for it.",
+  "/admin/*": "The administrator portal is web-only by decision: no mobile admin, and admins work from a desktop browser with an authenticator app.",
   "/auth/google/callback": "Web needs a page for Google to return to. The app finishes Google sign-in inside the system auth sheet, which closes on finsight://auth/google/callback and hands the code straight back (lib/googleSignIn.ts), so there is no screen to land on.",
 };
 
