@@ -97,6 +97,8 @@ beforeEach(() => {
   preloaders = [];
   vi.stubGlobal("Image", StubImage);
   vi.useFakeTimers({ shouldAdvanceTime: false });
+  // Still is the default; these tests cover playback once turned on.
+  setGreetingPaused(false);
 });
 
 afterEach(() => {

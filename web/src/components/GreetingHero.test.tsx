@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { GreetingHero } from "./GreetingHero";
 import type { DashboardSummary } from "../lib/types";
+import { setGreetingPaused } from "../lib/greetingMotion";
+
+// Still is the default; these tests cover the playing greeting.
+beforeEach(() => setGreetingPaused(false));
 
 /**
  * A render test rather than a logic one, because the sentence itself is already
