@@ -549,7 +549,8 @@ const NOT_SHELF_GOODS = /\b(hash ?brown|frozen|bread loaf|loaf bread|wheat bread
 
 const REASON = {
   stock: "Filed as stock because this receipt looks like a bulk restock.",
-  stockSingle: "Filed as store stock. If this one was for personal use, change it.",
+  // No note: the owner found it noise on single store-stock lines.
+  stockSingle: "",
   load: "Filed as stock. Change it if this load was for the store's own phone.",
   ingredient: "Filed as an ingredient. Change it if it was for home.",
   packaging: "Packaging for what you sell.",

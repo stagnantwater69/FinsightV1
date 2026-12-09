@@ -191,62 +191,6 @@ function SignalBadge({ signal }: { signal: ReviewItem["signal"] }) {
   );
 }
 
-/**
- * "Why FinSight flagged this" — the technical account, one click away.
- *
- * Everything in here is real and worth keeping (a support conversation about a
- * bad flag is unanswerable without the detector version), and none of it
- * belongs on the primary card: ADR-4's rule is that "Isolation Forest",
- * contamination and raw scores are never the owner-facing explanation. So the
- * card says what happened in the owner's numbers and this says what produced
- * it.
- */
-function AuditSection({ item }: { item: ReviewItem }) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const audit = item.audit;
-  if (!audit) return null;
-
-  const entries = Object.entries(audit.metadata ?? {}).filter(([, v]) => v !== null && v !== undefined);
-
-  return (
-    <div className="mt-3 border-t border-paper-200 pt-3">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-controls={panelId}
-        className="tap-inline text-xs link-action"
-      >
-        {open ? "Hide why FinSight flagged this" : "Why FinSight flagged this"}
-      </button>
-      <div id={panelId} hidden={!open}>
-        <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[10rem_1fr]">
-          <dt className="text-ink-500">Detector</dt>
-          <dd className="text-ink-800">{audit.method ?? "—"}</dd>
-          <dt className="text-ink-500">Detector version</dt>
-          <dd className="figure text-ink-800">{audit.detectorVersion ?? "—"}</dd>
-          <dt className="text-ink-500">Finding type</dt>
-          <dd className="text-ink-800">{audit.type}</dd>
-          <dt className="text-ink-500">Internal score</dt>
-          <dd className="figure text-ink-800">{audit.score === null ? "not scored" : audit.score}</dd>
-          <dt className="text-ink-500">Finding ID</dt>
-          <dd className="figure text-ink-800">#{audit.findingId}</dd>
-          {entries.map(([key, value]) => (
-            <div key={key} className="contents">
-              <dt className="text-ink-500">{key}</dt>
-              <dd className="figure break-words text-ink-800">{String(value)}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="mt-2 text-xs leading-relaxed text-ink-500">
-          A comparison with this business's own history, not a claim that anything is wrong.
-        </p>
-      </div>
-    </div>
-  );
-}
-
 export function FlaggedRecords() {
   const { selected } = useBusinessProfiles();
   /*
@@ -931,7 +875,6 @@ function ReviewCard({
         </Button>
       </div>
 
-      <AuditSection item={item} />
     </Card>
   );
 }

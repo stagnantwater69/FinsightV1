@@ -5,7 +5,6 @@ import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { CategorySelect } from "../components/CategorySelect";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { api } from "../lib/api";
-import type { CategoryAlternative } from "../lib/types";
 import { getErrorMessage, isFutureDateError } from "../lib/errors";
 import { FUTURE_DATE_MESSAGE, futureDateError, todayIso } from "../lib/dates";
 /*
@@ -1310,13 +1309,6 @@ function ScanReceiptForm() {
     return itemCategories[item.id] === initialItemCategory(item, proposals, categories) ? categorisation.reason : null;
   }
 
-  /** Next-best categories while FinSight's pick stands; mirrors mobile's alternativesToOffer. */
-  function alternativesFor(item: ScannedItem): CategoryAlternative[] {
-    const categorisation = item.categorisation;
-    const current = Number(itemCategories[item.id]);
-    if (!categorisation || categorisation.confidence === "high" || current !== initialItemCategory(item, proposals, categories)) return [];
-    return (categorisation.alternatives ?? []).filter((alt) => alt.categoryId !== current && categories.some((c) => c.id === alt.categoryId));
-  }
 
   /**
    * The one confidence cue this screen shows, resolved from the page reading,
@@ -1963,7 +1955,6 @@ function ScanReceiptForm() {
                   setItemCategories={setItemCategories}
                   setReviewDirty={setReviewDirty}
                   categoryReviewNote={categoryReviewNote}
-                  alternativesFor={alternativesFor}
                   proposals={proposals}
                   saveItemEdit={saveItemEdit}
                   beginItemEdit={beginItemEdit}

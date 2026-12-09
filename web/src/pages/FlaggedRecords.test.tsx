@@ -230,10 +230,9 @@ describe("the unified review queue", () => {
     expect(
       await screen.findByText("Compared against your usual PHP 600 in this category, across 12 past records."),
     ).toBeInTheDocument();
-    // The band is words. The raw score exists only inside the collapsed audit
-    // panel — present for support, never part of what the owner reads first.
+    // The band is words; the raw score is never shown.
     expect(screen.getByText("Very sure")).toBeInTheDocument();
-    expect(screen.getByText("0.91")).not.toBeVisible();
+    expect(screen.queryByText("0.91")).not.toBeInTheDocument();
   });
 
   it("shows the usual range, the rule and the owner's effect on separate lines", async () => {
@@ -254,21 +253,6 @@ describe("the unified review queue", () => {
     const learned = screen.getByText("You marked recent flags here as normal, so FinSight now flags only bigger jumps in this category.");
     for (const line of [range, rule, learned]) expect(line.tagName).toBe("P");
     expect(new Set([range, rule, learned]).size).toBe(3);
-  });
-
-  it("puts the model detail behind an expander, wired to the panel it controls", async () => {
-    getHandlers["/insights/findings"] = ok({ items: [outlier], nextCursor: null });
-    renderPage();
-
-    const toggle = await screen.findByRole("button", { name: "Why FinSight flagged this" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveAttribute("aria-controls");
-
-    await userEvent.click(toggle);
-    expect(screen.getByText("zscore-iqr")).toBeInTheDocument();
-    expect(screen.getByText("amount-outlier-v2")).toBeInTheDocument();
-    expect(screen.getByText("0.91")).toBeInTheDocument();
-    expect(screen.getByText("categoryMean")).toBeInTheDocument();
   });
 
   it("filters the queue by category, and each chip says how much it holds", async () => {

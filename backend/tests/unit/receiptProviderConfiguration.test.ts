@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  RECEIPT_PROVIDER_PHASE1_MONTHLY_UNIT_CAP,
   RECEIPT_PROVIDER_TIMEOUT_MS,
   getReceiptProviderConfiguration,
   publicReceiptProviderDetails,
@@ -18,7 +17,7 @@ function operationalGeminiEnv(): NodeJS.ProcessEnv {
     RECEIPT_PROVIDER_RETENTION_HOURS: "0",
     RECEIPT_PROVIDER_ROUTING_CALIBRATED: "true",
     RECEIPT_PROVIDER_CALIBRATION_VERSION: "receipt-routing-2026-09",
-    RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT: "100",
+    RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT: "200",
     GOOGLE_GEMINI_API_KEY: "mocked-provider-key",
   };
 }
@@ -38,7 +37,7 @@ describe("receipt provider configuration", () => {
       providerRegion: "global",
       providerRetentionHours: 0,
       providerTrainingAllowed: false,
-      resourceMonthlyUnitLimit: RECEIPT_PROVIDER_PHASE1_MONTHLY_UNIT_CAP,
+      resourceMonthlyUnitLimit: 200,
       businessMonthlyUnitLimit: null,
       unitType: "DOCUMENT",
     });
@@ -93,10 +92,10 @@ describe("receipt provider configuration", () => {
     ["resource limit absent", "RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT", undefined],
     ["resource limit zero", "RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT", "0"],
     ["resource limit negative", "RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT", "-1"],
-    ["resource limit over Phase 1 cap", "RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT", "101"],
+    ["resource limit over Phase 1 cap", "RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT", "1001"],
     ["resource limit fractional", "RECEIPT_PROVIDER_MONTHLY_UNIT_LIMIT", "1.5"],
     ["business limit zero", "RECEIPT_PROVIDER_BUSINESS_MONTHLY_UNIT_LIMIT", "0"],
-    ["business limit over Phase 1 cap", "RECEIPT_PROVIDER_BUSINESS_MONTHLY_UNIT_LIMIT", "101"],
+    ["business limit over Phase 1 cap", "RECEIPT_PROVIDER_BUSINESS_MONTHLY_UNIT_LIMIT", "1001"],
     ["credential absent", "GOOGLE_GEMINI_API_KEY", undefined],
   ])("fails closed when %s", (_label, key, value) => {
     const source = operationalGeminiEnv();

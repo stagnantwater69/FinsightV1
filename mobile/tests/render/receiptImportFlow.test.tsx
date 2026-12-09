@@ -197,6 +197,19 @@ async function readyReceipt() {
   return q;
 }
 
+/** One receipt asks "separate or next part?"; with several, the button adds a separate one directly. */
+async function addSeparateReceipt(q: { queryByRole: (role: string, options: { name: string }) => unknown; getByRole: (role: string, options: { name: string }) => Parameters<typeof fireEvent.press>[0] }) {
+  if (q.queryByRole("button", { name: "Add another photo" })) {
+    // Once only: a test's own Alert spy keeps working afterwards.
+    vi.spyOn(Alert, "alert").mockImplementationOnce((_title, _message, buttons) => {
+      buttons?.find((button) => button.text === "Separate receipt")?.onPress?.();
+    });
+    await fireEvent.press(q.getByRole("button", { name: "Add another photo" }));
+    return;
+  }
+  await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+}
+
 describe("receipt scan review workflow", () => {
   it("files lines under a proposed category and creates it only when the receipt is saved", async () => {
     const proposed = {
@@ -273,7 +286,7 @@ describe("receipt scan review workflow", () => {
   it("aborts batch creation before any child upload when the review screen unmounts", async () => {
     cameraSections = [{ localId: "receipt-two", originalUri: "file:///receipt-two.jpg", originalMimeType: "image/jpeg", processedUri: "file:///receipt-two.jpg", processedMimeType: "image/jpeg", width: 600, height: 1000, quality: null, captureSource: "manual-camera", captureMode: "standard", processingMode: "original" }];
     const q = await readyReceipt();
-    await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+    await addSeparateReceipt(q);
     await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
     let finish!: (value: unknown) => void;
     post.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
@@ -907,7 +920,7 @@ describe("receipt scan review workflow", () => {
       receipts: [],
     } : {});
     const q = await readyReceipt();
-    await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+    await addSeparateReceipt(q);
     await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
     const start = q.getByRole("button", { name: "Scan 2 separate receipts" });
     expect(q.getByText(/2 separate receipts are ready/)).toBeTruthy();
@@ -960,7 +973,7 @@ describe("receipt scan review workflow", () => {
     cameraCompletionsPerPress = 2;
     const q = await readyReceipt();
 
-    await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+    await addSeparateReceipt(q);
     await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
 
     await waitFor(() => expect(q.getByRole("button", { name: "Scan 2 separate receipts" })).toBeEnabled());
@@ -986,13 +999,13 @@ describe("receipt scan review workflow", () => {
     const q = await readyReceipt();
     for (let index = 2; index <= 7; index += 1) {
       cameraSections = [cameraSection(index, `camera-group-${index}`)];
-      await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+      await addSeparateReceipt(q);
       await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
       await waitFor(() => expect(q.getByRole("button", { name: `Scan ${index} separate receipts` })).toBeEnabled());
     }
 
     cameraSections = [cameraSection(8, "camera-group-8"), cameraSection(9, "camera-group-9")];
-    await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+    await addSeparateReceipt(q);
     expect(renderedCameraMaxReceipts).toBe(1);
     await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
     expect(q.getByRole("alert")).toHaveTextContent(/up to 8 receipts/i);
@@ -1044,7 +1057,7 @@ describe("receipt scan review workflow", () => {
     });
 
     const q = await readyReceipt();
-    await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+    await addSeparateReceipt(q);
     await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
     await fireEvent.press(q.getByRole("button", { name: "Scan 2 separate receipts" }));
     await waitFor(() => expect(q.getByRole("button", { name: "Continue batch upload" })).toBeEnabled());
@@ -1111,10 +1124,10 @@ describe("receipt scan review workflow", () => {
 
     const q = await readyReceipt();
     cameraSections = [section("receipt-two")];
-    await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+    await addSeparateReceipt(q);
     await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
     cameraSections = [section("receipt-three")];
-    await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+    await addSeparateReceipt(q);
     await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
     await fireEvent.press(q.getByRole("button", { name: "Scan 3 separate receipts" }));
     await waitFor(() => expect(q.getByRole("button", { name: "Continue batch upload" })).toBeEnabled());
@@ -1160,7 +1173,7 @@ describe("receipt scan review workflow", () => {
       };
     });
     const q = await readyReceipt();
-    await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+    await addSeparateReceipt(q);
     await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
     await fireEvent.press(q.getByRole("button", { name: "Scan 2 separate receipts" }));
 
@@ -1214,7 +1227,7 @@ describe("receipt scan review workflow", () => {
     });
     try {
       const q = await readyReceipt();
-      await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+      await addSeparateReceipt(q);
       await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
       await fireEvent.press(q.getByRole("button", { name: "Scan 2 separate receipts" }));
       await waitFor(() => expect(q.getByRole("button", { name: "Save this expense" })).toBeEnabled());
@@ -1278,7 +1291,7 @@ describe("receipt scan review workflow", () => {
     });
     try {
       const q = await readyReceipt();
-      await fireEvent.press(q.getByRole("button", { name: "Capture a separate receipt" }));
+      await addSeparateReceipt(q);
       await fireEvent.press(q.getByRole("button", { name: "Finish mocked camera with unsupported evidence" }));
       await fireEvent.press(q.getByRole("button", { name: "Scan 2 separate receipts" }));
       await waitFor(() => expect(q.getByRole("button", { name: "Continue batch upload" })).toBeEnabled());

@@ -4,7 +4,7 @@ import { Button, Field, Money, T } from "../../../components/ui";
 import { TAP_FLOOR } from "../../../components/touchTarget";
 import { useTheme } from "../../../context/ThemeContext";
 import { BAND_COPY, confidenceBand, needsAttention } from "../../../lib/confidenceBands";
-import { alternativesToOffer, categoryReviewNote } from "../../../lib/categorySuggestion";
+import { categoryReviewNote } from "../../../lib/categorySuggestion";
 import { font, radius, space, typeScale } from "../../../theme/tokens";
 import { CategoryChips } from "./CategoryChips";
 import type { ExpenseCategory } from "../../../lib/types";
@@ -56,7 +56,6 @@ export function ScannedItemRow({
   onCategory: (id: number | null) => void;
 }) {
   const { brand, ink, paper, statusText, statusSurface } = useTheme();
-  const offered = alternativesToOffer(item, categoryId, new Set(categories.map((category) => category.id)), pickedCategoryId);
   return (
     <View
       /*
@@ -248,26 +247,6 @@ export function ScannedItemRow({
         </T>
       ) : null}
 
-      {/* The next-best categories, each with its reason, one tap to choose. */}
-      {offered.length > 0 ? (
-        <View style={{ marginTop: space.xs }}>
-          <T variant="caption">Or file it under:</T>
-          {offered.map((alt) => (
-            <Pressable
-              key={alt.categoryId}
-              onPress={() => onCategory(alt.categoryId)}
-              accessibilityRole="button"
-              accessibilityLabel={`File ${item.name} under ${alt.categoryName}. ${alt.reason}`}
-              style={({ pressed }) => ({ minHeight: TAP_FLOOR, justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
-            >
-              <T variant="caption">
-                <T variant="caption" style={{ color: brand[700] }}>{alt.categoryName}</T>
-                {`  ${alt.reason}`}
-              </T>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
     </View>
   );
 }
