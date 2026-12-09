@@ -221,10 +221,15 @@ jobs:
       - run: npm run typecheck --prefix web
       - run: npm run lint --prefix web
       # Compiles the actual production bundle `vite build` emits (tsc -b +
-      # rollup), not just the --noEmit typecheck above. Confirmed this needs
-      # no Supabase env vars: nothing at module top level calls the client
-      # during a build, only when a component actually renders in a browser.
+      # rollup), not just the --noEmit typecheck above. The Supabase values
+      # matter: without them supabaseClient.ts throws at import time and the
+      # minifier drops everything after it, so the bundle budget below would
+      # measure a broken, much smaller entry chunk.
       - run: npm run build --prefix web
+        env:
+          VITE_SUPABASE_URL: "https://example.supabase.co"
+          VITE_SUPABASE_ANON_KEY: "ci-placeholder-anon-key"
+          VITE_API_BASE_URL: "http://localhost:4000/api/v1"
       # Fails the job if any web/dist/assets/*.js chunk exceeds the budget in
       # web/scripts/check-bundle-budget.mjs — a regression tripwire, not a
       # target to chase down to zero (see that script's header comment for

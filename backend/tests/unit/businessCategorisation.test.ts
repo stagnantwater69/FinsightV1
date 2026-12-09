@@ -216,10 +216,10 @@ describe("business first, from the receipt's own context", () => {
     expect(decisions.every((decision) => decision?.kind === "personal" && decision.confidence === "low")).toBe(true);
   });
 
-  it("files one bottle of shampoo as stock for a store, but asks", () => {
+  it("files one bottle of shampoo as stock for a store, at low confidence and without a note", () => {
     const [decision] = categoriseReceiptLines([line("SUNSILK SHAMPOO 180ML")], { businessType: "Sari-sari store", vendor: "SAVEMORE" });
     expect(decision).toMatchObject({ key: "inventory", confidence: "low" });
-    expect(decision!.reason).toMatch(/personal use/);
+    expect(decision!.reason).toBe("");
   });
 
   it("files a food business's ingredients, drinks for resale, packaging and cleaning apart", () => {
