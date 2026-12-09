@@ -39,6 +39,7 @@ const Terms = lazy(() => route.loadTermsRoute().then((m) => ({ default: m.Terms 
 const Profile = lazy(() => route.loadProfileRoute().then((m) => ({ default: m.Profile })));
 const AccountSettings = lazy(() => route.loadAccountSettingsRoute().then((m) => ({ default: m.AccountSettings })));
 const Appearance = lazy(() => route.loadAppearanceRoute().then((m) => ({ default: m.Appearance })));
+const PlanUsage = lazy(() => route.loadPlanUsageRoute().then((m) => ({ default: m.PlanUsage })));
 const BusinessProfiles = lazy(() => route.loadBusinessProfilesRoute().then((m) => ({ default: m.BusinessProfiles })));
 const AllBusinessProfiles = lazy(() => route.loadAllBusinessProfilesRoute().then((m) => ({ default: m.AllBusinessProfiles })));
 const CreateBusinessProfile = lazy(() => route.loadCreateBusinessProfileRoute().then((m) => ({ default: m.CreateBusinessProfile })));
@@ -159,6 +160,7 @@ function App() {
                     <Route path="/business-profiles" element={<BusinessProfiles />} />
                     <Route path="/account-settings" element={<AccountSettings />} />
                     <Route path="/settings/appearance" element={<Appearance />} />
+                    <Route path="/settings/plan" element={<PlanUsage />} />
                   </Route>
                   <Route path="/settings" element={<Navigate to="/settings/appearance" replace />} />
                   <Route path="/notifications" element={<Notifications />} />

@@ -1,0 +1,50 @@
+import type { LimitedFeature, PlanLimit } from "./types";
+
+/**
+ * A metered action refused by the plan comes back as 402 PLAN_LIMIT_REACHED.
+ * api.ts announces it here once, and UpgradePrompt (mounted beside the tabs)
+ * explains it, so no screen needs its own handling; the screen's own error
+ * line still shows the server's sentence. Same as web/src/lib/planLimit.ts.
+ */
+export function planLimitFromBody(status: number, body: unknown): PlanLimit | null {
+  if (status !== 402 || !body || typeof body !== "object") return null;
+  const data = body as { code?: string; limit?: PlanLimit };
+  return data.code === "PLAN_LIMIT_REACHED" && data.limit ? data.limit : null;
+}
+
+type Listener = (limit: PlanLimit) => void;
+const listeners = new Set<Listener>();
+
+export function onPlanLimit(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function announcePlanLimit(limit: PlanLimit): void {
+  for (const listener of listeners) listener(limit);
+}
+
+export const FEATURE_LABEL: Record<LimitedFeature, string> = {
+  RECEIPT_SCAN: "Receipt scans",
+  AI_CREDIT: "AI credits",
+  CSV_IMPORT: "CSV imports",
+  BUSINESS_PROFILES: "Business profiles",
+};
+
+/** One sentence on what a unit is, where it is not obvious. */
+export const FEATURE_NOTE: Partial<Record<LimitedFeature, string>> = {
+  AI_CREDIT: "One credit is one Ask FinSight question, a regenerated answer, a purchase review or an AI category pick.",
+  CSV_IMPORT: "One import is one file you confirm. Undoing an import doesn't give it back.",
+  BUSINESS_PROFILES: "Archived businesses count too.",
+};
+
+/** "January 1", in Manila time, where the monthly allowance resets. */
+export function resetDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-PH", { timeZone: "Asia/Manila", month: "long", day: "numeric" });
+}
+
+export function pesos(centavos: number): string {
+  return `₱${(centavos / 100).toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
+}

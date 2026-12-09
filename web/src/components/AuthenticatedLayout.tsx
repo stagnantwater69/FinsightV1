@@ -12,6 +12,7 @@ import { FutureDatedRecordsProvider } from "../context/FutureDatedRecordsContext
 import { FutureDateGate } from "./FutureDateGate";
 import { AppShell } from "./AppShell";
 import { AskFinSightDrawer } from "./AskFinSightDrawer";
+import { UpgradePrompt } from "./UpgradePrompt";
 import { RequireBusinessProfile } from "./RequireBusinessProfile";
 import { RouteContentFallback } from "./RouteContentFallback";
 import { BusinessOwnedBoundary } from "./BusinessOwnedBoundary";
@@ -65,6 +66,7 @@ export function AuthenticatedLayout() {
                         page: the drawer portals to <body> anyway, and four copies
                         would be four open flags racing each other. */}
                     <AskFinSightDrawer />
+                    <UpgradePrompt />
                   </AiChatProvider>
                 </TourProvider>
               </ReportingPeriodProvider>

@@ -49,6 +49,8 @@ import { DashboardScreen } from "./src/screens/DashboardScreen";
 import { NotificationsScreen } from "./src/screens/NotificationsScreen";
 import { MoreScreen } from "./src/screens/MoreScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
+import { PlanUsageScreen } from "./src/screens/PlanUsageScreen";
+import { UpgradePrompt } from "./src/components/UpgradePrompt";
 import {
   AddExpenseScreen,
   AddSalesScreen,
@@ -345,6 +347,7 @@ function MoreStack() {
         that used to sit on the More screen itself — see SettingsScreen.tsx.
       */}
       <MoreNav.Screen name="Settings" component={SettingsScreen} options={{ headerShown: false }} />
+      <MoreNav.Screen name="PlanUsage" component={PlanUsageScreen} options={{ headerShown: false }} />
       <MoreNav.Screen name="BusinessProfiles" component={BusinessProfilesScreen} options={{ headerShown: false }} />
       <MoreNav.Screen name="BusinessProfileForm" component={BusinessProfileFormScreen} options={{ title: "Business profile" }} />
       <MoreNav.Screen
@@ -774,6 +777,9 @@ function MainTabs() {
       actions={quickActions}
       onClose={() => setMenuOpen(false)}
     />
+    <UpgradePrompt onOpenPlan={() => {
+      if (navigationRef.isReady()) openInTab(navigationRef, "More", "PlanUsage");
+    }} />
     </>
   );
 }

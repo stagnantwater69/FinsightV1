@@ -1,4 +1,5 @@
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import { announcePlanLimit, planLimitFromBody } from "./planLimit";
 import { API_BASE_URL, supabase } from "./supabase";
 import {
   invalidateServerStateForMutation,
@@ -373,6 +374,8 @@ async function toError(res: Response, path: string, generation: number, signal: 
   if (res.status === 429) {
     message = rateLimitMessage(res.headers?.get?.("Retry-After"), responseBody);
   }
+  const planLimit = planLimitFromBody(res.status, responseBody);
+  if (planLimit) announcePlanLimit(planLimit);
   return new ApiError(res.status, message, fieldErrors, code, responseBody);
 }
 
@@ -661,6 +664,9 @@ function uploadRequest<T>(
         if (status === 429) {
           message = rateLimitMessage(xhr.getResponseHeader?.("Retry-After"), responseBody);
         }
+        // Receipt uploads come through here, not toError, and are the commonest plan limit.
+        const planLimit = planLimitFromBody(status, responseBody);
+        if (planLimit) announcePlanLimit(planLimit);
         reject(new ApiError(status, message, fieldErrors, code, responseBody));
       };
 

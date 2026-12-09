@@ -176,6 +176,7 @@ const COVERED: Record<string, string> = {
   "/account-settings": "Settings",
   /* Web's Appearance page (and /settings, which redirects to it) is the app's Settings → Appearance section. */
   "/settings/appearance": "Settings",
+  "/settings/plan": "PlanUsage",
   "/settings": "Settings",
   "/faqs": "Faqs",
   "/tutorials": "Tutorials",
