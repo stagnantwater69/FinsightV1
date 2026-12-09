@@ -18,7 +18,7 @@ vi.mock("../../src/config/supabase", async (importOriginal) => {
 
 import request from "supertest";
 import { app } from "../../src/app";
-import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
+import { disconnectDb, grantPlus, makeOwnerWithProfile, resetDb } from "../setup/testDb";
 
 /**
  * HTTP-level coverage for the `timezone` field on BusinessProfile create/update
@@ -36,6 +36,8 @@ const ENDPOINT = "/api/v1/business-profiles";
 beforeEach(async () => {
   await resetDb();
   ctx = await makeOwnerWithProfile({});
+  // These tests add a second business, which Free does not allow.
+  await grantPlus(ctx.user.id);
   authUserId.value = ctx.user.authId;
 });
 afterAll(disconnectDb);

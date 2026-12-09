@@ -12,6 +12,7 @@ import { AccountStatus, CsvImportProcessingStatus, Prisma, type BusinessProfile 
 import { resolveBusinessToday, utcStartOfMonth } from "../lib/dates";
 import { lockExpenseDuplicateWriteGate, lockSalesDuplicateWriteGate } from "../lib/recordLock";
 import { largeExpenseThresholdFor } from "./expenseRecord.service";
+import { assertBusinessProfileCapacity } from "./usage.service";
 import { COUNTED_EXPENSE, heldExpenseWhere, monthExpenseFacts, nextMonthStart } from "./financialPosition.service";
 
 interface CreateInput {
@@ -101,15 +102,18 @@ async function findActiveCsvImport(db: BusinessProfileDb, businessProfileId: num
 export async function createBusinessProfile(userId: number, input: CreateInput) {
   const availableFundsBaselineAt = new Date();
   const timezone = input.timezone ?? "Asia/Manila";
-  const profile = await prisma.businessProfile.create({
-    data: {
-      userId,
-      ...input,
-      timezone,
-      availableFundsBaselineAt,
-      availableFundsBaselineDate: resolveBusinessToday(timezone, availableFundsBaselineAt),
-    },
-    include: withRecordCount,
+  const profile = await prisma.$transaction(async (tx) => {
+    await assertBusinessProfileCapacity(tx, userId, "create");
+    return tx.businessProfile.create({
+      data: {
+        userId,
+        ...input,
+        timezone,
+        availableFundsBaselineAt,
+        availableFundsBaselineDate: resolveBusinessToday(timezone, availableFundsBaselineAt),
+      },
+      include: withRecordCount,
+    });
   });
   return toDTO(profile);
 }
@@ -151,10 +155,14 @@ export async function restoreBusinessProfile(userId: number, id: number) {
   if (!existing.archivedAt) {
     return toDTO(existing); // already active — idempotent
   }
-  const profile = await prisma.businessProfile.update({
-    where: { id },
-    data: { archivedAt: null },
-    include: withRecordCount,
+  const profile = await prisma.$transaction(async (tx) => {
+    // Archived profiles already count, so a restore is refused only for an account over its plan's total.
+    await assertBusinessProfileCapacity(tx, userId, "restore");
+    return tx.businessProfile.update({
+      where: { id },
+      data: { archivedAt: null },
+      include: withRecordCount,
+    });
   });
   return toDTO(profile);
 }

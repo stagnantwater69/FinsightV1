@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { Prisma, ReceiptPurgeMode } from "@prisma/client";
+import { Prisma, ReceiptPurgeMode, UsageFeature } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import {
   RECEIPT_UPLOAD_ACCEPTANCE_CONCURRENCY,
@@ -25,6 +25,7 @@ import {
   refreshReceiptCaptureBatchStatus,
   validateReceiptCaptureBatchSlot,
 } from "../receiptCaptureBatch.service";
+import { assertUsageAvailable, consumeUsage } from "../usage.service";
 import { toDTO } from "./dto";
 import { receiptPageEvidence, type ReceiptPageImageVariant } from "./pageEvidence";
 import type { ReceiptUploadFile, ReceiptUploadSubmission } from "./types";
@@ -239,6 +240,9 @@ export async function uploadAndScan(userId: number, input: ReceiptUploadSubmissi
     }
   }
 
+  // Early, so an owner at the limit is told before the photos are uploaded; the charge itself is below.
+  await assertUsageAvailable(userId, UsageFeature.RECEIPT_SCAN);
+
   if (input.receiptBatchId !== undefined && input.receiptOrdinal !== undefined) {
     await validateReceiptCaptureBatchSlot({
       batchId: input.receiptBatchId,
@@ -302,6 +306,14 @@ export async function uploadAndScan(userId: number, input: ReceiptUploadSubmissi
           },
         },
         include: { pages: true },
+      });
+      // One unit per submitted receipt, in the transaction that creates it: a rolled-back
+      // create (a concurrent replay of the same upload key) takes no unit. Retries are free.
+      await consumeUsage(tx, {
+        userId,
+        feature: UsageFeature.RECEIPT_SCAN,
+        action: "receipt.upload",
+        key: `scan:${created.id}`,
       });
       if (input.receiptBatchId !== undefined) {
         await refreshReceiptCaptureBatchStatus(tx, input.receiptBatchId);

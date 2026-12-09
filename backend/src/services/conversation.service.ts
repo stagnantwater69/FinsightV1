@@ -1,4 +1,4 @@
-import { ChatSendRequestStatus, Prisma, type ChatMessage, type ChatSendRequest, type Conversation } from "@prisma/client";
+import { ChatSendRequestStatus, Prisma, UsageFeature, type ChatMessage, type ChatSendRequest, type Conversation } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../middleware/error.middleware";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
@@ -10,6 +10,7 @@ import { askFinSight, HISTORY_TURNS_FOR_CONTEXT, planLookups, truncateAnswer, ty
 import { groundAnswer, type AnswerMetadata } from "./aiAnswer.service";
 import type { ReductionOpportunity } from "./reductionOpportunity.service";
 import { MONTH_KEY_PATTERN, type PeriodSelection } from "../lib/reportingPeriod";
+import { reserveUsage, reserveUsageNow, settleUsage, settleUsageNow, type UsageOutcome } from "./usage.service";
 
 /*
  * Named chat threads for the web AI Chat page.
@@ -143,10 +144,80 @@ function replayChatSend<T extends StoredChatResult>(request: ChatSendRequest, id
   return restoredChatSendResult(request) as T;
 }
 
-async function runChatSendOutcome<T extends StoredChatResult>(identity: ChatSendIdentity | undefined, run: () => Promise<T>): Promise<T> {
+/*
+ * One AI credit per send (create, append or regenerate), whatever happens
+ * inside it: the lookup planner and the corrective answer are part of the one
+ * question. Taken with the send's claim, so a retried key never takes a second.
+ * Settled from what actually happened, never from the error alone:
+ * - an answer was saved: committed in the same transaction, or refunded when
+ *   the providers were unavailable and the owner got the local fallback;
+ * - the send failed after a provider answered: committed (the work happened);
+ * - refused before any answer (a 4xx): refunded;
+ * - anything else is unknown, and the credit stays reserved.
+ */
+type AnswerProvider = "gemini" | "openrouter" | "unavailable";
+
+interface ChatCredit {
+  reservationId: number;
+  answeredBy: AnswerProvider | null;
+}
+
+type ChatAction = "chat.create" | "chat.append" | "chat.regenerate";
+
+async function takeChatCredit(
+  userId: number,
+  action: ChatAction,
+  identity: ChatSendIdentity | undefined,
+  conversationId?: number,
+): Promise<{ credit: ChatCredit; concurrent: ChatSendRequest | null }> {
+  const credit: ChatCredit = { reservationId: 0, answeredBy: null };
+  if (!identity) {
+    credit.reservationId = (await reserveUsageNow({ userId, feature: UsageFeature.AI_CREDIT, action })).id;
+    return { credit, concurrent: null };
+  }
+  const concurrent = await claimChatSendRequest(identity, conversationId, async (tx) => {
+    credit.reservationId = (await reserveUsage(tx, {
+      userId,
+      feature: UsageFeature.AI_CREDIT,
+      action,
+      key: identity.keyHash,
+      input: identity.inputHash,
+    })).id;
+  });
+  return { credit, concurrent };
+}
+
+function answerOutcome(provider: AnswerProvider): [UsageOutcome, string] {
+  return provider === "unavailable" ? ["refund", "provider-unavailable"] : ["commit", "answered"];
+}
+
+/** Inside the transaction that saves the answer. */
+function settleChatCredit(tx: Prisma.TransactionClient, credit: ChatCredit, provider: AnswerProvider) {
+  const [outcome, reason] = answerOutcome(provider);
+  return settleUsage(tx, credit.reservationId, outcome, reason);
+}
+
+async function settleFailedChatCredit(credit: ChatCredit, error: unknown): Promise<void> {
+  const [outcome, reason]: [UsageOutcome, string] | [null, null] = credit.answeredBy
+    ? answerOutcome(credit.answeredBy)
+    : error instanceof ApiError && error.status < 500
+      ? ["refund", "refused"]
+      : [null, null];
+  if (!outcome) return;
+  await settleUsageNow(credit.reservationId, outcome, reason).catch((settleError: unknown) => {
+    logger.error({ err: settleError, reservationId: credit.reservationId }, "Could not settle an AI credit after a failed send");
+  });
+}
+
+async function runChatSendOutcome<T extends StoredChatResult>(
+  identity: ChatSendIdentity | undefined,
+  credit: ChatCredit,
+  run: () => Promise<T>,
+): Promise<T> {
   try {
     return await run();
   } catch (error) {
+    await settleFailedChatCredit(credit, error);
     if (!identity) throw error;
     return replayChatSend<T>(await resolveChatSendFailure(identity, error), identity);
   }
@@ -515,10 +586,10 @@ export async function createConversationWithFirstMessage(
     await requireOwnedBusinessProfile(userId, businessProfileId);
     const previous = await findChatSendRequest(identity);
     if (previous) return replayChatSend<ChatSendResult>(previous, identity);
-    const concurrent = await claimChatSendRequest(identity);
-    if (concurrent) return replayChatSend<ChatSendResult>(concurrent, identity);
   }
-  return runChatSendOutcome(identity, async () => {
+  const { credit, concurrent } = await takeChatCredit(userId, "chat.create", identity);
+  if (concurrent) return replayChatSend<ChatSendResult>(concurrent, identity!);
+  return runChatSendOutcome(identity, credit, async () => {
     // Strict on creation: a focus that is not this owner's 404s before a
     // conversation row exists or a model is billed.
     const { answer, provider, metadata, detectedAmount } = await askInConversation(
@@ -532,6 +603,7 @@ export async function createConversationWithFirstMessage(
       undefined,
       pagePeriod,
     );
+    credit.answeredBy = provider;
 
     const storedTitle = title?.trim() ? title.trim().slice(0, TITLE_MAX_LENGTH) : deriveTitle(question);
     const storedAnswer = truncateAnswer(answer, MESSAGE_MAX_LENGTH);
@@ -565,6 +637,7 @@ export async function createConversationWithFirstMessage(
         provider,
         detectedAmount,
       };
+      await settleChatCredit(tx, credit, provider);
       if (identity) {
         await completeChatSendRequest(tx, identity, conversation.id, JSON.parse(JSON.stringify(result)) as Prisma.InputJsonValue);
       }
@@ -605,10 +678,10 @@ export async function appendMessage(
     identity ??= chatSendIdentity(userId, conversation.businessProfileId, idempotencyKey, [
       "append", conversation.businessProfileId, conversationId, question, null, reductionOpportunity ?? null, focus ?? null,
     ]);
-    const concurrent = await claimChatSendRequest(identity, conversationId);
-    if (concurrent) return replayChatSend<ChatSendResult>(concurrent, identity);
   }
-  return runChatSendOutcome(identity, async () => {
+  const { credit, concurrent } = await takeChatCredit(userId, "chat.append", identity, conversationId);
+  if (concurrent) return replayChatSend<ChatSendResult>(concurrent, identity!);
+  return runChatSendOutcome(identity, credit, async () => {
     // A new focus (the owner pressed "Explain this flag" on a different card
     // while this thread was open) replaces the stored one and is held to the
     // same strict check as creation; the stored one is re-validated leniently,
@@ -641,6 +714,7 @@ export async function appendMessage(
       undefined,
       await storedPagePeriod(conversation.id),
     );
+    credit.answeredBy = provider;
 
     const storedAnswer = truncateAnswer(answer, MESSAGE_MAX_LENGTH);
 
@@ -668,6 +742,7 @@ export async function appendMessage(
         provider,
         detectedAmount,
       };
+      await settleChatCredit(tx, credit, provider);
       if (identity) {
         await completeChatSendRequest(tx, identity, conversation.id, JSON.parse(JSON.stringify(result)) as Prisma.InputJsonValue);
       }
@@ -702,10 +777,10 @@ export async function regenerateAnswer(
   // Checked before the claim so a refused regenerate never bills the model; re-checked under the lock.
   await regeneratableVersions(prisma, conversationId, target);
   const replyToId = target.replyToId as number;
-  const concurrent = await claimChatSendRequest(identity, conversationId);
+  const { credit, concurrent } = await takeChatCredit(userId, "chat.regenerate", identity, conversationId);
   if (concurrent) return replayChatSend<ChatRegenerateResult>(concurrent, identity);
 
-  return runChatSendOutcome(identity, async () => {
+  return runChatSendOutcome(identity, credit, async () => {
     const question = await prisma.chatMessage.findFirstOrThrow({ where: { id: replyToId, conversationId } });
     const earlier = await prisma.chatMessage.findMany({
       where: {
@@ -733,6 +808,7 @@ export async function regenerateAnswer(
       { previousAnswers: shown.map((version) => version.content) },
       await storedPagePeriod(conversationId),
     );
+    credit.answeredBy = provider;
     const storedAnswer = truncateAnswer(answer, MESSAGE_MAX_LENGTH);
 
     return prisma.$transaction(async (tx) => {
@@ -752,6 +828,7 @@ export async function regenerateAnswer(
         provider,
         detectedAmount,
       };
+      await settleChatCredit(tx, credit, provider);
       await completeChatSendRequest(tx, identity, conversationId, JSON.parse(JSON.stringify(result)) as Prisma.InputJsonValue);
       return result;
     });

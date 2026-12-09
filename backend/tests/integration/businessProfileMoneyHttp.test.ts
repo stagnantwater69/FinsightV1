@@ -10,7 +10,7 @@ import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
 import { createExpenseRecord } from "../../src/services/expenseRecord.service";
 import { getRecoveryInsight } from "../../src/services/insights.service";
-import { disconnectDb, makeCategory, makeOwnerWithProfile, resetDb } from "../setup/testDb";
+import { disconnectDb, makeCategory, grantPlus, makeOwnerWithProfile, resetDb } from "../setup/testDb";
 
 const AUTH = ["Authorization", "Bearer synthetic-token"] as const;
 const BASE = "/api/v1/business-profiles";
@@ -19,6 +19,8 @@ let ctx: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
 beforeEach(async () => {
   await resetDb();
   ctx = await makeOwnerWithProfile();
+  // These tests add a second business, which Free does not allow.
+  await grantPlus(ctx.user.id);
   authUserId.value = ctx.user.authId;
 });
 afterAll(disconnectDb);

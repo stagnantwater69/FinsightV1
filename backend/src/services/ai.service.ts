@@ -4,7 +4,7 @@ import { prisma } from "../config/prisma";
 import { ApiError } from "../middleware/error.middleware";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { buildModuleContext, type InteractionModule } from "./aiContext.service";
-import type { AIInteraction } from "@prisma/client";
+import { UsageFeature, type AIInteraction } from "@prisma/client";
 import { logger } from "../config/logger";
 import type { ReductionOpportunity } from "./reductionOpportunity.service";
 import { categoryAlternatives, loadConfirmedCategoryHistory, type CategoryAlternative } from "../lib/categoryHistory";
@@ -14,6 +14,7 @@ import { groundAnswer } from "./aiAnswer.service";
 import { providerHttpError } from "../lib/aiProviderError";
 import { PLANNER_PROMPT, TOOL_DECLARATIONS, parseToolCalls, type ToolCall } from "../lib/chatTools";
 import { reportError } from "../config/errorReporting";
+import { PLAN_LIMIT_REACHED, reserveUsageNow, settleUsageNow, type UsageOutcome } from "./usage.service";
 
 // Keep the model names as named constants — Google and OpenRouter rename
 // or deprecate models often. If a call starts failing with a 404/"model
@@ -342,6 +343,40 @@ export async function getHistory(userId: number, businessProfileId: number, modu
   return interactions.reverse().map(toInteractionDTO);
 }
 
+/*
+ * One AI credit for a standalone AI action, held while the model works and
+ * settled from what the owner got: a local fallback is refunded, an answer is
+ * committed, a request refused before any answer (4xx) is refunded. Anything
+ * else is an unknown outcome and the credit stays reserved.
+ */
+async function withAiCredit<T>(
+  userId: number,
+  action: string,
+  run: (answered: (outcome: UsageOutcome) => void) => Promise<T>,
+  outcomeOf: (result: T) => UsageOutcome,
+): Promise<T> {
+  const { id } = await reserveUsageNow({ userId, feature: UsageFeature.AI_CREDIT, action });
+  const settle = (outcome: UsageOutcome, reason: string) =>
+    settleUsageNow(id, outcome, reason).catch((error: unknown) => {
+      logger.error({ err: error, reservationId: id }, "Could not settle an AI credit");
+    });
+  // Set once the model has answered, so a failure saving the answer still settles from it.
+  let known: UsageOutcome | null = null;
+  let result: T;
+  try {
+    result = await run((outcome) => {
+      known = outcome;
+    });
+  } catch (error) {
+    if (known) await settle(known, known === "commit" ? "answered" : "local-fallback");
+    else if (error instanceof ApiError && error.status < 500) await settle("refund", "refused");
+    throw error;
+  }
+  const outcome = outcomeOf(result);
+  await settle(outcome, outcome === "commit" ? "answered" : "local-fallback");
+  return result;
+}
+
 export async function askAndRecord(
   userId: number,
   businessProfileId: number,
@@ -367,6 +402,19 @@ export async function askAndRecord(
   // called into rendering the block somewhere it doesn't belong.
   // History first: a short follow-up ("what about last year?") borrows the
   // previous question's topic, so the context depends on it.
+  return withAiCredit(userId, "ask.legacy", (answered) => askAndRecordWithCredit(userId, profile, module, question, answered, reductionOpportunity),
+    (result) => (result.provider === "unavailable" ? "refund" : "commit"));
+}
+
+async function askAndRecordWithCredit(
+  userId: number,
+  profile: NonNullable<Awaited<ReturnType<typeof prisma.businessProfile.findFirst>>>,
+  module: InteractionModule,
+  question: string,
+  answered: (outcome: UsageOutcome) => void,
+  reductionOpportunity?: ReductionOpportunity,
+) {
+  const businessProfileId = profile.id;
   const recent = await getHistory(userId, businessProfileId, module, HISTORY_TURNS_FOR_CONTEXT);
   const priorTurns: ConversationTurn[] = recent.map((turn) => ({ question: turn.question, answer: turn.answer }));
   const built = await buildModuleContext(
@@ -391,6 +439,7 @@ export async function askAndRecord(
     basis,
     intents,
   });
+  answered(provider === "unavailable" ? "refund" : "commit");
 
   const interaction = await prisma.aIInteraction.create({
     data: {
@@ -645,6 +694,19 @@ export async function suggestCategoryForDescription(
   const names = suggestions.map((c) => c.categoryName);
   const classificationDescription = vendor?.trim() ? `${description}\nVendor: ${vendor.trim()}` : description;
 
+  // Only the model costs a credit. Out of credits, this inline helper quietly keeps the local answer.
+  let reservationId: number;
+  try {
+    reservationId = (await reserveUsageNow({ userId, feature: UsageFeature.AI_CREDIT, action: "category.suggest" })).id;
+  } catch (error) {
+    if (error instanceof ApiError && error.code === PLAN_LIMIT_REACHED) return withAlternatives(localSuggestion);
+    throw error;
+  }
+  const settle = (outcome: UsageOutcome, reason: string) =>
+    settleUsageNow(reservationId, outcome, reason).catch((error: unknown) => {
+      logger.error({ err: error, reservationId }, "Could not settle an AI credit");
+    });
+
   let raw: string;
   try {
     raw = await classifyWithGemini(classificationDescription, names);
@@ -671,11 +733,14 @@ export async function suggestCategoryForDescription(
         },
         "Expense category suggestion providers unavailable",
       );
+      await settle("refund", "provider-unavailable");
       return withAlternatives(localSuggestion);
     }
   }
 
   const match = matchCategory(raw, suggestions);
+  // Charged only when the model's pick is what the owner gets; a local fallback is refunded.
+  await settle(match ? "commit" : "refund", match ? "answered" : "local-fallback");
   return withAlternatives(match ? { ...match, source: "ai" as const } : localSuggestion);
 }
 
@@ -950,5 +1015,7 @@ export async function reviewPurchaseForProfile(
     where: { id: businessProfileId },
     select: { type: true },
   });
-  return reviewPlannedPurchase(item, amount, profile?.type ?? "small business");
+  // A null review is the local fallback (providers down or an unusable answer): refunded.
+  return withAiCredit(userId, "purchase.review", () => reviewPlannedPurchase(item, amount, profile?.type ?? "small business"),
+    (review) => (review ? "commit" : "refund"));
 }

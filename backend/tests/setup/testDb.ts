@@ -151,6 +151,12 @@ export async function makeCategory(businessProfileId: number, name: string) {
   return prisma.expenseCategory.create({ data: { businessProfileId, name } });
 }
 
+/** Puts an owner on Plus for a month, for tests that need room beyond the Free plan. */
+export async function grantPlus(userId: number) {
+  const now = Date.now();
+  return prisma.subscription.create({ data: { userId, startsAt: new Date(now - 60_000), endsAt: new Date(now + 30 * 86_400_000) } });
+}
+
 /** A whole owner + profile + categories in one call, for the common case. */
 export async function makeOwnerWithProfile(
   profileOverrides: ProfileOverrides = {},
