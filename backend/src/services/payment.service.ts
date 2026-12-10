@@ -1,4 +1,5 @@
 import { PaymentChannel, PaymentStatus, PlanCode, Prisma, UsageFeature } from "@prisma/client";
+import { env } from "../config/env";
 import { prisma } from "../config/prisma";
 import { logger } from "../config/logger";
 import {
@@ -424,6 +425,7 @@ async function ownersAtLimitByFeature(cycleStart: Date, now: Date) {
   );
   const byFeature = new Map<UsageFeature, Set<number>>();
   for (const row of candidates) {
+    if (env.PLAN_UNLIMITED_USER_IDS.includes(row.userId)) continue;
     if (row.used + row.reserved < MONTHLY_LIMITS[plus.has(row.userId) ? "PLUS" : "FREE"][row.feature]) continue;
     byFeature.set(row.feature, (byFeature.get(row.feature) ?? new Set()).add(row.userId));
   }
