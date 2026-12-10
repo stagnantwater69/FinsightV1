@@ -51,11 +51,11 @@ afterEach(async () => {
 
 describe('RecordCard exact peso amounts', () => {
   it.each([
-    { type: 'expense', amount: 250.01, printed: 'PHP 250.01', kind: 'expense, Stock' },
-    { type: 'expense', amount: 1234.56, printed: 'PHP 1,234.56', kind: 'expense, Stock' },
-    { type: 'sales', amount: 0.09, printed: 'PHP 0.09', kind: 'sales' },
-    { type: 'sales', amount: 250, printed: 'PHP 250', kind: 'sales' },
-  ] as const)('shows and speaks $printed for $type, with cents only when there are some', async ({ type, amount, printed, kind }) => {
+    { type: 'expense', amount: 250.01, printed: '₱250.01', kind: 'expense, Stock' },
+    { type: 'expense', amount: 1234.56, printed: '₱1,234.56', kind: 'expense, Stock' },
+    { type: 'sales', amount: 0.09, printed: '₱0.09', kind: 'sales' },
+    { type: 'sales', amount: 250, printed: '₱250.00', kind: 'sales' },
+  ] as const)('shows and speaks $printed for $type with two decimal places', async ({ type, amount, printed, kind }) => {
     const { screen, onPress, onDelete, onResolve } = await mount(record(type, amount));
     expect(screen.getByText(printed)).toBeTruthy();
     const card = screen.getByRole('button', {
@@ -87,4 +87,26 @@ describe('RecordCard exact peso amounts', () => {
     expect(onResolve).toHaveBeenCalledTimes(1);
     expect(onPress).not.toHaveBeenCalled();
   });
+});
+
+it('offers View source in Recent records only when an upload is linked', async () => {
+  const { CompactRecords } = await import('../../src/components/DashboardVisuals');
+  const { ThemeProvider } = await import('../../src/context/ThemeContext');
+  const onViewSource = vi.fn();
+  const screen = await render(
+    <ThemeProvider initialMode="light">
+      <CompactRecords
+        records={[
+          { ...record('expense', 50), description: 'Manual hammer' },
+          { ...record('sales', 50), description: 'Imported hammer', source: 'CSV_UPLOAD', importBatchId: 9 },
+        ]}
+        categoryName={() => 'Stock'}
+        onOpen={vi.fn()}
+        onViewSource={onViewSource}
+      />
+    </ThemeProvider>,
+  );
+  expect(screen.queryByRole('button', { name: 'View source for Manual hammer' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'View source for Imported hammer' }));
+  expect(onViewSource).toHaveBeenCalledWith({ businessProfileId: 1, recordId: 7, recordType: 'sales' });
 });

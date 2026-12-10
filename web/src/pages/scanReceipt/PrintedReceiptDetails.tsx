@@ -1,9 +1,14 @@
+import { formatMoney } from "../../lib/money";
 import { ResultDetails } from "../../components/ResultDetails";
 import type { ReceiptScanResult } from "./types";
 
 export function PrintedReceiptDetails({ details }: { details: ReceiptScanResult["receiptDetails"] }) {
   if (!details) return null;
-  const money = (value: number | null) => value === null ? null : `${details.currency ? `${details.currency} ` : ""}${new Intl.NumberFormat("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}`;
+  const money = (value: number | null) => {
+    if (value === null) return null;
+    if (!details.currency || details.currency === "PHP") return formatMoney(value);
+    return `${details.currency} ${formatMoney(value, { bare: true })}`;
+  };
   const fields = [
     ["Currency", details.currency], ["Time", details.transactionTime],
     ["Subtotal", money(details.subtotal)], ["Tax", money(details.tax)],

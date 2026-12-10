@@ -10,6 +10,7 @@ recordsRouter.use(requireAuth, requireOwner);
 recordsRouter.use(limitAuthenticatedWrites);
 
 recordsRouter.get("/search", asyncHandler(recordsController.search));
+recordsRouter.get("/source", asyncHandler(recordsController.source));
 recordsRouter.get("/months", asyncHandler(recordsController.months));
 recordsRouter.get("/future-dated", asyncHandler(recordsController.futureDated));
 recordsRouter.get("/flagged", asyncHandler(recordsController.flagged));

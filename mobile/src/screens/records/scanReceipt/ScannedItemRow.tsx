@@ -5,6 +5,7 @@ import { TAP_FLOOR } from "../../../components/touchTarget";
 import { RisingSheet } from "../../../components/RisingSheet";
 import { useTheme } from "../../../context/ThemeContext";
 import { BAND_COPY, confidenceBand, needsAttention } from "../../../lib/confidenceBands";
+import { formatMoney } from "../../../lib/money";
 import { font, radius, space, typeScale } from "../../../theme/tokens";
 import { CategoryChips } from "./CategoryChips";
 import type { ExpenseCategory } from "../../../lib/types";
@@ -87,9 +88,9 @@ export function ScannedItemRow({
             {item.name}
           </T>
           {item.quantity != null ? <T variant="caption">Qty {item.quantity}</T> : null}
+          {item.unitPrice != null ? <T variant="caption">{formatMoney(item.unitPrice)} each</T> : null}
         </View>
-        {/* `decimals`: whole pesos would round 123.50 to a figure not on the receipt. */}
-        <Money value={item.amount} size={14} weight="semibold" decimals />
+        <Money value={item.amount} size={14} weight="semibold" />
       </View>
 
       <Modal visible={editing !== null} transparent animationType="fade" statusBarTranslucent onRequestClose={onCancelEdit}>
@@ -135,7 +136,7 @@ export function ScannedItemRow({
       {item.possibleRepeatOf && !repeatKept ? (
         <View style={{ marginTop: space.sm, padding: space.sm, borderRadius: radius.md, backgroundColor: statusSurface.warning, gap: space.sm }}>
           <T variant="caption" style={{ color: statusText.warning }}>
-            May be counted twice. Your photos overlap, and page {item.possibleRepeatOf.pageNumber} also shows {item.possibleRepeatOf.name} for PHP {item.possibleRepeatOf.amount.toFixed(2)}.
+            May be counted twice. Your photos overlap, and page {item.possibleRepeatOf.pageNumber} also shows {item.possibleRepeatOf.name} for {formatMoney(item.possibleRepeatOf.amount)}.
           </T>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
             <Button

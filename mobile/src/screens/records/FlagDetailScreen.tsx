@@ -15,7 +15,7 @@ import { flagReasonText } from "../../lib/flagReasons";
 import { returnFromFlagDetail } from "../../lib/flaggedRecordsNavigation";
 import * as haptics from "../../lib/haptics";
 import { formatMoney } from "../../lib/money";
-import { recordUpdatePath } from "../../lib/recordUpdate";
+import { recordSourceParams, recordUpdatePath } from "../../lib/recordUpdate";
 import { RECORD_SOURCE_LABELS, type RecordDetail, type RecordItem, type RecordSource } from "../../lib/types";
 import type { RecordsScreenProps } from "../../navigation/types";
 import { font, space, typeScale } from "../../theme/tokens";
@@ -124,22 +124,28 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
     </View>
   ) : null;
 
-  const recordCard = (heading: string, item: RecordItem, detail: RecordDetail | null, footer?: ReactNode) => (
-    <Card style={{ gap: space.sm }}>
-      <T style={{ fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.textSecondary, textTransform: "uppercase", letterSpacing: 0.6 }}>{heading}</T>
-      <T style={{ fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>{item.description}</T>
-      <T style={{ fontSize: typeScale.titleLg, fontFamily: font.monoSemibold, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(item.amount, { decimals: true })}</T>
-      <View>
-        {row("Date", date(item.date))}
-        {row("Category", categoryName(item.categoryId))}
-        {row("Vendor", item.vendor)}
-        {row("Added by", RECORD_SOURCE_LABELS[item.source as RecordSource] ?? item.source)}
-        {row("Record", `#${item.id}`)}
-      </View>
-      {detail?.origin ? <RecordOriginPanel origin={detail.origin} recordAmount={item.amount} /> : null}
-      {footer}
-    </Card>
-  );
+  const recordCard = (heading: string, item: RecordItem, detail: RecordDetail | null, footer?: ReactNode) => {
+    const sourceParams = item.businessProfileId === selected.id ? recordSourceParams(detail ?? item) : null;
+    return (
+      <Card style={{ gap: space.sm }}>
+        <T style={{ fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.textSecondary, textTransform: "uppercase", letterSpacing: 0.6 }}>{heading}</T>
+        <T style={{ fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>{item.description}</T>
+        <T style={{ fontSize: typeScale.titleLg, fontFamily: font.monoSemibold, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(item.amount)}</T>
+        <View>
+          {row("Date", date(item.date))}
+          {row("Category", categoryName(item.categoryId))}
+          {row("Vendor", item.vendor)}
+          {row("Added by", RECORD_SOURCE_LABELS[item.source as RecordSource] ?? item.source)}
+          {row("Record", `#${item.id}`)}
+        </View>
+        {sourceParams ? (
+          <Button title="View source" variant="secondary" style={{ alignSelf: "flex-start" }} onPress={() => navigation.navigate("RecordSourceDetails", sourceParams)} />
+        ) : null}
+        {detail?.origin ? <RecordOriginPanel origin={detail.origin} recordAmount={item.amount} /> : null}
+        {footer}
+      </Card>
+    );
+  };
 
   return (
     <Screen>

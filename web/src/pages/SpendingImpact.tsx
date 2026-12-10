@@ -39,6 +39,7 @@ import type {
 import { PageHead, Pill, type PillTone } from "../components/ui";
 import { Field, SelectInput } from "../components/Field";
 import { Money, formatMoney } from "../components/Money";
+import { formatMoneyInput } from "../lib/money";
 import { discussionPrompt } from "../lib/purchaseConversation";
 import { PriceRangeStrip, SlipMeter, ZoneBand } from "./spendingImpact/ImpactVisuals";
 
@@ -476,6 +477,8 @@ function SpendingImpactPage() {
     const prefill = (location.state as { plannedAmount?: unknown } | null)?.plannedAmount;
     return typeof prefill === "number" && Number.isFinite(prefill) && prefill > 0 ? prefill : "";
   });
+  const [editingAmount, setEditingAmount] = useState(false);
+  const displayedAmount = editingAmount ? plannedAmount : formatMoneyInput(plannedAmount);
   const [description, setDescription] = useState("");
   // The page's period (This week, a month, All time): what "recent spending"
   // means for the before/after expense line.
@@ -693,7 +696,7 @@ function SpendingImpactPage() {
               />{" "}
               for{" "}
               <span className="inline-flex items-baseline whitespace-nowrap">
-                <span aria-hidden className="figure mr-1.5 text-[0.7em] text-ink-400">PHP</span>
+                <span aria-hidden className="figure mr-1.5 text-[0.7em] text-ink-400">₱</span>
                 <label htmlFor="plannedAmount" className="sr-only">
                   Planned amount
                 </label>
@@ -703,13 +706,15 @@ function SpendingImpactPage() {
                   inputMode="decimal"
                   min={0}
                   step="0.01"
-                  value={plannedAmount}
+                  value={displayedAmount}
+                  onFocus={() => setEditingAmount(true)}
+                  onBlur={() => setEditingAmount(false)}
                   onChange={(e) => setPlannedAmount(e.target.value === "" ? "" : Number(e.target.value))}
                   // A focused number box would otherwise change its value
                   // when the owner scrolls the page past it.
                   onWheel={(e) => e.currentTarget.blur()}
                   placeholder="e.g. 11000"
-                  style={{ width: `${plannedAmount === "" ? 11 : Math.max(String(plannedAmount).length, 5) + 1}ch` }}
+                  style={{ width: `${displayedAmount === "" ? 11 : Math.max(String(displayedAmount).length, 5) + 1}ch` }}
                   className="figure border-0 border-b-2 border-dashed border-ink-300 bg-transparent px-1 text-tone-brand [appearance:textfield] placeholder:font-normal placeholder:italic placeholder:text-ink-300 focus:border-solid focus:border-brand-600 focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 />
               </span>

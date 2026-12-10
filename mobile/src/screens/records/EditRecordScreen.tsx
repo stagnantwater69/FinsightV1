@@ -15,6 +15,7 @@ import { RecordOriginPanel, type RecordOrigin } from "../../components/RecordOri
 import {
   buildExpenseUpdatePayload,
   buildSalesUpdatePayload,
+  recordSourceParams,
   recordUpdatePath,
 } from "../../lib/recordUpdate";
 import { space } from "../../theme/tokens";
@@ -37,6 +38,8 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
   selectedBusinessProfileIdRef.current = selectedBusinessProfileId;
   const recordIsInSelectedBusiness = selectedBusinessProfileId === record.businessProfileId;
   const isExpense = record.type === "expense";
+  const sourceParams = recordSourceParams(record);
+  const savedAmount = record.amount.toFixed(2);
   // The same test the list applies before it offers the swipe, so a record
   // that can be resolved by gesture can be resolved by tap and vice versa.
   const needsResolving = record.reviewStatus === "Needs Review" || record.duplicateStatus === "Flagged";
@@ -45,7 +48,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
   const [date, setDate] = useState(record.date.slice(0, 10));
   const [description, setDescription] = useState(record.description);
   const [vendor, setVendor] = useState(record.vendor ?? "");
-  const [amount, setAmount] = useState(String(record.amount));
+  const [amount, setAmount] = useState(savedAmount);
   const [error, setError] = useState<string | null>(null);
   // Validation messages, each shown on its own field; `error` is for request problems.
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -54,7 +57,8 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
   const operation = useImportOperation(selected?.id);
   useFocusEffect(useCallback(() => () => { operation.cancel(); setBusy(false); }, [operation]));
   // False once the business no longer matches, so the reset below cannot raise a discard prompt.
-  const edited = recordIsInSelectedBusiness && (categoryId !== (record.categoryId ?? null) || date !== record.date.slice(0, 10) || description !== record.description || vendor !== (record.vendor ?? "") || amount !== String(record.amount));
+  const amountChanged = amount !== savedAmount && (parseAmountInput(amount) !== record.amount || amountInputError(amount) !== null);
+  const edited = recordIsInSelectedBusiness && (categoryId !== (record.categoryId ?? null) || date !== record.date.slice(0, 10) || description !== record.description || vendor !== (record.vendor ?? "") || amountChanged);
   // Leaving mid-save would cancel the PATCH through the focus cleanup above and leave its outcome unknown.
   const leaving = useDiscardGuard(navigation, busy, !busy && edited);
   useEffect(() => {
@@ -321,6 +325,10 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
         </T>
 
         {badges(record)}
+
+        {sourceParams ? (
+          <Button title="View source" variant="secondary" style={{ marginTop: space.md, alignSelf: "flex-start" }} onPress={() => navigation.navigate("RecordSourceDetails", sourceParams)} />
+        ) : null}
 
         {/*
           The evidence behind this record — the lines read off the receipt,

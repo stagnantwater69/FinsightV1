@@ -43,7 +43,7 @@ export function DuplicateReviewCard({
           >
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: space.sm }}>
               <T variant="heading" style={{ flex: 1 }}>{candidate.vendor?.trim() || "Vendor not recorded"}</T>
-              <Money value={candidate.total} decimals />
+              <Money value={candidate.total} />
             </View>
             <T variant="caption">{candidate.date.slice(0, 10)} · {candidate.scoreBand === "EXACT" ? "Exact match" : "Likely match"}</T>
             <T variant="caption">

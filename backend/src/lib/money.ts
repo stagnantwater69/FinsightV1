@@ -24,6 +24,17 @@ import { z } from "zod";
 const MONEY_PRECISION = 12;
 const MONEY_SCALE = 2;
 
+const pesoDisplay = new Intl.NumberFormat("en-PH", {
+  style: "currency",
+  currency: "PHP",
+  minimumFractionDigits: MONEY_SCALE,
+  maximumFractionDigits: MONEY_SCALE,
+});
+
+export function formatPhpAmount(amount: number): string {
+  return pesoDisplay.format(amount);
+}
+
 /** 9_999_999_999.99 — the largest value a Decimal(12, 2) column can hold. */
 export const MAX_MONEY_AMOUNT = Number(
   `${"9".repeat(MONEY_PRECISION - MONEY_SCALE)}.${"9".repeat(MONEY_SCALE)}`,

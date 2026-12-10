@@ -87,7 +87,7 @@ function periodCoverageDatum(period: RecoveryReportingPeriod): ChartDatum {
 
 function todayGoalDatum(data: RecoveryInsight): ChartDatum {
   const percent = todayPercent(data);
-  return { key: data.reportingPeriod?.asOfDate ?? data.asOfDate ?? data.today, label: "Today's goal", values: [{ label: "Sales recorded", value: data.todaysSales }, { label: "Today's target", value: data.todaysTarget }, { label: "Share paid by sales", value: percent, display: `${checkpointPercentText(percent)}%` }, { label: "Gap", value: data.todaysGap, display: formatMoney(data.todaysGap, { decimals: true, signed: true }) }], note: data.todaysStatus === "at" ? "Reached target" : `${data.todaysStatus === "below" ? "Below" : "Above"} target` };
+  return { key: data.reportingPeriod?.asOfDate ?? data.asOfDate ?? data.today, label: "Today's goal", values: [{ label: "Sales recorded", value: data.todaysSales }, { label: "Today's target", value: data.todaysTarget }, { label: "Share paid by sales", value: percent, display: `${checkpointPercentText(percent)}%` }, { label: "Gap", value: data.todaysGap, display: formatMoney(data.todaysGap, { signed: true }) }], note: data.todaysStatus === "at" ? "Reached target" : `${data.todaysStatus === "below" ? "Below" : "Above"} target` };
 }
 
 /** Recorded sales and their coverage of the server's selected-period target. */
@@ -312,7 +312,7 @@ export function DayCalendar({
     const row = byDate.get(date);
     const future = date > asOf;
     const closed = row?.status === "closed";
-    return { key: date, label: longDate(date), values: [{ label: "Sales recorded", value: future ? null : row?.sales ?? null, unavailableLabel: future ? "Not yet recorded" : "No record" }, { label: "Daily target", value: row?.neededTarget ?? null, unavailableLabel: closed ? "Closed day" : "Unavailable" }, { label: "Gap", value: future ? null : row?.gap ?? null, display: row?.gap == null ? undefined : formatMoney(row.gap, { decimals: true, signed: true }), unavailableLabel: future ? "Not yet recorded" : closed ? "No target" : "Unavailable" }], note: future ? "Future day. Sales are not recorded yet." : closed ? "Closed day on your schedule" : !row ? "No record for this day" : row.status === "at" ? "Reached target" : row.status === "above" ? "Above target" : "Below target" };
+    return { key: date, label: longDate(date), values: [{ label: "Sales recorded", value: future ? null : row?.sales ?? null, unavailableLabel: future ? "Not yet recorded" : "No record" }, { label: "Daily target", value: row?.neededTarget ?? null, unavailableLabel: closed ? "Closed day" : "Unavailable" }, { label: "Gap", value: future ? null : row?.gap ?? null, display: row?.gap == null ? undefined : formatMoney(row.gap, { signed: true }), unavailableLabel: future ? "Not yet recorded" : closed ? "No target" : "Unavailable" }], note: future ? "Future day. Sales are not recorded yet." : closed ? "Closed day on your schedule" : !row ? "No record for this day" : row.status === "at" ? "Reached target" : row.status === "above" ? "Above target" : "Below target" };
   });
   const calendarSelection = useChartSelection(calendarData, `${start}:${end}:${asOf}`);
   const sheetSelection = useChartSelection(calendarData, `${start}:${end}:${asOf}`);
@@ -500,7 +500,7 @@ function DaySheet({ row, date, onClose }: { row: DailyCoverageRow | null; date: 
               <T variant="caption">No record for this day.</T>
             ) : closed || target === null ? (
               <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>
-                {closed ? "A closed day on your schedule, so it carries no target." : "The target for this day is unavailable."}{row.sales > 0 ? ` You still recorded ${formatMoney(row.sales, { decimals: true })}.` : ""}
+                {closed ? "A closed day on your schedule, so it carries no target." : "The target for this day is unavailable."}{row.sales > 0 ? ` You still recorded ${formatMoney(row.sales)}.` : ""}
               </T>
             ) : (
               <>
@@ -574,7 +574,7 @@ function DayBar({ label, value, max, color }: { label: string; value: number; ma
 export function CheckpointFlags({ checkpoints, today }: { checkpoints: readonly RecoveryCheckpoint[]; today: string }) {
   const t = useTheme();
   const nextIndex = checkpoints.findIndex((c) => c.endDate > today);
-  const checkpointData: ChartDatum[] = checkpoints.map((checkpoint) => ({ key: checkpoint.endDate, label: `${shortDate(checkpoint.endDate)} check`, values: [{ label: "Goal so far", value: checkpoint.cumulativeTarget }, { label: "Sales recorded", value: checkpoint.recordedAmount, unavailableLabel: checkpoint.status === "pending" ? "Next check" : "Unavailable" }, { label: "Difference", value: checkpoint.variance, display: checkpoint.variance === null ? undefined : formatMoney(checkpoint.variance, { decimals: true, signed: true }), unavailableLabel: checkpoint.status === "pending" ? "Next check" : "Unavailable" }], note: checkpoint.status === "pending" ? "Pending checkpoint" : checkpoint.status === "behind" ? "Behind target" : checkpoint.status === "on_pace" ? "On pace" : "Ahead of target" }));
+  const checkpointData: ChartDatum[] = checkpoints.map((checkpoint) => ({ key: checkpoint.endDate, label: `${shortDate(checkpoint.endDate)} check`, values: [{ label: "Goal so far", value: checkpoint.cumulativeTarget }, { label: "Sales recorded", value: checkpoint.recordedAmount, unavailableLabel: checkpoint.status === "pending" ? "Next check" : "Unavailable" }, { label: "Difference", value: checkpoint.variance, display: checkpoint.variance === null ? undefined : formatMoney(checkpoint.variance, { signed: true }), unavailableLabel: checkpoint.status === "pending" ? "Next check" : "Unavailable" }], note: checkpoint.status === "pending" ? "Pending checkpoint" : checkpoint.status === "behind" ? "Behind target" : checkpoint.status === "on_pace" ? "On pace" : "Ahead of target" }));
   const checkpointSelection = useChartSelection(checkpointData, today);
   return (
     <View style={{ marginTop: space.lg }}>
@@ -624,8 +624,8 @@ export function CheckpointFlags({ checkpoints, today }: { checkpoints: readonly 
               accessibilityRole="button"
               accessibilityLabel={`Checkpoint ${shortDate(c.endDate)}: ${
                 passed
-                  ? `${missed ? "missed" : "met"}, ${checkpointPercentText(reachedPct ?? 0)}% of ${formatMoney(c.cumulativeTarget, { decimals: true })}`
-                  : `${isNext ? "next, " : ""}target ${formatMoney(c.cumulativeTarget, { decimals: true })}`
+                  ? `${missed ? "missed" : "met"}, ${checkpointPercentText(reachedPct ?? 0)}% of ${formatMoney(c.cumulativeTarget)}`
+                  : `${isNext ? "next, " : ""}target ${formatMoney(c.cumulativeTarget)}`
               }`}
               style={({ pressed }) => ({ flex: 1, minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", opacity: pressed ? 0.75 : 1 })}
             >

@@ -57,6 +57,7 @@ import {
   AddExpenseScreen,
   AddSalesScreen,
   EditRecordScreen,
+  RecordSourceDetailsScreen,
   FlagDetailScreen,
   ImportCsvScreen,
   RecordsScreen,
@@ -245,6 +246,7 @@ function RecordsStack() {
         to nothing and a saved record could not be corrected on mobile at all.
       */}
       <RecordsNav.Screen name="EditRecord" component={EditRecordScreen} options={{ title: "Edit record" }} />
+      <RecordsNav.Screen name="RecordSourceDetails" component={RecordSourceDetailsScreen} options={{ title: "Source details" }} />
       {/*
         Quick-add used to open this as the FIRST route on the Records stack
         when the owner hadn't visited Records yet, and the native header only

@@ -204,7 +204,7 @@ function OpportunityCard({
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs }}>
           <T accessibilityRole="header" style={{ flexShrink: 1, fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.brandHeading }}>{opportunity.categoryName}</T>
           <View style={{ alignItems: "flex-end" }}>
-            <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.title, color: t.textPrimary, fontVariant: ["tabular-nums"] }}>{formatMoney(evidence.currentAmount, { decimals: true })}</T>
+            <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.title, color: t.textPrimary, fontVariant: ["tabular-nums"] }}>{formatMoney(evidence.currentAmount)}</T>
             <T variant="caption">This period</T>
           </View>
         </View>
@@ -239,10 +239,10 @@ function OpportunityCard({
             { label: "Previous period", amount: previous, color: t.textMuted },
             { label: "This period", amount: evidence.currentAmount, color: t.brandFill },
           ].map((row) => (
-            <View key={row.label} accessible accessibilityLabel={`${row.label}, ${formatMoney(row.amount, { decimals: true })}`} style={{ gap: space.sm }}>
+            <View key={row.label} accessible accessibilityLabel={`${row.label}, ${formatMoney(row.amount)}`} style={{ gap: space.sm }}>
               <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: space.xs }}>
                 <T style={{ color: t.textSecondary, fontSize: typeScale.bodySm }}>{row.label}</T>
-                <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodySm, fontVariant: ["tabular-nums"] }}>{formatMoney(row.amount, { decimals: true })}</T>
+                <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodySm, fontVariant: ["tabular-nums"] }}>{formatMoney(row.amount)}</T>
               </View>
               <ChartPlotPressArea selection={comparisonSelection} count={1} chartLabel={`${opportunity.categoryName} opportunity comparison`}>
               <View accessible={false} style={{ height: 8, borderRadius: radius.sm, backgroundColor: t.surfaceMuted }}>
@@ -252,7 +252,7 @@ function OpportunityCard({
             </View>
           ))}
           <ChartValueReadout data={comparisonData} selection={comparisonSelection} chartLabel={`${opportunity.categoryName} opportunity comparison`} explore={false} />
-          <T variant="caption">{change === 0 ? `${opportunity.categoryName} stayed the same.` : `${opportunity.categoryName} was ${formatMoney(Math.abs(change!), { decimals: true })} ${change! > 0 ? "higher" : "lower"} than the previous period.`}</T>
+          <T variant="caption">{change === 0 ? `${opportunity.categoryName} stayed the same.` : `${opportunity.categoryName} was ${formatMoney(Math.abs(change!))} ${change! > 0 ? "higher" : "lower"} than the previous period.`}</T>
         </View>
       ) : null}
       <View style={{ gap: space.sm }}>

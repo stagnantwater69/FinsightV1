@@ -2,6 +2,7 @@ import { prisma } from "../config/prisma";
 import { logger } from "../config/logger";
 import { resolveBusinessToday, utcAddDays, utcDateKey } from "../lib/dates";
 import { MAX_STARTER_NAME_LENGTH, periodPhrase, STARTER_TEXT, type StarterSignal } from "../lib/askStarters";
+import { formatPhpAmount } from "../lib/money";
 import type { PeriodSelection } from "../lib/reportingPeriod";
 import { RUNTIME_DETECTION_CONFIG } from "./anomalyDetection/config";
 import { getExpenseBehavior, getRecoveryInsight } from "./insights.service";
@@ -42,7 +43,7 @@ const MIN_RISE_PESOS = 500;
 export const STATIC_STARTERS: Record<InteractionModule, string[]> = {
   Dashboard: ["Summarise this month for me", "What needs my attention?", "How can I reduce my expenses?"],
   "Expense Insights": ["Why did my expenses increase?", "Which category is highest?", "How can I reduce my expenses?"],
-  "Spending Impact": ["What if I spend ₱11,000 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
+  "Spending Impact": ["What if I spend ₱11,000.00 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
   "Records Review": ["Why was this flagged?", "What does FinSight compare against?", "How do I stop this being flagged again?"],
   "Recovery Target": ["How much more sales do I need?", "Did I reach today's target?", "What is my adjusted daily target?"],
 };
@@ -52,10 +53,6 @@ function cleanName(name: string): string | null {
   const clean = name.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim();
   if (!clean || clean.length > MAX_STARTER_NAME_LENGTH || clean.includes("?")) return null;
   return clean;
-}
-
-function pesos(n: number): string {
-  return `₱${Math.round(n).toLocaleString("en-PH")}`;
 }
 
 /** One failing read must not hide the others; it just contributes nothing. */
@@ -137,7 +134,7 @@ async function paymentSignals(businessProfileId: number, today: Date): Promise<S
   if (overdueName) out.push({ id: "overdue-payment", text: STARTER_TEXT.overduePayment(overdueName) });
   const next = rows.find((row) => row.nextDueDate >= today && Number(row.expectedAmount) > 0);
   const nextName = next ? cleanName(next.category.name) : null;
-  if (next && nextName) out.push({ id: "upcoming-payment", text: STARTER_TEXT.upcomingPayment(pesos(Number(next.expectedAmount)), nextName) });
+  if (next && nextName) out.push({ id: "upcoming-payment", text: STARTER_TEXT.upcomingPayment(formatPhpAmount(Number(next.expectedAmount)), nextName) });
   return out;
 }
 

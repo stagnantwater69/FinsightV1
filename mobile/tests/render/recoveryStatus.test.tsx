@@ -2,7 +2,7 @@ import { testScreen } from './support/screen';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, within } from '@testing-library/react-native';
 
 import * as fixtures from './support/fixtures';
 import { lightPalette } from '../../src/theme/palette';
@@ -242,7 +242,7 @@ describe('RecoveryTargetScreen — day calendar', () => {
         { date: '2026-08-02', neededTarget: 1500, sales: 1200, gap: -300, status: 'below', isOperatingDay: true },
       ],
     });
-    await fireEvent.press(await queries.findByRole('button', { name: /Aug 2, sold PHP 1,200, below target/ }));
+    await fireEvent.press(await queries.findByRole('button', { name: /Aug 2, sold ₱1,200\.00, below target/ }));
 
     expect(await queries.findByText('Short by')).toBeTruthy();
     expect(queries.getByText('Below target')).toBeTruthy();
@@ -270,7 +270,7 @@ describe('RecoveryTargetScreen — operating schedule (Phase 2)', () => {
     });
     expect(await queries.findByText('Closed')).toBeTruthy();
     // The open day beside it still renders its ordinary gap wording.
-    expect(await queries.findByText('PHP 300 below target')).toBeTruthy();
+    expect(await queries.findByText('₱300.00 below target')).toBeTruthy();
   });
 
   it('offers "Edit operating schedule" while remaining days are approximated and no schedule is configured', async () => {
@@ -354,11 +354,11 @@ describe('RecoveryTargetScreen — "Why your target changed" (Phase 3, §10.3)',
       changeSincePreviousDay: { ...baseChange, adjustedDailyTargetDelta: 600 },
     });
     expect(await queries.findByText('Why your target changed')).toBeTruthy();
-    expect(queries.getByLabelText('Daily target increased by PHP 600.00. Fewer days left.')).toBeTruthy();
+    expect(queries.getByLabelText('Daily target increased by ₱600.00. Fewer days left.')).toBeTruthy();
     // The full sentences wait behind a tap.
     expect(queries.queryByText(/fewer days/)).toBeNull();
     await fireEvent.press(queries.getByRole('button', { name: 'How it changed' }));
-    expect(await queries.findByText(/increased by PHP 600\.00/)).toBeTruthy();
+    expect(await queries.findByText(/increased by ₱600\.00/)).toBeTruthy();
     expect(await queries.findByText(/fewer days/)).toBeTruthy();
   });
 
@@ -374,9 +374,9 @@ describe('RecoveryTargetScreen — "Why your target changed" (Phase 3, §10.3)',
       },
     });
     await fireEvent.press(await queries.findByRole('button', { name: 'How it changed' }));
-    expect(await queries.findByText(/decreased by PHP 400\.00/)).toBeTruthy();
+    expect(await queries.findByText(/decreased by ₱400\.00/)).toBeTruthy();
     expect(await queries.findByText(/closing the gap|helping close the gap/)).toBeTruthy();
-    expect(await queries.findByText(/You recorded PHP 2,500\.00 in sales since yesterday/)).toBeTruthy();
+    expect(await queries.findByText(/You recorded ₱2,500\.00 in sales since yesterday/)).toBeTruthy();
   });
 
   it('renders a fractional sub-peso delta with decimals visible, not rounded away to zero', async () => {
@@ -385,10 +385,10 @@ describe('RecoveryTargetScreen — "Why your target changed" (Phase 3, §10.3)',
       status: 'behind',
       changeSincePreviousDay: { ...baseChange, adjustedDailyTargetDelta: 0.49, salesAdded: 0.01 },
     });
-    expect(await queries.findByText('PHP 0.49 / day')).toBeTruthy();
+    expect(await queries.findByText('₱0.49 / day')).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'How it changed' }));
-    expect(await queries.findByText(/increased by PHP 0\.49/)).toBeTruthy();
-    expect(await queries.findByText(/You recorded PHP 0\.01 in sales since yesterday/)).toBeTruthy();
+    expect(await queries.findByText(/increased by ₱0\.49/)).toBeTruthy();
+    expect(await queries.findByText(/You recorded ₱0\.01 in sales since yesterday/)).toBeTruthy();
   });
 
   it('is absent when changeSincePreviousDay is null', async () => {
@@ -418,7 +418,7 @@ describe('RecoveryTargetScreen — data-quality caption (Phase 3, §8.2/§10.5)'
       dataWarnings: ['records_pending_review'],
     });
     expect(
-      await queries.findByText('Includes PHP 3,000 pending review or flagged as a possible duplicate.'),
+      await queries.findByText('Includes ₱3,000.00 pending review or flagged as a possible duplicate.'),
     ).toBeTruthy();
   });
 
@@ -477,7 +477,7 @@ describe('RecoveryTargetScreen — weekly checkpoints (Phase 4, §10.4)', () => 
     const queries = await renderScreen({ ...baseInsight, status: 'behind', today: '2026-08-15', weeklyCheckpoints: checkpoints });
     expect(await queries.findByText('Weekly checkpoints')).toBeTruthy();
     // "today" is 2026-08-15: the last checkpoint is 8/14 (already passed, missed by 1,000), the next is 8/21.
-    expect(await queries.findByLabelText(/By Aug 14 · last checkpoint, Missed\..*Short by PHP 1,000/)).toBeTruthy();
+    expect(await queries.findByLabelText(/By Aug 14 · last checkpoint, Missed\..*Short by ₱1,000\.00/)).toBeTruthy();
     expect(await queries.findByLabelText(/By Aug 21 · next checkpoint, 6 days away\..*Still needed/)).toBeTruthy();
   });
 
@@ -485,7 +485,7 @@ describe('RecoveryTargetScreen — weekly checkpoints (Phase 4, §10.4)', () => 
     const queries = await renderScreen({ ...baseInsight, status: 'behind', today: '2026-08-15', weeklyCheckpoints: checkpoints });
     await queries.findByText('Weekly checkpoints');
     expect(queries.getByText('Still needed')).toBeTruthy();
-    expect(queries.getAllByRole('progressbar', { name: /^Sold PHP .* goal$/ }).length).toBe(2);
+    expect(queries.getAllByRole('progressbar', { name: /^Sold ₱.* goal$/ }).length).toBe(2);
   });
 
   it('counts the days to the next checkpoint when today is a full ISO timestamp', async () => {
@@ -509,10 +509,10 @@ describe('RecoveryTargetScreen — weekly checkpoints (Phase 4, §10.4)', () => 
     expect(toggle.props.accessibilityState.expanded).toBe(false);
     // Every date shows on the flag row, so the list itself is checked by its
     // own row: Aug 7's target line only appears once the list is expanded.
-    expect(queries.queryByText('Target PHP 5,000')).toBeNull();
+    expect(queries.queryByText('Target ₱5,000.00')).toBeNull();
 
     await fireEvent.press(toggle);
-    expect(await queries.findByText('Target PHP 5,000.00')).toBeTruthy();
+    expect(await queries.findByText('Target ₱5,000.00')).toBeTruthy();
   });
 
   it('shows a one-centavo shortfall as a shortfall, never as equal amounts at 100%', async () => {
@@ -521,15 +521,15 @@ describe('RecoveryTargetScreen — weekly checkpoints (Phase 4, §10.4)', () => 
       { endDate: '2026-08-21', cumulativeTarget: 6000, recordedAmount: null, variance: null, status: 'pending' },
     ];
     const queries = await renderScreen({ ...baseInsight, status: 'behind', today: '2026-08-15', weeklyCheckpoints: nearMiss });
-    expect(await queries.findByLabelText('By Aug 14 · last checkpoint, Missed. Goal PHP 3,000.00, Sold PHP 2,999.99, Short by PHP 0.01')).toBeTruthy();
-    const bar = queries.getByRole('progressbar', { name: 'Sold PHP 2,999.99 of PHP 3,000.00 goal' });
+    expect(await queries.findByLabelText('By Aug 14 · last checkpoint, Missed. Goal ₱3,000.00, Sold ₱2,999.99, Short by ₱0.01')).toBeTruthy();
+    const bar = queries.getByRole('progressbar', { name: 'Sold ₱2,999.99 of ₱3,000.00 goal' });
     expect(bar.props.accessibilityValue.now).toBe(99);
-    expect(queries.getByRole('button', { name: 'Checkpoint Aug 14: missed, <100% of PHP 3,000.00' })).toBeTruthy();
+    expect(queries.getByRole('button', { name: 'Checkpoint Aug 14: missed, <100% of ₱3,000.00' })).toBeTruthy();
     expect(queries.queryByRole('button', { name: /missed, 100%/ })).toBeNull();
 
     await fireEvent.press(queries.getByRole('button', { name: /All checkpoints this month/ }));
-    expect(await queries.findByText('Target PHP 3,000.00')).toBeTruthy();
-    expect(queries.getByText('PHP 2,999.99')).toBeTruthy();
+    expect(await queries.findByText('Target ₱3,000.00')).toBeTruthy();
+    expect(queries.getByText('₱2,999.99')).toBeTruthy();
   });
 
   it('reads a sub-centavo residue under the target as 100%, matching the rounded amounts', async () => {
@@ -538,8 +538,8 @@ describe('RecoveryTargetScreen — weekly checkpoints (Phase 4, §10.4)', () => 
       { endDate: '2026-08-21', cumulativeTarget: 6000, recordedAmount: null, variance: null, status: 'pending' },
     ];
     const queries = await renderScreen({ ...baseInsight, status: 'behind', today: '2026-08-15', weeklyCheckpoints: residue });
-    expect(await queries.findByRole('button', { name: 'Checkpoint Aug 14: met, 100% of PHP 3,000.00' })).toBeTruthy();
-    expect(queries.getByRole('progressbar', { name: 'Sold PHP 3,000.00 of PHP 3,000.00 goal' }).props.accessibilityValue.now).toBe(100);
+    expect(await queries.findByRole('button', { name: 'Checkpoint Aug 14: met, 100% of ₱3,000.00' })).toBeTruthy();
+    expect(queries.getByRole('progressbar', { name: 'Sold ₱3,000.00 of ₱3,000.00 goal' }).props.accessibilityValue.now).toBe(100);
   });
 
   it('treats a sub-centavo gap to the next checkpoint as reached', async () => {
@@ -547,8 +547,8 @@ describe('RecoveryTargetScreen — weekly checkpoints (Phase 4, §10.4)', () => 
       { endDate: '2026-08-21', cumulativeTarget: 0.1 + 0.2, recordedAmount: null, variance: null, status: 'pending' },
     ];
     const queries = await renderScreen({ ...baseInsight, status: 'behind', today: '2026-08-15', salesThisMonth: 0.3, weeklyCheckpoints: residue });
-    expect(await queries.findByLabelText(/By Aug 21 · next checkpoint.*Still needed PHP 0\.00$/)).toBeTruthy();
-    const figure = queries.getByText('0.00');
+    const checkpoint = await queries.findByLabelText(/By Aug 21 · next checkpoint.*Still needed ₱0\.00$/);
+    const figure = within(checkpoint).getByText('0.00');
     expect(StyleSheet.flatten(figure.props.style).color).toBe(lightPalette.statusText.good);
   });
 });
@@ -590,10 +590,10 @@ describe('RecoveryTargetScreen — reporting period', () => {
     const queries = await renderScreen({ ...baseInsight, status: 'behind', reportingPeriod: weekPeriod });
     expect(await queries.findByText('Behind')).toBeTruthy();
     expect(queries.getByText('Remaining weekly target')).toBeTruthy();
-    expect(queries.getByText('Why PHP 350 a day?')).toBeTruthy();
-    expect(queries.getAllByText('of PHP 1,000').length).toBeGreaterThan(0);
+    expect(queries.getByText('Why ₱350.00 a day?')).toBeTruthy();
+    expect(queries.getAllByText('of ₱1,000.00').length).toBeGreaterThan(0);
     // The weekly daily goal, not the month's.
-    expect(queries.getByText('PHP 350 / day')).toBeTruthy();
+    expect(queries.getByText('₱350.00 / day')).toBeTruthy();
     // Month-to-date only: these would show monthly figures under a weekly heading.
     expect(queries.queryByRole('header', { name: /Today's goal/ })).toBeNull();
     expect(queries.queryByText('Remaining recovery target')).toBeNull();

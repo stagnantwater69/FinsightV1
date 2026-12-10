@@ -1,10 +1,11 @@
 import { Pressable, ScrollView, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { ListCardRow, T } from "./ui";
+import { Button, ListCardRow, T } from "./ui";
 import { SectionTitle as CoachSectionTitle } from "./CoachKit";
 import { TAP_FLOOR } from "./touchTarget";
 import { useTheme } from "../context/ThemeContext";
 import { formatMoney } from "../lib/money";
+import { recordSourceParams } from "../lib/recordUpdate";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import type { RecordItem, RecurringSchedule } from "../lib/types";
 
@@ -65,10 +66,12 @@ export function CompactRecords({
   records,
   categoryName,
   onOpen,
+  onViewSource,
 }: {
   records: RecordItem[];
   categoryName: (id: number | undefined) => string;
   onOpen: (record: RecordItem) => void;
+  onViewSource: (params: NonNullable<ReturnType<typeof recordSourceParams>>) => void;
 }) {
   const t = useTheme();
   return (
@@ -78,19 +81,30 @@ export function CompactRecords({
         const parts = dateParts(r.date);
         const flagged = r.reviewStatus === "Needs Review" || r.duplicateStatus === "Flagged";
         const meta = `${parts.month} ${parts.day} · ${sale ? "Sales" : categoryName(r.categoryId)}`;
+        const source = recordSourceParams(r);
         return (
-          <ListCardRow
-            key={`${r.type}-${r.id}`}
-            // Same arrows as the Records tab: money in up-right, money out down-left.
-            icon={sale ? "arrow-up" : "arrow-down"}
-            rotate="45deg"
-            title={r.description}
-            subtitle={flagged ? <><T variant="caption" style={{ fontFamily: font.sansMedium, color: t.statusText.serious }}>Needs review</T>{` · ${meta}`}</> : meta}
-            amount={`${sale ? "+" : "−"}${formatMoney(r.amount, { bare: true, decimals: "auto" })}`}
-            amountColor={sale ? t.brandText : t.textPrimary}
-            accessibilityLabel={`${r.description}, ${sale ? "sale" : "expense"} ${formatMoney(r.amount, { decimals: "auto" })}, ${meta}${flagged ? ", needs review" : ""}`}
-            onPress={() => onOpen(r)}
-          />
+          <View key={`${r.type}-${r.id}`}>
+            <ListCardRow
+              // Same arrows as the Records tab: money in up-right, money out down-left.
+              icon={sale ? "arrow-up" : "arrow-down"}
+              rotate="45deg"
+              title={r.description}
+              subtitle={flagged ? <><T variant="caption" style={{ fontFamily: font.sansMedium, color: t.statusText.serious }}>Needs review</T>{` · ${meta}`}</> : meta}
+              amount={`${sale ? "+" : "−"}${formatMoney(r.amount, { bare: true })}`}
+              amountColor={sale ? t.brandText : t.textPrimary}
+              accessibilityLabel={`${r.description}, ${sale ? "sale" : "expense"} ${formatMoney(r.amount)}, ${meta}${flagged ? ", needs review" : ""}`}
+              onPress={() => onOpen(r)}
+            />
+            {source ? (
+              <Button
+                title="View source"
+                accessibilityLabel={`View source for ${r.description}`}
+                variant="ghost"
+                style={{ alignSelf: "flex-end" }}
+                onPress={() => onViewSource(source)}
+              />
+            ) : null}
+          </View>
         );
       })}
     </View>

@@ -90,6 +90,7 @@ export function RecordCard({
   onPress,
   onDelete,
   onResolve,
+  onViewSource,
   position = "only",
   highlight = false,
 }: {
@@ -98,6 +99,7 @@ export function RecordCard({
   onPress?: () => void;
   onDelete?: () => void;
   onResolve?: () => void;
+  onViewSource?: () => void;
   position?: RecordCardPosition;
   /** The record just saved: its card starts in the brand wash and fades to normal, so the owner sees where it went. */
   highlight?: boolean;
@@ -132,7 +134,7 @@ export function RecordCard({
    */
   const spoken = [
     r.description,
-    formatMoney(r.amount, { decimals: "auto" }),
+    formatMoney(r.amount),
     `${r.date.slice(0, 10)}, ${r.type === "expense" ? `expense, ${categoryName}` : "sales"}`,
     r.duplicateStatus === "Flagged" ? "possible repeat" : null,
     r.reviewStatus === "Needs Review" ? "needs your check" : null,
@@ -147,7 +149,6 @@ export function RecordCard({
       value={r.amount}
       size={typeScale.bodyLg}
       weight="semibold"
-      decimals="auto"
       color={r.type === "expense" ? t.textPrimary : t.brandText}
     />
   );
@@ -155,21 +156,26 @@ export function RecordCard({
   const grouped = position !== "only";
   const rowGap = space.sm;
   // Each record is its own card under the day header; `grouped` only drops the repeated date.
-  const groupStyle = { marginBottom: rowGap, paddingVertical: space.lg, paddingHorizontal: space.lg, borderRadius: radius.lg };
+  const groupStyle = { marginBottom: rowGap, padding: 0, borderRadius: radius.lg };
 
   const card = (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      // A card with nothing wired to it is not a button, and saying it is
-      // would promise a tap that does nothing. Both props hang off the same
-      // condition as `disabled` so the three cannot disagree.
-      accessibilityRole={onPress ? "button" : undefined}
-      accessibilityLabel={onPress ? spoken : undefined}
-      style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.98 : 1 }] })}
-    >
-      <Card style={groupStyle}>
-        {highlight ? <SavedWash /> : null}
+    <Card style={groupStyle}>
+      {highlight ? <SavedWash /> : null}
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        // A card with nothing wired to it is not a button, and saying it is
+        // would promise a tap that does nothing. Both props hang off the same
+        // condition as `disabled` so the three cannot disagree.
+        accessibilityRole={onPress ? "button" : undefined}
+        accessibilityLabel={onPress ? spoken : undefined}
+        style={({ pressed }) => ({
+          paddingHorizontal: space.lg,
+          paddingTop: space.lg,
+          paddingBottom: onViewSource ? space.xs : space.lg,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
+        })}
+      >
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
           {/* Money in points up-right, money out down-left; the arrow carries it, so the badge stays neutral. */}
           <RowIcon name={r.type === "expense" ? "arrow-down" : "arrow-up"} rotate="45deg" />
@@ -208,8 +214,26 @@ export function RecordCard({
           {stacked ? null : amount}
           {onPress ? <Ionicons name="chevron-forward" size={16} color={t.textMuted} /> : null}
         </View>
-      </Card>
-    </Pressable>
+      </Pressable>
+      {onViewSource ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View source"
+          accessibilityHint={r.description}
+          onPress={onViewSource}
+          style={({ pressed }) => ({
+            alignSelf: "flex-start",
+            minHeight: TAP_FLOOR,
+            justifyContent: "center",
+            marginBottom: space.sm,
+            paddingHorizontal: space.lg,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <T style={{ color: t.brandText, fontFamily: font.sansSemibold }}>View source</T>
+        </Pressable>
+      ) : null}
+    </Card>
   );
 
   // No actions wired means no gesture layer at all — a swipe that reveals

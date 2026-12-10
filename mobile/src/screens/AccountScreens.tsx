@@ -13,15 +13,15 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { api, errorMessage, getFieldErrors } from "../lib/api";
 import { clearManualRecordRecoveryForOwner } from "../lib/manualRecordRecovery";
-import { digitsOnly, isValid, MAX_NAME_LENGTH, MAX_PHONE_LENGTH, MIN_PASSWORD_LENGTH, phoneNumberError, validateChangePassword, validateResetPassword, type ChangePasswordField, type FieldErrors } from "../lib/authValidation";
+import { digitsOnly, isValid, MAX_NAME_LENGTH, MAX_PHONE_LENGTH, MAX_SUFFIX_LENGTH, MIN_PASSWORD_LENGTH, phoneNumberError, suffixError, validateChangePassword, validateResetPassword, type ChangePasswordField, type FieldErrors } from "../lib/authValidation";
 import { setFlash, takeFlash } from "../lib/flash";
 import * as haptics from "../lib/haptics";
 import type { Profile } from "../lib/types";
-import { initials } from "../lib/text";
+import { initials, profileName } from "../lib/text";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import type { MoreScreenProps } from "../navigation/types";
 
-type ProfileField = "firstName" | "lastName" | "phoneNumber";
+type ProfileField = "firstName" | "lastName" | "suffix" | "phoneNumber";
 type ProfileDraft = Record<ProfileField, string>;
 
 
@@ -73,15 +73,13 @@ function ContactRow({ label, value, divider = false }: { label: string; value: s
   );
 }
 
-function AccountAction({ icon, label, detail, onPress, destructive = false }: {
+function AccountAction({ icon, label, detail, onPress }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   detail: string;
   onPress: () => void;
-  destructive?: boolean;
 }) {
   const t = useTheme();
-  const color = destructive ? t.statusText.critical : t.textPrimary;
   return (
     <Pressable
       onPress={() => { haptics.tapped(); onPress(); }}
@@ -92,7 +90,7 @@ function AccountAction({ icon, label, detail, onPress, destructive = false }: {
     >
       <SubpageIcon name={icon} />
       <View style={{ flex: 1, gap: space.xs }}>
-        <T style={{ color, fontFamily: font.sansSemibold }}>{label}</T>
+        <T style={{ color: t.textPrimary, fontFamily: font.sansSemibold }}>{label}</T>
         <T variant="caption">{detail}</T>
       </View>
       <Ionicons name="chevron-forward" size={20} color={t.textMuted} accessibilityElementsHidden importantForAccessibility="no" />
@@ -126,7 +124,7 @@ export function ProfileScreen({ navigation }: MoreScreenProps<"Profile">) {
             ) : <T style={{ fontSize: typeScale.titleLg, fontFamily: font.displayBold, color: t.onBrandSolid }}>{initials(profile.firstName, profile.lastName)}</T>}
           </View>
           <View style={{ flex: stacked ? undefined : 1, minWidth: 0, gap: space.xs }}>
-            <T variant="title" style={{ color: t.textPrimary }}>{`${profile.firstName} ${profile.lastName}`.trim()}</T>
+            <T variant="title" style={{ color: t.textPrimary }}>{profileName(profile)}</T>
             <T style={{ color: t.textSecondary, fontSize: typeScale.bodySm, marginBottom: space.sm }}>{profile.email}</T>
             <Button title="Edit profile" variant="secondary" onPress={() => navigation.navigate("EditProfile")} style={{ borderColor: t.brandText }} />
           </View>
@@ -134,6 +132,7 @@ export function ProfileScreen({ navigation }: MoreScreenProps<"Profile">) {
         <SubpageCard title="Personal details" icon="person-outline">
           <ContactRow label="First name" value={profile.firstName} divider />
           <ContactRow label="Last name" value={profile.lastName} divider />
+          {profile.suffix ? <ContactRow label="Suffix" value={profile.suffix} divider /> : null}
           <ContactRow label="Phone number" value={profile.phoneNumber || "Not added"} />
         </SubpageCard>
         <SubpageCard title="Sign-in & security" icon="lock-closed-outline">
@@ -143,9 +142,6 @@ export function ProfileScreen({ navigation }: MoreScreenProps<"Profile">) {
             <T variant="caption">Your sign-in email cannot be changed here.</T>
           </View>
           <AccountAction icon="lock-closed-outline" label="Change password" detail="Update your sign-in password" onPress={() => navigation.navigate("ChangePassword")} />
-        </SubpageCard>
-        <SubpageCard title="Account management" icon="trash-outline" tone="danger">
-          <AccountAction icon="trash-outline" label="Delete account" detail="Permanently remove your account and data" destructive onPress={() => navigation.navigate("DeleteAccount")} />
         </SubpageCard>
       </ContentScrollView>
     </Screen>
@@ -190,7 +186,12 @@ function useCurrentAccount() {
 export function EditProfileScreen({ navigation }: MoreScreenProps<"EditProfile">) {
   const t = useTheme();
   const { profile, updateProfile, setProfileFromServer } = useAuth();
-  const [form, setForm] = useState<ProfileDraft>({ firstName: profile?.firstName ?? "", lastName: profile?.lastName ?? "", phoneNumber: profile?.phoneNumber ?? "" });
+  const [form, setForm] = useState<ProfileDraft>({
+    firstName: profile?.firstName ?? "",
+    lastName: profile?.lastName ?? "",
+    suffix: profile?.suffix ?? "",
+    phoneNumber: profile?.phoneNumber ?? "",
+  });
   const initial = useRef(form);
   const [errors, setErrors] = useState<FieldErrors<ProfileField>>({});
   const [error, setError] = useState<string | null>(null);
@@ -202,6 +203,7 @@ export function EditProfileScreen({ navigation }: MoreScreenProps<"EditProfile">
   const current = useCurrentAccount();
   const firstRef = useRef<TextInputInstance>(null);
   const lastRef = useRef<TextInputInstance>(null);
+  const suffixRef = useRef<TextInputInstance>(null);
   const phoneRef = useRef<TextInputInstance>(null);
   const saved = useDiscardGuard(navigation, busy || photoBusy, JSON.stringify(form) !== JSON.stringify(initial.current));
 
@@ -218,19 +220,27 @@ export function EditProfileScreen({ navigation }: MoreScreenProps<"EditProfile">
       if (!form[field].trim()) invalid[field] = `Enter your ${field === "firstName" ? "first" : "last"} name.`;
       else if (form[field].trim().length > MAX_NAME_LENGTH) invalid[field] = `Keep this under ${MAX_NAME_LENGTH} characters.`;
     }
+    const invalidSuffix = suffixError(form.suffix);
+    if (invalidSuffix) invalid.suffix = invalidSuffix;
     const phoneError = phoneNumberError(form.phoneNumber);
     if (phoneError) invalid.phoneNumber = phoneError;
     setErrors(invalid);
     setError(null);
     if (!isValid(invalid)) {
       haptics.failed();
-      (invalid.firstName ? firstRef : invalid.lastName ? lastRef : phoneRef).current?.focus();
+      (invalid.firstName ? firstRef : invalid.lastName ? lastRef : invalid.suffix ? suffixRef : phoneRef).current?.focus();
       return;
     }
     request.current = true;
     setBusy(true);
     try {
-      await updateProfile({ firstName: form.firstName.trim(), lastName: form.lastName.trim(), phoneNumber: form.phoneNumber.trim() || null });
+      const suffix = form.suffix.trim();
+      await updateProfile({
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        phoneNumber: form.phoneNumber.trim() || null,
+        ...(suffix !== initial.current.suffix ? { suffix: suffix || null } : {}),
+      });
       if (!current()) return;
       saved.current = true;
       setFlash("Profile changes saved.");
@@ -263,7 +273,8 @@ export function EditProfileScreen({ navigation }: MoreScreenProps<"EditProfile">
       <T variant="caption" style={{ marginBottom: space.xxl }}>Photo changes save after upload.</T>
       {photoSaved ? <View accessibilityLiveRegion="polite" style={{ marginBottom: space.lg }}><Callout>Profile photo updated.</Callout></View> : null}
       <Field ref={firstRef} label="First name" value={form.firstName} onChangeText={set("firstName")} maxLength={MAX_NAME_LENGTH} error={errors.firstName} editable={!busy} autoComplete="given-name" placeholder="Your first name" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => lastRef.current?.focus()} />
-      <Field ref={lastRef} label="Last name" value={form.lastName} onChangeText={set("lastName")} maxLength={MAX_NAME_LENGTH} error={errors.lastName} editable={!busy} autoComplete="family-name" placeholder="Your last name" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => phoneRef.current?.focus()} />
+      <Field ref={lastRef} label="Last name" value={form.lastName} onChangeText={set("lastName")} maxLength={MAX_NAME_LENGTH} error={errors.lastName} editable={!busy} autoComplete="family-name" placeholder="Your last name" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => suffixRef.current?.focus()} />
+      <Field ref={suffixRef} label="Suffix (optional)" value={form.suffix} onChangeText={set("suffix")} maxLength={MAX_SUFFIX_LENGTH} error={errors.suffix} editable={!busy} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => phoneRef.current?.focus()} />
       <Field ref={phoneRef} label="Phone number (optional)" value={form.phoneNumber} onChangeText={(value) => set("phoneNumber")(digitsOnly(value))} maxLength={MAX_PHONE_LENGTH} error={errors.phoneNumber} editable={!busy} keyboardType="phone-pad" autoComplete="tel" placeholder="09XXXXXXXXX" returnKeyType="done" onSubmitEditing={() => void saveProfile()} />
       <View style={{ marginTop: space.sm, flexDirection: "row", alignItems: "flex-start", gap: space.md, padding: space.lg, backgroundColor: t.surfaceMuted, borderRadius: radius.md }}>
         <Ionicons name="lock-closed-outline" size={22} color={t.textSecondary} accessibilityElementsHidden importantForAccessibility="no" />

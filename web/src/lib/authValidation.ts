@@ -45,6 +45,7 @@ export const MIN_PASSWORD_LENGTH = 12;
 
 /** `z.string().max(100)` on names, `.max(20)` and digits only on the phone number. */
 export const MAX_NAME_LENGTH = 100;
+export const MAX_SUFFIX_LENGTH = 24;
 export const MAX_PHONE_LENGTH = 20;
 
 /** The server's `/^\d*$/` on phoneNumber: digits only. */
@@ -64,6 +65,7 @@ export type ProfileDetailsField =
   | "firstName"
   | "middleName"
   | "lastName"
+  | "suffix"
   | "phoneNumber";
 
 /** Mirrors the optional-name update schema used by PATCH /auth/me. */
@@ -71,6 +73,7 @@ export function validateProfileDetails(input: {
   firstName: string;
   middleName?: string;
   lastName: string;
+  suffix?: string;
   phoneNumber?: string;
 }): FieldErrors<ProfileDetailsField> {
   const errors: FieldErrors<ProfileDetailsField> = {};
@@ -87,6 +90,10 @@ export function validateProfileDetails(input: {
 
   if ((input.middleName ?? "").trim().length > MAX_NAME_LENGTH) {
     errors.middleName = `Keep this under ${MAX_NAME_LENGTH} characters.`;
+  }
+
+  if ((input.suffix ?? "").trim().length > MAX_SUFFIX_LENGTH) {
+    errors.suffix = `Use ${MAX_SUFFIX_LENGTH} characters or fewer.`;
   }
 
   const phone = phoneNumberError(input.phoneNumber);
@@ -166,6 +173,7 @@ export function validateLogin(input: { email: string; password: string }): Field
 export type RegisterField =
   | "firstName"
   | "lastName"
+  | "suffix"
   | "middleName"
   | "email"
   | "password"
@@ -184,27 +192,14 @@ export type RegisterField =
 export function validateRegister(input: {
   firstName: string;
   lastName: string;
+  suffix?: string;
   middleName?: string;
   email: string;
   password: string;
   confirmPassword: string;
   phoneNumber?: string;
 }): FieldErrors<RegisterField> {
-  const errors: FieldErrors<RegisterField> = {};
-
-  if (!input.firstName.trim()) errors.firstName = "Enter your first name.";
-  else if (input.firstName.trim().length > MAX_NAME_LENGTH) {
-    errors.firstName = `Keep this under ${MAX_NAME_LENGTH} characters.`;
-  }
-
-  if (!input.lastName.trim()) errors.lastName = "Enter your last name.";
-  else if (input.lastName.trim().length > MAX_NAME_LENGTH) {
-    errors.lastName = `Keep this under ${MAX_NAME_LENGTH} characters.`;
-  }
-
-  if ((input.middleName ?? "").trim().length > MAX_NAME_LENGTH) {
-    errors.middleName = `Keep this under ${MAX_NAME_LENGTH} characters.`;
-  }
+  const errors: FieldErrors<RegisterField> = validateProfileDetails(input);
 
   const email = emailError(input.email);
   if (email) errors.email = email;
@@ -218,9 +213,6 @@ export function validateRegister(input: {
   else if (input.confirmPassword !== input.password) {
     errors.confirmPassword = "These do not match.";
   }
-
-  const phone = phoneNumberError(input.phoneNumber);
-  if (phone) errors.phoneNumber = phone;
 
   return errors;
 }

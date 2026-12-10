@@ -32,6 +32,8 @@ import { flaggedCountRequest } from "./records/filters";
 import { Callout, Card, PageHead, Pill } from "../components/ui";
 import { Alert } from "../components/Alert";
 import { DuplicateReviewModal } from "../components/DuplicateReviewModal";
+import { RecordSourceModal } from "../components/RecordSourceModal";
+import { hasRecordSource } from "../lib/recordSource";
 import { useAskFinSight } from "../components/AskFinSightButton";
 import { Button } from "../components/Button";
 import { AutoLoadMore } from "../components/AutoLoadMore";
@@ -222,6 +224,8 @@ export function FlaggedRecords() {
   const [supplementErrors, setSupplementErrors] = useState({ findings: false, batches: false });
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [comparing, setComparing] = useState<RecordItem | null>(null);
+  const [sourceRecord, setSourceRecord] = useState<RecordItem | null>(null);
+  useEffect(() => setSourceRecord(null), [selected?.id]);
   const [filter, setFilter] = useState<ReviewFilter>("all");
   /*
    * "Explain this flag" opens the Ask FinSight drawer with a question built
@@ -688,6 +692,7 @@ export function FlaggedRecords() {
               onKeep={() => handleGroup(group, "keep")}
               onDiscard={() => handleGroup(group, "discard")}
               onCompare={setComparing}
+              onViewSource={setSourceRecord}
               editPath={editPath}
             />
           ))}
@@ -703,6 +708,7 @@ export function FlaggedRecords() {
               onKeep={(intent) => handleKeep(item, intent)}
               onDiscard={() => handleDiscard(item)}
               onExplain={() => explain(item)}
+              onViewSource={setSourceRecord}
             />
           ))}
 
@@ -731,6 +737,10 @@ export function FlaggedRecords() {
         onClose={() => setComparing(null)}
         onResolved={() => void load()}
       />
+      <RecordSourceModal
+        record={sourceRecord?.businessProfileId === selected?.id ? sourceRecord : null}
+        onClose={() => setSourceRecord(null)}
+      />
     </div>
   );
 }
@@ -757,6 +767,7 @@ function ReviewCard({
   onKeep,
   onDiscard,
   onExplain,
+  onViewSource,
 }: {
   item: ReviewItem;
   profile: BusinessProfile;
@@ -766,6 +777,7 @@ function ReviewCard({
   onKeep: (intent: "keep" | "normal") => void;
   onDiscard: () => void;
   onExplain: () => void;
+  onViewSource: (record: RecordItem) => void;
 }) {
   const record = item.record;
   // A finding about an expense that isn't itself flagged still says which expense it is.
@@ -809,14 +821,21 @@ function ReviewCard({
         )}
         {item.baseline ? <p className="text-ink-500">{item.baseline}</p> : null}
         {item.evidence.map((line) => <p key={line} className="text-ink-500">{line}</p>)}
-        {record || (expense && expenseId !== null) ? (
-          <Link
-            to={record ? editPath(record) : `/records/expenses/${expenseId}/edit`}
-            className="tap-inline inline-block text-sm link-action"
-          >
-            Open this record
-          </Link>
-        ) : null}
+        <div className="flex flex-wrap gap-x-4">
+          {record || (expense && expenseId !== null) ? (
+            <Link
+              to={record ? editPath(record) : `/records/expenses/${expenseId}/edit`}
+              className="tap-inline inline-block text-sm link-action"
+            >
+              Open this record
+            </Link>
+          ) : null}
+          {record && hasRecordSource(record) ? (
+            <button type="button" className="tap-inline text-sm link-action" aria-label={`View source for ${record.description}`} onClick={() => onViewSource(record)}>
+              View source
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="mt-2 space-y-2">
@@ -899,6 +918,7 @@ function GroupCard({
   onKeep,
   onDiscard,
   onCompare,
+  onViewSource,
   editPath,
 }: {
   group: DuplicateGroup;
@@ -907,6 +927,7 @@ function GroupCard({
   onDiscard: () => void;
   /** Settles one record against the one it copies, for when the group is not all one answer. */
   onCompare: (r: RecordItem) => void;
+  onViewSource: (r: RecordItem) => void;
   editPath: (r: RecordItem) => string;
 }) {
   const [open, setOpen] = useState(false);
@@ -976,7 +997,7 @@ function GroupCard({
         </button>
         <ul id={listId} hidden={!open} className="scroll-slim mt-2 max-h-64 space-y-1 overflow-y-auto">
           {group.records.map((r) => (
-            <li key={`${r.type}-${r.id}`} className="flex items-center justify-between gap-3 text-sm">
+            <li key={`${r.type}-${r.id}`} className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
               <Link
                 to={editPath(r)}
                 className="min-w-0 truncate py-3 link-action"
@@ -984,10 +1005,15 @@ function GroupCard({
                 {r.description}
                 <span className="ml-1.5 whitespace-nowrap text-xs text-ink-500">{formatCalendarDate(r.date)}</span>
               </Link>
-              <span className="flex shrink-0 items-center gap-3">
+              <span className="flex flex-wrap items-center gap-x-3">
                 <span className="text-ink-800">
                   <Money value={r.amount} decimals />
                 </span>
+                {hasRecordSource(r) ? (
+                  <button type="button" className="tap-inline text-xs link-action" aria-label={`View source for ${r.description}`} onClick={() => onViewSource(r)}>
+                    View source
+                  </button>
+                ) : null}
                 <Button
                   size="sm"
                   variant="ghost"

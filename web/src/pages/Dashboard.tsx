@@ -14,6 +14,9 @@ import { GreetingHero } from "../components/GreetingHero";
 import { TourInvite } from "../components/tour/TourInvite";
 import { Button, ButtonLink } from "../components/Button";
 import { useAddRecordPopups } from "../components/useAddRecordPopups";
+import { RecordSourceModal } from "../components/RecordSourceModal";
+import { hasRecordSource } from "../lib/recordSource";
+import type { RecordItem } from "../lib/types";
 import { formatMoney } from "../components/Money";
 import { roundMoneyToCentavos } from "../lib/money";
 import { DonutChart } from "../components/DonutChart";
@@ -170,6 +173,8 @@ function AttentionRow({
 
 function DashboardPage() {
   const { selected } = useBusinessProfiles();
+  const [sourceRecord, setSourceRecord] = useState<RecordItem | null>(null);
+  useEffect(() => setSourceRecord(null), [selected?.id]);
   // This preference only controls the daily dashboard message.
   const { preferences } = useAuth();
   const { categories } = useExpenseCategories();
@@ -605,6 +610,19 @@ function DashboardPage() {
                               {r.duplicateStatus === "Flagged" ? <span className="rounded bg-tint-accent px-1.5 py-0.5 text-xs font-semibold text-tone-accent">Possible duplicate</span> : null}
                             </div>
                           ) : null}
+                          {hasRecordSource(r) ? (
+                            <button
+                              type="button"
+                              className="tap-inline ml-[2.375rem] text-left text-xs link-action"
+                              aria-label={`View source for ${r.description}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setSourceRecord(r);
+                              }}
+                            >
+                              View source
+                            </button>
+                          ) : null}
                         </td>
                         <td className={`figure whitespace-nowrap px-3 py-2.5 text-right text-xs font-semibold sm:px-5 sm:text-sm ${r.type === "sales" ? "text-tone-brand" : "text-ink-900"}`}>
                           <span className="sr-only">{r.type === "sales" ? "Sale of " : "Expense of "}</span>
@@ -616,6 +634,10 @@ function DashboardPage() {
                   </tbody>
                 </table>
               )}
+              <RecordSourceModal
+                record={sourceRecord?.businessProfileId === selected?.id ? sourceRecord : null}
+                onClose={() => setSourceRecord(null)}
+              />
             </Panel>
           </div>
 

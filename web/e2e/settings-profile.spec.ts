@@ -154,10 +154,10 @@ test("business and personal profile layouts reflow in light and dark themes", as
         ).toBeVisible();
         await expect(
           page.getByRole("button", { name: "Log out on all devices" }),
-        ).toBeVisible();
+        ).toHaveCount(0);
         await expect(
           page.getByRole("button", { name: "Delete account" }),
-        ).toBeVisible();
+        ).toHaveCount(0);
       },
     },
   ] as const;

@@ -27,12 +27,6 @@ const SALES_COLOR = "rgb(var(--chart-emphasis))";
 // rather than a second hue: one coloured series per chart.
 const TARGET_COLOR = "rgb(var(--ink-500))";
 
-function axisMoney(v: number): string {
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (v >= 1000) return `${Math.round(v / 1000)}k`;
-  return String(Math.round(v));
-}
-
 function tickInterval(count: number) {
   if (count <= 8) return 0;
   return Math.ceil(count / 8) - 1;
@@ -126,8 +120,8 @@ export function CumulativeSalesChart({ points }: { points: CumulativePoint[] }) 
               tick={{ fontSize: 10.5, fill: "currentColor" }}
               axisLine={false}
               tickLine={false}
-              width={48}
-              tickFormatter={axisMoney}
+              width="auto"
+              tickFormatter={(value: number) => formatMoney(value)}
             />
             <Tooltip
               content={<CumulativeTooltip />}
@@ -191,8 +185,8 @@ export function DailySalesChart({ rows }: { rows: DailyCoverageRow[] }) {
               tick={{ fontSize: 10.5, fill: "currentColor" }}
               axisLine={false}
               tickLine={false}
-              width={48}
-              tickFormatter={axisMoney}
+              width="auto"
+              tickFormatter={(value: number) => formatMoney(value)}
             />
             <Tooltip
               content={<DayTooltip />}

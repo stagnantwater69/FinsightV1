@@ -146,7 +146,7 @@ export function ScannedItemsTable({
                 {item.possibleRepeatOf && !keptRepeatItemIds.has(item.id) ? (
                   <span className="mt-1.5 block rounded-lg border border-edge-accent bg-tint-accent px-2 py-1.5 text-xs text-tone-accent">
                     May be counted twice. Your photos overlap, and page {item.possibleRepeatOf.pageNumber} also shows{" "}
-                    {item.possibleRepeatOf.name} for PHP {item.possibleRepeatOf.amount.toFixed(2)}.
+                    {item.possibleRepeatOf.name} for <Money value={item.possibleRepeatOf.amount} />.
                     <span className="mt-1.5 flex flex-wrap gap-2">
                       <Button
                         type="button"

@@ -19,6 +19,7 @@ export interface Profile {
   firstName: string;
   middleName: string | null;
   lastName: string;
+  suffix?: string | null;
   email: string;
   phoneNumber: string | null;
   status: string;
@@ -71,6 +72,7 @@ export interface RegisterInput {
   firstName: string;
   middleName?: string;
   lastName: string;
+  suffix?: string;
   phoneNumber?: string;
 }
 
@@ -83,6 +85,7 @@ export interface UpdateProfileInput {
   firstName?: string;
   middleName?: string | null;
   lastName?: string;
+  suffix?: string | null;
   phoneNumber?: string | null;
 }
 
@@ -328,6 +331,24 @@ export type RecordOrigin =
 /** A single record fetched on its own, which carries its provenance. */
 export interface RecordDetail extends RecordItem {
   origin: RecordOrigin | null;
+}
+
+export interface SourceRecord {
+  id: number;
+  type: "expense" | "sales";
+  description: string;
+  amount: number;
+  date: string;
+}
+
+export interface RecordSourceDetails {
+  kind: "receipt_scan" | "csv_import";
+  sourceId: number;
+  title: string;
+  selectedRecord: SourceRecord;
+  records: SourceRecord[];
+  nextCursor: string | null;
+  files: { label: string; url: string }[];
 }
 
 /**

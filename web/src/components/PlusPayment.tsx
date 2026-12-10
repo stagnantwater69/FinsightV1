@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
-import { pesos } from "../lib/planLimit";
+import { formatMoney } from "../lib/money";
 import type { OwnerPayment, PaymentChannel, SubscriptionSummary } from "../lib/types";
 import { Button } from "./Button";
 import { Field, FileInput, FormError, MoneyInput, SelectInput, TextInput } from "./Field";
@@ -24,7 +24,7 @@ function longDate(iso: string) {
 }
 
 function PaymentStatusLine({ payment }: { payment: OwnerPayment }) {
-  const what = `${pesos(payment.amountCentavos)} by ${CHANNEL_LABEL[payment.channel]}, reference ${payment.reference}, paid ${longDate(payment.paidOn)}`;
+  const what = `${formatMoney(payment.amountCentavos / 100)} by ${CHANNEL_LABEL[payment.channel]}, reference ${payment.reference}, paid ${longDate(payment.paidOn)}`;
   if (payment.status === "PENDING") {
     return (
       <div className="space-y-2">
@@ -118,7 +118,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
       ) : (
         <>
           <p className="mt-3 text-sm text-ink-700">
-            Send <span className="figure font-semibold text-ink-900">{pesos(price)}</span> to one of these accounts, then tell us about
+            Send <span className="figure font-semibold text-ink-900">{formatMoney(price / 100)}</span> to one of these accounts, then tell us about
             the payment below. Plus runs {summary.catalogue.plus.periodDays} days from approval, or from the end of your current
             Plus if it is still running.
           </p>
@@ -188,7 +188,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
                   {longDate(payment.paidOn)} · {CHANNEL_LABEL[payment.channel]} · {payment.reference}
                 </span>
                 <span className="figure text-ink-900">
-                  {pesos(payment.amountCentavos)} · {payment.status === "APPROVED" ? "Approved" : payment.status === "REJECTED" ? "Not approved" : "Waiting"}
+                  {formatMoney(payment.amountCentavos / 100)} · {payment.status === "APPROVED" ? "Approved" : payment.status === "REJECTED" ? "Not approved" : "Waiting"}
                 </span>
               </li>
             ))}

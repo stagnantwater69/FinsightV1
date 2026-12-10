@@ -64,8 +64,8 @@ describe('FindingDetailScreen', () => {
     for (const reason of finding.reasons) expect(q.getByText(`• ${reason}`)).toBeTruthy();
     expect(q.getByText('Finding #77 · Record #101')).toBeTruthy();
     expect(q.getByText('3.5× the category average')).toBeTruthy();
-    expect(q.getAllByText('PHP 3,500.00').length).toBeGreaterThan(0);
-    expect(q.getAllByText('PHP 1,000.00').length).toBeGreaterThan(0);
+    expect(q.getAllByText('₱3,500.00').length).toBeGreaterThan(0);
+    expect(q.getAllByText('₱1,000.00').length).toBeGreaterThan(0);
     expect(q.getByText('What each choice does')).toBeTruthy();
     expect(q.getByText(/The two are different purchases/)).toBeTruthy();
     expect(q.queryByRole('button', { name: 'Evidence for Possible duplicate purchase' })).toBeNull();

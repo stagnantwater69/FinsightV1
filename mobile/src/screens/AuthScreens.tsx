@@ -21,6 +21,7 @@ import {
   validateResetPassword,
   digitsOnly,
   MAX_RECOVERY_CODE_LENGTH,
+  MAX_SUFFIX_LENGTH,
   MIN_PASSWORD_LENGTH,
   type FieldErrors,
   type LoginField,
@@ -512,7 +513,7 @@ export function RegisterScreen({ navigation }: any) {
   const formWidth = Math.min(width - space.lg * 2, 480) - space.xl * 2;
   const namesSideBySide = formWidth >= 360 && fontScale <= 1.2;
   const { register, adoptSession } = useAuth();
-  const [form, setForm] = useState({ firstName: "", lastName: "", middleName: "", email: "", phoneNumber: "", password: "", confirmPassword: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", suffix: "", middleName: "", email: "", phoneNumber: "", password: "", confirmPassword: "" });
   const [code, setCode] = useState("");
   const [codeFieldError, setCodeFieldError] = useState<string | undefined>();
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -546,6 +547,7 @@ export function RegisterScreen({ navigation }: any) {
   };
   const firstNameRef = useRef<TextInputInstance>(null);
   const lastNameRef = useRef<TextInputInstance>(null);
+  const suffixRef = useRef<TextInputInstance>(null);
   const middleNameRef = useRef<TextInputInstance>(null);
   const emailRef = useRef<TextInputInstance>(null);
   const phoneNumberRef = useRef<TextInputInstance>(null);
@@ -562,6 +564,7 @@ export function RegisterScreen({ navigation }: any) {
   const fieldOrder = [
     ["firstName", firstNameRef],
     ["lastName", lastNameRef],
+    ["suffix", suffixRef],
     ["middleName", middleNameRef],
     ["email", emailRef],
     ["phoneNumber", phoneNumberRef],
@@ -588,6 +591,7 @@ export function RegisterScreen({ navigation }: any) {
       const { message } = await register({
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
+        suffix: form.suffix.trim() || undefined,
         middleName: form.middleName.trim() || undefined,
         email: form.email.trim(),
         phoneNumber: form.phoneNumber.trim() || undefined,
@@ -814,10 +818,21 @@ export function RegisterScreen({ navigation }: any) {
             autoComplete="family-name"
             returnKeyType="next"
             submitBehavior="submit"
-            onSubmitEditing={() => middleNameRef.current?.focus()}
+            onSubmitEditing={() => suffixRef.current?.focus()}
           />
         </View>
       </View>
+      <Field
+        ref={suffixRef}
+        label="Suffix (optional)"
+        value={form.suffix}
+        onChangeText={set("suffix")}
+        error={fieldErrors.suffix}
+        maxLength={MAX_SUFFIX_LENGTH}
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => middleNameRef.current?.focus()}
+      />
       <Field
         ref={middleNameRef}
         icon="person-outline"

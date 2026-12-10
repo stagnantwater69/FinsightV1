@@ -757,7 +757,7 @@ describe("receipt upload and review", () => {
     expect(compactTab).toHaveAttribute("aria-selected", "true");
     const compactSummary = screen.getByRole("heading", { name: "Paper shop Manila" }).closest("section") as HTMLElement;
     expect(within(compactSummary).getByText("2026-09-02")).toBeVisible();
-    expect(within(compactSummary).getByText("PHP 520.00")).toBeVisible();
+    expect(within(compactSummary).getByText("₱520.00")).toBeVisible();
     expect(within(compactSummary).getByText("0 items")).toBeVisible();
     expect(within(compactSummary).getByText("Supplies")).toBeVisible();
     expect(document.getElementById("receipt-view-panel")).toHaveAttribute(

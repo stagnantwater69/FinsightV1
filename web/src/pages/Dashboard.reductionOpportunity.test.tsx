@@ -156,7 +156,7 @@ describe("Dashboard top reduction opportunity card", () => {
 
     expect(await screen.findByText("Office Supplies")).toBeInTheDocument();
     expect(screen.getByText("Office Supplies made up a large share of expenses this period.")).toBeInTheDocument();
-    expect(screen.getByText("PHP 7,654")).toBeInTheDocument();
+    expect(screen.getByText("₱7,654.00")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Review reduction opportunity" });
     expect(link).toHaveAttribute("href", "/insights/expense-behavior");
   });

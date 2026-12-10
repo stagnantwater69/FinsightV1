@@ -73,7 +73,7 @@ async function submitAddSales(amount: string) {
 
 async function openEdit() {
   const screen = await render(<ThemeProvider initialMode="light"><EditRecordScreen navigation={navigation} route={{ params: { record } }} /></ThemeProvider>);
-  await waitFor(() => expect(screen.getByLabelText('Amount (PHP)').props.value).toBe('500'));
+  await waitFor(() => expect(screen.getByLabelText('Amount (PHP)').props.value).toBe('500.00'));
   return screen;
 }
 

@@ -101,15 +101,15 @@ test("switching the dashboard period recalculates the displayed totals", async (
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
 
-  await expect(page.getByText("PHP 4,500").first()).toBeVisible();
-  await expect(page.getByText("PHP 9,800").first()).toBeVisible();
+  await expect(page.getByText("₱4,500.00").first()).toBeVisible();
+  await expect(page.getByText("₱9,800.00").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "This week" })).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "All time" }).click();
-  await expect(page.getByText("PHP 210,000").first()).toBeVisible();
-  await expect(page.getByText("PHP 480,000").first()).toBeVisible();
+  await expect(page.getByText("₱210,000.00").first()).toBeVisible();
+  await expect(page.getByText("₱480,000.00").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "All time" })).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "This week" }).click();
-  await expect(page.getByText("PHP 4,500").first()).toBeVisible();
+  await expect(page.getByText("₱4,500.00").first()).toBeVisible();
 });

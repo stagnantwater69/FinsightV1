@@ -66,9 +66,9 @@ describe("dashboard upcoming expenses", () => {
 
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      expect.stringContaining("RentPHP 1,000Overdue since"),
-      expect.stringContaining("ElectricityPHP 2,000Due soon"),
-      expect.stringContaining("WaterPHP 3,000Scheduled"),
+      expect.stringContaining("Rent₱1,000.00Overdue since"),
+      expect.stringContaining("Electricity₱2,000.00Due soon"),
+      expect.stringContaining("Water₱3,000.00Scheduled"),
     ]);
     expect(screen.getByRole("link", { name: "Manage schedules" })).toHaveAttribute("href", "/insights/expense-behavior/recurring");
     expect(screen.getByText(/Sep 15/)).toBeInTheDocument();

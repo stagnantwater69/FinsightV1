@@ -44,18 +44,18 @@ function RecoveryPreview() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs text-landing-muted">Monthly target</p>
-          <p className="mt-1 text-xl font-bold text-landing-charcoal">₱<Money value={100000} bare /></p>
+          <p className="mt-1 text-xl font-bold text-landing-charcoal">₱<Money value={100000} bare decimals={false} /></p>
         </div>
         <div>
           <p className="text-xs text-landing-muted">Recorded sales</p>
-          <p className="mt-1 text-xl font-bold text-landing-charcoal">₱<Money value={67000} bare /></p>
+          <p className="mt-1 text-xl font-bold text-landing-charcoal">₱<Money value={67000} bare decimals={false} /></p>
         </div>
       </div>
       <div aria-hidden className="mt-4 h-3 overflow-hidden rounded bg-landing-mint-pale">
         <div className="h-full w-[67%] rounded bg-landing-green" />
       </div>
       <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs">
-        <p className="font-semibold text-landing-charcoal">₱<Money value={33000} bare /> remaining</p>
+        <p className="font-semibold text-landing-charcoal">₱<Money value={33000} bare decimals={false} /> remaining</p>
         <p className="text-landing-muted">67% completed</p>
       </div>
     </div>
@@ -71,7 +71,7 @@ function AskPreview() {
       <div className="mt-3 flex items-center gap-3">
         <img src="/newmascotlogo.png" alt="" width={44} height={44} loading="lazy" className="h-11 w-11 shrink-0 rounded-full border border-landing-mint-light bg-white object-contain p-1" />
         <p className="max-w-[85%] rounded-xl rounded-bl-sm border border-landing-mint-light/60 bg-landing-cream/60 px-4 py-3 text-[13px] leading-relaxed text-landing-charcoal">
-          Supplies account for <strong>₱<Money value={12400} bare /></strong> this month.
+          Supplies account for <strong>₱<Money value={12400} bare decimals={false} /></strong> this month.
         </p>
       </div>
       <p className="mt-3 text-center text-[11px] text-landing-muted">Based on your records</p>
@@ -116,7 +116,7 @@ export function BentoGridFeatures() {
                 <TrendingUp className="mt-0.5 h-6 w-6 shrink-0 text-landing-red" aria-hidden />
                 <div>
                   <p className="text-sm font-bold text-landing-charcoal">Higher than usual</p>
-                  <p className="mt-2 text-[13px] leading-relaxed text-landing-muted">Office supplies<br />₱<Money value={4320} bare /> this month<br />(about 2× the usual amount)</p>
+                  <p className="mt-2 text-[13px] leading-relaxed text-landing-muted">Office supplies<br />₱<Money value={4320} bare decimals={false} /> this month<br />(about 2× the usual amount)</p>
                 </div>
               </div>
             </div>

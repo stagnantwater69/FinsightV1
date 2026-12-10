@@ -367,7 +367,7 @@ function RowLine({ label, value }: { label: string; value: number }) {
   return (
     <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.md }}>
       <T variant="caption" style={{ flex: 1 }}>{label}</T>
-      <Money value={value} decimals size={typeScale.bodySm} style={{ flexShrink: 1, textAlign: "right" }} />
+      <Money value={value} size={typeScale.bodySm} style={{ flexShrink: 1, textAlign: "right" }} />
     </View>
   );
 }
@@ -786,7 +786,7 @@ function FinancialPositionCard({
                 ) : last.recordCount === 0 ? (
                   <Checkbox
                     label={`I had no expenses in ${lastLabel}`}
-                    hint="Only tick this if the month really had none. Monthly expenses would be ₱0."
+                    hint="Only tick this if the month really had none. Monthly expenses would be ₱0.00."
                     checked={noExpenses}
                     onChange={setNoExpenses}
                     style={{ marginTop: space.sm }}

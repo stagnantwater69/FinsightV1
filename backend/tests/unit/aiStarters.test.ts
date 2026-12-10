@@ -145,7 +145,7 @@ describe("buildStarterQuestions", () => {
       { expectedAmount: 800, nextDueDate: day(1), category: { name: "Water" } },
       { expectedAmount: "5000.40", nextDueDate: day(15), category: { name: "Rent" } },
     ]);
-    expect((await texts(1, 9, "Spending Impact"))[0]).toBe("What if I pay ₱5,000 for Rent now?");
+    expect((await texts(1, 9, "Spending Impact"))[0]).toBe("What if I pay ₱5,000.40 for Rent now?");
   });
 
   it("asks about a flag's duplicate or its usual amount on Records Review", async () => {

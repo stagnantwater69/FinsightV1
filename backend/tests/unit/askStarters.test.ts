@@ -14,6 +14,7 @@ describe("starter templates", () => {
       ["unusual-expenses", STARTER_TEXT.unusualExpenses("in March 2026")],
       ["overdue-payment", STARTER_TEXT.overduePayment("Water")],
       ["upcoming-payment", STARTER_TEXT.upcomingPayment("₱5,000", "Rent")],
+      ["upcoming-payment", STARTER_TEXT.upcomingPayment("₱5,000.40", "Rent")],
     ];
     for (const [signal, text] of built) expect(starterSignalOf(text), text).toBe(signal);
     for (const typed of ["Why did my expenses increase?", "Which flagged expense should I check first? And why?", "What if I pay ₱5,000 for rent tomorrow?"]) {

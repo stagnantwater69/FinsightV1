@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   ArrowUpRight,
   Building2,
@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
-import { api } from "../lib/api";
 import { getErrorMessage, getFieldErrors } from "../lib/errors";
 import {
   digitsOnly,
@@ -19,28 +18,19 @@ import {
   validateProfileDetails,
   MAX_NAME_LENGTH,
   MAX_PHONE_LENGTH,
+  MAX_SUFFIX_LENGTH,
   type FieldErrors,
   type ProfileDetailsField,
 } from "../lib/authValidation";
 import { Callout, Card, PageHead } from "../components/ui";
 import { Button, ButtonLink } from "../components/Button";
-import {
-  Field,
-  FormError,
-  TextInput,
-  PasswordInput,
-} from "../components/Field";
+import { Field, FormError, TextInput } from "../components/Field";
 import { AvatarUpload } from "../components/Avatar";
-import { useConfirm } from "../components/ConfirmDialog";
 import { SkeletonPanel } from "../components/Skeleton";
-import { useToast } from "../components/Toast";
-import { SecurityPanel, SessionsPanel } from "../components/AccountSecurity";
-import { clearManualRecordRecoveryForOwner } from "../lib/manualRecordCreate";
-import { captureServerStateAccount, serverStateAccountMatches } from "../lib/serverStateCache";
+import { SecurityPanel } from "../components/AccountSecurity";
 
 export function Profile() {
-  const { profile, updateProfile, uploadAvatar, logout, logoutEverywhere } =
-    useAuth();
+  const { profile, updateProfile, uploadAvatar } = useAuth();
   const {
     profiles,
     loading: businessesLoading,
@@ -50,6 +40,7 @@ export function Profile() {
     firstName: profile?.firstName ?? "",
     middleName: profile?.middleName ?? "",
     lastName: profile?.lastName ?? "",
+    suffix: profile?.suffix ?? "",
     phoneNumber: profile?.phoneNumber ?? "",
   });
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +72,7 @@ export function Profile() {
     );
   }
 
-  const fullName = [profile.firstName, profile.middleName, profile.lastName]
+  const fullName = [profile.firstName, profile.middleName, profile.lastName, profile.suffix]
     .filter(Boolean)
     .join(" ");
   const businessCount = profiles.length;
@@ -101,6 +92,7 @@ export function Profile() {
       firstName: profile!.firstName,
       middleName: profile!.middleName ?? "",
       lastName: profile!.lastName,
+      suffix: profile!.suffix ?? "",
       phoneNumber: profile!.phoneNumber ?? "",
     });
     setError(null);
@@ -138,6 +130,7 @@ export function Profile() {
         firstName: form.firstName.trim(),
         middleName: form.middleName.trim() || null,
         lastName: form.lastName.trim(),
+        suffix: form.suffix.trim() || null,
         phoneNumber: form.phoneNumber.trim() || null,
       });
       setSaved(true);
@@ -316,6 +309,20 @@ export function Profile() {
                 </div>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field
+                    label="Suffix"
+                    htmlFor="suffix"
+                    optional
+                    error={profileFieldErrors.suffix}
+                  >
+                    <TextInput
+                      id="suffix"
+                      maxLength={MAX_SUFFIX_LENGTH}
+                      autoComplete="honorific-suffix"
+                      value={form.suffix}
+                      onChange={(e) => update("suffix", e.target.value)}
+                    />
+                  </Field>
+                  <Field
                     label="Middle name"
                     htmlFor="middleName"
                     optional
@@ -380,6 +387,7 @@ export function Profile() {
                 >
                   <ProfileDetail label="First name" value={profile.firstName} />
                   <ProfileDetail label="Last name" value={profile.lastName} />
+                  <ProfileDetail label="Suffix" value={profile.suffix} />
                   <ProfileDetail
                     label="Middle name"
                     value={profile.middleName}
@@ -411,34 +419,11 @@ export function Profile() {
                   Account security
                 </h2>
                 <p className="mt-1 text-sm leading-relaxed text-ink-500">
-                  Update your password and control access from other devices.
+                  Manage your password.
                 </p>
               </div>
             </div>
-            <div className="grid items-stretch gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(22rem,100%),1fr))]">
-              <SecurityPanel />
-              <SessionsPanel onLogOutEverywhere={logoutEverywhere} />
-            </div>
-          </section>
-
-          <section
-            aria-labelledby="danger-zone-heading"
-            className="overflow-hidden rounded-2xl border border-edge-danger bg-paper"
-          >
-            <div className="px-5 pt-4 sm:px-6">
-              <div>
-                <h2
-                  id="danger-zone-heading"
-                  className="text-sm font-semibold text-tone-danger"
-                >
-                  Danger zone
-                </h2>
-                <p className="mt-1 text-sm leading-relaxed text-ink-600">
-                  Actions here permanently affect your account and its data.
-                </p>
-              </div>
-            </div>
-            <DeleteAccountPanel key={profile.id} ownerId={profile.id} onDeleted={logout} />
+            <SecurityPanel />
           </section>
         </div>
       </div>
@@ -470,155 +455,3 @@ function ProfileDetail({
     </div>
   );
 }
-
-/**
- * "Log out on all devices", as its own deliberate action.
- *
- * It used to be the ONLY behaviour: every ordinary log-out signed the owner out
- * globally, so tapping "Log out" on a phone at the market silently ended the
- * session on the tablet behind the counter, with nothing on either screen to
- * explain it. Ordinary log-out is now local, and the destructive version lives
- * here where it has room to say what it does — and where someone who has just
- * realised a device was stolen can find it.
- */
-function DeleteAccountPanel({ ownerId, onDeleted }: { ownerId: number; onDeleted: () => Promise<void> }) {
-  const confirm = useConfirm();
-  const toast = useToast();
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [deleted, setDeleted] = useState(false);
-  const deletedOwner = useRef<number | null>(null);
-  const requestPending = useRef(false);
-  const activeOwner = useRef(ownerId);
-  activeOwner.current = ownerId;
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-
-  /*
-   * The last native window.confirm() in the app, and the one that mattered
-   * most: an OS-grey box was carrying the only irreversible decision FinSight
-   * offers. ConfirmDialog focuses Cancel by default on a danger tone, so a
-   * hurried Enter keypress no longer lands on "delete everything".
-   */
-  async function removeAccount() {
-    if (requestPending.current || (!deletedOwner.current && !password)) return;
-    const capturedOwner = deletedOwner.current ?? ownerId;
-    const account = captureServerStateAccount();
-    const isCurrent = () => mounted.current && activeOwner.current === capturedOwner && (!account || serverStateAccountMatches(account));
-    requestPending.current = true;
-    setError(null);
-    try {
-      if (!deletedOwner.current) {
-        const confirmed = await confirm({
-          title: "Delete your account?",
-          body: (
-            <>
-              This permanently removes{" "}
-              <strong>
-                every business, record, receipt image, import, and sign-in
-                credential
-              </strong>{" "}
-              on this account. It cannot be undone and nothing can be recovered
-              afterwards.
-            </>
-          ),
-          confirmLabel: "Delete my account",
-          cancelLabel: "Keep my account",
-          tone: "danger",
-        });
-        if (!confirmed || !isCurrent()) return;
-        setSubmitting(true);
-        await api.delete("/auth/me", { data: { currentPassword: password }, manualCreateAccount: account });
-        deletedOwner.current = capturedOwner;
-        if (isCurrent()) setDeleted(true);
-      } else {
-        setSubmitting(true);
-      }
-      let cleanupFailed = false;
-      await clearManualRecordRecoveryForOwner(capturedOwner).catch(() => { cleanupFailed = true; });
-      if (!isCurrent()) return;
-      if (cleanupFailed) toast("Your account is deleted. This browser could not clear its saved recovery.");
-      await onDeleted();
-    } catch (err) {
-      if (mounted.current && activeOwner.current === capturedOwner
-        && (isCurrent() || (deletedOwner.current === capturedOwner && captureServerStateAccount() === null))) setError(deletedOwner.current
-        ? "Your account is deleted. This browser could not finish signing out. Try Finish sign out below."
-        : getErrorMessage(err));
-    } finally {
-      requestPending.current = false;
-      if (mounted.current && activeOwner.current === capturedOwner) setSubmitting(false);
-    }
-  }
-
-  return (
-    <div className="border-t border-edge-danger bg-paper/75 p-5 sm:px-6">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="mb-1 text-lg font-semibold text-tone-danger">
-            Delete account
-          </h2>
-          <p className="max-w-[65ch] text-sm leading-relaxed text-ink-500">
-            Permanently removes every business, record, receipt image, import,
-            and sign-in credential.
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="danger"
-          className="w-full shrink-0 sm:w-auto"
-          disabled={deleted || submitting}
-          onClick={() => {
-            setIsExpanded((open) => !open);
-            setError(null);
-            if (isExpanded) setPassword("");
-          }}
-        >
-          {isExpanded ? "Cancel" : "Delete account"}
-        </Button>
-      </div>
-
-      {isExpanded ? (
-        <form
-          className="mt-6 border-t border-edge-danger pt-6"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void removeAccount();
-          }}
-        >
-          <div className="ml-auto max-w-xl space-y-4">
-            {/*
-            No client-side rule beyond "type something": the only thing that can
-            judge this password is the server, and the button is already disabled
-            until the box has content. Inventing a length check here would refuse
-            to attempt a deletion that would have worked.
-          */}
-            <Field label="Current password" htmlFor="deletePassword" required>
-              <PasswordInput
-                id="deletePassword"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                disabled={deleted || submitting}
-              />
-            </Field>
-            {error ? <FormError>{error}</FormError> : null}
-            {deleted ? <p role="status" className="text-sm text-ink-700">Your account is deleted. Finish signing out of this browser below.</p> : null}
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                variant="danger"
-                className="w-full sm:w-auto"
-                disabled={(!deleted && !password) || submitting}
-              >
-                {submitting ? deleted ? "Signing out…" : "Deleting…" : deleted ? "Finish sign out" : "Delete my account"}
-              </Button>
-            </div>
-          </div>
-        </form>
-      ) : null}
-    </div>
-  );
-}
-

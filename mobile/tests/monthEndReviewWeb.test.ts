@@ -19,7 +19,7 @@ vi.mock('../src/components/ui', async () => {
   const { formatMoney } = await import('../src/lib/money');
   return {
     T: Text, Screen: View, Card: View, Disclosure: View, Callout: View,
-    Money: ({ value, decimals }: { value: number; decimals?: boolean }) => React.createElement(Text, null, formatMoney(value, { decimals })),
+    Money: ({ value }: { value: number }) => React.createElement(Text, null, formatMoney(value)),
   };
 });
 vi.mock('../src/components/InsightsShared', () => ({ DeltaPill: () => null }));
@@ -67,7 +67,7 @@ describe('Month-end SVG on the real web adapter', () => {
       expect(svg).toContain('aria-hidden="true"');
       expect(svg).not.toMatch(/\baccessible=/);
       expect(html).toContain('Expenses paid by sales for September 2026: 92% covered');
-      expect(html).toContain('PHP 3,800.00');
+      expect(html).toContain('₱3,800.00');
       const ring = html.match(/<circle\b[^>]*stroke-dasharray[^>]*>/)?.[0];
       expect(ring).toContain('transform="rotate(-90 58 58)"');
       expect(ring).not.toMatch(/(?:transform-origin|origin|rotation)=/);

@@ -475,6 +475,7 @@ model User {
   firstName   String        @map("User_FirstName") @db.VarChar(100)
   middleName  String?       @map("User_MiddleName") @db.VarChar(100)
   lastName    String        @map("User_LastName") @db.VarChar(100)
+  suffix      String?       @map("User_Suffix") @db.VarChar(24)
   // Stored lowercase. Supabase Auth lowercases addresses on its side, and a
   // case-sensitive unique column here would otherwise drift out of step with
   // the identity it is supposed to mirror. Normalized in the Zod schemas so

@@ -12,6 +12,8 @@ import { TransactionDateField, useTransactionDate } from "../components/Transact
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { firstInvalidField, validateRecordFields } from "../lib/recordFormValidation";
+import { RecordSourceAction } from "../components/RecordSourceModal";
+import { hasRecordSource } from "../lib/recordSource";
 
 export function EditSalesRecord() {
   const { selected } = useBusinessProfiles();
@@ -112,7 +114,13 @@ export function EditSalesRecord() {
   }
 
   return (
-    <FormPage eyebrow="Records" title="Edit sale">
+    <FormPage
+      eyebrow="Records"
+      title="Edit sale"
+      actions={record.businessProfileId === selected?.id && hasRecordSource(record)
+        ? <RecordSourceAction key={record.id} record={record} />
+        : undefined}
+    >
       {/* noValidate: errors show under each field instead of the browser's tooltip. */}
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <Field label="Amount" htmlFor="amount" required error={shownErrors.amount}>

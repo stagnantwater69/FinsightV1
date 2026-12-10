@@ -10,6 +10,8 @@ import { getErrorMessage } from "../lib/errors";
 import type { RecordItem } from "../lib/types";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
 import { ManualCreateRecovery } from "./ManualCreateRecovery";
+import { RecordSourceModal } from "./RecordSourceModal";
+import { hasRecordSource } from "../lib/recordSource";
 import { firstInvalidField, validateRecordFields } from "../lib/recordFormValidation";
 
 // Compared against the opened/loaded values so an untouched form never asks before closing.
@@ -56,6 +58,8 @@ export function AddSalesModal({
   const [description, setDescription] = useState("Daily sales");
   const [amount, setAmount] = useState<number | "">("");
   const [amountText, setAmountText] = useState("");
+  const [savedRecord, setSavedRecord] = useState<RecordItem | null>(null);
+  const [showSource, setShowSource] = useState(false);
   const [loading, setLoading] = useState(false);
   // Edit mode: nothing can be changed or saved until the record has loaded.
   const [loaded, setLoaded] = useState(!editing);
@@ -90,6 +94,8 @@ export function AddSalesModal({
     dateField.setDate(dateField.today);
     setDescription("Daily sales");
     setAmount(""); setAmountText("");
+    setSavedRecord(null);
+    setShowSource(false);
     setError(null);
     setShowErrors(false);
   }
@@ -115,6 +121,7 @@ export function AddSalesModal({
           dateField.setDate(data.date.slice(0, 10));
           setDescription(data.description);
           setAmount(data.amount); setAmountText("");
+          setSavedRecord(data);
           pristine.current = snapshot(data.date.slice(0, 10), data.description, data.amount);
           setLoaded(true);
         })
@@ -211,7 +218,10 @@ export function AddSalesModal({
     }
   }
 
-  return (
+  const sourceRecord = open && savedRecord && savedRecord.id === recordId
+    && savedRecord.businessProfileId === businessProfileId && hasRecordSource(savedRecord) ? savedRecord : null;
+
+  return (<>
     <Modal open={open} onClose={() => void requestClose()} busy={submitting} title={editing ? "Edit sale" : "Add sale"}>
       {/* noValidate: errors show under each field instead of the browser's tooltip. */}
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -228,6 +238,9 @@ export function AddSalesModal({
           </FormError>
         ) : null}
         <fieldset className="min-w-0 space-y-4" disabled={submitting || !loaded || (!editing && (recovery.loading || recovery.frozen))}>
+        {sourceRecord ? (
+          <Button type="button" variant="secondary" size="sm" onClick={() => setShowSource(true)}>View source</Button>
+        ) : null}
         <Field label="Amount" htmlFor={amountId} required error={shownErrors.amount}>
           <MoneyInput
             min={0.01}
@@ -250,5 +263,8 @@ export function AddSalesModal({
         </Button>
       </form>
     </Modal>
-  );
+    {sourceRecord ? (
+      <RecordSourceModal record={showSource ? sourceRecord : null} onClose={() => setShowSource(false)} />
+    ) : null}
+  </>);
 }

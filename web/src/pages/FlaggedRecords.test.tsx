@@ -55,7 +55,7 @@ const outlier: AnomalyFinding = {
   severity: "HIGH",
   score: 0.91,
   title: "Unusually large Inventory expense",
-  reasons: ["PHP 2,400 is about 4x your usual Inventory expense."],
+  reasons: ["₱2,400.00 is about 4x your usual Inventory expense."],
   status: "OPEN",
   detectedAt: "2026-03-05T00:00:00.000Z",
   method: "zscore-iqr",
@@ -205,8 +205,8 @@ describe("the unified review queue", () => {
     renderPage();
 
     expect(await screen.findByText(/large-expense threshold of/)).toBeInTheDocument();
-    // 20% of PHP 20,000 — the owner's own figures, not a generic sentence.
-    expect(screen.getByText("PHP 4,000")).toBeInTheDocument();
+    // 20% of ₱20,000.00 — the owner's own figures, not a generic sentence.
+    expect(screen.getByText("₱4,000.00")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Change the threshold" })).toBeInTheDocument();
   });
 
@@ -218,7 +218,7 @@ describe("the unified review queue", () => {
     renderPage();
 
     const line = await screen.findByText(/Flour 25kg/);
-    expect(line).toHaveTextContent(/PHP 2,400\.00/);
+    expect(line).toHaveTextContent(/₱2,400\.00/);
     expect(line).toHaveTextContent(formatCalendarDate("2026-03-04"));
     expect(screen.getByRole("link", { name: "Open this record" })).toHaveAttribute("href", "/records/expenses/1/edit");
   });
@@ -228,7 +228,7 @@ describe("the unified review queue", () => {
     renderPage();
 
     expect(
-      await screen.findByText("Compared against your usual PHP 600 in this category, across 12 past records."),
+      await screen.findByText("Compared against your usual ₱600.00 in this category, across 12 past records."),
     ).toBeInTheDocument();
     // The band is words; the raw score is never shown.
     expect(screen.getByText("Very sure")).toBeInTheDocument();
@@ -248,7 +248,7 @@ describe("the unified review queue", () => {
     });
     renderPage();
 
-    const range = await screen.findByText("Your usual range here is PHP 400 to PHP 800.");
+    const range = await screen.findByText("Your usual range here is ₱400.00 to ₱800.00.");
     const rule = screen.getByText(/^FinSight flags an amount more than 3 standard deviations/);
     const learned = screen.getByText("You marked recent flags here as normal, so FinSight now flags only bigger jumps in this category.");
     for (const line of [range, rule, learned]) expect(line.tagName).toBe("P");

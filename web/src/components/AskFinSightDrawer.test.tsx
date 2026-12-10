@@ -683,7 +683,7 @@ describe("what the drawer has always had to say", () => {
     await userEvent.type(box(), "What if I spend 11,000 on a fridge?");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByText(/read/i)).toHaveTextContent("PHP 11,000");
+    expect(await screen.findByText(/read/i)).toHaveTextContent("₱11,000.00");
   });
 });
 

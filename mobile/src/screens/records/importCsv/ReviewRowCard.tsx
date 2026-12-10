@@ -36,7 +36,7 @@ export const ReviewRowCard = memo(function ReviewRowCard({
   const stackedSummary = fontScale > 1.2;
   const amount = parseSignedAmount(row.values.amount);
   // An unreadable amount is named, not printed where a figure goes; the warning line keeps the raw text.
-  const money = amount === null ? row.values.amount ? "Invalid amount" : "No amount" : formatMoney(signedAmounts ? Math.abs(amount) : amount, { decimals: true });
+  const money = amount === null ? row.values.amount ? "Invalid amount" : "No amount" : formatMoney(signedAmounts ? Math.abs(amount) : amount);
   const excluded = row.excluded;
   const notDuplicate = corrected.notDuplicate === true;
   // The owner's answer wins over the last check's flag while the recheck runs.

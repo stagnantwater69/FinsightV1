@@ -46,6 +46,7 @@ export type RecordsStackParamList = {
   /** `prefill` comes from an Ask FinSight "Add this sale" button. */
   AddSales: { prefill?: { description: string; amount: number } } | undefined;
   EditRecord: { record: RecordItem };
+  RecordSourceDetails: { businessProfileId: number; recordType: RecordItem["type"]; recordId: number };
   ScanReceipt: undefined;
   ImportCsv: undefined;
   /** `from` says where to return; cleared once used. */

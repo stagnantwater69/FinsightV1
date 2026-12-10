@@ -79,7 +79,7 @@ export function DashboardPreview({ compact = false }: PreviewProps) {
               { label: "Balance", amount: 28300, icon: Wallet },
             ].map(({ label, amount, icon: Icon }) => <div className={`lp-stat lp-stat-${label.toLowerCase()}`} key={label}>
               <span className="lp-stat-icon"><Icon /></span>
-              <div><span className="lp-stat-label">{label}</span><strong>₱<Money value={amount} bare /></strong>{!compact && <small>This month</small>}</div>
+              <div><span className="lp-stat-label">{label}</span><strong>₱<Money value={amount} bare decimals={false} /></strong>{!compact && <small>This month</small>}</div>
             </div>)}
           </div>
           <SalesChart />
@@ -172,15 +172,15 @@ export function NotebookComparisonPreview() {
         <span className="lp-compare-tag lp-compare-tag-app">FinSight</span>
         <strong className="lp-compare-heading">October so far</strong>
         <dl className="lp-compare-totals">
-          <div><dt>Money in</dt><dd>₱<Money value={84500} bare /></dd></div>
-          <div><dt>Money out</dt><dd>₱<Money value={56200} bare /></dd></div>
-          <div className="lp-compare-left"><dt>Left</dt><dd>₱<Money value={28300} bare /></dd></div>
+          <div><dt>Money in</dt><dd>₱<Money value={84500} bare decimals={false} /></dd></div>
+          <div><dt>Money out</dt><dd>₱<Money value={56200} bare decimals={false} /></dd></div>
+          <div className="lp-compare-left"><dt>Left</dt><dd>₱<Money value={28300} bare decimals={false} /></dd></div>
         </dl>
         <div className="lp-compare-records">
           {COMPARE_RECORDS.map(({ name, type, date, amount }) => (
             <div className="lp-compare-row" key={name}>
               <span><FileText />{name}<small>{type} · {date}</small></span>
-              <strong className={amount > 0 ? "lp-compare-in" : undefined}>{amount > 0 ? "+" : "−"}₱<Money value={Math.abs(amount)} bare /></strong>
+              <strong className={amount > 0 ? "lp-compare-in" : undefined}>{amount > 0 ? "+" : "−"}₱<Money value={Math.abs(amount)} bare decimals={false} /></strong>
             </div>
           ))}
         </div>

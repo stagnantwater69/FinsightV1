@@ -43,9 +43,9 @@ export const MODULE_COPY: Record<InteractionModule, ModuleCopy> = {
   },
   "Spending Impact": {
     title: "Ask FinSight about spending",
-    starters: ["What if I spend ₱11,000 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
+    starters: ["What if I spend ₱11,000.00 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
     greeting:
-      'Describe a planned expense in your own words and I\'ll run the real numbers. For example: "What if I spend ₱11,000 on a fridge?"',
+      'Describe a planned expense in your own words and I\'ll run the real numbers. For example: "What if I spend ₱11,000.00 on a fridge?"',
   },
   /*
     The review queue's "Explain this flag" entry point. The starters are

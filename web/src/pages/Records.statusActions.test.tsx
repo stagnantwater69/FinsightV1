@@ -29,19 +29,39 @@ const base = {
 } as const;
 
 const records = [
-  { ...base, id: 1, description: "Freezer repair", amount: 8000, largeExpenseFlag: true, reviewStatus: "Needs Review" },
+  { ...base, id: 1, description: "Freezer repair", amount: 8000, source: "RECEIPT_SCAN", receiptScanId: 40, largeExpenseFlag: true, reviewStatus: "Needs Review" },
   { ...base, id: 2, description: "Rice sacks", amount: 900, duplicateStatus: "Flagged" },
   { ...base, id: 3, description: "Ice", amount: 60 },
+  { ...base, id: 1, type: "sales", description: "CSV item", amount: 50.5, source: "CSV_UPLOAD", importBatchId: 81 },
 ] as unknown as RecordItem[];
 
 const patches: { url: string; body: unknown }[] = [];
 const compared: unknown[] = [];
+const sourceRequests: unknown[] = [];
 
 vi.mock("../lib/api", () => ({
   api: {
-    get: async (url: string) => {
+    get: async (url: string, config?: { params?: { recordType: string } }) => {
       if (url === "/records/search") return { data: { items: records, nextCursor: null } };
       if (url === "/records/flagged/count") return { data: { expenses: 2, sales: 0, total: 2 } };
+      if (url === "/records/source") {
+        sourceRequests.push(config?.params);
+        if (config?.params?.recordType === "sales") return {
+          data: {
+            kind: "csv_import", sourceId: 81, title: "owner.csv", nextCursor: null, files: [],
+            selectedRecord: records[3],
+            records: [{ ...records[3], type: "expense" }],
+          },
+        };
+        return {
+          data: {
+            kind: "receipt_scan", sourceId: 40, title: "Hardware shop", nextCursor: null,
+            files: [{ label: "Receipt page 1", url: "https://files.example/receipt.jpeg" }],
+            selectedRecord: records[0],
+            records: [{ ...records[0], id: 4, description: "Equipment" }],
+          },
+        };
+      }
       throw new Error(`unmocked GET ${url}`);
     },
     post: async () => ({ data: {} }),
@@ -76,6 +96,7 @@ function renderPage() {
 beforeEach(() => {
   patches.length = 0;
   compared.length = 0;
+  sourceRequests.length = 0;
 });
 
 describe("clickable record statuses", () => {
@@ -85,8 +106,7 @@ describe("clickable record statuses", () => {
 
     const [check] = await screen.findAllByRole("button", { name: /Needs your review: why Freezer repair/ });
     await user.click(check!);
-    // 25% of the PHP 20,000 estimate.
-    expect(screen.getByText(/large-expense threshold of/)).toHaveTextContent("PHP 5,000");
+    expect(screen.getByText(/large-expense threshold of/)).toHaveTextContent("₱5,000.00");
 
     const popup = check!.parentElement!;
     await user.click(within(popup).getByRole("button", { name: "Confirm" }));
@@ -110,5 +130,37 @@ describe("clickable record statuses", () => {
     renderPage();
     await screen.findAllByText("Ice");
     expect(screen.queryByRole("button", { name: /(review: why|compare) Ice/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("record source details", () => {
+  it("opens the exact scan with its other records and original receipt", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const [trigger] = await screen.findAllByRole("button", { name: "View source for Freezer repair" });
+    await user.click(trigger!);
+    const dialog = within(screen.getByRole("dialog", { name: "Source details" }));
+    const selected = (await dialog.findByText("Expense · Selected record")).closest("tr");
+    expect(selected).toHaveAttribute("aria-current", "true");
+    expect(selected).toHaveTextContent("₱8,000.00");
+    expect(dialog.getByText("Equipment")).toBeVisible();
+    expect(dialog.getByRole("img", { name: "Receipt page 1" })).toBeVisible();
+    expect(dialog.getByRole("link", { name: "Open Receipt page 1" })).toHaveAttribute("href", "https://files.example/receipt.jpeg");
+    expect(sourceRequests).toEqual([{ businessProfileId: 1, recordType: "expense", recordId: 1 }]);
+    expect(screen.queryByRole("button", { name: "View source for Ice" })).not.toBeInTheDocument();
+  });
+
+  it("distinguishes sales from expenses with the same ID and says when the CSV is missing", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const [trigger] = await screen.findAllByRole("button", { name: "View source for CSV item" });
+    await user.click(trigger!);
+    const dialog = within(screen.getByRole("dialog", { name: "Source details" }));
+    const table = await dialog.findByRole("table", { name: "Records from this source" });
+    expect(table.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
+    expect(table.querySelector('[aria-current="true"]')).toHaveTextContent("Sale · Selected record");
+    expect(dialog.getAllByText("₱50.50")).toHaveLength(2);
+    expect(dialog.getByText("The original file is unavailable.")).toBeVisible();
+    expect(sourceRequests).toEqual([{ businessProfileId: 1, recordType: "sales", recordId: 1 }]);
   });
 });

@@ -61,10 +61,10 @@ describe('chat reply record references and actions', () => {
     expect(queries.getByRole('button', { name: 'Based on 2 records · October 2026', expanded: true })).toBeTruthy();
     const stock = queries.getByRole('link', { name: /^Open record Weekly stock/ });
     const sales = queries.getByRole('link', { name: /^Open record Counter sales/ });
-    expect(stock.props.accessibilityLabel).toBe('Open record Weekly stock, PHP 6,800.25, Oct 12, 2026');
-    expect(sales.props.accessibilityLabel).toBe('Open record Counter sales, PHP 5,400.75, Oct 5, 2026');
-    expect(queries.getByText(/PHP 6,800\.25/)).toBeTruthy();
-    expect(queries.getByText(/PHP 5,400\.75/)).toBeTruthy();
+    expect(stock.props.accessibilityLabel).toBe('Open record Weekly stock, ₱6,800.25, Oct 12, 2026');
+    expect(sales.props.accessibilityLabel).toBe('Open record Counter sales, ₱5,400.75, Oct 5, 2026');
+    expect(queries.getByText(/₱6,800\.25/)).toBeTruthy();
+    expect(queries.getByText(/₱5,400\.75/)).toBeTruthy();
     expect(apiGet).not.toHaveBeenCalled();
     await fireEvent.press(queries.getByRole('button', { name: 'Based on 2 records · October 2026' }));
     expect(queries.queryByRole('link', { name: /^Open record Weekly stock/ })).toBeNull();
@@ -290,7 +290,7 @@ describe('chat reply ranked table, basis and records button', () => {
     const june = queries.getByText(/^June 2025/);
     expect(march).toBeTruthy();
     expect(june).toBeTruthy();
-    expect(queries.getByText(/PHP 2,800\.00/)).toBeTruthy();
+    expect(queries.getByText(/₱2,800\.00/)).toBeTruthy();
     expect(queries.getByText('Figures from 2 expense records, 2025-01-01 to 2025-12-31.')).toBeTruthy();
     expect(queries.queryByText('Based on records for 2025.')).toBeNull();
   });

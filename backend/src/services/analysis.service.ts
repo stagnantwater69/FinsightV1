@@ -38,6 +38,7 @@ export function dayStatus(sales: number, target: number): DayStatus {
 // midnight — see lib/dates.ts for why local getters corrupt the result.
 export { utcDaysInMonth as daysInMonth } from "../lib/dates";
 import { utcDateKey, utcDayOfMonth, utcDaysInMonth, utcStartOfMonth } from "../lib/dates";
+import { formatPhpAmount } from "../lib/money";
 import { deriveOperatingCounts } from "./operatingCalendar.service";
 import type { MonthlyExpenseBasis } from "./financialPosition.service";
 
@@ -1560,11 +1561,6 @@ export function selectStrongestAndWeakestOpenDay(
   return { strongest, weakest };
 }
 
-/** PHP currency formatting matching `aiContext.service.ts`'s existing convention. */
-function formatPhp(n: number): string {
-  return `₱${Math.round(n).toLocaleString("en-PH")}`;
-}
-
 /**
  * INTERPRETED THRESHOLD: the fraction of a month's open days that must be
  * missing-or-provisional before the templated question below calls it out.
@@ -1610,7 +1606,7 @@ export function deriveSuggestedQuestionsForNextMonth(input: MonthEndReviewQuesti
       );
     } else {
       questions.push(
-        `Does ${formatPhp(input.expectedMonthlyExpenses)}/month still reflect your typical expenses? Recorded sales covered ${Math.round(input.coveragePercent)}% of that this month.`,
+        `Does ${formatPhpAmount(input.expectedMonthlyExpenses)}/month still reflect your typical expenses? Recorded sales covered ${Math.round(input.coveragePercent)}% of that this month.`,
       );
     }
   }
@@ -1627,13 +1623,13 @@ export function deriveSuggestedQuestionsForNextMonth(input: MonthEndReviewQuesti
     && input.finalAdjustedDailyTarget > input.originalDailyTarget * (1 + PACE_TOLERANCE_FRACTION)
   ) {
     questions.push(
-      `Your daily target drifted from ${formatPhp(input.originalDailyTarget)} to ${formatPhp(input.finalAdjustedDailyTarget)} by month-end — did something change partway through the month?`,
+      `Your daily target drifted from ${formatPhpAmount(input.originalDailyTarget)} to ${formatPhpAmount(input.finalAdjustedDailyTarget)} by month-end — did something change partway through the month?`,
     );
   }
 
   if (input.strongestOpenDay && input.weakestOpenDay && input.strongestOpenDay.date !== input.weakestOpenDay.date) {
     questions.push(
-      `${input.strongestOpenDay.date} was your strongest open day (${formatPhp(input.strongestOpenDay.sales)}) and ${input.weakestOpenDay.date} was your weakest (${formatPhp(input.weakestOpenDay.sales)}) — anything worth planning around for next month?`,
+      `${input.strongestOpenDay.date} was your strongest open day (${formatPhpAmount(input.strongestOpenDay.sales)}) and ${input.weakestOpenDay.date} was your weakest (${formatPhpAmount(input.weakestOpenDay.sales)}) — anything worth planning around for next month?`,
     );
   }
 

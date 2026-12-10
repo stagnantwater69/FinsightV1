@@ -1,3 +1,10 @@
+import type { RecordItem } from "./types";
+
+export function recordSourceParams(record: RecordItem) {
+  if (record.receiptScanId == null && record.importBatchId == null) return null;
+  return { businessProfileId: record.businessProfileId, recordId: record.id, recordType: record.type };
+}
+
 /**
  * The body sent to PATCH /records/expenses/:id and PATCH /records/sales/:id.
  *

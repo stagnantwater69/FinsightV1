@@ -26,15 +26,15 @@ describe("cashflow net", () => {
   it("reads floating residue as an even break, not a loss", () => {
     // 0.3 - (0.1 + 0.2) is about -5.5e-17 in floating point.
     render(<CashflowChart granularity="daily" points={[{ date: "2026-11-01", sales: 0.3, expenses: 0.1 + 0.2 }]} />);
-    expect(netFigure()).toHaveTextContent(/^\+PHP 0$/);
+    expect(netFigure()).toHaveTextContent(/^\+₱0.00$/);
     expect(netFigure().className).toContain("text-tone-brand");
-    expect(tableNet()).toEqual(["+PHP 0"]);
+    expect(tableNet()).toEqual(["+₱0.00"]);
   });
 
   it("keeps a one-centavo loss visible and red", () => {
     render(<CashflowChart granularity="daily" points={[{ date: "2026-11-01", sales: 100, expenses: 100.01 }]} />);
-    expect(netFigure()).toHaveTextContent("−PHP 0.01");
+    expect(netFigure()).toHaveTextContent("−₱0.01");
     expect(netFigure().className).toContain("text-tone-danger");
-    expect(tableNet()).toEqual(["−PHP 0.01"]);
+    expect(tableNet()).toEqual(["−₱0.01"]);
   });
 });

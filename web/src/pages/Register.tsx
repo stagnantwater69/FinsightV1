@@ -7,7 +7,7 @@ import { AuthLayout } from "../components/AuthLayout";
 import { Button } from "../components/Button";
 import { Field, FormError, TextInput, PasswordInput } from "../components/Field";
 import { getErrorMessage, getFieldErrors } from "../lib/errors";
-import { digitsOnly, isValid, validateRegister, MIN_PASSWORD_LENGTH, type FieldErrors, type RegisterField } from "../lib/authValidation";
+import { digitsOnly, isValid, validateRegister, MAX_SUFFIX_LENGTH, MIN_PASSWORD_LENGTH, type FieldErrors, type RegisterField } from "../lib/authValidation";
 import { focusFirstInvalidField } from "../lib/formFocus";
 import { IconCheck } from "../components/icons";
 
@@ -49,6 +49,7 @@ export function Register() {
     firstName: "",
     middleName: "",
     lastName: "",
+    suffix: "",
     email: "",
     phoneNumber: "",
     password: "",
@@ -88,12 +89,14 @@ export function Register() {
 
     setSubmitting(true);
     try {
+      const suffix = form.suffix.trim();
       await register({
         email: form.email,
         password: form.password,
         firstName: form.firstName,
         middleName: form.middleName || undefined,
         lastName: form.lastName,
+        ...(suffix ? { suffix } : {}),
         phoneNumber: form.phoneNumber.trim() || undefined,
       });
       setForm((current) => ({ ...current, password: "", confirmPassword: "" }));
@@ -148,13 +151,23 @@ export function Register() {
             />
           </Field>
         </div>
-        <Field label="Middle name" htmlFor="middleName" optional error={fieldErrors.middleName}>
-          <TextInput
-            autoComplete="additional-name"
-            value={form.middleName}
-            onChange={(e) => update("middleName", e.target.value)}
-          />
-        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Suffix" htmlFor="suffix" optional error={fieldErrors.suffix}>
+            <TextInput
+              autoComplete="honorific-suffix"
+              maxLength={MAX_SUFFIX_LENGTH}
+              value={form.suffix}
+              onChange={(e) => update("suffix", e.target.value)}
+            />
+          </Field>
+          <Field label="Middle name" htmlFor="middleName" optional error={fieldErrors.middleName}>
+            <TextInput
+              autoComplete="additional-name"
+              value={form.middleName}
+              onChange={(e) => update("middleName", e.target.value)}
+            />
+          </Field>
+        </div>
         <Field label="Email" htmlFor="email" required error={fieldErrors.email}>
           <TextInput
             type="email"

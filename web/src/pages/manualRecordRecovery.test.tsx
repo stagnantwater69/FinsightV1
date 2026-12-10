@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { AxiosError } from "axios";
@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AddExpense } from "./AddExpense";
 import { AddSalesRecord } from "./AddSalesRecord";
 import { Records } from "./Records";
-import { Profile } from "./Profile";
 import { AddExpenseModal } from "../components/AddExpenseModal";
 import { AddSalesModal } from "../components/AddSalesModal";
 import { clearManualRecordRecoveryForOwner, clearPendingManualCreate, ManualCreateCorruptError, performManualRecordCreate, readPendingManualCreate, repairCorruptManualCreate, type ManualCreateScope } from "../lib/manualRecordCreate";
@@ -18,9 +17,9 @@ if (!HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
 }
 
-const mocks = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), remove: vi.fn(), logout: vi.fn(), confirm: vi.fn(), toast: vi.fn(), selected: { id: 1, timezone: "Asia/Manila" }, ownerId: 17, navigate: vi.fn(), saved: vi.fn(), close: vi.fn() }));
+const mocks = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), remove: vi.fn(), confirm: vi.fn(), toast: vi.fn(), selected: { id: 1, timezone: "Asia/Manila" }, ownerId: 17, navigate: vi.fn(), saved: vi.fn(), close: vi.fn() }));
 vi.mock("../lib/api", () => ({ api: { post: mocks.post, get: mocks.get, delete: mocks.remove } }));
-vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ profile: { id: mocks.ownerId, firstName: "Synthetic", lastName: "Owner", email: "synthetic@example.com", avatarUrl: null }, logout: mocks.logout }) }));
+vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ profile: { id: mocks.ownerId, firstName: "Synthetic", lastName: "Owner", email: "synthetic@example.com", avatarUrl: null } }) }));
 vi.mock("../context/BusinessProfileContext", () => ({ useBusinessProfiles: () => ({ selected: mocks.selected, profiles: [mocks.selected], loading: false, error: null }) }));
 vi.mock("../context/ExpenseCategoryContext", () => ({ useExpenseCategories: () => ({ categories: [{ id: 10, name: "Inventory" }], loading: false, recentCategoryIds: [], rememberCategory: vi.fn() }) }));
 vi.mock("../components/Toast", () => ({ useToast: () => mocks.toast }));
@@ -95,7 +94,7 @@ beforeEach(() => {
   mocks.ownerId = 17; mocks.selected = { id: 1, timezone: "Asia/Manila" };
   mocks.post.mockReset(); mocks.get.mockReset().mockResolvedValue({ data: { items: [{ id: 1 }, { id: 2 }] } });
   mocks.remove.mockReset().mockResolvedValue({ data: {} });
-  mocks.logout.mockReset().mockResolvedValue(undefined); beginServerStateSession(17);
+  beginServerStateSession(17);
   mocks.confirm.mockReset().mockResolvedValue(true);
   mocks.toast.mockReset(); mocks.navigate.mockReset(); mocks.saved.mockReset(); mocks.close.mockReset(); localStorage.clear();
 });
@@ -253,6 +252,33 @@ async function enter(kind: string, surface: string) {
   return { user, q, label };
 }
 
+it.each(["expense", "sales"] as const)("keeps the %s edit draft unchanged when viewing its source", async (kind) => {
+  const user = userEvent.setup();
+  const record = { ...dto(kind), date: "2026-10-10T00:00:00.000Z", categoryId: 10, importBatchId: 22 };
+  const Form = kind === "expense" ? AddExpenseModal : AddSalesModal;
+  mocks.get.mockImplementation(async (path: string) => path === "/records/source" ? {
+    data: {
+      kind: "csv_import", sourceId: 22, title: "Saved import", selectedRecord: record,
+      records: [], nextCursor: null, files: [],
+    },
+  } : { data: record });
+  render(<MemoryRouter><Form businessProfileId={1} open recordId={record.id} onSaved={mocks.saved} onClose={mocks.close} /></MemoryRouter>);
+
+  const source = await screen.findByRole("button", { name: "View source" });
+  const description = screen.getByLabelText(/^Description/);
+  await user.clear(description);
+  await user.type(description, "Unsaved description");
+  await user.click(source);
+  const dialog = within(await screen.findByRole("dialog", { name: "Source details" }));
+  expect(await dialog.findByText("Saved import")).toBeVisible();
+  await user.click(dialog.getByRole("button", { name: "Close" }));
+
+  expect(screen.queryByRole("dialog", { name: "Source details" })).not.toBeInTheDocument();
+  expect(description).toHaveValue("Unsaved description");
+  expect(mocks.close).not.toHaveBeenCalled();
+  expect(mocks.saved).not.toHaveBeenCalled();
+});
+
 describe.each(forms)("%s %s recovery flow", (kind, surface) => {
   it("restores a pending request on remount and sends its exact body on explicit retry", async () => {
     mocks.post.mockRejectedValueOnce(new Error("Lost response"));
@@ -339,45 +365,4 @@ it("retains Undo recovery after leaving Records and restores it in the Add expen
 it("refuses a stale Undo action after changing owners", async () => {
   const { q, undo } = await deletedRecordUndo(); mocks.ownerId = 18; q.rerender(<MemoryRouter><Records /></MemoryRouter>);
   await act(async () => undo()); expect(mocks.post).not.toHaveBeenCalled();
-});
-
-async function deleteProfile() {
-  const q = render(<MemoryRouter><Profile /></MemoryRouter>);
-  await userEvent.click(screen.getByRole("button", { name: "Delete account" }));
-  fireEvent.change(await screen.findByLabelText(/^Current password/), { target: { value: "synthetic-password" } });
-  await userEvent.click(screen.getByRole("button", { name: "Delete my account" }));
-  return q;
-}
-
-it("keeps account deletion confirmed when local cleanup fails, signs out, and retries cleanup without another DELETE", async () => {
-  mocks.post.mockRejectedValueOnce(new Error("Lost response")); await expect(performManualRecordCreate(scope, payload, options())).rejects.toThrow();
-  storage.failDelete(true); await deleteProfile();
-  await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(1));
-  expect(mocks.remove).toHaveBeenCalledTimes(1); expect(mocks.remove.mock.calls[0]![0]).toBe("/auth/me");
-  expect(mocks.toast).toHaveBeenCalledWith("Your account is deleted. This browser could not clear its saved recovery.");
-  expect(screen.getByLabelText(/^Current password/)).toBeDisabled();
-  storage.failDelete(false); await userEvent.click(screen.getByRole("button", { name: "Finish sign out" }));
-  await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(2));
-  expect(mocks.remove).toHaveBeenCalledTimes(1); expect(mocks.confirm).toHaveBeenCalledTimes(1);
-  expect(await readPendingManualCreate(scope)).toBeNull(); expect(storage.values.get("deleted-owner:17")).toBe(true);
-});
-
-it("retries only sign-out and local cleanup after a confirmed deletion followed by sign-out failure", async () => {
-  mocks.logout.mockRejectedValueOnce(new Error("Synthetic sign-out failure")); await deleteProfile();
-  await screen.findByText(/This browser could not finish signing out/);
-  expect(mocks.remove).toHaveBeenCalledTimes(1); expect(storage.values.get("deleted-owner:17")).toBe(true);
-  await userEvent.click(screen.getByRole("button", { name: "Finish sign out" }));
-  await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(2));
-  expect(mocks.remove).toHaveBeenCalledTimes(1); expect(mocks.confirm).toHaveBeenCalledTimes(1);
-});
-
-it("does not delete or sign out a new owner after the original owner's delayed confirmation", async () => {
-  let finish!: (confirmed: boolean) => void;
-  mocks.confirm.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
-  const q = await deleteProfile();
-  await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
-  mocks.ownerId = 18; beginServerStateSession(18); q.rerender(<MemoryRouter><Profile /></MemoryRouter>);
-  await act(async () => finish(true));
-  expect(mocks.remove).not.toHaveBeenCalled(); expect(mocks.logout).not.toHaveBeenCalled();
-  expect(storage.values.has("deleted-owner:18")).toBe(false);
 });

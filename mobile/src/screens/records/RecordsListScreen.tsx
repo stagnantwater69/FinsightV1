@@ -40,7 +40,7 @@ import { SkeletonList } from "../../components/Skeleton";
 import { Reveal } from "../../components/Reveal";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as haptics from "../../lib/haptics";
-import { recordUpdatePath } from "../../lib/recordUpdate";
+import { recordSourceParams, recordUpdatePath } from "../../lib/recordUpdate";
 import { TAP, font, radius, space, typeScale } from "../../theme/tokens";
 import { useTheme } from "../../context/ThemeContext";
 import { RECORD_SOURCE_LABELS, type RecordItem, type RecordSource } from "../../lib/types";
@@ -674,6 +674,9 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
     [categories],
   );
   const openRecord = useCallback((record: RecordItem) => navigation.navigate("EditRecord", { record }), [navigation]);
+  const openSource = useCallback((params: NonNullable<ReturnType<typeof recordSourceParams>>) => {
+    navigation.navigate("RecordSourceDetails", params);
+  }, [navigation]);
   const justSavedKey = justSaved?.record;
   const renderRecord = useCallback<ListRenderItem<RecordItem>>(
     ({ item, index }) => {
@@ -702,6 +705,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           item={item}
           categoryName={categoryNames.get(item.categoryId ?? -1) ?? "—"}
           onOpen={openRecord}
+          onViewSource={openSource}
           onDelete={confirmDelete}
           onResolve={resolve}
           position={position}
@@ -710,7 +714,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         </>
       );
     },
-    [categoryNames, confirmDelete, openRecord, resolve, t, justSavedKey],
+    [categoryNames, confirmDelete, openRecord, openSource, resolve, t, justSavedKey],
   );
 
   if (!selected) {
@@ -1059,20 +1063,23 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
  * One list row. Memoised with record-taking handlers, so a load-more or a
  * neighbour's edit doesn't re-render every card already on screen.
  */
-const RecordRow = memo(function RecordRow({ item, categoryName, onOpen, onDelete, onResolve, position, highlight }: {
+const RecordRow = memo(function RecordRow({ item, categoryName, onOpen, onViewSource, onDelete, onResolve, position, highlight }: {
   item: RecordItem;
   categoryName: string;
   onOpen: (record: RecordItem) => void;
+  onViewSource: (params: NonNullable<ReturnType<typeof recordSourceParams>>) => void;
   onDelete: (record: RecordItem) => void;
   onResolve: (record: RecordItem) => void;
   position: RecordCardPosition;
   highlight: boolean;
 }) {
+  const sourceParams = recordSourceParams(item);
   return (
     <RecordCard
       r={item}
       categoryName={categoryName}
       onPress={() => onOpen(item)}
+      onViewSource={sourceParams ? () => onViewSource(sourceParams) : undefined}
       onDelete={() => onDelete(item)}
       onResolve={() => onResolve(item)}
       position={position}

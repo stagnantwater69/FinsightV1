@@ -43,7 +43,7 @@ function FlowRow({ label, value, max, color, delta, interaction }: { label: stri
     <Pressable
       {...interaction}
       accessibilityRole="button"
-      accessibilityLabel={`${label} values, ${formatMoney(value, { decimals: true })}${delta ? `, ${deltaPillText(delta).replace("▲", "up").replace("▼", "down")}` : ""}`}
+      accessibilityLabel={`${label} values, ${formatMoney(value)}${delta ? `, ${deltaPillText(delta).replace("▲", "up").replace("▼", "down")}` : ""}`}
       style={({ pressed }) => ({ gap: 6, minHeight: TAP_FLOOR, justifyContent: "center", padding: space.xs, borderWidth: 1, borderColor: interaction.accessibilityState.selected ? HERO.ink : "transparent", borderRadius: radius.sm, opacity: pressed ? 0.8 : 1 })}
     >
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
@@ -98,8 +98,8 @@ export function MoneyFlowPanel({
   const net = roundMoneyToCentavos(sales - expenses);
   const max = Math.max(sales, expenses, 1);
   const flowData: ChartDatum[] = [
-    { key: "in", label: "Money in", values: [{ label: "Recorded sales", value: sales, color: HERO.inFill }], note: salesDelta ? `${formatMoney(salesDelta.amount, { decimals: true, signed: true })} vs ${salesDelta.against}` : periodPhrase },
-    { key: "out", label: "Money out", values: [{ label: "Recorded expenses", value: expenses, color: HERO.outFill }], note: expensesDelta ? `${formatMoney(expensesDelta.amount, { decimals: true, signed: true })} vs ${expensesDelta.against}` : periodPhrase },
+    { key: "in", label: "Money in", values: [{ label: "Recorded sales", value: sales, color: HERO.inFill }], note: salesDelta ? `${formatMoney(salesDelta.amount, { signed: true })} vs ${salesDelta.against}` : periodPhrase },
+    { key: "out", label: "Money out", values: [{ label: "Recorded expenses", value: expenses, color: HERO.outFill }], note: expensesDelta ? `${formatMoney(expensesDelta.amount, { signed: true })} vs ${expensesDelta.against}` : periodPhrase },
   ];
   const flowSelection = useChartSelection(flowData, `${periodPhrase}:${against}`);
   const divider = { height: 1, backgroundColor: HERO.hairline };
@@ -205,7 +205,7 @@ export function TodayGoalSummary({
   const todayTone = todayReached ? "good" : "warning";
   const coverage = Math.max(0, Math.min(100, recovery.monthCoveragePercent));
   const goalData: ChartDatum[] = [
-    { key: "today", label: "Today's sales goal", values: [{ label: "Sales recorded", value: recovery.todaysSales }, { label: "Today's target", value: recovery.todaysTarget }, { label: "Coverage", value: todayPct, display: `${checkpointPercentText(todayPct)}%` }, { label: "Gap", value: recovery.todaysGap, display: formatMoney(recovery.todaysGap, { decimals: true, signed: true }) }], note: todayLabel },
+    { key: "today", label: "Today's sales goal", values: [{ label: "Sales recorded", value: recovery.todaysSales }, { label: "Today's target", value: recovery.todaysTarget }, { label: "Coverage", value: todayPct, display: `${checkpointPercentText(todayPct)}%` }, { label: "Gap", value: recovery.todaysGap, display: formatMoney(recovery.todaysGap, { signed: true }) }], note: todayLabel },
     { key: "month", label: "Monthly expenses covered by sales", values: [{ label: "Sales this month", value: recovery.salesThisMonth }, { label: "Monthly expenses", value: recovery.expectedMonthlyExpenses }, { label: "Coverage", value: recovery.monthCoveragePercent, display: `${checkpointPercentText(recovery.monthCoveragePercent)}%` }], note: basisNote ? `${statusLabel}. ${basisNote}` : statusLabel },
   ];
   const goalSelection = useChartSelection(goalData, recovery.asOfDate);

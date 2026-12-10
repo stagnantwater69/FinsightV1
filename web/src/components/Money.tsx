@@ -1,4 +1,5 @@
-import { roundMoneyToCentavos } from "../lib/money";
+import { formatMoney } from "../lib/money";
+export { formatMoney } from "../lib/money";
 
 /**
  * The single way a peso amount is rendered anywhere in FinSight.
@@ -14,33 +15,16 @@ import { roundMoneyToCentavos } from "../lib/money";
  */
 interface Props {
   value: number;
-  /**
-   * Show centavos. Off by default — whole pesos read faster in summaries, and
-   * a derived figure (a daily target, an average) is spurious precision at two
-   * decimal places. Turn it ON for a stored transaction amount the owner typed
-   * or confirmed: rounding 8.70 to "9" in a ledger misstates the record.
-   */
+  /** The public showcase can opt out of centavos on its sample figures. */
   decimals?: boolean;
-  /** Drop the "PHP" prefix, for tables where the column header carries it. */
+  /** Omit the currency symbol where it is supplied by the surrounding UI. */
   bare?: boolean;
   /** Always show a leading + or -, for deltas and gaps. */
   signed?: boolean;
   className?: string;
 }
 
-export function formatMoney(value: number, { decimals = false, bare = false, signed = false } = {}): string {
-  const rounded = roundMoneyToCentavos(value);
-  const subPeso = Math.abs(rounded) > 0 && Math.abs(rounded) < 0.5;
-  const digits = decimals || subPeso ? 2 : 0;
-  const abs = Math.abs(rounded).toLocaleString("en-PH", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
-  const sign = signed ? (rounded < 0 ? "−" : "+") : rounded < 0 ? "−" : "";
-  return `${sign}${bare ? "" : "PHP "}${abs}`;
-}
-
-export function Money({ value, decimals = false, bare = false, signed = false, className = "" }: Props) {
+export function Money({ value, decimals = true, bare = false, signed = false, className = "" }: Props) {
   // A very large capped value (the API sends 999999 where a percentage was
   // Infinity) would otherwise print as a real figure.
   const display = formatMoney(value, { decimals, bare, signed });

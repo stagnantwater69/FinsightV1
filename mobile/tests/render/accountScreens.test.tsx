@@ -107,7 +107,8 @@ describe('My account overview', () => {
     expect(screen.getByText(initialProfile.phoneNumber!)).toBeTruthy();
     expect(screen.queryByLabelText('First name')).toBeNull();
     expect(screen.queryAllByRole('button', { name: /sign out|log out/i })).toHaveLength(0);
-    for (const [label, route] of [['Edit profile', 'EditProfile'], ['Change password', 'ChangePassword'], ['Delete account', 'DeleteAccount']]) {
+    expect(screen.queryByRole('button', { name: 'Delete account' })).toBeNull();
+    for (const [label, route] of [['Edit profile', 'EditProfile'], ['Change password', 'ChangePassword']]) {
       await fireEvent.press(screen.getByRole('button', { name: label }));
       expect(navigate).toHaveBeenLastCalledWith(route);
     }
@@ -121,6 +122,12 @@ describe('My account overview', () => {
     expect(screen.getByText('Updated Reyes')).toBeTruthy();
     expect(screen.queryByText('Nena Reyes')).toBeNull();
     expect(screen.queryByText(initialProfile.phoneNumber!)).toBeNull();
+  });
+
+  it('shows a saved suffix after the last name', async () => {
+    profile = { ...initialProfile, suffix: 'Jr.' };
+    const screen = await render(tree(ProfileScreen));
+    expect(screen.getByText('Nena Reyes Jr.')).toBeTruthy();
   });
 });
 
@@ -161,6 +168,17 @@ describe('More account session actions', () => {
 });
 
 describe('Edit profile', () => {
+  it.each([[null, ' Jr. ', 'Jr.'], ['Jr.', 'III', 'III'], ['III', '', null]])(
+    'can save a suffix change from %j to %j', async (original, input, saved) => {
+      profile = { ...initialProfile, suffix: original };
+      const screen = await render(tree(EditProfileScreen));
+      const suffix = screen.getByLabelText('Suffix (optional)');
+      expect(suffix.props.value).toBe(original ?? '');
+      await fireEvent.changeText(suffix, input);
+      await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+      expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ suffix: saved }));
+    },
+  );
   it('asks before discarding an unsaved draft and honors keeping the form open', async () => {
     const alert = vi.spyOn(Alert, 'alert');
     const screen = await render(tree(EditProfileScreen));

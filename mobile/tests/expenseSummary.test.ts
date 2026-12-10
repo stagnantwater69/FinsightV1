@@ -81,7 +81,7 @@ describe("expense summary points", () => {
     const points = expenseSummaryPoints(expenseSummaryFigures(week, null), { ...ctx, flaggedCount: 2, unusualCount: 1 });
     expect(points.map((p) => text(p.segments))).toEqual([
       "Rent is your highest expense category this week: 60.0% of expenses.",
-      "Supplies rose the most: up PHP 200 vs Last week.",
+      "Supplies rose the most: up ₱200.00 vs Last week.",
       "Total spending is 25% higher than Last week.",
       "2 expenses to review, 1 unusual for its category.",
     ]);
@@ -106,6 +106,6 @@ describe("expense summary points", () => {
       "How can I spend less on Rent?",
       "What should I check first?",
     ]);
-    expect(questions[0].question).toBe("Why did Supplies increase by PHP 200 compared with Last week?");
+    expect(questions[0].question).toBe("Why did Supplies increase by ₱200.00 compared with Last week?");
   });
 });

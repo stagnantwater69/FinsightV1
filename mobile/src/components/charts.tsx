@@ -5,7 +5,7 @@ import { Money, T } from "./ui";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection } from "./ChartInteraction";
 import { chartIndexAtX, donutIndexAtPoint } from "../lib/chartInteraction";
 import { formatFinancialDate } from "../lib/financialPosition";
-import { formatMoney } from "../lib/money";
+import { compactAmount, formatMoney } from "../lib/money";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
 import { GrowFill } from "./GrowFill";
@@ -260,29 +260,7 @@ export function CategoryBreakdown({
 // precise value. Only the extremes are labelled — a number on every point is
 // noise, not information.
 
-/**
- * An axis tick: "48250" -> "48K".
- *
- * NO "PHP" PREFIX. It used to carry one on every tick, which cost four
- * characters on each of four labels in a gutter narrow enough that a
- * seven-figure business overflowed it — "PHP 1.2M" simply ran past its column
- * and collided with the plot. The currency is stated once, in the axis
- * caption, where it is read once rather than four times.
- *
- * The compaction is what keeps the width bounded regardless of the figures:
- * thousands and millions are folded, and a decimal appears only when dropping
- * it would round two different ticks to the same label.
- */
-function axisTick(value: number): string {
-  if (value >= 1_000_000_000_000) return `${(value / 1_000_000_000_000).toFixed(value % 1_000_000_000_000 === 0 ? 0 : 1)}T`;
-  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(value % 1_000_000_000 === 0 ? 0 : 1)}B`;
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value % 1_000_000 === 0 ? 0 : 1)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(value % 1_000 === 0 ? 0 : 1)}K`;
-  return `${Math.round(value)}`;
-}
-
-/** The gutter the ticks are drawn in. Bounded because `axisTick` is. */
-const AXIS_GUTTER = 34;
+const AXIS_GUTTER = 54;
 
 /**
  * Spending across the period, as a running total.
@@ -392,7 +370,7 @@ export function SpendTrend({
           >
             {ticks.map((tick) => (
               <T key={tick} variant="caption" style={{ fontSize: typeScale.axis, textAlign: "right" }} numberOfLines={1}>
-                {axisTick(tick)}
+                {compactAmount(tick)}
               </T>
             ))}
           </View>
@@ -513,14 +491,6 @@ function niceAxisMax(value: number): number {
   return niceResidual * magnitude;
 }
 
-/** "5000" -> "5K". Below 1000, the raw number — matches the reference axis, which carries no currency sign (that's on the legend totals instead). */
-function compactAxisLabel(value: number): string {
-  if (value === 0) return "0";
-  if (value < 1000) return String(Math.round(value));
-  const thousands = value / 1000;
-  return `${Number.isInteger(thousands) ? thousands : thousands.toFixed(1)}K`;
-}
-
 /**
  * Cashflow deliberately breaks the "grid and axes are recessive" house rule
  * above: gridlines, a labelled Y axis and a tick under every point, at the
@@ -579,7 +549,6 @@ export function CashflowChart({
   const W = 320;
   const H = height;
   const padY = 10;
-  const AXIS_WIDTH = 34;
   const rawMax = Math.max(...data.flatMap((d) => [d.sales, d.expenses]));
   const axisMax = niceAxisMax(rawMax);
   const gridValues = [0, axisMax / 4, axisMax / 2, (axisMax * 3) / 4, axisMax];
@@ -615,10 +584,10 @@ export function CashflowChart({
         }. Total money in ${formatMoney(totalSales)}, total money out ${formatMoney(totalExpenses)}.`}
       >
         <View style={{ flexDirection: "row" }}>
-          <View style={{ width: AXIS_WIDTH, height: H }}>
+          <View style={{ width: AXIS_GUTTER, height: H }}>
             {gridValues.map((v) => (
               <T key={v} style={{ position: "absolute", top: y(v) - 6, right: 6, fontSize: typeScale.axis, color: ink[400] }}>
-                {compactAxisLabel(v)}
+                {compactAmount(v)}
               </T>
             ))}
           </View>
@@ -907,7 +876,7 @@ export function CoverageColumns({
               style={{ fontSize: typeScale.axis, textAlign: "right", marginTop: -5 }}
               numberOfLines={1}
             >
-              {axisTick(tick)}
+              {compactAmount(tick)}
             </T>
           ))}
         </View>
@@ -1200,9 +1169,9 @@ export function CategoryComparison({
               alignItems: "flex-end",
             }}
           >
-            <T variant="caption" style={{ fontFamily: font.mono }}>{axisTick(max)}</T>
-            <T variant="caption" style={{ fontFamily: font.mono }}>{axisTick(max / 2)}</T>
-            <T variant="caption" style={{ fontFamily: font.mono }}>0</T>
+            <T variant="caption" style={{ fontFamily: font.mono }}>{compactAmount(max)}</T>
+            <T variant="caption" style={{ fontFamily: font.mono }}>{compactAmount(max / 2)}</T>
+            <T variant="caption" style={{ fontFamily: font.mono }}>{compactAmount(0)}</T>
           </View>
 
           <ChartPlotPressArea chartLabel={title} selection={selection} count={rows.length} indexAtPoint={(point) => chartIndexAtX(point.x - point.width * 0.04, point.width * 0.92, rows.length)} style={{ flex: 1, minWidth: 0 }}>
@@ -1357,7 +1326,7 @@ export function CumulativeSalesChart({
           <View style={{ width: AXIS_GUTTER, height: H, justifyContent: "space-between", paddingVertical: padY - 6, paddingRight: 6 }}>
             {ticks.map((tick) => (
               <T key={tick} variant="caption" style={{ fontSize: typeScale.axis, textAlign: "right" }} numberOfLines={1}>
-                {axisTick(tick)}
+                {compactAmount(tick)}
               </T>
             ))}
           </View>

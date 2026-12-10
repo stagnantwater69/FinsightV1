@@ -28,14 +28,14 @@ describe('Expense figures', () => {
     expect(distribution.props.accessibilityLabel).toContain('Stock');
     expect(distribution.props.accessibilityLabel).toContain('50.0 percent');
     expect(distribution.props.accessibilityLabel).toContain('Other');
-    expect(distribution.props.accessibilityLabel).toContain('PHP 125.13');
+    expect(distribution.props.accessibilityLabel).toContain('₱125.13');
     expect(distribution.props.accessibilityLabel).toContain('12.5 percent');
     expect(distribution.props.accessibilityLabel).not.toContain('Prior rent');
     await fireEvent.press(queries.getByRole('button', { name: /^Other,/ }));
     expect(queries.getByRole('button', { name: 'Show fewer' }).props.accessibilityState.expanded).toBe(true);
     await fireEvent.press(queries.getByRole('button', { name: /Repairs,.*View these records/ }));
     expect(onOpen).toHaveBeenLastCalledWith(14);
-    expect(queries.getByRole('button', { name: /Prior rent,.*PHP 300\.00.*View these records/ })).toBeTruthy();
+    expect(queries.getByRole('button', { name: /Prior rent,.*₱300\.00.*View these records/ })).toBeTruthy();
   });
 
   it('omits an unavailable record count instead of showing a recorded zero', async () => {
@@ -43,7 +43,7 @@ describe('Expense figures', () => {
       recordCount={null} categoryCount={1} changeAmount={500}
       changePercent={null} comparedWith="August 2026" />));
     expect(queries.getByText('1 category')).toBeTruthy();
-    expect(queries.getByText('PHP 500')).toBeTruthy();
+    expect(queries.getByText('₱500.00')).toBeTruthy();
     expect(queries.queryByText(/0 expenses/)).toBeNull();
     expect(queries.getByText('No expenses in August 2026 to compare.')).toBeTruthy();
     expect(queries.queryByText(/Spending is .*%/)).toBeNull();
@@ -56,8 +56,8 @@ describe('Expense figures', () => {
       <SpendingComparison total={1200.5} previousTotal={1500.75} period="September 2026" comparedWith="August 2026" />
     </>));
     expect(queries.getByText('20% lower')).toBeTruthy();
-    expect(queries.getByLabelText('September 2026, PHP 1,200.50')).toBeTruthy();
-    expect(queries.getByLabelText('August 2026, PHP 1,500.75')).toBeTruthy();
+    expect(queries.getByLabelText('September 2026, ₱1,200.50')).toBeTruthy();
+    expect(queries.getByLabelText('August 2026, ₱1,500.75')).toBeTruthy();
     expect(queries.getByText('vs August 2026')).toBeTruthy();
     expect(queries.queryByRole('image')).toBeNull();
   });
@@ -71,7 +71,7 @@ describe('Expense figures', () => {
     // Nothing earlier to compare with: no change pill, and no invented percentage.
     expect(queries.queryByText('new')).toBeNull();
     expect(queries.queryByText(/\(.*%\)/)).toBeNull();
-    expect(queries.getByRole('image', { name: 'Category distribution. Stock, PHP 300.00, 30.0 percent' })).toBeTruthy();
+    expect(queries.getByRole('image', { name: 'Category distribution. Stock, ₱300.00, 30.0 percent' })).toBeTruthy();
   });
 
   it('reads summed-total residue as no change in the category totals and rows', async () => {
@@ -80,11 +80,11 @@ describe('Expense figures', () => {
       change: 0.1 + 0.2 - 0.3, direction: 'up', percentChange: 0, recordCount: 2,
     }]} total={0.1 + 0.2} previousTotal={0.3} comparedWith="August 2026" onOpen={vi.fn()} />));
     await fireEvent.press(queries.getByRole('button', { name: 'All 1 category' }));
-    expect(queries.getByLabelText('Total PHP 0.30, 2 expenses. Previous PHP 0.30. No change.')).toBeTruthy();
+    expect(queries.getByLabelText('Total ₱0.30, 2 expenses. Previous ₱0.30. No change.')).toBeTruthy();
     expect(queries.getByText('No change')).toBeTruthy();
     expect(queries.getByRole('button', { name: /^Stock, .*No change\. View these records\.$/ })).toBeTruthy();
     expect(queries.queryByText(/more \(/)).toBeNull();
-    expect(queries.queryByRole('button', { name: /PHP 0\.00 more/ })).toBeNull();
+    expect(queries.queryByRole('button', { name: /₱0\.00 more/ })).toBeNull();
   });
 
   it('shows recorded zeros without inventing a comparison or record count', async () => {
@@ -100,7 +100,7 @@ describe('Expense figures', () => {
     ));
 
     expect(queries.getByRole('header', { name: 'Recorded expenses' })).toBeTruthy();
-    expect(queries.getByText('PHP 0')).toBeTruthy();
+    expect(queries.getByText('₱0.00')).toBeTruthy();
     expect(queries.getByText('0 expenses · 0 categories')).toBeTruthy();
     expect(queries.getByText('No expenses in August 2026 to compare.')).toBeTruthy();
     expect(queries.queryByText('Spending unchanged')).toBeNull();
@@ -129,11 +129,11 @@ describe('Expense figures', () => {
 
     await fireEvent.press(queries.getByRole('button', { name: 'All 1 category' }));
     expect(queries.getByText('30.0% · 2 expenses')).toBeTruthy();
-    expect(queries.getByText('PHP 300.00')).toBeTruthy();
+    expect(queries.getByText('₱300.00')).toBeTruthy();
     expect(queries.getByText('50%')).toBeTruthy();
-    expect(queries.getByRole('image', { name: 'Category distribution. Stock, PHP 300.00, 30.0 percent' })).toBeTruthy();
+    expect(queries.getByRole('image', { name: 'Category distribution. Stock, ₱300.00, 30.0 percent' })).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', {
-      name: 'Stock, PHP 300.00, 30.0 percent of spending, 2 expenses. Previous PHP 200.00 in August 2026. PHP 100.00 more (50%). View these records.',
+      name: 'Stock, ₱300.00, 30.0 percent of spending, 2 expenses. Previous ₱200.00 in August 2026. ₱100.00 more (50%). View these records.',
     }));
     expect(onOpen).toHaveBeenCalledWith(7);
   });
@@ -162,7 +162,7 @@ describe('Expense figures', () => {
     await queries.rerender(figures(1000));
     expect(queries.getByText('Spent 0% of your available funds')).toBeTruthy();
     expect(queries.getByRole('progressbar', {
-      name: 'PHP 0.00 spent, 0% of PHP 1,000.00 recorded available funds',
+      name: '₱0.00 spent, 0% of ₱1,000.00 recorded available funds',
     }).props.accessibilityValue.now).toBe(0);
   });
 
@@ -176,11 +176,11 @@ describe('Expense figures', () => {
     ));
     expect(queries.getByText('Spent 1.5× your available funds')).toBeTruthy();
     expect(queries.getByText('Over')).toBeTruthy();
-    const bar = queries.getByRole('progressbar', { name: 'PHP 1,540.00 spent, 154% of PHP 1,000.00 recorded available funds, Over' });
+    const bar = queries.getByRole('progressbar', { name: '₱1,540.00 spent, 154% of ₱1,000.00 recorded available funds, Over' });
     expect(bar.props.accessibilityValue).toMatchObject({ now: 100, text: '154%' });
     expect(queries.queryByText(/marked High/)).toBeNull();
     await fireEvent.press(queries.getByRole('button', { name: 'How this is worked out' }));
-    expect(queries.getByText(/PHP 1,540 of recorded expenses against PHP 1,000/)).toBeTruthy();
+    expect(queries.getByText(/₱1,540\.00 of recorded expenses against ₱1,000\.00/)).toBeTruthy();
   });
 
 });
@@ -196,8 +196,8 @@ describe('Spending comparisons', () => {
     </>));
     expect(q.getByText(`25% ${description}`)).toBeTruthy();
     expect(q.getByText('vs August 2026')).toBeTruthy();
-    expect(q.getByLabelText(`September 2026, PHP ${total.toLocaleString('en-US')}.00`)).toBeTruthy();
-    expect(q.getByLabelText('August 2026, PHP 1,000.00')).toBeTruthy();
+    expect(q.getByLabelText(`September 2026, ₱${total.toLocaleString('en-US')}.00`)).toBeTruthy();
+    expect(q.getByLabelText('August 2026, ₱1,000.00')).toBeTruthy();
     expect(q.queryByRole('image')).toBeNull();
   });
 
@@ -206,7 +206,7 @@ describe('Spending comparisons', () => {
       <SpendHero total={500} recordCount={1} categoryCount={1} changePercent={null} changeAmount={500} comparedWith="August 2026" />
       <SpendingComparison total={500} previousTotal={0} period="September 2026" comparedWith="August 2026" />
     </>));
-    expect(q.getByLabelText('August 2026, PHP 0.00')).toBeTruthy();
+    expect(q.getByLabelText('August 2026, ₱0.00')).toBeTruthy();
     expect(q.getByText('No expenses in August 2026 to compare.')).toBeTruthy();
     expect(q.queryByText(/% (higher|lower)/)).toBeNull();
   });
@@ -218,8 +218,8 @@ describe('Spending comparisons', () => {
     </>));
     expect(q.getByText('No change')).toBeTruthy();
     expect(q.getByText('vs August 2026')).toBeTruthy();
-    expect(q.getByLabelText('September 2026, PHP 500.00')).toBeTruthy();
-    expect(q.getByLabelText('August 2026, PHP 500.00')).toBeTruthy();
+    expect(q.getByLabelText('September 2026, ₱500.00')).toBeTruthy();
+    expect(q.getByLabelText('August 2026, ₱500.00')).toBeTruthy();
     expect(q.queryByText(/% (higher|lower)/)).toBeNull();
   });
 
@@ -228,8 +228,8 @@ describe('Spending comparisons', () => {
       <SpendHero total={500} recordCount={null} categoryCount={1} changePercent={null} changeAmount={500} comparedWith={null} />
       <SpendingComparison total={500} previousTotal={0} period="This week" comparedWith={null} />
     </>));
-    expect(q.getByLabelText('This week, PHP 500.00')).toBeTruthy();
-    expect(q.getByLabelText('Previous period, PHP 0.00')).toBeTruthy();
+    expect(q.getByLabelText('This week, ₱500.00')).toBeTruthy();
+    expect(q.getByLabelText('Previous period, ₱0.00')).toBeTruthy();
     expect(q.getByText('No expenses in the previous period to compare.')).toBeTruthy();
     expect(q.queryByText(/% (higher|lower)/)).toBeNull();
   });
@@ -248,21 +248,21 @@ describe('Daily spending details', () => {
     await fireEvent(plot, 'layout', { nativeEvent: { layout: { width: 300 } } });
     await fireEvent.press(plot, { nativeEvent: { locationX: 125 } });
     expect(queries.getByText('Sep 2 · Daily spending')).toBeTruthy();
-    expect(queries.getByText('PHP 0.00')).toBeTruthy();
+    expect(queries.getByText('₱0.00')).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'Running total' }));
     expect(queries.getByRole('button', { name: 'Running total' }).props.accessibilityState.selected).toBe(true);
     expect(queries.getByText('Sep 2 · Running total')).toBeTruthy();
-    expect(queries.getByText('PHP 150.25')).toBeTruthy();
+    expect(queries.getByText('₱150.25')).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'Next day' }));
     expect(queries.getByText('Sep 3 · Running total')).toBeTruthy();
-    expect(queries.getByText('PHP 650.75')).toBeTruthy();
+    expect(queries.getByText('₱650.75')).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'Previous day' }));
     await fireEvent.press(queries.getByRole('button', { name: 'Previous day' }));
     expect(queries.getByText('Sep 1 · Running total')).toBeTruthy();
     expect(queries.getByRole('button', { name: 'Previous day' }).props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(queries.getByRole('button', { name: 'Daily' }));
     expect(queries.getByText('Sep 1 · Daily spending')).toBeTruthy();
-    expect(queries.getByText('PHP 150.25')).toBeTruthy();
+    expect(queries.getByText('₱150.25')).toBeTruthy();
   });
 
   it.each([
@@ -285,13 +285,13 @@ describe('Daily spending details', () => {
       ]} />,
     ));
 
-    expect(queries.getByRole('button', { name: /Daily spending chart/ }).props.accessibilityLabel).toContain('Highest: PHP 500.00 on Sep 3.');
+    expect(queries.getByRole('button', { name: /Daily spending chart/ }).props.accessibilityLabel).toContain('Highest: ₱500.00 on Sep 3.');
     expect(queries.queryByRole('button', { name: /daily amounts/ })).toBeNull();
     expect(queries.getByText('Sep 3 · Daily spending')).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'Previous day' }));
     expect(queries.getByText('Sep 2 · Daily spending')).toBeTruthy();
-    expect(queries.getByText('PHP 0.00')).toBeTruthy();
+    expect(queries.getByText('₱0.00')).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'Previous day' }));
-    expect(queries.getByText('PHP 150.00')).toBeTruthy();
+    expect(queries.getByText('₱150.00')).toBeTruthy();
   });
 });

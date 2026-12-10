@@ -10,7 +10,7 @@ import { SectionTitle as CoachSectionTitle, TealPanel } from "./CoachKit";
 import { useHero } from "../theme/hero";
 import type { Palette } from "../theme/palette";
 import { useTheme } from "../context/ThemeContext";
-import { formatMoney, roundMoneyToCentavos } from "../lib/money";
+import { compactAmount, formatMoney, roundMoneyToCentavos } from "../lib/money";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import type { CategoryTrend, DailyExpenseTotal } from "../lib/types";
 import { GrowFill } from "./GrowFill";
@@ -21,7 +21,7 @@ function shortDate(value: string): string {
   const d = new Date(value.length === 10 ? `${value}T00:00:00Z` : value);
   return `${MONTH_ABBR[d.getUTCMonth()] ?? ""} ${d.getUTCDate()}`;
 }
-const exact = (value: number) => formatMoney(value, { decimals: true });
+const exact = (value: number) => formatMoney(value);
 
 function expenseColors(t: Palette) {
   return {
@@ -105,7 +105,6 @@ export function DailySpending({ days }: { days: DailyExpenseTotal[] }) {
   const max = Math.max(1, ...values);
   const average = days.length ? running / days.length : 0;
   const W = 280, H = 110, slot = W / Math.max(days.length, 1);
-  const axisAmount = (value: number) => value >= 1000 ? `${(value / 1000).toFixed(value >= 10000 ? 0 : 1)}k` : String(Math.round(value));
   const buttonStyle = { minHeight: TAP_FLOOR, minWidth: TAP_FLOOR, alignItems: "center" as const, justifyContent: "center" as const };
   return (
     <View style={{ ...cardSurface(t), gap: space.sm, padding: space.xl }}>
@@ -121,7 +120,9 @@ export function DailySpending({ days }: { days: DailyExpenseTotal[] }) {
           </View>
         </View>
         <View style={{ flexDirection: "row", gap: space.sm }}>
-          <View accessible={false} style={{ width: 40, height: H, justifyContent: "space-between" }}><T variant="caption">{axisAmount(max)}</T><T variant="caption">{axisAmount(max / 2)}</T><T variant="caption">0</T></View>
+          <View accessible={false} style={{ width: 54, height: H, justifyContent: "space-between" }}>
+            {[max, max / 2, 0].map((amount, index) => <T key={index} variant="caption">{compactAmount(amount)}</T>)}
+          </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <ChartPlotPressArea selection={daySelection} count={days.length} accessiblePlot chartLabel={`${mode === "daily" ? "Daily spending" : "Running spending total"} chart in PHP across ${days.length} days. Highest: ${exact(peak.total)} on ${shortDate(peak.date)}. Tap a day or use previous and next day controls to read exact values.`} mode="bands" style={{ height: H }}>
               <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
@@ -165,10 +166,10 @@ export function CategoryBars({ trends, total, previousTotal, comparedWith, onOpe
   const comparisonMax = Math.max(1, ...ranked.flatMap((c) => [c.current, c.previous]));
   const categoryData: ChartDatum[] = slices.map((slice) => {
     const trend = ranked.find((row) => row.categoryId === slice.categoryId);
-    return { key: String(slice.categoryId), label: slice.name, values: [{ label: "Current spending", value: slice.amount, color: slice.color }, { label: "Share of spending", value: total > 0 ? slice.amount / total * 100 : 0, display: `${total > 0 ? (slice.amount / total * 100).toFixed(1) : "0.0"}%` }, ...(trend ? [{ label: comparedWith ?? "Previous period", value: trend.previous }, { label: "Change", value: trend.change ?? trend.current - trend.previous, display: formatMoney(trend.change ?? trend.current - trend.previous, { decimals: true, signed: true }) }] : [])], note: slice.categoryId === -1 ? `${Math.max(0, positive.length - PREVIEW)} categories combined` : trend?.recordCount !== undefined ? `${trend.recordCount} expense${trend.recordCount === 1 ? "" : "s"}` : undefined };
+    return { key: String(slice.categoryId), label: slice.name, values: [{ label: "Current spending", value: slice.amount, color: slice.color }, { label: "Share of spending", value: total > 0 ? slice.amount / total * 100 : 0, display: `${total > 0 ? (slice.amount / total * 100).toFixed(1) : "0.0"}%` }, ...(trend ? [{ label: comparedWith ?? "Previous period", value: trend.previous }, { label: "Change", value: trend.change ?? trend.current - trend.previous, display: formatMoney(trend.change ?? trend.current - trend.previous, { signed: true }) }] : [])], note: slice.categoryId === -1 ? `${Math.max(0, positive.length - PREVIEW)} categories combined` : trend?.recordCount !== undefined ? `${trend.recordCount} expense${trend.recordCount === 1 ? "" : "s"}` : undefined };
   });
   const categorySelection = useChartSelection(categoryData, comparedWith);
-  const rankedData: ChartDatum[] = ranked.map((row) => ({ key: String(row.categoryId), label: row.categoryName, values: [{ label: "Current period", value: row.current, color: t.brandFill }, { label: comparedWith ?? "Previous period", value: row.previous, color: t.textSecondary }, { label: "Change", value: row.change ?? row.current - row.previous, display: formatMoney(row.change ?? row.current - row.previous, { decimals: true, signed: true }) }], note: row.percentChange === null ? row.current > 0 && row.previous === 0 ? "New this period" : "Percentage change unavailable" : `${Math.abs(row.percentChange).toFixed(1)}% ${row.percentChange > 0 ? "higher" : row.percentChange < 0 ? "lower" : "change"}` }));
+  const rankedData: ChartDatum[] = ranked.map((row) => ({ key: String(row.categoryId), label: row.categoryName, values: [{ label: "Current period", value: row.current, color: t.brandFill }, { label: comparedWith ?? "Previous period", value: row.previous, color: t.textSecondary }, { label: "Change", value: row.change ?? row.current - row.previous, display: formatMoney(row.change ?? row.current - row.previous, { signed: true }) }], note: row.percentChange === null ? row.current > 0 && row.previous === 0 ? "New this period" : "Percentage change unavailable" : `${Math.abs(row.percentChange).toFixed(1)}% ${row.percentChange > 0 ? "higher" : row.percentChange < 0 ? "lower" : "change"}` }));
   const rankedSelection = useChartSelection(rankedData, comparedWith);
   const circumference = 2 * Math.PI * 44;
   let offset = 0;

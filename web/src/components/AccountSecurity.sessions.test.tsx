@@ -4,51 +4,18 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ConfirmProvider } from "../components/ConfirmDialog";
-import { Profile } from "./Profile";
+import { ConfirmProvider } from "./ConfirmDialog";
+import { SessionsPanel } from "./AccountSecurity";
 
 const mocks = vi.hoisted(() => ({
   logoutEverywhere: vi.fn(),
 }));
 
-vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({
-    profile: {
-      id: 1,
-      firstName: "Ken",
-      middleName: null,
-      lastName: "Dela Paz",
-      email: "ken@example.com",
-      phoneNumber: null,
-      status: "ACTIVE",
-      avatarUrl: null,
-      createdAt: "2026-01-01T00:00:00.000Z",
-    },
-    updateProfile: vi.fn(),
-    uploadAvatar: vi.fn(),
-    logout: vi.fn(),
-    logoutEverywhere: (...args: unknown[]) => mocks.logoutEverywhere(...args),
-  }),
-}));
-
-vi.mock("../context/BusinessProfileContext", () => ({
-  useBusinessProfiles: () => ({ profiles: [{ id: 1, name: "Sari-sari" }] }),
-}));
-
-if (!HTMLDialogElement.prototype.showModal) {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.removeAttribute("open");
-  };
-}
-
 function renderPage() {
   return render(
     <MemoryRouter>
       <ConfirmProvider>
-        <Profile />
+        <SessionsPanel onLogOutEverywhere={mocks.logoutEverywhere} />
       </ConfirmProvider>
     </MemoryRouter>,
   );
@@ -58,7 +25,7 @@ beforeEach(() => {
   mocks.logoutEverywhere.mockReset();
 });
 
-describe("Profile global logout", () => {
+describe("Sessions panel global logout", () => {
   it("reports an unconfirmed revocation, keeps the action available, and sends only one request", async () => {
     let reject!: (error: Error) => void;
     mocks.logoutEverywhere.mockImplementation(() => new Promise<void>((_resolve, rejectPromise) => {

@@ -98,7 +98,7 @@ export function ActiveReceiptQueue({
           >
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: space.sm }}>
               <T variant="heading" style={{ flexGrow: 1, flexShrink: 1 }}>{title}</T>
-              {item.extractedAmount != null ? <Money value={item.extractedAmount} decimals /> : null}
+              {item.extractedAmount != null ? <Money value={item.extractedAmount} /> : null}
             </View>
             <T variant="caption">{statusCopy(item)}</T>
             {item.receiptBatchId && item.receiptOrdinal ? (

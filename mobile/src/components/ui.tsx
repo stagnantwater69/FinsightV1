@@ -135,7 +135,6 @@ const LINE_RATIO = 1.3;
  */
 export function Money({
   value,
-  decimals = false,
   bare = false,
   size = typeScale.body,
   color,
@@ -143,7 +142,6 @@ export function Money({
   style,
 }: {
   value: number;
-  decimals?: boolean | "auto";
   bare?: boolean;
   size?: number;
   color?: string;
@@ -163,7 +161,7 @@ export function Money({
         style,
       ]}
     >
-      {formatMoney(value, { decimals, bare })}
+      {formatMoney(value, { bare })}
     </Text>
   );
 }

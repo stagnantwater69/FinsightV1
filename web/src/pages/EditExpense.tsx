@@ -13,6 +13,8 @@ import { sharedFields } from "../lib/duplicateMatch";
 import { SkeletonFormFields } from "../components/Skeleton";
 import { Button, ButtonLink } from "../components/Button";
 import { RecordOriginPanel } from "../components/RecordOriginPanel";
+import { RecordSourceAction } from "../components/RecordSourceModal";
+import { hasRecordSource } from "../lib/recordSource";
 import { ReviewReason } from "../components/LargeExpenseReason";
 import { Money, formatMoney } from "../components/Money";
 import { useToast } from "../components/Toast";
@@ -186,6 +188,9 @@ export function EditExpense() {
     <FormPage
       eyebrow="Records"
       title="Edit expense"
+      actions={record.businessProfileId === selected?.id && hasRecordSource(record)
+        ? <RecordSourceAction key={record.id} record={record} />
+        : undefined}
       aside={
         record.origin ? (
           <RecordOriginPanel

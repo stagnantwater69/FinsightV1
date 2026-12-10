@@ -9,6 +9,7 @@ import { Profile } from "./Profile";
 const mocks = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   uploadAvatar: vi.fn(),
+  suffix: null as string | null,
   logout: vi.fn(),
   logoutEverywhere: vi.fn(),
   businesses: {
@@ -33,6 +34,7 @@ vi.mock("../context/AuthContext", () => ({
       status: "ACTIVE",
       avatarUrl: null,
       createdAt: "2026-01-01T00:00:00.000Z",
+      suffix: mocks.suffix,
     },
     updateProfile: (...args: unknown[]) => mocks.updateProfile(...args),
     uploadAvatar: (...args: unknown[]) => mocks.uploadAvatar(...args),
@@ -64,6 +66,7 @@ function lastNameInput() {
 }
 
 beforeEach(() => {
+  mocks.suffix = null;
   mocks.updateProfile.mockReset().mockResolvedValue(undefined);
   mocks.uploadAvatar.mockReset().mockResolvedValue(undefined);
   mocks.logout.mockReset().mockResolvedValue(undefined);
@@ -79,6 +82,24 @@ afterEach(() => {
 });
 
 describe("Profile details", () => {
+  it("shows the suffix after the surname and lets an owner clear it", async () => {
+    mocks.suffix = "III";
+    const user = userEvent.setup();
+    const page = renderPage();
+    expect(screen.getByRole("heading", { name: "Ken Dela Paz III" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Edit profile" }));
+    const suffix = screen.getByRole("textbox", { name: /^Suffix/ });
+    expect(suffix).toHaveValue("III");
+    await user.clear(suffix);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.updateProfile).toHaveBeenCalledWith(expect.objectContaining({ suffix: null }));
+
+    mocks.suffix = null;
+    page.rerender(<MemoryRouter><ConfirmProvider><Profile /></ConfirmProvider></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Ken Dela Paz" })).toBeInTheDocument();
+  });
+
   it("opens the editor and discards a cancelled draft", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -108,6 +129,7 @@ describe("Profile details", () => {
     await user.type(firstNameInput(), "  Maria  ");
     await user.clear(lastNameInput());
     await user.type(lastNameInput(), "  Santos  ");
+    await user.type(screen.getByRole("textbox", { name: /^Suffix/ }), "  Jr.  ");
     await user.type(screen.getByRole("textbox", { name: /^Middle name/ }), "   ");
     await user.type(
       screen.getByRole("textbox", { name: /^Phone number/ }),
@@ -120,6 +142,7 @@ describe("Profile details", () => {
         firstName: "Maria",
         middleName: null,
         lastName: "Santos",
+        suffix: "Jr.",
         phoneNumber: "09171234567",
       });
     });

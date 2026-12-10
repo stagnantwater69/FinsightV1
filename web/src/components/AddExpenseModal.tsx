@@ -14,6 +14,8 @@ import { FUTURE_DATE_MESSAGE, futureDateError, todayIso } from "../lib/dates";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
 import { ManualCreateRecovery } from "./ManualCreateRecovery";
+import { RecordSourceModal } from "./RecordSourceModal";
+import { hasRecordSource } from "../lib/recordSource";
 import { firstInvalidField, validateRecordFields, type RecordFieldErrors } from "../lib/recordFormValidation";
 
 type FieldErrors = RecordFieldErrors;
@@ -86,8 +88,8 @@ export function AddExpenseModal({
   const [vendor, setVendor] = useState("");
   const [amount, setAmount] = useState<number | "">("");
   const [amountText, setAmountText] = useState("");
-  const [origin, setOrigin] = useState<RecordDetail["origin"]>(null);
-  const [originAmount, setOriginAmount] = useState(0);
+  const [savedRecord, setSavedRecord] = useState<RecordDetail | null>(null);
+  const [showSource, setShowSource] = useState(false);
   const [loading, setLoading] = useState(false);
   // Edit mode: nothing can be changed or saved until the record has loaded.
   const [loaded, setLoaded] = useState(!editing);
@@ -128,8 +130,8 @@ export function AddExpenseModal({
     setDescription("");
     setVendor("");
     setAmount(""); setAmountText("");
-    setOrigin(null);
-    setOriginAmount(0);
+    setSavedRecord(null);
+    setShowSource(false);
     setError(null);
     setFieldErrors({});
     setServerDateError(null);
@@ -160,8 +162,7 @@ export function AddExpenseModal({
           setDescription(data.description);
           setVendor(data.vendor ?? "");
           setAmount(data.amount); setAmountText("");
-          setOrigin(data.origin);
-          setOriginAmount(data.amount);
+          setSavedRecord(data);
           pristine.current = snapshot({
             categoryId: data.categoryId ?? "", date: data.date.slice(0, 10), description: data.description, vendor: data.vendor ?? "", amount: data.amount,
           });
@@ -294,7 +295,11 @@ export function AddExpenseModal({
     leaving the two to disagree on screen. A warning, never a block: the
     record is the owner's, not the scanner's.
   */
+  const origin = savedRecord?.origin ?? null;
+  const originAmount = savedRecord?.amount ?? 0;
   const scanned = origin?.kind === "receipt_scan" ? origin : null;
+  const sourceRecord = open && savedRecord && savedRecord.id === recordId
+    && savedRecord.businessProfileId === businessProfileId && hasRecordSource(savedRecord) ? savedRecord : null;
   const amountDrifted =
     scanned !== null && amount !== "" && Math.round(Number(amount) * 100) !== Math.round(originAmount * 100);
 
@@ -307,7 +312,7 @@ export function AddExpenseModal({
   const amountFieldId = useId();
   const descriptionFieldId = useId();
 
-  return (
+  return (<>
     <Modal open={open} onClose={() => void requestClose()} busy={submitting} title={title ?? (editing ? "Edit expense" : "Add expense")}>
       {/* noValidate hands validation to the code above; see handleSubmit. */}
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -324,6 +329,9 @@ export function AddExpenseModal({
           </FormError>
         ) : null}
         <fieldset className="min-w-0 space-y-4" disabled={submitting || !loaded || (!editing && (recovery.loading || recovery.frozen))}>
+        {sourceRecord ? (
+          <Button type="button" variant="secondary" size="sm" onClick={() => setShowSource(true)}>View source</Button>
+        ) : null}
         <Field label="Amount" htmlFor={amountFieldId} required error={shownErrors.amount}>
           <MoneyInput
             min={0.01}
@@ -410,5 +418,8 @@ export function AddExpenseModal({
         </Button>
       </form>
     </Modal>
-  );
+    {sourceRecord ? (
+      <RecordSourceModal record={showSource ? sourceRecord : null} onClose={() => setShowSource(false)} />
+    ) : null}
+  </>);
 }

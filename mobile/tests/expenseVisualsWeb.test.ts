@@ -77,8 +77,8 @@ describe('Expense SVG web adapter', () => {
         expect(offset).toBeCloseTo(-previous, 10);
         previous += dash[0]!;
       }
-      expect(html).toContain('Stock, PHP 500.50, 50.0 percent');
-      expect(html).toContain('Other, PHP 125.13, 12.5 percent');
+      expect(html).toContain('Stock, ₱500.50, 50.0 percent');
+      expect(html).toContain('Other, ₱125.13, 12.5 percent');
       expect(error).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
     } finally {

@@ -71,7 +71,7 @@ const tree = (record: RecordItem = expense) =>
 
 async function openEdit(record: RecordItem = expense) {
   const screen = await render(tree(record));
-  await waitFor(() => expect(screen.getByLabelText('Amount (PHP)').props.value).toBe(String(record.amount)));
+  await waitFor(() => expect(screen.getByLabelText('Amount (PHP)').props.value).toBe(record.amount.toFixed(2)));
   return screen;
 }
 

@@ -157,7 +157,7 @@ describe("available funds provenance", () => {
     expect(await screen.findByText("Recorded available funds")).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Opening balance PHP 50,000, plus PHP 8,000 sales, less PHP 8,000 expenses/,
+        /Opening balance ₱50,000.00, plus ₱8,000.00 sales, less ₱8,000.00 expenses/,
       ),
     ).toBeInTheDocument();
   });
@@ -252,8 +252,8 @@ describe("placing the amount against what they have paid before", () => {
     await openReview();
     expect(screen.getByText("Chest fridge deposit")).toBeInTheDocument();
     // Twice over: the record itself, and the top of the category's range.
-    expect(screen.getAllByText(/PHP 9,800/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/usually run/)).toHaveTextContent("PHP 4,200");
+    expect(screen.getAllByText(/₱9,800.00/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/usually run/)).toHaveTextContent("₱4,200.00");
     expect(screen.getByText(/2.62×/)).toBeInTheDocument();
   });
 
