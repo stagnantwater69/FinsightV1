@@ -137,7 +137,7 @@ export const FAQS: Faq[] = [
   {
     topic: "Cost and limits",
     q: "Is FinSight free to use?",
-    a: "Yes. It is free while in active development, and no card is asked for at sign-up.",
+    a: "The Free plan is, with monthly limits on receipt scans, AI questions and CSV imports. Plus raises those limits for a fixed fee per 30 days, paid by GoTyme or Maya transfer and checked by FinSight's team. No card is asked for at sign-up.",
   },
   {
     topic: "Cost and limits",
@@ -303,7 +303,14 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     heading: "What FinSight is",
     body: [
-      "A financial monitoring tool. It records what you enter, organises it, and shows you what your own figures say. It is free to use while in active development.",
+      "A financial monitoring tool. It records what you enter, organises it, and shows you what your own figures say. The Free plan costs nothing. Plus is optional and raises the monthly limits.",
+    ],
+  },
+  {
+    heading: "Paying for Plus",
+    body: [
+      "You pay by GoTyme or Maya transfer and upload the receipt. FinSight's team checks it against the transfer before Plus starts, and you are told if a payment is rejected and why.",
+      "Plus lasts 30 days from approval, or is added to the end of your current Plus period. It does not renew by itself. When it ends your account returns to the Free plan and keeps all its records.",
     ],
   },
   {
