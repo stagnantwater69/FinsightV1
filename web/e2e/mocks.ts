@@ -315,8 +315,17 @@ export async function chooseUpload(
   // never going to fire.
   const picker = page.getByText(label, { exact: true });
   await picker.waitFor({ state: "visible" });
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), picker.click()]);
-  await chooser.setFiles(file);
+  // Firefox now and then opens no picker for a click soon after the previous
+  // one closed; a second click opens it. Three silent clicks still fail.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5_000 }), picker.click()]);
+      await chooser.setFiles(file);
+      return;
+    } catch (error) {
+      if (attempt === 3) throw error;
+    }
+  }
 }
 
 /**
