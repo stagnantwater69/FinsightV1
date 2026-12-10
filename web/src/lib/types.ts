@@ -1553,6 +1553,8 @@ export interface SubscriptionSummary {
   payments: OwnerPayment[];
   /** Where to send a Plus payment; null for a channel that is not set up. */
   paymentAccounts: { GOTYME: PaymentAccount | null; MAYA: PaymentAccount | null };
+  /** Data URL of the QR an admin uploaded for each set-up account, or null. */
+  paymentQr: { GOTYME: string | null; MAYA: string | null };
 }
 
 export type PaymentChannel = "GOTYME" | "MAYA";

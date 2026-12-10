@@ -1,5 +1,5 @@
 import { PaymentStatus, UserRole } from "@prisma/client";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = vi.hoisted(() => ({
   uploaded: [] as string[],
@@ -27,6 +27,7 @@ vi.mock("../../src/services/storage.service", async (importOriginal) => ({
 }));
 
 import request from "supertest";
+import sharp from "sharp";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
 import { env } from "../../src/config/env";
@@ -58,7 +59,7 @@ function submit(fields: Partial<Record<"channel" | "reference" | "amount" | "pai
   return req.attach("proof", file, { filename: "proof.png", contentType: "image/png" });
 }
 
-function admin(method: "get" | "post" | "patch", path: string, token = adminToken) {
+function admin(method: "get" | "post" | "patch" | "put" | "delete", path: string, token = adminToken) {
   return request(app)[method](`/api/v1/admin${path}`).set("Authorization", `Bearer ${token}`);
 }
 
@@ -360,5 +361,52 @@ describe("admin usage report", () => {
     expect(res.body.providerBudgets).toEqual([
       expect.objectContaining({ provider: "gemini", usedUnits: 7, reservedUnits: 0, limitUnits: 500 }),
     ]);
+  });
+});
+
+describe("payment QR codes", () => {
+  let QR_PNG: Buffer;
+  beforeAll(async () => {
+    QR_PNG = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#ffffff" } }).png().toBuffer();
+  });
+  const putQr = (channel: string, file: Buffer, token = adminToken) =>
+    admin("put", `/payment-qr/${channel}`, token).attach("qr", file, { filename: "qr.png", contentType: "image/png" });
+  const ownerQr = async () =>
+    (await request(app).get("/api/v1/subscription").set("Authorization", `Bearer ${ownerToken}`).expect(200)).body.paymentQr;
+
+  it("lets an admin add, replace and remove a QR, which owners then see beside the account", async () => {
+    expect(await ownerQr()).toEqual({ GOTYME: null, MAYA: null });
+
+    const added = await putQr("GOTYME", QR_PNG);
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
+    expect(added.body.GOTYME).toEqual({ image: `data:image/png;base64,${QR_PNG.toString("base64")}`, updatedAt: expect.any(String) });
+    expect(await ownerQr()).toEqual({ GOTYME: `data:image/png;base64,${QR_PNG.toString("base64")}`, MAYA: null });
+
+    await putQr("GOTYME", QR_PNG).expect(200);
+    await admin("delete", "/payment-qr/GOTYME").expect(200);
+    await admin("delete", "/payment-qr/GOTYME").expect(404);
+    expect(await ownerQr()).toEqual({ GOTYME: null, MAYA: null });
+
+    const audit = await prisma.adminAuditLog.findMany({ where: { targetType: "payment_qr" }, orderBy: { id: "asc" } });
+    expect(audit.map((row) => [row.action, row.actorId, row.targetId])).toEqual([
+      ["payment_qr.added", adminId, "GOTYME"],
+      ["payment_qr.replaced", adminId, "GOTYME"],
+      ["payment_qr.removed", adminId, "GOTYME"],
+    ]);
+  });
+
+  it("needs a fresh authenticator code, a real image and a known channel", async () => {
+    await putQr("GOTYME", QR_PNG, staleAdminToken).expect(403);
+    await admin("delete", "/payment-qr/GOTYME", staleAdminToken).expect(403);
+    await putQr("GOTYME", Buffer.from("<svg onload=alert(1)>")).expect(400);
+    // A PNG signature with nothing behind it.
+    await putQr("GOTYME", PNG).expect(400);
+    await putQr("GOTYME", Buffer.concat([QR_PNG, Buffer.alloc(300 * 1024)])).expect(413);
+    await putQr("GCASH", QR_PNG).expect(400);
+    expect(await prisma.paymentQrCode.count()).toBe(0);
+  });
+
+  it("is refused to owners", async () => {
+    await putQr("GOTYME", QR_PNG, ownerToken).expect(403);
   });
 });

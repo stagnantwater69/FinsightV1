@@ -13,6 +13,7 @@ const TABLES = [
   "SupportTicket",
   "SecurityEventRecord",
   "WorkerHeartbeat",
+  "PaymentQrCode",
   "PaymentSubmission",
   "UsageReservation",
   "SubscriptionUsage",

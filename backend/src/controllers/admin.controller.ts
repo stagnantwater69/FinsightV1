@@ -1,9 +1,11 @@
 import type { Request, Response } from "express";
-import { AccountStatus, PaymentStatus, SupportTicketStatus } from "@prisma/client";
+import { AccountStatus, PaymentChannel, PaymentStatus, SupportTicketStatus } from "@prisma/client";
+import { ApiError } from "../lib/apiError";
 import { z } from "zod";
 import * as adminService from "../services/admin.service";
 import { securityEventCounts } from "../services/monitoring.service";
 import * as paymentService from "../services/payment.service";
+import { adminPaymentQrCodes, removePaymentQr, setPaymentQr } from "../services/paymentQr.service";
 import * as supportService from "../services/support.service";
 import { readBody, supportBody } from "../routes/support.routes";
 import { planCatalogue, paymentAccounts, PAYMENT_PROOF_RETENTION_DAYS, PAYMENT_PROOF_URL_TTL_SECONDS, PLUS_REMINDER_DAYS } from "../config/plans";
@@ -153,6 +155,19 @@ export async function approvePayment(req: Request, res: Response) {
   );
 }
 
+const qrChannel = z.enum(PaymentChannel);
+
+export async function uploadPaymentQr(req: Request, res: Response) {
+  if (!req.file) throw new ApiError(400, "Choose a QR code image.");
+  res.status(200).json(
+    await setPaymentQr({ actorId: req.user!.id, channel: qrChannel.parse(req.params.channel), buffer: req.file.buffer, requestId: requestIdOf(req) }),
+  );
+}
+
+export async function deletePaymentQr(req: Request, res: Response) {
+  res.status(200).json(await removePaymentQr({ actorId: req.user!.id, channel: qrChannel.parse(req.params.channel), requestId: requestIdOf(req) }));
+}
+
 export async function rejectPayment(req: Request, res: Response) {
   const body = rejectBody.parse(req.body);
   res.status(200).json(
@@ -185,6 +200,7 @@ export async function plans(_req: Request, res: Response) {
 export async function settings(_req: Request, res: Response) {
   res.status(200).json({
     paymentAccounts: paymentAccounts(),
+    paymentQr: await adminPaymentQrCodes(),
     proofRetentionDays: PAYMENT_PROOF_RETENTION_DAYS,
     proofLinkMinutes: PAYMENT_PROOF_URL_TTL_SECONDS / 60,
     stepUpMinutes: STEP_UP_WINDOW_MS / 60_000,

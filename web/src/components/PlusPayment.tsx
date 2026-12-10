@@ -128,6 +128,11 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
                 <dt className="font-semibold text-ink-900">{CHANNEL_LABEL[key]}</dt>
                 <dd className="text-ink-700">{accounts[key]!.name}</dd>
                 <dd className="figure text-ink-900">{accounts[key]!.number}</dd>
+                {summary.paymentQr[key] ? (
+                  <dd className="mt-2">
+                    <img src={summary.paymentQr[key]!} alt={`${CHANNEL_LABEL[key]} QR code for ${accounts[key]!.name}`} className="h-36 w-36 rounded-md border border-paper-200 bg-white object-contain" />
+                  </dd>
+                ) : null}
               </div>
             ))}
           </dl>

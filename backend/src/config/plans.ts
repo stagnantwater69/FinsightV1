@@ -40,6 +40,8 @@ export const PAYMENT_PROOF_RETENTION_DAYS = 365;
 /** How long an admin's link to a proof image stays valid. */
 export const PAYMENT_PROOF_URL_TTL_SECONDS = 5 * 60;
 export const PAYMENT_PROOF_MAX_BYTES = 5 * 1024 * 1024;
+/** A QR code image is a few kilobytes; this leaves room for a phone screenshot of one. */
+export const PAYMENT_QR_MAX_BYTES = 300 * 1024;
 /** Days before Plus ends that the owner's reminder banner appears, and turns urgent. */
 export const PLUS_REMINDER_DAYS = { first: 7, last: 1 } as const;
 

@@ -9,6 +9,7 @@ import { ApiError } from "../lib/apiError";
 import { paymentAccounts } from "../config/plans";
 import { ownerUsageSummary } from "../services/usage.service";
 import { listOwnPayments, submitPayment } from "../services/payment.service";
+import { ownerPaymentQrCodes } from "../services/paymentQr.service";
 
 export const subscriptionRouter = Router();
 
@@ -19,8 +20,15 @@ subscriptionRouter.get(
   "/",
   asyncHandler(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const [summary, payments] = await Promise.all([ownerUsageSummary(req.user!.id), listOwnPayments(req.user!.id)]);
-    res.json({ ...summary, payments, paymentAccounts: paymentAccounts() });
+    const [summary, payments, qr] = await Promise.all([
+      ownerUsageSummary(req.user!.id),
+      listOwnPayments(req.user!.id),
+      ownerPaymentQrCodes(),
+    ]);
+    const accounts = paymentAccounts();
+    // A QR is shown only beside an account that is set up.
+    const paymentQr = Object.fromEntries(Object.entries(qr).map(([channel, image]) => [channel, accounts[channel as PaymentChannel] ? image : null]));
+    res.json({ ...summary, payments, paymentAccounts: accounts, paymentQr });
   }),
 );
 

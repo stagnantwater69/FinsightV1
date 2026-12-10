@@ -4,6 +4,7 @@ import { requireAuth } from "../middleware/auth.middleware";
 import { requireAdmin, requireRecentTotp } from "../middleware/admin.middleware";
 import { LIMITS, limitAuthenticatedWrites, rateLimit } from "../middleware/rateLimit.middleware";
 import { asyncHandler } from "../lib/asyncHandler";
+import { uploadPaymentQrImage } from "../middleware/upload.middleware";
 
 export const adminRouter = Router();
 
@@ -53,3 +54,16 @@ adminRouter.patch(
 );
 adminRouter.get("/plans", asyncHandler(adminController.plans));
 adminRouter.get("/settings", asyncHandler(adminController.settings));
+adminRouter.put(
+  "/payment-qr/:channel",
+  requireRecentTotp,
+  rateLimit(LIMITS.ADMIN_WRITE),
+  uploadPaymentQrImage.single("qr"),
+  asyncHandler(adminController.uploadPaymentQr),
+);
+adminRouter.delete(
+  "/payment-qr/:channel",
+  requireRecentTotp,
+  rateLimit(LIMITS.ADMIN_WRITE),
+  asyncHandler(adminController.deletePaymentQr),
+);

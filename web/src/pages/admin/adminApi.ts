@@ -108,6 +108,8 @@ export interface AdminSettings {
   proofLinkMinutes: number;
   stepUpMinutes: number;
   reminderDays: number[];
+  /** The QR image owners scan to pay, per account. */
+  paymentQr: Record<PaymentChannel, { image: string; updatedAt: string } | null>;
 }
 
 export type { LimitedFeature };
@@ -188,6 +190,13 @@ export const adminApi = {
     api.patch<AdminPlanUsage>(`/admin/users/${id}/subscription`, { endsAt, reason }).then((r) => r.data),
   plans: () => api.get<AdminPlans>("/admin/plans").then((r) => r.data),
   settings: () => api.get<AdminSettings>("/admin/settings").then((r) => r.data),
+  setPaymentQr: (channel: PaymentChannel, file: File) => {
+    const form = new FormData();
+    form.append("qr", file);
+    return api.put<AdminSettings["paymentQr"]>(`/admin/payment-qr/${channel}`, form).then((r) => r.data);
+  },
+  removePaymentQr: (channel: PaymentChannel) =>
+    api.delete<AdminSettings["paymentQr"]>(`/admin/payment-qr/${channel}`).then((r) => r.data),
   supportSummary: () => api.get<{ open: number; unread: number }>("/admin/support/summary").then((r) => r.data),
   supportTickets: (params: { status?: SupportStatus; cursor?: number }) =>
     api.get<{ tickets: AdminSupportTicket[]; nextCursor: number | null }>("/admin/support/tickets", { params }).then((r) => r.data),

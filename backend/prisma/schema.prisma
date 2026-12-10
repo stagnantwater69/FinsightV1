@@ -2304,3 +2304,17 @@ model SecurityEventRecord {
   @@index([event, createdAt])
   @@map("SecurityEventRecord")
 }
+
+/// The QR code an admin uploaded for one payment account, shown to owners on
+/// the Plus payment form. A few kilobytes each and at most one per channel, so
+/// the image lives here rather than in a storage bucket.
+model PaymentQrCode {
+  channel     PaymentChannel @id @map("PaymentQrCode_Channel")
+  mimeType    String         @map("PaymentQrCode_MimeType") @db.VarChar(16)
+  image       Bytes          @map("PaymentQrCode_Image")
+  /// No foreign key: removing an administrator must not remove the QR.
+  updatedById Int            @map("PaymentQrCode_UpdatedByID")
+  updatedAt   DateTime       @updatedAt @map("PaymentQrCode_UpdatedAt")
+
+  @@map("PaymentQrCode")
+}

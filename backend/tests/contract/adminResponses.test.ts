@@ -42,7 +42,7 @@ const ALLOWED_KEYS = new Set([
   // plans and settings (read-only configuration)
   "provisional", "cycleTimezone", "plus", "limits", "FREE", "PLUS", "RECEIPT_SCAN", "AI_CREDIT", "CSV_IMPORT",
   "BUSINESS_PROFILES", "paymentAccounts", "GOTYME", "MAYA", "proofRetentionDays", "proofLinkMinutes",
-  "stepUpMinutes", "reminderDays",
+  "stepUpMinutes", "reminderDays", "paymentQr", "image", "updatedAt",
   // usage page: totals, shared provider budgets and labelled estimates
   "timezone", "reserved", "estimate", "lowCentavos", "highCentavos", "providerBudgets", "provider", "unitType",
   "cycleStart", "cycleEnd", "usedUnits", "reservedUnits", "limitUnits",
@@ -108,6 +108,7 @@ beforeAll(async () => {
   });
   ticketId = ticket.id;
   await prisma.securityEventRecord.create({ data: { event: "login.failed", userId: ownerId } });
+  await prisma.paymentQrCode.create({ data: { channel: "MAYA", mimeType: "image/png", image: new Uint8Array([0x89, 0x50]), updatedById: 1 } });
   await prisma.workerHeartbeat.create({ data: { name: "receipt,csv", startedAt: new Date(), beatAt: new Date() } });
   await prisma.subscriptionUsage.create({ data: { userId: user.id, feature: "RECEIPT_SCAN", cycleStart: new Date(Date.UTC(2026, 0, 1)), used: 3 } });
   // An audit row so the history and audit-log responses are not empty.

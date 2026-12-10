@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
-import { View } from "react-native";
+import { Image, View } from "react-native";
 import { useTheme } from "../context/ThemeContext";
 import { api, errorMessage } from "../lib/api";
 import { pesos } from "../lib/planLimit";
@@ -123,6 +123,17 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
                 <T style={{ fontFamily: font.sansSemibold, color: t.textPrimary }}>{CHANNEL_LABEL[key]}</T>
                 <T style={{ color: t.textSecondary }}>{accounts[key]!.name}</T>
                 <T selectable style={{ fontFamily: font.mono, color: t.textPrimary }}>{accounts[key]!.number}</T>
+                {summary.paymentQr[key] ? (
+                  <>
+                    <Image
+                      source={{ uri: summary.paymentQr[key]! }}
+                      accessibilityLabel={`${CHANNEL_LABEL[key]} QR code for ${accounts[key]!.name}`}
+                      style={{ width: 160, height: 160, marginTop: space.sm, borderRadius: radius.sm, backgroundColor: "#ffffff" }}
+                      resizeMode="contain"
+                    />
+                    <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>Screenshot it, then open the screenshot from your banking app's QR scanner.</T>
+                  </>
+                ) : null}
               </View>
             ))}
             <T style={{ color: t.textSecondary }}>Send from GCash, Maya or any bank app through InstaPay.</T>
