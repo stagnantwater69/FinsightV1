@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { Navigate, NavLink, Route, Routes, Link } from "react-router-dom";
-import { Activity, ArrowLeft, LayoutDashboard, ListChecks, LogOut, ReceiptText, ScrollText, Settings, ShieldCheck, Users } from "lucide-react";
+import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Activity, LayoutDashboard, ListChecks, LogOut, ReceiptText, ScrollText, Settings, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { MfaGate } from "./MfaGate";
 import { fullName } from "./adminApi";
@@ -72,13 +72,10 @@ function AdminLayout({ children }: { children: ReactNode }) {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto hidden border-t border-white/15 px-5 py-4 text-sm md:block">
+        <div className="mt-auto border-t border-white/15 px-5 py-4 text-sm">
           <p className="font-bold text-white">{profile ? fullName(profile) : ""}</p>
           <p className="truncate text-brand-100">{profile?.email}</p>
-          <Link to="/dashboard" className="mt-3 flex min-h-tap items-center gap-2 font-semibold text-white hover:underline">
-            <ArrowLeft aria-hidden className="h-4 w-4" /> Back to FinSight
-          </Link>
-          <button type="button" onClick={() => void logout()} className="flex min-h-tap items-center gap-2 font-semibold text-white hover:underline">
+          <button type="button" onClick={() => void logout()} className="mt-3 flex min-h-tap items-center gap-2 font-semibold text-white hover:underline">
             <LogOut aria-hidden className="h-4 w-4" /> Sign out
           </button>
         </div>

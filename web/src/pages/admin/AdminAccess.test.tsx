@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountMenu } from "../../components/AccountMenu";
+import { ProtectedRoute } from "../../components/ProtectedRoute";
 import { AdminApp } from "./AdminApp";
 
 const mocks = vi.hoisted(() => ({
@@ -67,18 +68,35 @@ beforeEach(() => {
   mocks.enroll.mockReset();
 });
 
-describe("admin link", () => {
-  it("is hidden from owners and shown to admins", async () => {
-    const user = userEvent.setup();
-    const { unmount } = render(<MemoryRouter><AccountMenu /></MemoryRouter>);
-    await user.click(screen.getByRole("button", { name: /account menu/i }));
-    expect(screen.queryByRole("link", { name: "Admin portal" })).toBeNull();
-    unmount();
+describe("administrator accounts", () => {
+  function renderAt(path: string) {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/admin/*" element={<ProtectedRoute admin><p>Admin portal</p></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute><p>Owner dashboard</p></ProtectedRoute>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
 
+  it("are sent from owner pages to the admin portal", () => {
     mocks.role = "ADMIN";
+    renderAt("/dashboard");
+    expect(screen.getByText("Admin portal")).toBeInTheDocument();
+    expect(screen.queryByText("Owner dashboard")).toBeNull();
+  });
+
+  it("leave owners on their own pages", () => {
+    renderAt("/dashboard");
+    expect(screen.getByText("Owner dashboard")).toBeInTheDocument();
+  });
+
+  it("get no admin link in the owner account menu", async () => {
+    const user = userEvent.setup();
     render(<MemoryRouter><AccountMenu /></MemoryRouter>);
     await user.click(screen.getByRole("button", { name: /account menu/i }));
-    expect(screen.getByRole("link", { name: "Admin portal" })).toHaveAttribute("href", "/admin");
+    expect(screen.queryByRole("link", { name: /admin/i })).toBeNull();
   });
 });
 

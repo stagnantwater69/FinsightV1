@@ -10,7 +10,6 @@ import { THEME_LABELS } from "../lib/appearance";
 import { useDismiss } from "../lib/hooks";
 import { STATUS_TEXT_COLORS } from "../lib/chartPalette";
 import {
-  IconAdmin,
   IconBell,
   IconBusiness,
   IconChevronDown,
@@ -161,12 +160,6 @@ export function AccountMenu() {
               <IconBusiness aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
               Business profiles
             </Link>
-            {user?.role === "ADMIN" ? (
-              <Link to="/admin" onClick={() => setOpen(false)} className={item}>
-                <IconAdmin aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
-                Admin portal
-              </Link>
-            ) : null}
           </div>
 
           {/* ---- theme, inline ---- */}

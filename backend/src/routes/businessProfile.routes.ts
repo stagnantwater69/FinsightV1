@@ -3,14 +3,14 @@ import * as businessProfileController from "../controllers/businessProfile.contr
 import * as scheduleController from "../controllers/businessOperatingSchedule.controller";
 import * as recoveryNotificationPreferenceController from "../controllers/recoveryNotificationPreference.controller";
 import * as recoveryPlanController from "../controllers/recoveryPlan.controller";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { uploadPhoto } from "../middleware/upload.middleware";
 import { asyncHandler } from "../lib/asyncHandler";
 import { LIMITS, limitAuthenticatedWrites, rateLimit } from "../middleware/rateLimit.middleware";
 
 export const businessProfileRouter = Router();
 
-businessProfileRouter.use(requireAuth);
+businessProfileRouter.use(requireAuth, requireOwner);
 businessProfileRouter.use(limitAuthenticatedWrites);
 
 businessProfileRouter.post("/", asyncHandler(businessProfileController.create));

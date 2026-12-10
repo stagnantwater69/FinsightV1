@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { PaymentChannel } from "@prisma/client";
 import { z } from "zod";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { LIMITS, rateLimit } from "../middleware/rateLimit.middleware";
 import { uploadPaymentProofImage } from "../middleware/upload.middleware";
 import { asyncHandler } from "../lib/asyncHandler";
@@ -12,7 +12,7 @@ import { listOwnPayments, submitPayment } from "../services/payment.service";
 
 export const subscriptionRouter = Router();
 
-subscriptionRouter.use(requireAuth);
+subscriptionRouter.use(requireAuth, requireOwner);
 
 /** The owner's plan, this month's counters, the plan catalogue, their payments and where to pay. */
 subscriptionRouter.get(

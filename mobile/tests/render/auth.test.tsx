@@ -87,7 +87,7 @@ vi.mock('../../src/lib/savedAccountStore', () => ({
   setSavedAccount: vi.fn(async () => {}),
 }));
 
-const { LoginScreen, RegisterScreen, RecoverPasswordScreen, ResetPasswordScreen } =
+const { AdminAccountScreen, LoginScreen, RegisterScreen, RecoverPasswordScreen, ResetPasswordScreen } =
   await import('../../src/screens/AuthScreens');
 const { ThemeProvider } = await import('../../src/context/ThemeContext');
 
@@ -861,5 +861,19 @@ describe('Reset password — the emailed code', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Administrator account', () => {
+  it('points to the website and offers sign out instead of the owner app', async () => {
+    const screen = await render(
+      <ThemeProvider initialMode="light">
+        <AdminAccountScreen />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText('This is an administrator account')).toBeTruthy();
+    expect(screen.getByText(/admin portal/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+    expect(logout).toHaveBeenCalledTimes(1);
   });
 });

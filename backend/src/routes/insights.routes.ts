@@ -1,13 +1,13 @@
 import { Router } from "express";
 import * as insightsController from "../controllers/insights.controller";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { limitAuthenticatedWrites, rateLimit } from "../middleware/rateLimit.middleware";
 import { asyncHandler } from "../lib/asyncHandler";
 import { assertRecurringSchedulesEnabled } from "../services/recurringSchedule.service";
 
 export const insightsRouter = Router();
 
-insightsRouter.use(requireAuth);
+insightsRouter.use(requireAuth, requireOwner);
 insightsRouter.use(limitAuthenticatedWrites);
 
 /*

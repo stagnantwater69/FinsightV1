@@ -1,12 +1,12 @@
 import { Router } from "express";
 import * as expenseRecordController from "../controllers/expenseRecord.controller";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { limitAuthenticatedWrites } from "../middleware/rateLimit.middleware";
 import { asyncHandler } from "../lib/asyncHandler";
 
 export const expenseRecordRouter = Router();
 
-expenseRecordRouter.use(requireAuth);
+expenseRecordRouter.use(requireAuth, requireOwner);
 expenseRecordRouter.use(limitAuthenticatedWrites);
 
 expenseRecordRouter.post("/", asyncHandler(expenseRecordController.create));

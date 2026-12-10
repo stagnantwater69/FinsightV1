@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import * as csvImportController from "../controllers/csvImport.controller";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { uploadCsv } from "../middleware/upload.middleware";
 import { LIMITS, limitAuthenticatedWrites, rateLimit, rateLimits } from "../middleware/rateLimit.middleware";
 import { handleCsvHttpWork, limitCsvHttpWork } from "../middleware/csvHttpWorkLimit.middleware";
@@ -15,7 +15,7 @@ const limitInitialStageUpload: RequestHandler = (req, res, next) => {
   next();
 };
 
-csvImportRouter.use(requireAuth);
+csvImportRouter.use(requireAuth, requireOwner);
 csvImportRouter.use(limitAuthenticatedWrites);
 csvImportRouter.use((_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");

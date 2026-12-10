@@ -146,7 +146,7 @@ function App() {
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
 
-                <Route path="/admin/*" element={<ProtectedRoute><AdminApp /></ProtectedRoute>} />
+                <Route path="/admin/*" element={<ProtectedRoute admin><AdminApp /></ProtectedRoute>} />
 
                 {/* Its own layout, without the app chrome — see OnboardingLayout. */}
                 <Route element={<OnboardingLayout />}>

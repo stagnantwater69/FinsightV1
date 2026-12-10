@@ -235,8 +235,15 @@ export async function setUserRole(email: string, role: UserRole, reason: string)
       SELECT "User_ID" AS id FROM "User" WHERE "User_Email" = ${email.trim().toLowerCase()} FOR UPDATE`;
     if (!locked) throw new ApiError(404, `No FinSight account uses ${email}.`);
     await lockAdminRoster(tx);
-    const user = await tx.user.findUniqueOrThrow({ where: { id: locked.id }, select: { id: true, role: true, status: true } });
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: locked.id },
+      select: { id: true, role: true, status: true, _count: { select: { businessProfiles: true } } },
+    });
     if (user.role === role) return { userId: user.id, changed: false };
+    // Administrator accounts never hold business data; the owner app refuses them (requireOwner).
+    if (role === UserRole.ADMIN && user._count.businessProfiles > 0) {
+      throw new ApiError(409, "This account has businesses. Administrators use a separate account with no business data.");
+    }
     if (role === UserRole.OWNER && user.status === AccountStatus.ACTIVE && (await otherActiveAdmins(tx, user.id)) === 0) {
       throw lastAdminRefusal();
     }

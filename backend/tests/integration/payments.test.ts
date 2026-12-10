@@ -29,7 +29,7 @@ vi.mock("../../src/services/storage.service", async (importOriginal) => ({
 import request from "supertest";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
-import { MONTHLY_LIMITS, PLUS_PERIOD_DAYS } from "../../src/config/plans";
+import { MONTHLY_LIMITS, PLUS_PERIOD_DAYS, paymentAccounts } from "../../src/config/plans";
 import { resetRateLimits } from "../../src/middleware/rateLimit.middleware";
 import { approvePayment, normalizeReference, sweepPaymentProofs } from "../../src/services/payment.service";
 import { effectivePlan, reserveUsageNow } from "../../src/services/usage.service";
@@ -92,7 +92,8 @@ describe("owner submits a payment", () => {
     const summary = await request(app).get("/api/v1/subscription").set("Authorization", `Bearer ${ownerToken}`);
     expect(summary.body.payments[0]).toMatchObject({ id, status: "PENDING", reference: "1012 345-678" });
     expect(summary.body.payments[0]).not.toHaveProperty("proofKey");
-    expect(summary.body.paymentAccounts).toEqual({ GCASH: null, MAYA: null });
+    // Whatever the local env configures; CI has none, a developer machine may have both.
+    expect(summary.body.paymentAccounts).toEqual(paymentAccounts());
   });
 
   it("allows one pending payment per owner", async () => {

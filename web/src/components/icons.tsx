@@ -13,7 +13,6 @@ import {
   ArrowUp,
   Banknote,
   Bell,
-  ShieldCheck,
   Building2,
   CalendarDays,
   Camera,
@@ -90,8 +89,6 @@ export const IconMoon = wrap(Moon);
 /** Half-filled circle — the "Classic" theme's mark, and the switcher's icon. */
 export const IconTheme = wrap(Contrast);
 export const IconSettings = wrap(Settings);
-/** The administrator portal; only admins see it. */
-export const IconAdmin = wrap(ShieldCheck);
 export const IconHelp = wrap(CircleHelp);
 /** Expense categories. */
 export const IconTag = wrap(Tag);

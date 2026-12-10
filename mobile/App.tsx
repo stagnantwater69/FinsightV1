@@ -43,6 +43,7 @@ import {
   ResetPasswordScreen,
   ConfirmEmailScreen,
   SessionHandoffScreen,
+  AdminAccountScreen,
 } from "./src/screens/AuthScreens";
 import { parseAuthDeepLink, type AuthLinkResult } from "./src/lib/authLinkTokens";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
@@ -932,6 +933,10 @@ function Root({ fontsReady }: { fontsReady: boolean }) {
         />
       );
     }
+  }
+
+  if (profile?.role === "ADMIN") {
+    return <LightTheme><AdminAccountScreen /></LightTheme>;
   }
 
   return profile ? (
