@@ -126,6 +126,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
                 {summary.paymentQr[key] ? (
                   <>
                     <Image
+                      accessible
                       source={{ uri: summary.paymentQr[key]! }}
                       accessibilityLabel={`${CHANNEL_LABEL[key]} QR code for ${accounts[key]!.name}`}
                       style={{ width: 160, height: 160, marginTop: space.sm, borderRadius: radius.sm, backgroundColor: "#ffffff" }}
