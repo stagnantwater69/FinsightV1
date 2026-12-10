@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "../../components/Button";
 import { Field, TextInput } from "../../components/Field";
-import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { getErrorMessage } from "../../lib/errors";
 import { pesos } from "../../lib/planLimit";
 import type { LimitedFeature, PaymentChannel } from "../../lib/types";
-import { AdminPageHeader, LoadState } from "./AdminApp";
+import { AdminModal, AdminPageHeader, AdminTable, LoadState } from "./AdminPageParts";
 import { adminApi, CHANNEL_LABEL, formatWhen, useAdminData, type AdminSettings } from "./adminApi";
 import { verifyCode } from "./mfa";
 
@@ -19,8 +18,8 @@ const ROWS: { feature: LimitedFeature; label: string }[] = [
 
 function Provisional({ provisional }: { provisional: boolean }) {
   return provisional ? (
-    <p className="mb-4 rounded-lg bg-tint-accent px-3 py-2 text-sm text-tone-accent ring-1 ring-edge-accent">
-      Provisional: the price and allowances are not final. They are set in the server's environment, not here.
+    <p className="admin-attention mb-4 rounded-lg px-3 py-2 text-sm">
+      Provisional price and allowances. The server configuration controls these values.
     </p>
   ) : null;
 }
@@ -35,7 +34,7 @@ export function AdminPlansPage() {
       {data ? (
         <div className="max-w-2xl">
           <Provisional provisional={data.provisional} />
-          <div className="overflow-x-auto rounded-xl border border-paper-200 bg-paper">
+          <AdminTable label="Plan allowances table scroll area">
             <table className="w-full min-w-[22rem] text-sm">
               <caption className="sr-only">Free and Plus allowances</caption>
               <thead>
@@ -62,7 +61,7 @@ export function AdminPlansPage() {
                 </tr>
               </tbody>
             </table>
-          </div>
+          </AdminTable>
         </div>
       ) : null}
     </>
@@ -74,10 +73,10 @@ export function AdminSettingsPage() {
   const { data, loading, error, reload } = useAdminData(adminApi.settings, "settings");
   return (
     <>
-      <AdminPageHeader title="Settings">How payments are collected and reviewed. Only the QR codes can be changed here; the rest comes from the server's configuration.</AdminPageHeader>
+      <AdminPageHeader title="Settings">Review payment rules and manage the QR codes that owners use to pay.</AdminPageHeader>
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data ? (
-        <dl className="grid max-w-2xl grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-3 rounded-xl border border-paper-200 bg-paper p-4 text-sm">
+        <dl className="admin-panel admin-definition max-w-2xl p-4">
           {(["GOTYME", "MAYA"] as const).map((channel) => {
             const account = data.paymentAccounts[channel];
             return (
@@ -106,12 +105,12 @@ type QrChange = { channel: PaymentChannel; file: File | null };
 
 function PaymentQrSettings({ qr, onChanged }: { qr: AdminSettings["paymentQr"]; onChanged: () => void }) {
   const [change, setChange] = useState<QrChange | null>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<{ channel: PaymentChannel; message: string } | null>(null);
 
   function choose(channel: PaymentChannel, file: File | undefined) {
     if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setFileError("Choose a JPEG, PNG or WebP image.");
-    if (file.size > 300 * 1024) return setFileError("The QR image must be 300 KB or smaller.");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setFileError({ channel, message: "Choose a JPEG, PNG or WebP image." });
+    if (file.size > 300 * 1024) return setFileError({ channel, message: "The QR image must be 300 KB or smaller." });
     setFileError(null);
     setChange({ channel, file });
   }
@@ -120,13 +119,13 @@ function PaymentQrSettings({ qr, onChanged }: { qr: AdminSettings["paymentQr"]; 
     <section className="mt-6 max-w-2xl">
       <h2 className="font-semibold text-ink-900">Payment QR codes</h2>
       <p className="mt-0.5 text-sm text-ink-500">Owners see each code beside its account on the Plus payment form, so they can scan it instead of typing the number.</p>
-      {fileError ? <p role="alert" className="mt-2 text-sm text-tone-danger">{fileError}</p> : null}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {(["GOTYME", "MAYA"] as const).map((channel) => {
           const current = qr[channel];
           const inputId = `qr-${channel}`;
+          const error = fileError?.channel === channel ? fileError.message : null;
           return (
-            <div key={channel} className="rounded-xl border border-paper-200 bg-paper p-4 text-sm">
+            <div key={channel} className="admin-panel p-4 text-sm">
               <h3 className="font-semibold text-ink-900">{CHANNEL_LABEL[channel]}</h3>
               {current ? (
                 <>
@@ -137,13 +136,15 @@ function PaymentQrSettings({ qr, onChanged }: { qr: AdminSettings["paymentQr"]; 
                 <p className="mt-1 text-ink-500">No QR code. Owners see the name and number only.</p>
               )}
               <div className="mt-3 flex flex-wrap gap-2">
-                <label htmlFor={inputId} className="inline-flex cursor-pointer items-center rounded-lg border border-paper-200 px-3 py-1.5 font-semibold text-ink-800 hover:bg-paper-100 focus-within:ring-2 focus-within:ring-brand-600">
+                <label htmlFor={inputId} className="inline-flex min-h-tap cursor-pointer items-center rounded-lg border border-control-edge px-3 py-1.5 font-semibold text-ink-800 hover:bg-paper-100 focus-within:ring-2 focus-within:ring-focus">
                   {current ? "Replace" : "Upload QR code"}
                   <input
                     id={inputId}
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     className="sr-only"
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? inputId + "-error" : undefined}
                     onChange={(event) => {
                       choose(channel, event.target.files?.[0]);
                       event.target.value = "";
@@ -156,6 +157,7 @@ function PaymentQrSettings({ qr, onChanged }: { qr: AdminSettings["paymentQr"]; 
                   </Button>
                 ) : null}
               </div>
+              {error ? <p id={inputId + "-error"} role="alert" className="mt-2 text-tone-danger">{error}</p> : null}
             </div>
           );
         })}
@@ -188,14 +190,16 @@ function QrChangeDialog({ change, onClose, onDone }: { change: QrChange; onClose
     if (digits.length !== 6) return setErrors({ code: "Enter the 6-digit code from your authenticator." });
     setErrors({});
     setBusy(true);
+    let verifying = true;
     try {
       await verifyCode(digits);
+      verifying = false;
       if (change.file) await adminApi.setPaymentQr(change.channel, change.file);
       else await adminApi.removePaymentQr(change.channel);
       toast(change.file ? `${label} QR code saved. Owners see it now.` : `${label} QR code removed.`);
       onDone();
     } catch (err) {
-      setErrors({ form: getErrorMessage(err) });
+      setErrors(verifying ? { code: getErrorMessage(err) } : { form: getErrorMessage(err) });
       setCode("");
     } finally {
       setBusy(false);
@@ -203,7 +207,7 @@ function QrChangeDialog({ change, onClose, onDone }: { change: QrChange; onClose
   }
 
   return (
-    <Modal open onClose={onClose} busy={busy} title={change.file ? `Save the ${label} QR code?` : `Remove the ${label} QR code?`}>
+    <AdminModal open onClose={onClose} busy={busy} title={change.file ? `Save the ${label} QR code?` : `Remove the ${label} QR code?`}>
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm text-ink-600">
           {change.file ? `Owners will scan this to pay into the ${label} account. Check it opens that account first.` : "Owners will see the name and number only."}
@@ -220,13 +224,13 @@ function QrChangeDialog({ change, onClose, onDone }: { change: QrChange; onClose
           />
         </Field>
         {errors.form ? <p role="alert" className="text-sm text-tone-danger">{errors.form}</p> : null}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" variant={change.file ? "brand" : "danger"} disabled={busy}>
             {busy ? "Saving…" : change.file ? "Save QR code" : "Remove QR code"}
           </Button>
         </div>
       </form>
-    </Modal>
+    </AdminModal>
   );
 }

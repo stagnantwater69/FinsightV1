@@ -24,6 +24,7 @@ adminRouter.get("/audit-log", asyncHandler(adminController.auditLog));
 adminRouter.get("/system", asyncHandler(adminController.system));
 adminRouter.get("/security/events", asyncHandler(adminController.securityEvents));
 adminRouter.get("/usage", asyncHandler(adminController.usage));
+adminRouter.get("/usage/ai", asyncHandler(adminController.aiUsage));
 
 // Support replies and status changes don't change anyone's account, so no fresh code is needed.
 adminRouter.get("/support/summary", asyncHandler(adminController.supportSummary));

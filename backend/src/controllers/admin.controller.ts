@@ -3,6 +3,7 @@ import { AccountStatus, PaymentChannel, PaymentStatus, SupportTicketStatus } fro
 import { ApiError } from "../lib/apiError";
 import { z } from "zod";
 import * as adminService from "../services/admin.service";
+import { aiUsageReport } from "../services/aiUsage.service";
 import { securityEventCounts } from "../services/monitoring.service";
 import * as paymentService from "../services/payment.service";
 import { adminPaymentQrCodes, removePaymentQr, setPaymentQr } from "../services/paymentQr.service";
@@ -38,6 +39,10 @@ export async function overview(_req: Request, res: Response) {
 
 export async function usage(_req: Request, res: Response) {
   res.status(200).json(await paymentService.usageReport());
+}
+
+export async function aiUsage(_req: Request, res: Response) {
+  res.status(200).json(await aiUsageReport());
 }
 
 const supportQuery = z.object({ status: z.enum(SupportTicketStatus).optional(), cursor: id.optional() });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { performance } from "node:perf_hooks";
 import { env } from "../config/env";
-import { GEMINI_ENDPOINT, postToGemini } from "./ai.service";
+import { GEMINI_ENDPOINT, postToGemini, readGeminiJson } from "./ai.service";
 import { logger } from "../config/logger";
 import { moneyAmountSchema } from "../lib/money";
 import { isModelWarningCode, MODEL_WARNING_CODES, type ReceiptWarningCode } from "../lib/receiptWarnings";
@@ -716,7 +716,7 @@ export async function extractReceiptWithVision(
   const responseStartedAt = performance.now();
   let data: unknown;
   try {
-    data = await response.json();
+    data = await readGeminiJson(response);
   } catch (error) {
     stageTimings.responseDecodeMs = elapsedMs(responseStartedAt);
     const transportFailure = classifyVisionTransportFailure(error);
@@ -989,7 +989,7 @@ A null proposed value needs no support — do not reject a field for being null.
   const responseStartedAt = performance.now();
   let data: unknown;
   try {
-    data = await response.json();
+    data = await readGeminiJson(response);
   } catch (error) {
     stageTimings.responseDecodeMs = elapsedMs(responseStartedAt);
     const transportFailure = classifyVisionTransportFailure(error);

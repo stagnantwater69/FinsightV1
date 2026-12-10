@@ -4,6 +4,7 @@ import { CodeInput } from "../../components/CodeInput";
 import { Field } from "../../components/Field";
 import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../lib/errors";
+import { AdminBrand } from "./AdminPageParts";
 import { mfaState, startEnrolment, verifyCode, type MfaState } from "./mfa";
 
 type Enrolment = Awaited<ReturnType<typeof startEnrolment>>;
@@ -21,12 +22,13 @@ export function MfaGate({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const { logout } = useAuth();
 
+  const [check, setCheck] = useState(0);
   useEffect(() => {
     mfaState().then(setState, (err: unknown) => {
       setError(getErrorMessage(err));
       setState("error");
     });
-  }, []);
+  }, [check]);
 
   useEffect(() => {
     if (state !== "enrol" || enrolment) return;
@@ -53,16 +55,23 @@ export function MfaGate({ children }: { children: ReactNode }) {
 
   const enrolling = state === "enrol";
   return (
-    <main className="flex min-h-screen items-start justify-center bg-paper-50 px-4 py-12 sm:items-center">
-      <div className="w-full max-w-md rounded-xl border border-paper-200 bg-paper p-6 shadow-sm">
-        <p className="text-sm font-semibold text-brand-700">FinSight administrator</p>
-        <h1 className="mt-1 text-2xl font-bold text-ink-900">
+    <main className="admin-verify">
+      <div className="admin-panel admin-verify-panel">
+        <AdminBrand />
+        <h1 className="mt-4 text-2xl font-bold leading-tight text-ink-900">
           {enrolling ? "Set up your authenticator" : "Enter your authenticator code"}
         </h1>
         {state === "loading" ? (
           <p role="status" className="mt-4 text-sm text-ink-500">Checking your sign-in…</p>
         ) : state === "error" ? (
-          <p role="alert" className="mt-4 text-sm text-tone-danger">{error ?? "We couldn't check your sign-in."} Reload the page to try again.</p>
+          <div role="alert" className="admin-incident mt-4 rounded-lg p-3">
+            <p>{error ?? "We couldn't check your sign-in."}</p>
+            <button type="button" className="min-h-tap font-semibold underline" onClick={() => {
+              setError(null);
+              setState("loading");
+              setCheck((n) => n + 1);
+            }}>Try again</button>
+          </div>
         ) : (
           <form onSubmit={submit} className="mt-4 space-y-4">
             {enrolling ? (

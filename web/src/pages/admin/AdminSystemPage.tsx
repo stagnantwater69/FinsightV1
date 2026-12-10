@@ -1,5 +1,6 @@
+import { TriangleAlert } from "lucide-react";
 import { Button } from "../../components/Button";
-import { AdminPageHeader, LoadState, StatusChip } from "./AdminApp";
+import { AdminPageHeader, AdminTable, LoadState, StatusChip } from "./AdminPageParts";
 import { adminApi, formatWhen, useAdminData } from "./adminApi";
 
 /** Each queue: its waiting count, the age of the oldest waiting job, and its failures. */
@@ -26,18 +27,19 @@ function age(seconds: number | null | undefined) {
 
 export function AdminSystemPage() {
   const { data, loading, error, reload } = useAdminData(adminApi.system, "system");
+  const staleWorkers = data?.workers?.filter((worker) => worker.stale) ?? [];
   return (
     <>
       <AdminPageHeader title="System status">
-        Queue depths from the database. Counts only: no job here shows whose record it is.
+        Check database connectivity, queue delays, and worker check-ins.
       </AdminPageHeader>
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data ? (
         <div className="space-y-4">
           {data.queueWarnings.length > 0 ? (
-            <section role="alert" className="rounded-xl border border-paper-200 bg-paper p-4 text-sm">
-              <h2 className="font-semibold text-tone-danger">Queues running behind</h2>
-              <ul className="mt-1 space-y-0.5 text-ink-800">
+            <section role="alert" className="admin-incident rounded-lg p-4">
+              <h2 className="flex items-center gap-2 font-bold"><TriangleAlert size={17} aria-hidden /> Queues running behind</h2>
+              <ul className="ml-6 mt-1 space-y-0.5">
                 {data.queueWarnings.map((warning) => (
                   <li key={warning.queue}>
                     {warning.label}: oldest job waiting {age(warning.ageSeconds)}, limit {age(warning.limitSeconds)}
@@ -46,7 +48,13 @@ export function AdminSystemPage() {
               </ul>
             </section>
           ) : null}
-          <section className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-paper-200 bg-paper p-4 text-sm">
+          {staleWorkers.length > 0 ? (
+            <section className="admin-incident rounded-lg p-4" aria-labelledby="worker-check-in-warning">
+              <h2 id="worker-check-in-warning" className="flex items-center gap-2 font-bold"><TriangleAlert size={17} aria-hidden /> Worker check-ins overdue</h2>
+              <p className="ml-6 mt-1">See the last check-in time for each affected worker below.</p>
+            </section>
+          ) : null}
+          <section aria-label="Availability" className="admin-panel flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
             <span className="flex items-center gap-2">
               Database <StatusChip status={data.database === "ok" ? "ACTIVE" : "SUSPENDED"} label={data.database === "ok" ? "Reachable" : "Unreachable"} />
             </span>
@@ -57,7 +65,7 @@ export function AdminSystemPage() {
             </Button>
           </section>
           {data.queues ? (
-            <div className="overflow-x-auto rounded-xl border border-paper-200 bg-paper">
+            <AdminTable label="Background queues table scroll area">
               <table className="w-full text-sm">
                 <caption className="sr-only">Background queues</caption>
                 <thead>
@@ -85,15 +93,15 @@ export function AdminSystemPage() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </AdminTable>
           ) : (
             <p role="alert" className="text-sm text-tone-danger">Queue counts are unavailable while the database can't be reached.</p>
           )}
           {data.workers ? (
-            <section className="rounded-xl border border-paper-200 bg-paper p-4 text-sm">
+            <section className="admin-panel p-4">
               <h2 className="font-semibold text-ink-900">Workers</h2>
               {data.workers.length === 0 ? (
-                <p className="mt-1 text-ink-500">No worker has checked in yet.</p>
+                <p className="mt-1 font-semibold text-tone-accent">No worker has checked in yet.</p>
               ) : (
                 <ul className="mt-2 space-y-1.5">
                   {data.workers.map((worker) => (
