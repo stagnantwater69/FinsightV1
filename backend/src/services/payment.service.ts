@@ -102,7 +102,7 @@ export async function submitPayment(userId: number, input: PaymentInput, now: Da
   const reference = input.reference.trim();
   const referenceNormalized = normalizeReference(reference);
   if (!/^[A-Z0-9]{6,30}$/.test(referenceNormalized)) {
-    throw new ApiError(400, "Enter the reference number from your GCash or Maya receipt: 6 to 30 letters and digits.");
+    throw new ApiError(400, "Enter the reference number from your transfer receipt: 6 to 30 letters and digits.");
   }
   const parsedPaidOn = new Date(`${input.paidOn}T00:00:00Z`);
   if (Number.isNaN(parsedPaidOn.getTime()) || parsedPaidOn.toISOString().slice(0, 10) !== input.paidOn) {

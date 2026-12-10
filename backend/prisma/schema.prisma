@@ -2173,7 +2173,7 @@ model VeryfiUsage {
 }
 
 enum PaymentChannel {
-  GCASH
+  GOTYME
   MAYA
 
   @@map("PaymentChannel")

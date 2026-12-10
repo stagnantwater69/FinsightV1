@@ -37,7 +37,7 @@ const paymentBody = z.object({
   paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date you paid."),
 });
 
-/** Sends a GCash or Maya payment for review. multipart: channel, reference, amount, paidOn, proof. */
+/** Sends a GoTyme or Maya payment for review. multipart: channel, reference, amount, paidOn, proof. */
 subscriptionRouter.post(
   "/payments",
   rateLimit(LIMITS.PAYMENT_SUBMIT),
@@ -45,6 +45,7 @@ subscriptionRouter.post(
   asyncHandler(async (req, res) => {
     if (!req.file) throw new ApiError(400, "Attach a screenshot or photo of the payment.");
     const body = paymentBody.parse(req.body);
+    if (!paymentAccounts()[body.channel]) throw new ApiError(400, "That payment account isn't set up. Choose another one.");
     const payment = await submitPayment(req.user!.id, {
       channel: body.channel,
       reference: body.reference,

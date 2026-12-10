@@ -29,7 +29,8 @@ vi.mock("../../src/services/storage.service", async (importOriginal) => ({
 import request from "supertest";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
-import { MONTHLY_LIMITS, PLUS_PERIOD_DAYS, paymentAccounts } from "../../src/config/plans";
+import { env } from "../../src/config/env";
+import { MONTHLY_LIMITS, PLUS_PERIOD_DAYS } from "../../src/config/plans";
 import { resetRateLimits } from "../../src/middleware/rateLimit.middleware";
 import { approvePayment, normalizeReference, sweepPaymentProofs } from "../../src/services/payment.service";
 import { effectivePlan, reserveUsageNow } from "../../src/services/usage.service";
@@ -52,7 +53,7 @@ function today() {
 
 function submit(fields: Partial<Record<"channel" | "reference" | "amount" | "paidOn", string>> = {}, file: Buffer = PNG, token = ownerToken) {
   const req = request(app).post("/api/v1/subscription/payments").set("Authorization", `Bearer ${token}`);
-  const values = { channel: "GCASH", reference: "1012 345-678", amount: "99", paidOn: today(), ...fields };
+  const values = { channel: "GOTYME", reference: "1012 345-678", amount: "99", paidOn: today(), ...fields };
   for (const [key, value] of Object.entries(values)) req.field(key, value);
   return req.attach("proof", file, { filename: "proof.png", contentType: "image/png" });
 }
@@ -92,8 +93,25 @@ describe("owner submits a payment", () => {
     const summary = await request(app).get("/api/v1/subscription").set("Authorization", `Bearer ${ownerToken}`);
     expect(summary.body.payments[0]).toMatchObject({ id, status: "PENDING", reference: "1012 345-678" });
     expect(summary.body.payments[0]).not.toHaveProperty("proofKey");
-    // Whatever the local env configures; CI has none, a developer machine may have both.
-    expect(summary.body.paymentAccounts).toEqual(paymentAccounts());
+    expect(summary.body.paymentAccounts).toEqual({
+      GOTYME: { name: "Test GoTyme Owner", number: "09000000001" },
+      MAYA: { name: "Test Maya Owner", number: "09000000002" },
+    });
+  });
+
+  it("refuses an account that isn't set up, the old GCash value included, and stores nothing", async () => {
+    const saved = env.PAYMENT_MAYA_NUMBER;
+    env.PAYMENT_MAYA_NUMBER = "";
+    try {
+      const res = await submit({ channel: "MAYA" });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/isn't set up/);
+    } finally {
+      env.PAYMENT_MAYA_NUMBER = saved;
+    }
+    expect((await submit({ channel: "GCASH" })).status).toBe(400);
+    expect(storage.uploaded).toHaveLength(0);
+    expect(await prisma.paymentSubmission.count()).toBe(0);
   });
 
   it("allows one pending payment per owner", async () => {
@@ -124,7 +142,7 @@ describe("owner submits a payment", () => {
     expect((await submit({ reference: "1012 345 678" }, PNG, sessionToken(third.user.authId))).body.code).toBe("PAYMENT_REFERENCE_USED");
     await expect(prisma.paymentSubmission.create({
       data: {
-        userId: third.user.id, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GCASH",
+        userId: third.user.id, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GOTYME",
         reference: "x", referenceNormalized: "1012345678", paidOn: new Date(), proofMime: "image/png",
       },
     })).rejects.toMatchObject({ code: "P2002" });
@@ -147,7 +165,7 @@ describe("owner submits a payment", () => {
     const other = await makeOwnerWithProfile();
     await prisma.paymentSubmission.create({
       data: {
-        userId: other.user.id, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GCASH",
+        userId: other.user.id, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GOTYME",
         reference: "X", referenceNormalized: "1012345678", paidOn: new Date(), proofMime: "image/png",
       },
     });

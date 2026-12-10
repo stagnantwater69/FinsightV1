@@ -41,7 +41,7 @@ const ALLOWED_KEYS = new Set([
   "lapsedAt", "cycle", "start", "resetsAt", "features", "feature", "used", "limit", "businessProfiles",
   // plans and settings (read-only configuration)
   "provisional", "cycleTimezone", "plus", "limits", "FREE", "PLUS", "RECEIPT_SCAN", "AI_CREDIT", "CSV_IMPORT",
-  "BUSINESS_PROFILES", "paymentAccounts", "GCASH", "MAYA", "proofRetentionDays", "proofLinkMinutes",
+  "BUSINESS_PROFILES", "paymentAccounts", "GOTYME", "MAYA", "proofRetentionDays", "proofLinkMinutes",
   "stepUpMinutes", "reminderDays",
 ]);
 
@@ -89,7 +89,7 @@ beforeAll(async () => {
   });
   const payment = await prisma.paymentSubmission.create({
     data: {
-      userId: user.id, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GCASH",
+      userId: user.id, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GOTYME",
       reference: "REF123456", referenceNormalized: "REF123456", paidOn: new Date(), proofKey: "users/x/proof.png", proofMime: "image/png",
     },
   });
@@ -115,7 +115,15 @@ describe("admin responses expose only allowlisted account fields", () => {
     const path = paths()[index]!;
     const res = await request(app).get(`/api/v1/admin${path}`).set("Authorization", `Bearer ${token}`);
     expect(res.status, path).toBe(200);
-    const keys = [...keysOf(res.body)];
+    // The collection accounts are config, not owner data: checked for their exact shape, then left out of the key scan.
+    const { paymentAccounts, ...scanned } = res.body as { paymentAccounts?: unknown };
+    if (paymentAccounts !== undefined) {
+      expect(paymentAccounts, path).toEqual({
+        GOTYME: { name: "Test GoTyme Owner", number: "09000000001" },
+        MAYA: { name: "Test Maya Owner", number: "09000000002" },
+      });
+    }
+    const keys = [...keysOf(scanned)];
     const unexpected = keys.filter((key) => !ALLOWED_KEYS.has(key));
     expect(unexpected, path).toEqual([]);
     expect(keys.filter((key) => MONEY_KEY.test(key) && !PERMITTED_MONEY_KEYS.has(key)), path).toEqual([]);

@@ -1552,10 +1552,10 @@ export interface SubscriptionSummary {
   /** The owner's latest payments, newest first. */
   payments: OwnerPayment[];
   /** Where to send a Plus payment; null for a channel that is not set up. */
-  paymentAccounts: { GCASH: PaymentAccount | null; MAYA: PaymentAccount | null };
+  paymentAccounts: { GOTYME: PaymentAccount | null; MAYA: PaymentAccount | null };
 }
 
-export type PaymentChannel = "GCASH" | "MAYA";
+export type PaymentChannel = "GOTYME" | "MAYA";
 export type PaymentStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface PaymentAccount {

@@ -120,7 +120,7 @@ describe("account deletion leaves no receipt data behind", () => {
   it("deletes the owner's payment proofs and payment rows, and nobody else's", async () => {
     const payment = (userId: number, key: string, reference: string) => prisma.paymentSubmission.create({
       data: {
-        userId, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GCASH",
+        userId, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GOTYME",
         reference, referenceNormalized: reference, paidOn: utcDay(-1), proofKey: key, proofMime: "image/png",
       },
     });

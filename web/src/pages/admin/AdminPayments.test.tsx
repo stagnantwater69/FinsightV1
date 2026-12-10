@@ -16,7 +16,7 @@ const payment = {
   priceCentavos: 9900,
   periodDays: 30,
   amountCentavos: 9900,
-  channel: "GCASH",
+  channel: "GOTYME",
   reference: "ABC123456",
   paidOn: "2026-12-08",
   hasProof: true,

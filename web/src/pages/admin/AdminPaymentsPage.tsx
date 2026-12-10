@@ -84,7 +84,7 @@ export function AdminPaymentsPage() {
   return (
     <>
       <AdminPageHeader title="Payments">
-        GCash and Maya payments for Plus. Open each one, check it against its proof, then approve or reject it. The oldest
+        GoTyme and Maya payments for Plus. Open each one, check it against its proof, then approve or reject it. The oldest
         waiting payment is first.
       </AdminPageHeader>
       <div className="mb-4">

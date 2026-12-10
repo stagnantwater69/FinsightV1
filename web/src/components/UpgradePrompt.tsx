@@ -52,7 +52,7 @@ export function UpgradePrompt() {
           <p>
             Plus gives you <span className="figure font-semibold text-ink-900">{plusLimit}</span>
             {monthly ? " a month" : ""} for <span className="figure font-semibold text-ink-900">{pesos(plus.plus.priceCentavos)}</span>{" "}
-            every {plus.plus.periodDays} days. You can pay by GCash or Maya on the Plan and usage page.
+            every {plus.plus.periodDays} days. You can pay by GoTyme or Maya on the Plan and usage page.
           </p>
         ) : null}
       </div>

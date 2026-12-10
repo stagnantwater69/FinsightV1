@@ -46,10 +46,10 @@ export const PLUS_REMINDER_DAYS = { first: 7, last: 1 } as const;
 export type PaymentAccount = { name: string; number: string } | null;
 
 /** The collection accounts, or null for a channel without both a name and a number. */
-export function paymentAccounts(): { GCASH: PaymentAccount; MAYA: PaymentAccount } {
+export function paymentAccounts(): { GOTYME: PaymentAccount; MAYA: PaymentAccount } {
   const account = (name: string, number: string): PaymentAccount => (name && number ? { name, number } : null);
   return {
-    GCASH: account(env.PAYMENT_GCASH_NAME, env.PAYMENT_GCASH_NUMBER),
+    GOTYME: account(env.PAYMENT_GOTYME_NAME, env.PAYMENT_GOTYME_NUMBER),
     MAYA: account(env.PAYMENT_MAYA_NAME, env.PAYMENT_MAYA_NUMBER),
   };
 }

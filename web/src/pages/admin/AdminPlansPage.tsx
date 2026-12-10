@@ -71,7 +71,7 @@ export function AdminSettingsPage() {
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data ? (
         <dl className="grid max-w-2xl grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-3 rounded-xl border border-paper-200 bg-paper p-4 text-sm">
-          {(["GCASH", "MAYA"] as const).map((channel) => {
+          {(["GOTYME", "MAYA"] as const).map((channel) => {
             const account = data.paymentAccounts[channel];
             return (
               <div key={channel} className="contents">

@@ -120,7 +120,7 @@ describe("administrator accounts are not owners", () => {
     const created = await request(app).post("/api/v1/business-profiles").set("Authorization", `Bearer ${token}`).send({ name: "Admin shop" });
     expect(created.body.code).toBe("OWNER_ONLY");
     expect(await prisma.businessProfile.count()).toBe(0);
-    const payment = await request(app).post("/api/v1/subscription/payments").set("Authorization", `Bearer ${token}`).field("channel", "GCASH");
+    const payment = await request(app).post("/api/v1/subscription/payments").set("Authorization", `Bearer ${token}`).field("channel", "GOTYME");
     expect(payment.body.code).toBe("OWNER_ONLY");
     expect((await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${token}`)).status).toBe(200);
   });

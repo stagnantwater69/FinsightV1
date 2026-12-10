@@ -161,8 +161,8 @@ const envSchema = z.object({
    * Where owners send a manual Plus payment. Empty shows "not configured" to
    * owners and admins; never fill these with an example number.
    */
-  PAYMENT_GCASH_NAME: z.string().trim().max(80).default(""),
-  PAYMENT_GCASH_NUMBER: z.string().trim().max(30).default(""),
+  PAYMENT_GOTYME_NAME: z.string().trim().max(80).default(""),
+  PAYMENT_GOTYME_NUMBER: z.string().trim().max(30).default(""),
   PAYMENT_MAYA_NAME: z.string().trim().max(80).default(""),
   PAYMENT_MAYA_NUMBER: z.string().trim().max(30).default(""),
 });

@@ -10,7 +10,7 @@ import { DateField } from "./DateField";
 import { SubpageCard } from "./SubpageKit";
 import { Button, Callout, ErrorNote, Field, SegmentedControl, T } from "./ui";
 
-const CHANNEL_LABEL: Record<PaymentChannel, string> = { GCASH: "GCash", MAYA: "Maya" };
+const CHANNEL_LABEL: Record<PaymentChannel, string> = { GOTYME: "GoTyme", MAYA: "Maya" };
 const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -39,7 +39,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
   const latest = summary.payments[0] ?? null;
   const price = summary.catalogue.plus.priceCentavos;
 
-  const [channel, setChannel] = useState<PaymentChannel>(channels[0] ?? "GCASH");
+  const [channel, setChannel] = useState<PaymentChannel>(channels[0] ?? "GOTYME");
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState(String(price / 100));
   const [paidOn, setPaidOn] = useState(manilaToday());
@@ -112,7 +112,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
       <View style={{ gap: space.md }}>
         {statusBox}
         {latest?.status === "PENDING" ? null : channels.length === 0 ? (
-          <Callout tone="warn">GCash and Maya payment details are not configured yet, so Plus can't be paid for right now.</Callout>
+          <Callout tone="warn">Payment accounts aren't set up yet, so Plus can't be paid for right now.</Callout>
         ) : (
           <>
             <T style={{ color: t.textSecondary }}>
@@ -125,9 +125,10 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
                 <T selectable style={{ fontFamily: font.mono, color: t.textPrimary }}>{accounts[key]!.number}</T>
               </View>
             ))}
+            <T style={{ color: t.textSecondary }}>Send from GCash, Maya or any bank app through InstaPay.</T>
             {channels.length > 1 ? (
               <SegmentedControl
-                accessibilityLabel="Paid with"
+                accessibilityLabel="Sent to"
                 options={channels.map((key) => ({ label: CHANNEL_LABEL[key], value: key }))}
                 value={channel}
                 onChange={setChannel}
@@ -137,7 +138,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
               label="Reference number"
               value={reference}
               onChangeText={setReference}
-              hint="As shown on your GCash or Maya receipt."
+              hint="As shown on your transfer receipt."
               error={errors.reference}
               autoCapitalize="characters"
               autoCorrect={false}

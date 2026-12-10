@@ -7,7 +7,7 @@ import { Button } from "./Button";
 import { Field, FileInput, FormError, MoneyInput, SelectInput, TextInput } from "./Field";
 import { Card, Pill } from "./ui";
 
-const CHANNEL_LABEL: Record<PaymentChannel, string> = { GCASH: "GCash", MAYA: "Maya" };
+const CHANNEL_LABEL: Record<PaymentChannel, string> = { GOTYME: "GoTyme", MAYA: "Maya" };
 const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 
 function manilaToday() {
@@ -54,7 +54,7 @@ function PaymentStatusLine({ payment }: { payment: OwnerPayment }) {
 }
 
 /**
- * Paying for Plus by GCash or Maya: where to send the money, the form for the
+ * Paying for Plus by GoTyme or Maya: where to send the money, the form for the
  * proof, and where the latest payment stands. Nothing here charges anyone; an
  * administrator approves each payment by hand.
  */
@@ -65,7 +65,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
   const pending = latest?.status === "PENDING";
   const price = summary.catalogue.plus.priceCentavos;
 
-  const [channel, setChannel] = useState<PaymentChannel>(channels[0] ?? "GCASH");
+  const [channel, setChannel] = useState<PaymentChannel>(channels[0] ?? "GOTYME");
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState(String(price / 100));
   const [paidOn, setPaidOn] = useState(manilaToday());
@@ -113,7 +113,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
 
       {pending ? null : channels.length === 0 ? (
         <p className="mt-3 text-sm text-ink-700">
-          GCash and Maya payment details are not configured yet, so Plus can't be paid for right now.
+          Payment accounts aren't set up yet, so Plus can't be paid for right now.
         </p>
       ) : (
         <>
@@ -133,7 +133,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
           </dl>
           <form onSubmit={submit} className="mt-4 space-y-4" noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Paid with">
+              <Field label="Sent to" hint="Send from GCash, Maya or any bank app through InstaPay.">
                 <SelectInput value={channel} onChange={(event) => setChannel(event.target.value as PaymentChannel)} disabled={busy}>
                   {channels.map((key) => (
                     <option key={key} value={key}>
@@ -142,7 +142,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
                   ))}
                 </SelectInput>
               </Field>
-              <Field label="Reference number" error={errors.reference} hint="As shown on your GCash or Maya receipt.">
+              <Field label="Reference number" error={errors.reference} hint="As shown on your transfer receipt.">
                 <TextInput value={reference} onChange={(event) => setReference(event.target.value)} maxLength={40} autoComplete="off" disabled={busy} />
               </Field>
               <Field label="Amount sent" error={errors.amount}>

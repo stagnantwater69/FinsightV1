@@ -212,7 +212,7 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
   REJECTED: "Rejected",
 };
 
-export const CHANNEL_LABEL: Record<PaymentChannel, string> = { GCASH: "GCash", MAYA: "Maya" };
+export const CHANNEL_LABEL: Record<PaymentChannel, string> = { GOTYME: "GoTyme", MAYA: "Maya" };
 
 /** A Manila calendar date, for paid-on dates and Plus end dates. */
 export function formatDay(iso: string) {
