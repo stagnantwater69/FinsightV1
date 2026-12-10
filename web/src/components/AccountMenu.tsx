@@ -63,7 +63,7 @@ export function AccountMenu() {
   const logoutPending = useRef(false);
   const { ref, triggerRef } = useDismiss(open, () => setOpen(false));
 
-  const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ") || "Account";
+  const fullName = [user?.firstName, user?.lastName, user?.suffix].filter(Boolean).join(" ") || "Account";
 
   async function handleLogout() {
     if (logoutPending.current) return;

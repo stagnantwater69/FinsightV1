@@ -317,6 +317,23 @@ describe("Google sign-in route boundary", () => {
   });
 });
 
+describe("owner name suffix on the profile", () => {
+  it("supports adding, replacing, preserving and clearing the suffix", async () => {
+    const profile = () => request(app).get("/api/v1/auth/me").set(...AUTH).expect(200);
+    const update = (fields: Record<string, unknown>) =>
+      request(app).patch("/api/v1/auth/me").set(...AUTH).send(fields).expect(200);
+
+    expect((await profile()).body.suffix).toBeNull();
+    expect((await update({ suffix: "  Sr. " })).body.suffix).toBe("Sr.");
+    expect((await update({ firstName: "Jose" })).body.suffix).toBe("Sr.");
+    expect((await update({ suffix: "III" })).body.suffix).toBe("III");
+    expect((await profile()).body.suffix).toBe("III");
+    expect((await update({ suffix: " " })).body.suffix).toBeNull();
+    expect((await update({ suffix: null })).body.suffix).toBeNull();
+    expect((await profile()).body.suffix).toBeNull();
+  });
+});
+
 describe("registration proves the address before the account works", () => {
   it("creates a PENDING_VERIFICATION account and issues no session", async () => {
     const res = await request(app).post("/api/v1/auth/register").send(registration());
@@ -328,6 +345,13 @@ describe("registration proves the address before the account works", () => {
 
     const created = await prisma.user.findUnique({ where: { email: "new-owner@shop.ph" } });
     expect(created?.status).toBe(AccountStatus.PENDING_VERIFICATION);
+    expect(created?.suffix).toBeNull();
+  });
+
+  it("stores the optional owner name suffix at registration", async () => {
+    await request(app).post("/api/v1/auth/register").send(registration({ suffix: "  Jr.  " })).expect(202);
+    const created = await prisma.user.findUniqueOrThrow({ where: { email: "new-owner@shop.ph" } });
+    expect(created.suffix).toBe("Jr.");
   });
 
   /**

@@ -116,8 +116,8 @@ export function FindingDetailScreen({ navigation, route }: InsightsScreenProps<"
           <View style={{ gap: space.sm }}>
             {expense ? fact("Category", expense.categoryName) : null}
             {expense ? fact("Date", formatDueDate(expense.date) || expense.date.slice(0, 10)) : null}
-            {expense ? fact("This expense", formatMoney(expense.amount, { decimals: true }), true) : null}
-            {expense ? fact("Category average", formatMoney(expense.categoryMean, { decimals: true }), true) : null}
+            {expense ? fact("This expense", formatMoney(expense.amount), true) : null}
+            {expense ? fact("Category average", formatMoney(expense.categoryMean), true) : null}
             {multiple !== null ? fact("Compared", `${multiple.toFixed(1)}× the category average`) : null}
             {finding ? fact("Detected", formatDueDate(finding.detectedAt)) : null}
             {finding ? fact("Reference", `Finding #${finding.id}${finding.expenseRecordId !== null ? ` · Record #${finding.expenseRecordId}` : ""}`) : null}

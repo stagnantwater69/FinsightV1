@@ -41,6 +41,8 @@ import { AddSalesModal, type DuplicateSalesSeed } from "../components/AddSalesMo
 import { clearPendingManualCreate, performManualRecordCreate, type ManualCreatePayload, type PendingManualCreate } from "../lib/manualRecordCreate";
 import { captureServerStateAccount } from "../lib/serverStateCache";
 import { DuplicateReviewModal } from "../components/DuplicateReviewModal";
+import { RecordSourceModal } from "../components/RecordSourceModal";
+import { hasRecordSource } from "../lib/recordSource";
 import {
   activeAdvancedCount,
   emptyFilters,
@@ -383,6 +385,8 @@ export function Records() {
   // for the same "stay on the list" reason as Add above.
   const [editingExpenseId, setEditingExpenseId] = useState<number | null>(null);
   const [editingSalesId, setEditingSalesId] = useState<number | null>(null);
+  const [sourceRecord, setSourceRecord] = useState<RecordItem | null>(null);
+  useEffect(() => setSourceRecord(null), [selected?.id]);
   const [duplicateExpenseSeed, setDuplicateExpenseSeed] = useState<DuplicateExpenseSeed | null>(null);
   const [duplicateSalesSeed, setDuplicateSalesSeed] = useState<DuplicateSalesSeed | null>(null);
   /**
@@ -860,9 +864,19 @@ export function Records() {
       header: "Source",
       width: "content",
       cell: (r) => (
-        <span className="text-xs text-ink-500">
-          {RECORD_SOURCE_LABELS[r.source as RecordSource] ?? r.source}
-        </span>
+        <div className="text-xs text-ink-500">
+          {hasRecordSource(r) ? (
+            <button
+              type="button"
+              className="tap-inline flex-col items-start justify-center text-left link-action"
+              aria-label={`View source for ${r.description}`}
+              onClick={() => setSourceRecord(r)}
+            >
+              <span className="block">View source</span>
+              <span className="block text-ink-500">{RECORD_SOURCE_LABELS[r.source as RecordSource] ?? r.source}</span>
+            </button>
+          ) : RECORD_SOURCE_LABELS[r.source as RecordSource] ?? r.source}
+        </div>
       ),
     },
     {
@@ -1376,7 +1390,16 @@ export function Records() {
                     </div>
                   </div>
                 </div>
-
+                {hasRecordSource(r) ? (
+                  <button
+                    type="button"
+                    className="tap-inline text-xs link-action"
+                    aria-label={`View source for ${r.description}`}
+                    onClick={() => setSourceRecord(r)}
+                  >
+                    View source
+                  </button>
+                ) : null}
               </div>
             );          }}
         />
@@ -1434,6 +1457,10 @@ export function Records() {
           loadRecords();
           loadFlaggedCount();
         }}
+      />
+      <RecordSourceModal
+        record={sourceRecord?.businessProfileId === selected?.id ? sourceRecord : null}
+        onClose={() => setSourceRecord(null)}
       />
     </div>
   );

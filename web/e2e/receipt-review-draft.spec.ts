@@ -13,8 +13,8 @@ test.describe.configure({ timeout: 120_000 });
 const SCAN_ID = 730;
 const DRAFT_KEY = `finsight.receiptReviewDraft.${TEST_PROFILE.id}.10.${SCAN_ID}`;
 
-const READ = { vendor: "Draft merchant", description: "Paper supplies", date: "2026-09-13", amount: "100" };
-const EDITED = { vendor: "Corrected merchant", description: "Paper and ink", date: "2026-09-14", amount: "125.5", category: "101" };
+const READ = { vendor: "Draft merchant", description: "Paper supplies", date: "2026-09-13", amount: "100.00" };
+const EDITED = { vendor: "Corrected merchant", description: "Paper and ink", date: "2026-09-14", amount: "125.50", category: "101" };
 
 const scan = {
   id: SCAN_ID,

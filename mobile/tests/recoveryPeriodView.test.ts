@@ -86,13 +86,13 @@ const week = {
 describe("recovery period view", () => {
   it("names the pace gap in the ask question", () => {
     expect(recoveryAskQuestion(week)).toBe(
-      "Why are my recorded sales PHP 120 behind pace this week, and what should I review?",
+      "Why are my recorded sales ₱120.00 behind pace this week, and what should I review?",
     );
   });
 
   it("asks about being on pace when the variance is only floating-point residue", () => {
     expect(recoveryAskQuestion({ ...week, paceVarianceAmount: -1e-12 })).toBe(
-      "Why are my recorded sales PHP 0 on pace this week, and what should I review?",
+      "Why are my recorded sales ₱0.00 on pace this week, and what should I review?",
     );
   });
 

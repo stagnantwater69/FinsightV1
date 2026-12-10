@@ -128,8 +128,8 @@ describe("pickHeadline", () => {
       }),
     );
     expect(h?.tone).toBe("plain");
-    expect(h?.text).toContain("You still need PHP 2,000 more this month");
-    expect(h?.text).toContain("PHP 500 a day");
+    expect(h?.text).toContain("You still need ₱2,000.00 more this month");
+    expect(h?.text).toContain("₱500.00 a day");
   });
 
   it("says the month is covered when the gap is closed", () => {
@@ -207,9 +207,8 @@ describe("pickHeadline", () => {
       // alerts." — the exact bug this test guards against, per the module
       // header's "one sentence, not a fragment" note.
       expect(h!.text.length).toBeGreaterThanOrEqual(30);
-      // Still one spoken line, not a paragraph: at most one full stop. Some
-      // of these end in "!" instead and have none at all, hence the ?? 0.
-      expect(h!.text.match(/\./g)?.length ?? 0).toBeLessThanOrEqual(1);
+      // At most one full stop. Decimal points in a peso figure do not end a sentence.
+      expect(h!.text.match(/\.(?!\d)/g)?.length ?? 0).toBeLessThanOrEqual(1);
       expect(h!.text.length).toBeLessThanOrEqual(110);
     }
   });

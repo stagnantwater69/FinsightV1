@@ -1069,15 +1069,15 @@ describe('Reduction opportunity evidence', () => {
     const q = await renderOpportunity(opportunity({ evidence: { ...opportunity().evidence, currentAmount: 8400.25, previousAmount: 5200.75 } }));
     await tapChart(q, 'Stock opportunity comparison');
     const name = chartReadout(q, 'Stock opportunity comparison').props.accessibilityLabel;
-    expect(name).toContain('This period: PHP 8,400.25');
-    expect(name).toContain('Previous period: PHP 5,200.75');
+    expect(name).toContain('This period: ₱8,400.25');
+    expect(name).toContain('Previous period: ₱5,200.75');
     expect(name).toContain('Share of expenses: 42.0%');
     const plots = q.getAllByLabelText('Stock opportunity comparison plot', { includeHiddenElements: true });
     await fireEvent(plots[0]!, 'hoverOut');
     expect(chartReadout(q, 'Stock opportunity comparison')).toBeTruthy();
     await fireEvent.press(q.getByRole('button', { name: 'Clear Stock opportunity comparison value' }));
     await hoverChart(q, 'Stock opportunity comparison', 150);
-    expect(chartReadout(q, 'Stock opportunity comparison').props.accessibilityLabel).toContain('PHP 5,200.75');
+    expect(chartReadout(q, 'Stock opportunity comparison').props.accessibilityLabel).toContain('₱5,200.75');
   });
 
   it.each<ReductionOpportunity['type']>([
@@ -1087,8 +1087,8 @@ describe('Reduction opportunity evidence', () => {
     const q = await renderOpportunity(target);
     expect(q.getByText('42.4%')).toBeTruthy();
     expect(q.getByText('61.5% higher')).toBeTruthy();
-    expect(q.getByLabelText('This period, PHP 8,400.00')).toBeTruthy();
-    expect(q.getByLabelText('Previous period, PHP 5,200.00')).toBeTruthy();
+    expect(q.getByLabelText('This period, ₱8,400.00')).toBeTruthy();
+    expect(q.getByLabelText('Previous period, ₱5,200.00')).toBeTruthy();
     if (type === 'FREQUENT_PURCHASE_ACCUMULATION') expect(q.getByText('9 records this period')).toBeTruthy();
     else expect(q.queryByText('9 records this period')).toBeNull();
     if (type === 'RECORD_REVIEW_FIRST') expect(q.getByText('2 possible duplicates · 3 unusual records')).toBeTruthy();
@@ -1096,7 +1096,7 @@ describe('Reduction opportunity evidence', () => {
   });
 
   it.each([
-    { amount: 4200, percentage: -19.23, label: '19.2% lower', explanation: 'Stock was PHP 1,000.00 lower than the previous period.' },
+    { amount: 4200, percentage: -19.23, label: '19.2% lower', explanation: 'Stock was ₱1,000.00 lower than the previous period.' },
     { amount: 5200, percentage: 0, label: '0% · unchanged', explanation: 'Stock stayed the same.' },
   ])('explains $label from exact category amounts', async ({ amount, percentage, label, explanation }) => {
     const q = await renderOpportunity(opportunity({ evidence: { ...opportunity().evidence, currentAmount: amount, changePercent: percentage, changeAmount: amount - 5200 } }));
@@ -1107,9 +1107,9 @@ describe('Reduction opportunity evidence', () => {
 
   it('keeps a recorded zero previous total without claiming a percentage comparison', async () => {
     const q = await renderOpportunity(opportunity({ evidence: { ...opportunity().evidence, previousAmount: 0, changeAmount: 8400, changePercent: null } }));
-    expect(q.getByLabelText('Previous period, PHP 0.00')).toBeTruthy();
+    expect(q.getByLabelText('Previous period, ₱0.00')).toBeTruthy();
     expect(q.getByText('No earlier comparison')).toBeTruthy();
-    expect(q.getByText('Stock was PHP 8,400.00 higher than the previous period.')).toBeTruthy();
+    expect(q.getByText('Stock was ₱8,400.00 higher than the previous period.')).toBeTruthy();
     expect(q.queryByText(/% higher/)).toBeNull();
   });
 
@@ -1341,7 +1341,7 @@ describe('Reduction opportunities — Simulate reduction', () => {
     await q.findByRole('header', { name: 'Hypothetical result' });
     await tapChart(q, 'Total recorded expenses reduction simulation');
     const name = chartReadout(q, 'Total recorded expenses reduction simulation').props.accessibilityLabel;
-    expect(name).toContain('Before: PHP 20,000.25. After (hypothetical): PHP 18,740.75');
+    expect(name).toContain('Before: ₱20,000.25. After (hypothetical): ₱18,740.75');
     expect(name).toContain('Nothing has been saved or changed');
     await fireEvent.press(q.getByRole('button', { name: 'Clear Total recorded expenses reduction simulation value' }));
     await hoverChart(q, 'Total recorded expenses reduction simulation', 150);
@@ -1681,7 +1681,7 @@ describe('Unusual expense comparison values', () => {
     const q = await render(<ThemeProvider initialMode="light"><UnusualComparison expense={{ ...unusualRow(88), amount: 3500.25, categoryMean: 1000.75 }} /></ThemeProvider>);
     await tapChart(q, 'Unmatched expense 88 comparison');
     const name = chartReadout(q, 'Unmatched expense 88 comparison').props.accessibilityLabel;
-    expect(name).toContain('This expense: PHP 3,500.25. Category average: PHP 1,000.75');
+    expect(name).toContain('This expense: ₱3,500.25. Category average: ₱1,000.75');
     expect(name).toContain('Stock');
     await fireEvent.press(q.getByRole('button', { name: 'Clear Unmatched expense 88 comparison value' }));
     await hoverChart(q, 'Unmatched expense 88 comparison', 150);

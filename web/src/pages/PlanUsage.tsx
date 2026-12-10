@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
-import { FEATURE_LABEL, FEATURE_NOTE, pesos, resetDay } from "../lib/planLimit";
+import { formatMoney } from "../lib/money";
+import { FEATURE_LABEL, FEATURE_NOTE, resetDay } from "../lib/planLimit";
 import type { LimitedFeature, SubscriptionSummary } from "../lib/types";
 import { Card, PageHead } from "../components/ui";
 import { Button } from "../components/Button";
@@ -137,7 +138,7 @@ export function PlanUsage() {
             </table>
           </div>
           <p className="mt-3 text-sm text-ink-700">
-            Plus costs <span className="figure font-semibold text-ink-900">{pesos(catalogue.plus.priceCentavos)}</span> for{" "}
+            Plus costs <span className="figure font-semibold text-ink-900">{formatMoney(catalogue.plus.priceCentavos / 100)}</span> for{" "}
             {catalogue.plus.periodDays} days.
           </p>
         </Card>

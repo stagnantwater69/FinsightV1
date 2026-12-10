@@ -3,6 +3,7 @@ import { T } from "../../../components/ui";
 import { ResultDetails } from "../../../components/ResultDetails";
 import type { ReceiptScanResult } from "./types";
 import { useTheme } from "../../../context/ThemeContext";
+import { formatMoney } from "../../../lib/money";
 import { space } from "../../../theme/tokens";
 
 /** Receipt facts read off the paper that are not form fields, shown only when any were found. Sits at the foot of the receipt-totals card. */
@@ -22,7 +23,7 @@ export function PrintedDetails({ details }: { details: ReceiptScanResult["receip
         ["Payment", details.paymentMethod],
         ["Receipt number", details.receiptNumber],
       ] as const).filter(([, value]) => value !== null).map(([label, value]) => (
-        <T key={label} variant="caption">{label}: {typeof value === "number" ? value.toFixed(2) : value}</T>
+        <T key={label} variant="caption">{label}: {typeof value === "number" ? formatMoney(value) : value}</T>
       ))}
     </ResultDetails>
     </View>

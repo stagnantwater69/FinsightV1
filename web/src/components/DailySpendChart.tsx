@@ -134,10 +134,8 @@ export function DailySpendChart({ daily, bucket = "day" }: { daily: DailyExpense
               tick={{ fontSize: 10.5, fill: "currentColor" }}
               axisLine={false}
               tickLine={false}
-              width={54}
-              tickFormatter={(v: number) =>
-                v >= 1000 ? `${Math.round(v / 1000)}k` : String(Math.round(v))
-              }
+              width="auto"
+              tickFormatter={(value: number) => formatMoney(value)}
             />
 
             <Tooltip

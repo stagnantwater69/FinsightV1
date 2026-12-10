@@ -356,7 +356,7 @@ describe('Recovery Target — "Why your target changed" (plan §10.3)', () => {
     expect(screen.queryByText(/You recorded/)).not.toBeInTheDocument();
   });
 
-  it("shows decimals for a sub-peso delta and sales-added figure, never rounding to PHP 0", async () => {
+  it("shows decimals for a sub-peso delta and sales-added figure, never rounding to ₱0.00", async () => {
     currentRecovery = {
       ...recovery,
       changeSincePreviousDay: {
@@ -371,11 +371,11 @@ describe('Recovery Target — "Why your target changed" (plan §10.3)', () => {
       await screen.findByText(/Your adjusted daily target increased by/),
     ).toBeInTheDocument();
     // The delta is a fraction of a peso — must render with centavos, not
-    // round down to the confusing/empty-feeling "PHP 0".
-    expect(screen.getByText("PHP 0.01")).toBeInTheDocument();
-    expect(screen.queryByText("PHP 0")).not.toBeInTheDocument();
+    // round down to the confusing/empty-feeling "₱0.00".
+    expect(screen.getByText("₱0.01")).toBeInTheDocument();
+    expect(screen.queryByText("₱0.00")).not.toBeInTheDocument();
     // The sales-added figure also carries decimals now.
-    expect(screen.getByText("PHP 500.50")).toBeInTheDocument();
+    expect(screen.getByText("₱500.50")).toBeInTheDocument();
   });
 
   it("renders nothing when changeSincePreviousDay is null", async () => {
@@ -416,7 +416,7 @@ describe("Recovery Target — data-quality warning note (plan §8.2/§10.5)", ()
     renderPage();
     expect(
       await screen.findByText(
-        /Includes PHP 2,000 pending review or flagged as a possible duplicate\./,
+        /Includes ₱2,000.00 pending review or flagged as a possible duplicate\./,
       ),
     ).toBeInTheDocument();
   });
@@ -574,10 +574,10 @@ describe("Recovery Target — weekly checkpoints (plan §10.4, Phase 4)", () => 
   });
 
   it.each([
-    { recordedAmount: 2999.99, variance: -0.01, status: "behind" as const, label: "Missed target", percent: "<100%", recorded: "PHP 2,999.99", delta: "−PHP 0.01" },
-    { recordedAmount: 3000, variance: 0, status: "on_pace" as const, label: "Met target", percent: "100%", recorded: "PHP 3,000.00", delta: "+PHP 0.00" },
-    { recordedAmount: 3000 - 1e-9, variance: -1e-9, status: "on_pace" as const, label: "Met target", percent: "100%", recorded: "PHP 3,000.00", delta: "+PHP 0.00" },
-    { recordedAmount: 3000.01, variance: 0.01, status: "ahead" as const, label: "Beat target", percent: ">100%", recorded: "PHP 3,000.01", delta: "+PHP 0.01" },
+    { recordedAmount: 2999.99, variance: -0.01, status: "behind" as const, label: "Missed target", percent: "<100%", recorded: "₱2,999.99", delta: "−₱0.01" },
+    { recordedAmount: 3000, variance: 0, status: "on_pace" as const, label: "Met target", percent: "100%", recorded: "₱3,000.00", delta: "+₱0.00" },
+    { recordedAmount: 3000 - 1e-9, variance: -1e-9, status: "on_pace" as const, label: "Met target", percent: "100%", recorded: "₱3,000.00", delta: "+₱0.00" },
+    { recordedAmount: 3000.01, variance: 0.01, status: "ahead" as const, label: "Beat target", percent: ">100%", recorded: "₱3,000.01", delta: "+₱0.01" },
   ])("keeps the $label checkpoint's centavos and near-100 progress truthful", async (entry) => {
     currentRecovery = {
       ...recovery,

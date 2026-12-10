@@ -21,7 +21,7 @@ describe("settings cards", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("PHP 1,000")).toBeVisible();
+    expect(screen.getByText("₱1,000.00")).toBeVisible();
     expect(screen.queryByLabelText(/^Opening balance/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit starting figures" }));
@@ -34,6 +34,6 @@ describe("settings cards", () => {
     expect(screen.getByText("Unsaved changes")).toBeVisible();
     fireEvent.keyDown(balance, { key: "Escape" });
     expect(screen.queryByLabelText(/^Opening balance/)).toBeNull();
-    expect(screen.getByText("PHP 1,000")).toBeVisible();
+    expect(screen.getByText("₱1,000.00")).toBeVisible();
   });
 });

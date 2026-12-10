@@ -140,7 +140,7 @@ describe("Recovery Target — month-end review (plan §10.9)", () => {
 
   it("shows the owner-estimate basis and explains its provenance", async () => {
     renderPage();
-    expect(await screen.findByText("PHP 20,000")).toBeInTheDocument();
+    expect(await screen.findByText("₱20,000.00")).toBeInTheDocument();
     expect(screen.getByText(/using your starting estimate/i)).toBeInTheDocument();
   });
 
@@ -157,7 +157,7 @@ describe("Recovery Target — month-end review (plan §10.9)", () => {
       },
     });
     renderPage();
-    expect(await screen.findByText("PHP 80,000")).toBeInTheDocument();
+    expect(await screen.findByText("₱80,000.00")).toBeInTheDocument();
     expect(screen.getByText(/14 eligible expense records from May 2026/i)).toBeInTheDocument();
   });
 
@@ -178,7 +178,7 @@ describe("Recovery Target — month-end review (plan §10.9)", () => {
   it("shows the final adjusted daily target when present", async () => {
     currentResponse = reviewable({ finalAdjustedDailyTarget: 800 });
     renderPage();
-    expect(await screen.findByText("PHP 800")).toBeInTheDocument();
+    expect(await screen.findByText("₱800.00")).toBeInTheDocument();
   });
 
   it("only shows the baseline-off-from-pattern callout when true", async () => {
@@ -216,7 +216,7 @@ describe("Recovery Target — month-end review (plan §10.9)", () => {
     });
     renderPage();
     await screen.findByText(/questions to consider/i);
-    expect(screen.getAllByText("PHP 0").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("₱0.00").length).toBeGreaterThan(0);
     expect(screen.queryByText(/no open days recorded/i)).not.toBeInTheDocument();
   });
 

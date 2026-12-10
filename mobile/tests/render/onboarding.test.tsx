@@ -42,7 +42,7 @@ describe('business setup', () => {
     await fireEvent.changeText(q.getByLabelText('Starting monthly expense estimate (PHP)'), '30,000');
     await fireEvent.changeText(q.getByLabelText('Operating days per month'), '25');
 
-    expect(q.getByLabelText(/Starting daily sales target PHP 1,200,/)).toBeTruthy();
+    expect(q.getByLabelText(/Starting daily sales target ₱1,200\.00,/)).toBeTruthy();
   });
 
   it('creates the business from step 2 and lands on the ready step', async () => {

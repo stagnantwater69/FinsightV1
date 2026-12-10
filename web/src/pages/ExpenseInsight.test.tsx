@@ -152,7 +152,7 @@ function financialPosition(
 
 // Deliberately a DIFFERENT category name/amount from the `behavior` fixture's
 // "Inventory" — the KPI row and category table already print "Inventory" and
-// "PHP 12,000" from `behavior`, and a card that happened to repeat both would
+// "₱12,000.00" from `behavior`, and a card that happened to repeat both would
 // make assertions on this panel ambiguous for reasons that have nothing to do
 // with this panel.
 function makeOpportunity(
@@ -369,7 +369,7 @@ describe("ExpenseInsight resilience", () => {
     expect(within(tile!).getByText("50%")).toBeInTheDocument();
     expect(
       within(tile!).getByText(
-        "PHP 12,000 of PHP 24,000 recorded available funds",
+        "₱12,000.00 of ₱24,000.00 recorded available funds",
       ),
     ).toBeInTheDocument();
     expect(getFinancialPosition).toHaveBeenCalledWith(
@@ -386,7 +386,7 @@ describe("ExpenseInsight resilience", () => {
 
     expect(
       await screen.findByText(
-        "PHP 12,000 of PHP 24,000 recorded available funds",
+        "₱12,000.00 of ₱24,000.00 recorded available funds",
       ),
     ).toBeInTheDocument();
     expect(getFinancialPosition).toHaveBeenCalledTimes(1);
@@ -408,7 +408,7 @@ describe("ExpenseInsight resilience", () => {
 
     expect(
       await screen.findByText(
-        "PHP 12,000 of PHP 30,000 recorded available funds",
+        "₱12,000.00 of ₱30,000.00 recorded available funds",
       ),
     ).toBeInTheDocument();
     expect(getFinancialPosition).toHaveBeenCalledTimes(2);
@@ -433,7 +433,7 @@ describe("ExpenseInsight resilience", () => {
     expect(tile).not.toBeNull();
     expect(within(tile!).getByText("24%")).toBeInTheDocument();
     expect(
-      within(tile!).getByText("PHP 12,000 of PHP 50,000 recorded available funds"),
+      within(tile!).getByText("₱12,000.00 of ₱50,000.00 recorded available funds"),
     ).toBeInTheDocument();
   });
 
@@ -977,9 +977,9 @@ describe("ExpenseInsight reduction opportunities", () => {
     );
     renderPage();
 
-    // "PHP 7,654" is `formatMoney`'s exact output — asserting on it, not a
+    // "₱7,654.00" is `formatMoney`'s exact output — asserting on it, not a
     // hand-rolled `toFixed`, is what proves the shared formatter was used.
-    expect(await screen.findByText("PHP 7,654")).toBeInTheDocument();
+    expect(await screen.findByText("₱7,654.00")).toBeInTheDocument();
   });
 
   it("links 'View related records' to the records list filtered by the opportunity's category", async () => {
@@ -1413,10 +1413,11 @@ describe("ExpenseInsight simulate reduction", () => {
       await screen.findByText(/Hypothetical reduction/),
     ).toBeInTheDocument();
     // Before/after figures from the response, not recomputed client-side.
-    expect(screen.getByText("PHP 7,654.00")).toBeInTheDocument();
-    expect(screen.getByText("PHP 6,505.90")).toBeInTheDocument();
-    expect(screen.getByText("PHP 12,000.00")).toBeInTheDocument();
-    expect(screen.getByText("PHP 10,851.90")).toBeInTheDocument();
+    const result = within(openSimulationDialog());
+    expect(result.getByText("₱7,654.00")).toBeInTheDocument();
+    expect(result.getByText("₱6,505.90")).toBeInTheDocument();
+    expect(result.getByText("₱12,000.00")).toBeInTheDocument();
+    expect(result.getByText("₱10,851.90")).toBeInTheDocument();
     // The assumptions the server sent back, surfaced verbatim.
     expect(
       screen.getByText(
@@ -1754,12 +1755,12 @@ describe("ExpenseInsight long-data previews", () => {
     const summary = within(panel("Category summary"));
     expect(summary.queryByText("Category 7")).not.toBeInTheDocument();
     const totalRow = summary.getByRole("row", { name: /^Total / });
-    expect(within(totalRow).getByText("PHP 12,000")).toBeInTheDocument();
+    expect(within(totalRow).getByText("₱12,000.00")).toBeInTheDocument();
     expect(within(totalRow).getByText("48")).toBeInTheDocument();
     expect(summary.getByText("Showing 6 of 12 categories")).toBeInTheDocument();
     await user.click(summary.getByRole("button", { name: "Show all 12 categories" }));
     expect(summary.getAllByText("Category 12").length).toBeGreaterThan(0);
-    expect(within(totalRow).getByText("PHP 12,000")).toBeInTheDocument();
+    expect(within(totalRow).getByText("₱12,000.00")).toBeInTheDocument();
     await user.click(summary.getByRole("button", { name: "Show less" }));
     expect(summary.queryByText("Category 7")).not.toBeInTheDocument();
   });

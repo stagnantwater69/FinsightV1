@@ -133,7 +133,7 @@ describe('financial position card', () => {
     expect(screen.queryByRole('button', { name: 'Use as my estimate' })).toBeNull();
   });
 
-  it('says monthly expenses are not set yet instead of PHP 0, and clears an old complete mark on request', async () => {
+  it('says monthly expenses are not set yet instead of ₱0.00, and clears an old complete mark on request', async () => {
     apiGet.mockImplementation(async (path: string) => path.endsWith('/financial-position')
       ? position({}, { ownerEstimate: { amount: null, sourceMonth: null } })
       : null);
@@ -258,9 +258,9 @@ describe('BusinessProfilesScreen', () => {
     expect(screen.queryByText('Opening balance')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: `Starting details: ${active.name}` }));
     expect(screen.getByText('Opening balance')).toBeTruthy();
-    expect(screen.getByText('PHP 24,500.00')).toBeTruthy();
+    expect(screen.getByText('₱24,500.00')).toBeTruthy();
     expect(screen.getByText('Starting monthly estimate')).toBeTruthy();
-    expect(screen.getByText('PHP 8,100.00')).toBeTruthy();
+    expect(screen.getByText('₱8,100.00')).toBeTruthy();
     expect(screen.getByText('Operating days / month')).toBeTruthy();
     expect(screen.getByText('26')).toBeTruthy();
     expect(screen.getByText('Expense records complete through')).toBeTruthy();
@@ -268,8 +268,8 @@ describe('BusinessProfilesScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Close business details' }));
     await fireEvent.press(screen.getByRole('button', { name: `Details for ${first.name}` }));
     expect(screen.getByText('Not confirmed')).toBeTruthy();
-    expect(screen.getByText('PHP 17,000.00')).toBeTruthy();
-    expect(screen.getByText('PHP 6,400.00')).toBeTruthy();
+    expect(screen.getByText('₱17,000.00')).toBeTruthy();
+    expect(screen.getByText('₱6,400.00')).toBeTruthy();
     expect(screen.getByText('22')).toBeTruthy();
   });
 

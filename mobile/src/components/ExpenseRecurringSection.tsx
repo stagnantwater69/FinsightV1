@@ -80,7 +80,7 @@ export function ExpenseRecurringSection({ patternActionError, scheduleState, sch
                     // When and how often first, coloured only when overdue; who and what after it.
                     subtitle={<><T variant="caption" style={{ fontFamily: font.sansMedium, color: warning ? t.statusText.serious : t.textSecondary }}>{paused ? `Paused · Next date ${formatDueDate(schedule.nextDueDate)}` : `Due ${formatDueDate(schedule.nextDueDate)}`}</T>{[` · Every ${schedule.intervalDays} days`, schedule.categoryName, schedule.vendor].filter(Boolean).join(" · ")}</>}
                     amount={formatMoney(schedule.expectedAmount)}
-                    accessibilityLabel={`${schedule.label}, ${formatMoney(schedule.expectedAmount, { decimals: true })}, due ${formatDueDate(schedule.nextDueDate)}, ${schedule.isActive ? group.title : "paused"}. Edit this payment.`}
+                    accessibilityLabel={`${schedule.label}, ${formatMoney(schedule.expectedAmount)}, due ${formatDueDate(schedule.nextDueDate)}, ${schedule.isActive ? group.title : "paused"}. Edit this payment.`}
                     onPress={() => openSchedule(schedule.id)}
                   />
                 ))}
@@ -115,7 +115,7 @@ export function ExpenseRecurringSection({ patternActionError, scheduleState, sch
                 <RowIcon name="repeat" />
                 <View style={{ flex: 1, gap: 2 }}>
                   <T numberOfLines={2} style={{ fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>{pattern.description}</T>
-                  <T style={{ fontSize: typeScale.bodyLg, fontFamily: font.monoSemibold, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(pattern.expectedAmount, { decimals: true })}</T>
+                  <T style={{ fontSize: typeScale.bodyLg, fontFamily: font.monoSemibold, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(pattern.expectedAmount)}</T>
                   <T style={{ fontSize: typeScale.caption, color: t.textSecondary }}>Expected {formatDueDate(pattern.nextExpectedDate)} · About every {pattern.intervalDays} days</T>
                   <T variant="caption">{[pattern.category.name, pattern.vendor].filter(Boolean).join(" · ")}</T>
                 </View>

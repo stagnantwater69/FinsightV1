@@ -306,23 +306,26 @@ describe('Register — the success panel', () => {
   it('includes trimmed optional contact details in registration, phone as digits only', async () => {
     const queries = await renderRegister();
     await fill(queries);
+    await fireEvent.changeText(queries.getByLabelText('Suffix (optional)'), '  III  ');
     await fireEvent.changeText(queries.getByLabelText('Middle name'), '  Santos  ');
     await fireEvent.changeText(queries.getByLabelText('Phone number'), '  +639171234567  ');
     registerUser.mockResolvedValueOnce({ message: 'We sent a confirmation link.' });
     await fireEvent.press(queries.getByRole('button', { name: 'Create account' }));
     expect(registerUser).toHaveBeenCalledWith(expect.objectContaining({
-      middleName: 'Santos', phoneNumber: '639171234567',
+      suffix: 'III', middleName: 'Santos', phoneNumber: '639171234567',
     }));
   });
 
   it.each(['', '   '])('leaves optional details unset for blank input %j', async (blank) => {
     const queries = await renderRegister();
     await fill(queries);
+    await fireEvent.changeText(queries.getByLabelText('Suffix (optional)'), blank);
     await fireEvent.changeText(queries.getByLabelText('Middle name'), blank);
     await fireEvent.changeText(queries.getByLabelText('Phone number'), blank);
     registerUser.mockResolvedValueOnce({ message: 'We sent a confirmation link.' });
     await fireEvent.press(queries.getByRole('button', { name: 'Create account' }));
     expect(registerUser).toHaveBeenCalledTimes(1);
+    expect(registerUser.mock.calls[0][0].suffix).toBeUndefined();
     expect(registerUser.mock.calls[0][0].middleName).toBeUndefined();
     expect(registerUser.mock.calls[0][0].phoneNumber).toBeUndefined();
   });

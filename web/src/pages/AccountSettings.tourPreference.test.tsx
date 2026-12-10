@@ -146,16 +146,15 @@ describe("always-show tour preference", () => {
 });
 
 describe("where the guided tour panel lives", () => {
-  it("is gone from My Profile, which keeps identity, security and deletion", () => {
+  it("keeps the owner profile focused on identity and password security", () => {
     renderPage(<Profile />);
 
     expect(screen.queryByText(ALWAYS_SHOW)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Start Guided Tour" })).not.toBeInTheDocument();
-    // The page still owns everything it should.
     expect(screen.getByRole("heading", { name: "Personal details" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Account security" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Sessions and devices" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Delete account" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Log out on all devices/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Delete account/i })).not.toBeInTheDocument();
     // And it points at where the preference went, because someone who learned
     // it here will come back here looking for it.
     expect(screen.getByRole("link", { name: "Account settings" })).toHaveAttribute("href", "/account-settings");

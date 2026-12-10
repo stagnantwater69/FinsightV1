@@ -66,7 +66,7 @@ const PATTERNS: [StarterSignal, RegExp][] = [
   ["category-rise", new RegExp(String.raw`^Why did my ${NAME} spending go up${PERIOD}\?$`)],
   ["unusual-expenses", new RegExp(String.raw`^Which of my expenses look unusual${PERIOD}\?$`)],
   ["overdue-payment", new RegExp(String.raw`^Did I already pay my ${NAME} bill\?$`)],
-  ["upcoming-payment", new RegExp(String.raw`^What if I pay ₱[\d,]+ for ${NAME} now\?$`)],
+  ["upcoming-payment", new RegExp(String.raw`^What if I pay ₱[\d,]+(?:\.\d{2})? for ${NAME} now\?$`)],
 ];
 
 /** The starter a question was asked from, or null for anything the owner wrote themselves. */

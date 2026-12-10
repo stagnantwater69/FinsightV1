@@ -496,13 +496,13 @@ function RecoveryChangeExplanation({ change }: { change: RecoveryChangeSincePrev
       </T>
       <View
         accessible
-        accessibilityLabel={`Daily target ${direction} by ${formatMoney(Math.abs(adjustedDailyTargetDelta), { decimals: true })}. ${reasonShort}.`}
+        accessibilityLabel={`Daily target ${direction} by ${formatMoney(Math.abs(adjustedDailyTargetDelta))}. ${reasonShort}.`}
         style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.full, backgroundColor: t.statusSurface[family] }}>
           <Ionicons name={increased ? "arrow-up" : "arrow-down"} size={14} color={statusText[family]} />
           <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.bodySm, color: statusText[family] }}>
-            {`${formatMoney(Math.abs(adjustedDailyTargetDelta), { decimals: true })} / day`}
+            {`${formatMoney(Math.abs(adjustedDailyTargetDelta))} / day`}
           </T>
         </View>
         <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>{reasonShort}</T>
@@ -510,7 +510,7 @@ function RecoveryChangeExplanation({ change }: { change: RecoveryChangeSincePrev
       <Disclosure title="How it changed">
       <T style={{ marginBottom: space.xs }}>
         Your adjusted daily target {direction} by{" "}
-        {formatMoney(Math.abs(adjustedDailyTargetDelta), { decimals: true })}.{" "}
+        {formatMoney(Math.abs(adjustedDailyTargetDelta))}.{" "}
         <T style={{ color: increased ? statusText.critical : statusText.good }}>{reasonCopy}</T>
       </T>
       {salesAdded !== 0 ? (
@@ -518,7 +518,7 @@ function RecoveryChangeExplanation({ change }: { change: RecoveryChangeSincePrev
           {/* salesAdded is server-derived as a sum of positive-validated sales
               amounts, so it's currently always non-negative; this would need
               distinct phrasing if refunds/negative adjustments ever feed it. */}
-          You recorded {formatMoney(salesAdded, { decimals: true })} in sales since yesterday.
+          You recorded {formatMoney(salesAdded)} in sales since yesterday.
         </T>
       ) : null}
       {/*
@@ -635,7 +635,7 @@ function CheckpointSummaryCard({
         overflow: "hidden",
       }}
     >
-      <View accessible accessibilityLabel={`${title}, ${badge}. ${stats.map((s) => `${s.label} ${formatMoney(s.value, { decimals: true })}`).join(", ")}`}>
+      <View accessible accessibilityLabel={`${title}, ${badge}. ${stats.map((s) => `${s.label} ${formatMoney(s.value)}`).join(", ")}`}>
       <View
         style={{
           flexDirection: "row",
@@ -652,7 +652,7 @@ function CheckpointSummaryCard({
       </View>
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.sm, paddingHorizontal: space.md, paddingTop: space.md }}>
         <T variant="caption">{figure.label}</T>
-        <Money value={figure.value} decimals bare size={typeScale.title} weight="semibold" color={t.statusText[family]} />
+        <Money value={figure.value} bare size={typeScale.title} weight="semibold" color={t.statusText[family]} />
       </View>
       </View>
       <View style={{ paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md }}>
@@ -660,7 +660,7 @@ function CheckpointSummaryCard({
           percent={goal > 0 ? (roundMoneyToCentavos(sold) / roundMoneyToCentavos(goal)) * 100 : 0}
           color={t.statusSolid[family]}
           height={8}
-          label={`Sold ${formatMoney(sold, { decimals: true })} of ${formatMoney(goal, { decimals: true })} goal`}
+          label={`Sold ${formatMoney(sold)} of ${formatMoney(goal)} goal`}
           detail={{ key: title, label: title, values: [{ label: "Goal", value: goal }, { label: "Sold", value: sold }, { label: figure.label, value: figure.value }] }}
         />
       </View>
@@ -723,13 +723,13 @@ function CheckpointListRow({ checkpoint, first }: { checkpoint: RecoveryCheckpoi
         {formatCheckpointDate(checkpoint.endDate)}
       </T>
       <T variant="caption" style={{ flex: 1 }}>
-        Target {formatMoney(checkpoint.cumulativeTarget, { decimals: true })}
+        Target {formatMoney(checkpoint.cumulativeTarget)}
       </T>
       <View style={{ alignItems: "flex-end" }}>
         {checkpoint.recordedAmount === null ? (
           <T variant="caption">Not yet reached</T>
         ) : (
-          <Money value={checkpoint.recordedAmount} decimals size={13} weight="medium" />
+          <Money value={checkpoint.recordedAmount} size={13} weight="medium" />
         )}
         <T style={{ fontSize: typeScale.micro, color: tone }}>{checkpointStatusLabel[checkpoint.status]}</T>
       </View>

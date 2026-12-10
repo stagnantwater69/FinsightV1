@@ -334,7 +334,7 @@ describe('Dashboard record-derived financial figures', () => {
     await fireEvent.press(queries.getByRole('button', { name: 'How available funds are worked out' }));
     expect(
       queries.getByText(
-        'Started at PHP 5,000 on Aug 1, 2026. Added PHP 3,000 from 2 confirmed sales. Deducted PHP 800 from 1 confirmed expense.',
+        'Started at ₱5,000.00 on Aug 1, 2026. Added ₱3,000.00 from 2 confirmed sales. Deducted ₱800.00 from 1 confirmed expense.',
       ),
     ).toBeTruthy();
     expect(

@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { Card, Money, T } from "../../../components/ui";
 import { useTheme } from "../../../context/ThemeContext";
 import * as haptics from "../../../lib/haptics";
+import { formatMoney } from "../../../lib/money";
 import type { ReconciliationPlan } from "../../../lib/receiptConfirm";
 import type { ExpenseCategory } from "../../../lib/types";
 import { font, radius, space, typeScale } from "../../../theme/tokens";
@@ -90,7 +91,7 @@ export function SaveSummaryCard({
             >
               {gap === 0
                 ? "✓ Balances"
-                : `⚠ ${gap > 0 ? "Short" : "Over"} PHP ${(Math.abs(gap) / 100).toFixed(2)}`}
+                : `⚠ ${gap > 0 ? "Short" : "Over"} ${formatMoney(Math.abs(gap) / 100)}`}
             </T>
           </View>
         </View>
@@ -105,7 +106,7 @@ export function SaveSummaryCard({
                 : (categories.find((c) => c.id === catId)?.name ?? proposedLabel(catId))}
               <T variant="caption"> ({g.count} item{g.count === 1 ? "" : "s"})</T>
             </T>
-            <Money value={g.total} size={13} decimals />
+            <Money value={g.total} size={13} />
           </View>
         ))}
         {/* The three figures behind the badge, side by side, so the gap is read rather than worked out. */}
@@ -117,12 +118,12 @@ export function SaveSummaryCard({
             ] as const).map(([label, value]) => (
               <View key={label} style={{ flexDirection: stackedFigures ? "column" : "row", justifyContent: "space-between", gap: stackedFigures ? 0 : space.sm }}>
                 <T style={{ fontSize: typeScale.label, color: ink[700] }}>{label}</T>
-                <Money value={value} size={13} decimals />
+                <Money value={value} size={13} />
               </View>
             ))}
             <View style={{ flexDirection: stackedFigures ? "column" : "row", justifyContent: "space-between", gap: stackedFigures ? 0 : space.sm }}>
               <T style={{ fontSize: typeScale.label, color: statusText.warning, fontFamily: font.sansSemibold }}>{gap > 0 ? "Missing from items" : "Extra in items"}</T>
-              <Money value={Math.abs(gap) / 100} size={13} decimals color={statusText.warning} />
+              <Money value={Math.abs(gap) / 100} size={13} color={statusText.warning} />
             </View>
           </View>
         ) : null}
@@ -135,12 +136,12 @@ export function SaveSummaryCard({
             : gap === 0
               ? `✓ ${itemGroups.length} record${itemGroups.length === 1 ? "" : "s"} will be saved, adding up to the receipt total.`
               : plan === "shrink"
-                ? `✓ The receipt will be saved as PHP ${itemsTotal.toFixed(2)} — the items' own total.`
+                ? `✓ The receipt will be saved at the items' total of ${formatMoney(itemsTotal)}.`
                 : planResolved
                   ? "✓ Ready to save."
                   : gap > 0
-                    ? `⚠ The items come to PHP ${itemsTotal.toFixed(2)}, which is PHP ${(gap / 100).toFixed(2)} less than the total above.`
-                    : `⚠ The items come to PHP ${itemsTotal.toFixed(2)}, which is PHP ${(-gap / 100).toFixed(2)} more than the total above.`}
+                    ? `⚠ The items come to ${formatMoney(itemsTotal)}, which is ${formatMoney(gap / 100)} less than the total above.`
+                    : `⚠ The items come to ${formatMoney(itemsTotal)}, which is ${formatMoney(-gap / 100)} more than the total above.`}
         </T>
       </View>
 
@@ -160,8 +161,8 @@ export function SaveSummaryCard({
         <View style={{ marginTop: space.md }}>
           <T variant="label" style={{ color: ink[700], marginBottom: 4 }}>
             {gap > 0
-              ? `What is the missing PHP ${(gap / 100).toFixed(2)}?`
-              : `What is the extra PHP ${(-gap / 100).toFixed(2)}?`}
+              ? `What is the missing ${formatMoney(gap / 100)}?`
+              : `What is the extra ${formatMoney(-gap / 100)}?`}
           </T>
           <T variant="caption" style={{ marginBottom: space.xs }}>
             {gap > 0
@@ -207,7 +208,7 @@ export function SaveSummaryCard({
               onPlan("shrink");
             }}
             title="FinSight misread the receipt total"
-            detail={`Save PHP ${itemsTotal.toFixed(2)} — the items' own total — instead of the amount above.`}
+            detail={`Save the items' total of ${formatMoney(itemsTotal)}.`}
           />
         </View>
       ) : null}

@@ -13,6 +13,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { IconAlertTriangle, IconCheck, IconEye, IconEyeOff, IconUpload } from "./icons";
+import { formatMoneyInput } from "../lib/money";
 
 /**
  * Form fields, with the labelling and error obligations built in.
@@ -382,20 +383,21 @@ export function Textarea({ className = "", ...rest }: TextareaHTMLAttributes<HTM
  * existing `min`/`step` validation and the `Number(e.target.value)` call sites
  * keep behaving exactly as they did.
  *
- * The PHP prefix is aria-hidden: it is a visual affordance, and the label
- * already says which currency this is.
+ * Committed values show centavos. While focused, preserve the draft as entered.
  */
 const EXPONENT_KEYS = new Set(["e", "E", "+"]);
 
-export function MoneyInput({ className = "", ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function MoneyInput({ className = "", value, onFocus, onBlur, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   const { id, describedBy, invalid } = useFieldWiring(rest);
+  const [focused, setFocused] = useState(false);
+  const displayValue = !focused && (typeof value === "number" || typeof value === "string") ? formatMoneyInput(value) : value;
   return (
     <div className="relative">
       <span
         aria-hidden
         className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-ink-400"
       >
-        PHP
+        ₱
       </span>
       <input
         type="number"
@@ -414,6 +416,9 @@ export function MoneyInput({ className = "", ...rest }: InputHTMLAttributes<HTML
          */
         onWheel={(e) => e.currentTarget.blur()}
         {...rest}
+        value={displayValue}
+        onFocus={(event) => { setFocused(true); onFocus?.(event); }}
+        onBlur={(event) => { setFocused(false); onBlur?.(event); }}
         // A number field accepts exponent form: "1e3" stays on screen while
         // the record saves PHP 1,000. Pesos are never written that way, so the
         // keys that start an exponent are refused, typed or pasted. After the
@@ -428,7 +433,7 @@ export function MoneyInput({ className = "", ...rest }: InputHTMLAttributes<HTML
         // edge of every money field in the app. Typing is the only sane way to
         // enter these, and the keyboard arrows still work for anyone who wants
         // them. See index.css.
-        className={`${CONTROL_BASE} figure no-spinner pl-12 ${invalid ? CONTROL_INVALID : ""} ${className}`.trim()}
+        className={`${CONTROL_BASE} figure no-spinner pl-8 ${invalid ? CONTROL_INVALID : ""} ${className}`.trim()}
       />
     </div>
   );

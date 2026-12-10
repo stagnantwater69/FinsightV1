@@ -16,7 +16,7 @@ let themeControl: ReturnType<typeof useThemeControl>;
 const data: ChartDatum[] = [
   { key: 'one', label: 'October 1, 2026', values: [{ label: 'Sales', value: 0 }, { label: 'Target', value: 100.05 }] },
   { key: 'two', label: 'October 2, 2026', values: [{ label: 'Sales', value: 300.25 }, { label: 'Target', value: 200.10 }] },
-  { key: 'three', label: 'October 3, 2026', values: [{ label: 'Sales', value: null, display: 'PHP 0.00', unavailableLabel: 'Future day' }, { label: 'Target', value: 350.50 }], note: 'Estimated target' },
+  { key: 'three', label: 'October 3, 2026', values: [{ label: 'Sales', value: null, display: '₱0.00', unavailableLabel: 'Future day' }, { label: 'Target', value: 350.50 }], note: 'Estimated target' },
 ];
 function Demo({ rows = data, scope = 'account-one', mode = 'points' }: { rows?: ChartDatum[]; scope?: string; mode?: 'points' | 'bands' }) {
   selection = useChartSelection(rows, scope);
@@ -32,11 +32,11 @@ describe('Chart value interaction', () => {
   it('pins measured point selection and retains named exact multiple series', async () => {
     const q = await render(tree());
     await tapChart(q, 'Test chart', 150);
-    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('Sales: PHP 300.25. Target: PHP 200.10');
+    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('Sales: ₱300.25. Target: ₱200.10');
     await hoverChart(q, 'Test chart', 0);
-    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('Sales: PHP 0.00');
+    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('Sales: ₱0.00');
     await fireEvent(q.getByLabelText('Test chart plot', { includeHiddenElements: true }), 'hoverOut');
-    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('Sales: PHP 300.25');
+    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('Sales: ₱300.25');
     await fireEvent.press(q.getByRole('button', { name: 'Clear Test chart value' }));
     expect(queryChartReadout(q, 'Test chart')).toBeNull();
   });
@@ -81,22 +81,22 @@ describe('Chart value interaction', () => {
     const q = await render(tree());
     await fireEvent.press(q.getByRole('button', { name: 'Explore Test chart values' }));
     expect(q.getByRole('button', { name: 'Previous value in Test chart' }).props.accessibilityState.disabled).toBe(true);
-    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('PHP 0.00');
+    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('₱0.00');
     await act(() => { selection.next(); selection.next(); });
     const name = chartReadout(q, 'Test chart').props.accessibilityLabel;
-    expect(name).toContain('Sales: Future day. Target: PHP 350.50. Estimated target');
-    expect(name).not.toContain('PHP 0.00');
+    expect(name).toContain('Sales: Future day. Target: ₱350.50. Estimated target');
+    expect(name).not.toContain('₱0.00');
     expect(q.getByRole('button', { name: 'Next value in Test chart' }).props.accessibilityState.disabled).toBe(true);
   });
 
   it('rejects nonfinite values before custom display and preserves valid negative/share formatting', async () => {
     const rows: ChartDatum[] = [{ key: 'one', label: 'Amounts', values: [
-      { label: 'Invalid', value: NaN, display: 'PHP 0.00' },
+      { label: 'Invalid', value: NaN, display: '₱0.00' },
       { label: 'Net', value: -100.05 }, { label: 'Share', value: 40.25, display: '40.25%' },
     ] }];
     const q = await render(tree({ rows }));
     await fireEvent.press(q.getByRole('button', { name: 'Explore Test chart values' }));
-    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('Invalid: Not recorded. Net: −PHP 100.05. Share: 40.25%');
+    expect(chartReadout(q, 'Test chart').props.accessibilityLabel).toContain('Invalid: Not recorded. Net: −₱100.05. Share: 40.25%');
     expect(q.getByRole('button', { name: 'Next value in Test chart' }).props.accessibilityState.disabled).toBe(true);
   });
 

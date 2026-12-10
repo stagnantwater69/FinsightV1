@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import { FEATURE_LABEL, FEATURE_NOTE, onPlanLimit, pesos, resetDay } from "../lib/planLimit";
+import { formatMoney } from "../lib/money";
+import { FEATURE_LABEL, FEATURE_NOTE, onPlanLimit, resetDay } from "../lib/planLimit";
 import type { PlanLimit, SubscriptionSummary } from "../lib/types";
 import { Button } from "./Button";
 import { Modal } from "./Modal";
@@ -51,7 +52,7 @@ export function UpgradePrompt() {
         {limit.plan === "FREE" && plus && plusLimit !== undefined ? (
           <p>
             Plus gives you <span className="figure font-semibold text-ink-900">{plusLimit}</span>
-            {monthly ? " a month" : ""} for <span className="figure font-semibold text-ink-900">{pesos(plus.plus.priceCentavos)}</span>{" "}
+            {monthly ? " a month" : ""} for <span className="figure font-semibold text-ink-900">{formatMoney(plus.plus.priceCentavos / 100)}</span>{" "}
             every {plus.plus.periodDays} days. You can pay by GoTyme or Maya on the Plan and usage page.
           </p>
         ) : null}

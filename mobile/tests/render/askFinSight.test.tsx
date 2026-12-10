@@ -149,11 +149,11 @@ describe('Ask FinSight native chat interactions', () => {
   it('shows only the starters for the screen it was opened from', async () => {
     const queries = await render(tree('Spending Impact'));
     expect(queries.queryByRole('button', { name: 'Ask: Which category is highest?' })).toBeNull();
-    await fireEvent.press(queries.getByRole('button', { name: 'Ask: What if I spend ₱11,000 on a fridge?' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Ask: What if I spend ₱11,000.00 on a fridge?' }));
     await waitFor(() => expect(apiPost.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
       businessProfileId: fixtures.businessProfile.id,
       originModule: 'Spending Impact',
-      question: 'What if I spend ₱11,000 on a fridge?',
+      question: 'What if I spend ₱11,000.00 on a fridge?',
     })));
   });
 
@@ -378,7 +378,7 @@ describe('Ask FinSight native chat interactions', () => {
     const queries = await render(tree('Spending Impact'));
     await ask(queries, 'What if I spend 11000?');
     expect(await queries.findByText(/unreachable right now.*placeholder/)).toBeTruthy();
-    expect(queries.getByText(/FinSight read PHP 11,000/)).toBeTruthy();
+    expect(queries.getByText(/FinSight read ₱11,000\.00/)).toBeTruthy();
     expect(queries.getByText(/Part of this answer was removed/)).toBeTruthy();
     expect(queries.queryByRole('button', { name: 'Retry question' })).toBeNull();
   });

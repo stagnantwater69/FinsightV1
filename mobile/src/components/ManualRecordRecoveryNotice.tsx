@@ -23,7 +23,7 @@ export function ManualRecordRecoveryNotice({ recovery, busy, onRetry, onCheckRec
         <T>{payload.description}</T>
         {payload.vendor ? <T variant="caption">{payload.vendor}</T> : null}
         <T variant="caption">{payload.date}</T>
-        <Money value={payload.amount} decimals />
+        <Money value={payload.amount} />
         {payload.includedInAvailableFundsBaseline !== undefined ? <T variant="caption">{payload.includedInAvailableFundsBaseline ? "Already included in the recorded balance" : "Applied after the recorded balance"}</T> : null}
         {!(confirmed && recovery.hasHeldDraft) && (!recovery.error || confirmed) ? <Button title={confirmed ? "Clear previous request" : "Retry previous save"} onPress={onRetry} loading={busy} variant="secondary" /> : null}
       </View> : <Button title="Try loading recovery again" onPress={() => void recovery.load()} disabled={busy} variant="secondary" />}

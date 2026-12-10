@@ -5,6 +5,7 @@ export interface Profile {
   firstName: string;
   middleName: string | null;
   lastName: string;
+  suffix?: string | null;
   email: string;
   phoneNumber: string | null;
   status: string;
@@ -56,6 +57,7 @@ export interface RegisterInput {
   firstName: string;
   middleName?: string;
   lastName: string;
+  suffix?: string;
   phoneNumber?: string;
 }
 
@@ -68,6 +70,7 @@ export interface UpdateProfileInput {
   firstName?: string;
   middleName?: string | null;
   lastName?: string;
+  suffix?: string | null;
   phoneNumber?: string | null;
 }
 
@@ -235,6 +238,24 @@ export interface RecordItem {
   /** The exact balance anchor the classification above belongs to. */
   availableFundsDeltaBaselineAt?: string | null;
   createdAt: string;
+}
+
+export interface SourceRecord {
+  id: number;
+  type: "expense" | "sales";
+  description: string;
+  amount: number;
+  date: string;
+}
+
+export interface RecordSourceDetails {
+  kind: "receipt_scan" | "csv_import";
+  sourceId: number;
+  title: string;
+  selectedRecord: SourceRecord;
+  records: SourceRecord[];
+  nextCursor: string | null;
+  files: { label: string; url: string }[];
 }
 
 /** One line read off a receipt (or typed in by the owner) on a saved record. */

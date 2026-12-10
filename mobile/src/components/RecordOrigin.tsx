@@ -3,6 +3,7 @@ import { Image, Linking, Pressable, View } from "react-native";
 import { Callout, Money, T } from "./ui";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
+import { formatMoney } from "../lib/money";
 import type { RecordOrigin } from "../lib/types";
 
 /**
@@ -98,6 +99,7 @@ export function RecordOriginPanel({ origin, recordAmount }: { origin: RecordOrig
                 {item.name}
                 {item.quantity != null ? <T variant="caption"> × {item.quantity}</T> : null}
               </T>
+              {item.unitPrice != null ? <T variant="caption">{formatMoney(item.unitPrice)} each</T> : null}
               {/*
                 The heading says these were READ from a receipt. A line the
                 owner typed was not, and says so. Lines a model inferred from

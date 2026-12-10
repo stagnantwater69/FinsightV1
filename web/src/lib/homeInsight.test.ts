@@ -72,8 +72,8 @@ describe("pickHeadline", () => {
       summary({ recoveryStatus: recovery({ remainingTarget: 20000, remainingOperatingDays: 10 }) }),
     );
     expect(h?.tone).toBe("plain");
-    expect(h?.text).toContain("PHP 20,000");
-    expect(h?.text).toContain("PHP 2,000");
+    expect(h?.text).toContain("₱20,000.00");
+    expect(h?.text).toContain("₱2,000.00");
   });
 
   it("congratulates once the month is covered", () => {

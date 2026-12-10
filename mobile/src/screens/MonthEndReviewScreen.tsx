@@ -177,7 +177,7 @@ function ReviewContent({
           </View>
           </ChartPlotPressArea>
           <View style={{ flex: stacked ? undefined : 1, width: stacked ? "100%" : undefined, gap: space.sm, alignItems: stacked ? "center" : "flex-start" }}>
-            <Money value={Math.abs(surplusOrShortfall)} decimals size={typeScale.titleLg} weight="semibold" color={t.onBrandSolid} style={{ alignSelf: "stretch", textAlign: stacked ? "center" : "left" }} />
+            <Money value={Math.abs(surplusOrShortfall)} size={typeScale.titleLg} weight="semibold" color={t.onBrandSolid} style={{ alignSelf: "stretch", textAlign: stacked ? "center" : "left" }} />
             <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: stacked ? "center" : "flex-start" }}>
               <Ionicons name={shortfall ? "alert-circle" : "checkmark-circle"} size={20} color={shortfall ? t.ACCENT.fill : t.onBrandSolidMuted} accessible={false} />
               <T style={{ flexShrink: 1, color: t.onBrandSolidMuted, fontFamily: font.sansMedium, fontSize: typeScale.bodyLg, lineHeight: 24 }}>{shortfall ? "still to cover" : aboveBasis ? "Above monthly expenses" : "Monthly expenses covered"}</T>
@@ -199,7 +199,7 @@ function ReviewContent({
             <View style={{ flex: 1, gap: space.xs }}>
               <T accessibilityRole="header" style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodyLg }}>Monthly expenses</T>
               <T variant="caption">{sourceLabel}</T>
-              <Money value={data.monthlyExpenseBasis.amount} decimals size={typeScale.title} weight="semibold" style={{ flexShrink: 1 }} />
+              <Money value={data.monthlyExpenseBasis.amount} size={typeScale.title} weight="semibold" style={{ flexShrink: 1 }} />
             </View>
           </View>
           <Disclosure title="How this is calculated">
@@ -225,14 +225,14 @@ function ReviewContent({
           <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "stretch" : "center", gap: space.md }}>
             <View style={{ flex: stacked ? undefined : 1, gap: space.xs }}>
               <T variant="label">Original</T>
-              <Money value={data.originalDailyTarget} decimals size={typeScale.title} weight="semibold" />
+              <Money value={data.originalDailyTarget} size={typeScale.title} weight="semibold" />
             </View>
             <Ionicons name={stacked ? "arrow-down" : "arrow-forward"} size={22} color={t.textMuted} accessible={false} />
             <View style={{ flex: stacked ? undefined : 1, gap: space.xs }}>
               <T variant="label">Final adjusted</T>
               {data.finalAdjustedDailyTarget === null ? <T style={{ color: t.textSecondary, fontSize: typeScale.bodySm, lineHeight: 22 }}>Not available: no per-day rate on the last open day.</T> : (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
-                  <Money value={data.finalAdjustedDailyTarget} decimals size={typeScale.title} weight="semibold" />
+                  <Money value={data.finalAdjustedDailyTarget} size={typeScale.title} weight="semibold" />
                   {data.originalDailyTarget > 0 ? <DeltaPill percentChange={(data.finalAdjustedDailyTarget - data.originalDailyTarget) / data.originalDailyTarget * 100} direction={targetChange > 0 ? "up" : targetChange < 0 ? "down" : "flat"} /> : null}
                 </View>
               )}
@@ -272,9 +272,9 @@ function DayTile({ label, day, strong = false }: { label: string; day: { date: s
   const t = useTheme();
   const shortDate = day ? new Date(`${day.date}T00:00:00Z`).toLocaleDateString("en-PH", { month: "short", day: "numeric", timeZone: "UTC" }) : null;
   return (
-    <View accessible accessibilityLabel={day ? `${label}: ${formatFinancialDate(day.date)}, ${formatMoney(day.sales, { decimals: true })} recorded sales` : `${label}: No open days this month`} style={{ flex: 1, backgroundColor: strong ? t.brandSurface : t.surface, borderWidth: 1, borderColor: t.border, borderRadius: radius.md, padding: space.md, gap: space.sm }}>
+    <View accessible accessibilityLabel={day ? `${label}: ${formatFinancialDate(day.date)}, ${formatMoney(day.sales)} recorded sales` : `${label}: No open days this month`} style={{ flex: 1, backgroundColor: strong ? t.brandSurface : t.surface, borderWidth: 1, borderColor: t.border, borderRadius: radius.md, padding: space.md, gap: space.sm }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}><Ionicons name={strong ? "trending-up" : "trending-down"} size={22} color={strong ? t.brandText : t.textSecondary} accessible={false} /><T style={{ flex: 1, color: t.textSecondary, fontSize: typeScale.bodySm }}>{label}</T></View>
-      {day ? <Money value={day.sales} decimals size={typeScale.title} weight="semibold" style={{ flexShrink: 1 }} /> : null}
+      {day ? <Money value={day.sales} size={typeScale.title} weight="semibold" style={{ flexShrink: 1 }} /> : null}
       <T variant="caption">{shortDate ?? "No open days this month"}</T>
     </View>
   );

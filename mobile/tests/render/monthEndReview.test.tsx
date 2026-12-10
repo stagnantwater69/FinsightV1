@@ -101,7 +101,7 @@ describe('Month-end ring values', () => {
     await q.findByRole('progressbar');
     await tapChart(q, 'Expenses paid by sales this month');
     const name = chartReadout(q, 'Expenses paid by sales this month').props.accessibilityLabel;
-    expect(name).toContain('Monthly expenses: PHP 50,000.25'); expect(name).toContain('Shortfall: PHP 3,800.75');
+    expect(name).toContain('Monthly expenses: ₱50,000.25'); expect(name).toContain('Shortfall: ₱3,800.75');
     expect(name).toContain('not a measure of profit');
     await fireEvent.press(q.getByRole('button', { name: 'Clear Expenses paid by sales this month value' }));
     await hoverChart(q, 'Expenses paid by sales this month', 150);
@@ -156,7 +156,7 @@ describe('MonthEndReviewScreen — reviewable', () => {
     expect(ring.props.rotation).toBeUndefined();
     expect(ring.props.strokeDashoffset).toBeCloseTo(2 * Math.PI * 50 * (1 - 0.924), 10);
     expect(progress.props.accessibilityValue.now).toBe(92);
-    expect(queries.getByText('PHP 3,800.00')).toBeTruthy();
+    expect(queries.getByText('₱3,800.00')).toBeTruthy();
   });
 
   it('preserves coverage above 100 percent while bounding the progress indicator', async () => {
@@ -166,7 +166,7 @@ describe('MonthEndReviewScreen — reviewable', () => {
     const progress = queries.getByRole('progressbar', { name: 'Expenses paid by sales for July 2026: 127% covered' });
     expect(progress.props.accessibilityValue.now).toBe(100);
     expect(progress.props.accessibilityValue.text).toContain('127%');
-    expect(queries.getByText('PHP 13,650.00')).toBeTruthy();
+    expect(queries.getByText('₱13,650.00')).toBeTruthy();
     expect(queries.getByText('Above monthly expenses')).toBeTruthy();
     expect(queries.queryByRole('header', { name: /^profit$/i })).toBeNull();
   });
@@ -194,12 +194,12 @@ describe('MonthEndReviewScreen — reviewable', () => {
     expect(queries.queryByText('Above monthly expenses')).toBeNull();
   });
 
-  it('reads a sub-centavo shortfall residue as covered, not as PHP 0.00 still to cover', async () => {
+  it('reads a sub-centavo shortfall residue as covered, not as ₱0.00 still to cover', async () => {
     apiGet.mockResolvedValue({ ...REVIEWABLE, coveragePercent: 100, surplusOrShortfall: 0.3 - (0.1 + 0.2) });
     const queries = await renderScreen();
     expect(await queries.findByText('Monthly expenses covered')).toBeTruthy();
     expect(queries.queryByText('still to cover')).toBeNull();
-    expect(queries.getByText('PHP 0.00')).toBeTruthy();
+    expect(queries.getByText('₱0.00')).toBeTruthy();
   });
 
   it('keeps absent open days and a missing final rate explicit without inventing sales', async () => {
@@ -207,8 +207,8 @@ describe('MonthEndReviewScreen — reviewable', () => {
     const queries = await renderScreen();
     await queries.findByText('Expenses paid by sales');
     expect(queries.getAllByText('No open days this month').length).toBeGreaterThanOrEqual(2);
-    expect(queries.queryByText('PHP 5,200.00')).toBeNull();
-    expect(queries.queryByText('PHP 400.00')).toBeNull();
+    expect(queries.queryByText('₱5,200.00')).toBeNull();
+    expect(queries.queryByText('₱400.00')).toBeNull();
     expect(queries.getByText(/Not available/i)).toBeTruthy();
     expect(queries.queryByText(/Sales records are complete for all 0/)).toBeNull();
   });
@@ -252,7 +252,7 @@ describe('MonthEndReviewScreen — reviewable', () => {
   it('frames a shortfall as a positive peso amount still to cover', async () => {
     apiGet.mockResolvedValue(REVIEWABLE);
     const queries = await renderScreen();
-    const line = await queries.findByText(/PHP 3,800(?:\.00)?$/);
+    const line = await queries.findByText(/₱3,800\.00$/);
     expect(queries.getByText('still to cover')).toBeTruthy();
     const text = [line.props.children].flat().join('');
     expect(text).not.toMatch(/-/);
@@ -262,7 +262,7 @@ describe('MonthEndReviewScreen — reviewable', () => {
   it('shows the owner-estimate basis and explains its provenance', async () => {
     apiGet.mockResolvedValue(REVIEWABLE);
     const queries = await renderScreen();
-    await queries.findByText(/PHP 50,000(?:\.00)?$/);
+    await queries.findByText(/₱50,000\.00$/);
     await fireEvent.press(queries.getByRole('button', { name: 'How this is calculated' }));
     expect(queries.getByText(/using your starting estimate/i)).toBeTruthy();
   });
@@ -281,7 +281,7 @@ describe('MonthEndReviewScreen — reviewable', () => {
       },
     });
     const queries = await renderScreen();
-    await queries.findByText(/PHP 80,000(?:\.00)?$/);
+    await queries.findByText(/₱80,000\.00$/);
     await fireEvent.press(queries.getByRole('button', { name: 'How this is calculated' }));
     expect(queries.getByText(/12 eligible expense records from June 2026/i)).toBeTruthy();
   });
@@ -289,7 +289,7 @@ describe('MonthEndReviewScreen — reviewable', () => {
   it('frames a surplus as an amount above monthly expenses', async () => {
     apiGet.mockResolvedValue({ ...REVIEWABLE, surplusOrShortfall: 1500 });
     const queries = await renderScreen();
-    const line = await queries.findByText(/PHP 1,500(?:\.00)?$/);
+    const line = await queries.findByText(/₱1,500\.00$/);
     expect(queries.getByText('Above monthly expenses')).toBeTruthy();
     const text = [line.props.children].flat().join('');
     expect(text).not.toMatch(/-/);
@@ -298,8 +298,8 @@ describe('MonthEndReviewScreen — reviewable', () => {
   it('renders the strongest and weakest open day with date and amount', async () => {
     apiGet.mockResolvedValue(REVIEWABLE);
     const queries = await renderScreen();
-    await queries.findByLabelText('Strongest day: Jul 14, 2026, PHP 5,200.00 recorded sales');
-    await queries.findByLabelText('Weakest day: Jul 2, 2026, PHP 400.00 recorded sales');
+    await queries.findByLabelText('Strongest day: Jul 14, 2026, ₱5,200.00 recorded sales');
+    await queries.findByLabelText('Weakest day: Jul 2, 2026, ₱400.00 recorded sales');
   });
 
   it('phrases the missing/provisional count as "N of M open days"', async () => {

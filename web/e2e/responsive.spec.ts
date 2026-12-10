@@ -95,7 +95,7 @@ test("dashboard amounts stay whole on a 320px phone", async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/dashboard");
-  const funds = page.getByText("PHP 1,128,300", { exact: true }).first();
+  const funds = page.getByText("₱1,128,300.00", { exact: true }).first();
   await expect(funds).toBeVisible();
   // One line of digits: "1,128,300" never splits across lines.
   const digitsOnOneLine = await funds.evaluate((el) => {

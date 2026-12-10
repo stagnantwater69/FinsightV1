@@ -192,7 +192,7 @@ test("Ask FinSight opens Add expense filled in from what the owner says they pai
   await page.getByRole("button", { name: "Add this expense", exact: true }).click();
   await expect(page).toHaveURL(/\/records\/expenses\/new$/);
   await expect(page.locator("#description")).toHaveValue("rice");
-  await expect(page.locator("#amount")).toHaveValue("500");
+  await expect(page.locator("#amount")).toHaveValue("500.00");
   expect((await state(request)).records).toHaveLength(before.records.length);
 });
 
@@ -204,7 +204,7 @@ test("Ask FinSight offers Add sales once, and holds it back when that sale is al
   await page.getByRole("button", { name: "Add this sale", exact: true }).click();
   await expect(page).toHaveURL(/\/records\/sales\/new$/);
   await expect(page.locator("#description")).toHaveValue("Daily sales");
-  await expect(page.locator("#amount")).toHaveValue("777");
+  await expect(page.locator("#amount")).toHaveValue("777.00");
   expect((await state(request)).sales).toBe(before.sales);
 
   const saved = await request.post(`${api}/records/sales`, { headers: { Authorization: `Bearer ${owner.token}` },

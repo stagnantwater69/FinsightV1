@@ -52,7 +52,7 @@ function finding(over: Partial<AnomalyFinding> = {}): AnomalyFinding {
     severity: "MEDIUM",
     score: 0.5,
     title: "Unusually large Inventory expense",
-    reasons: ["PHP 2,400 is about 4x your usual Inventory expense."],
+    reasons: ["₱2,400.00 is about 4x your usual Inventory expense."],
     status: "OPEN",
     detectedAt: "2026-03-05T00:00:00.000Z",
     method: "zscore-iqr",
@@ -205,7 +205,7 @@ describe("filterQueue", () => {
 describe("comparisonBaseline", () => {
   it("names the figure the owner was compared against", () => {
     expect(comparisonBaseline(finding())).toBe(
-      "Compared against your usual PHP 600 in this category, across 12 past records.",
+      "Compared against your usual ₱600.00 in this category, across 12 past records.",
     );
   });
 
@@ -221,13 +221,13 @@ describe("comparisonBaseline", () => {
     expect(amountFlagEvidence({
       categoryMean: 600, historyCount: 12, q1: 400, q3: 800, zScoreThreshold: 3, iqrFenceMultiplier: 3, minimumDeviationFraction: 0.15, stricterAfterFeedback: true,
     })).toEqual([
-      "Your usual range here is PHP 400 to PHP 800.",
+      "Your usual range here is ₱400.00 to ₱800.00.",
       "FinSight flags an amount more than 3 standard deviations from the average, or more than 3 times the usual range's width outside that range, when it is also at least 15% away from the average.",
       "You marked recent flags here as normal, so FinSight now flags only bigger jumps in this category.",
     ]);
     // The baseline sentence stays on its own.
     expect(comparisonBaseline(finding({ metadata: { categoryMean: 600, historyCount: 12, q1: 400, q3: 800 } }))).toBe(
-      "Compared against your usual PHP 600 in this category, across 12 past records.",
+      "Compared against your usual ₱600.00 in this category, across 12 past records.",
     );
   });
 
@@ -250,7 +250,7 @@ describe("sourceLabel and explainQuestion", () => {
   it("primes the drawer with the finding's own words, not a generic question", () => {
     const question = explainQuestion(finding(), record());
     expect(question).toContain("Unusually large Inventory expense");
-    expect(question).toContain("PHP 2,400");
+    expect(question).toContain("₱2,400.00");
   });
 });
 

@@ -33,7 +33,7 @@ describe("the duplicate compare window", () => {
 
     const table = await screen.findByRole("table", { name: /compared with the record it matches/ });
     expect(within(table).getByRole("columnheader", { name: "Earlier record" })).toBeInTheDocument();
-    expect(within(table).getAllByText("+PHP 10.00")).toHaveLength(2);
+    expect(within(table).getAllByText("+₱10.00")).toHaveLength(2);
     expect(screen.getByText("Added 2 minutes apart.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Keep both" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete this copy" })).toBeInTheDocument();

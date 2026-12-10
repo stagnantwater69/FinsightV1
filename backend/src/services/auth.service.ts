@@ -25,6 +25,7 @@ interface RegisterInput {
   firstName: string;
   middleName?: string;
   lastName: string;
+  suffix?: string | null;
   phoneNumber?: string;
 }
 
@@ -37,6 +38,7 @@ interface UpdateProfileInput {
   firstName?: string;
   middleName?: string | null;
   lastName?: string;
+  suffix?: string | null;
   phoneNumber?: string | null;
 }
 
@@ -88,6 +90,7 @@ function toProfile(user: User) {
     firstName: user.firstName,
     middleName: user.middleName,
     lastName: user.lastName,
+    ...(user.role === UserRole.OWNER ? { suffix: user.suffix } : {}),
     email: user.email,
     phoneNumber: user.phoneNumber,
     status: user.status,
@@ -365,6 +368,7 @@ export async function registerUser(input: RegisterInput, platform: ClientPlatfor
         firstName: input.firstName,
         middleName: input.middleName,
         lastName: input.lastName,
+        suffix: input.suffix,
         email: input.email,
         phoneNumber: input.phoneNumber,
         status: confirmationDisabled ? AccountStatus.ACTIVE : AccountStatus.PENDING_VERIFICATION,

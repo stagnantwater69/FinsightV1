@@ -42,12 +42,12 @@ describe('RecordCard subtitle and layout', () => {
     const q = await mount(record('MANUAL_ENTRY'));
     const title = q.getByText('Helper wages for the week');
     // Stacked, the amount shares the title's column instead of sitting beside it.
-    expect(q.getByText('PHP 3,600').parent?.parent).toBe(title.parent?.parent);
+    expect(q.getByText('₱3,600.00').parent?.parent).toBe(title.parent?.parent);
   });
 
   it('keeps the amount beside the title on a wide phone at normal text size', async () => {
     await setWindow(430, 1);
     const q = await mount(record('MANUAL_ENTRY'));
-    expect(q.getByText('PHP 3,600').parent?.parent).not.toBe(q.getByText('Helper wages for the week').parent?.parent);
+    expect(q.getByText('₱3,600.00').parent?.parent).not.toBe(q.getByText('Helper wages for the week').parent?.parent);
   });
 });

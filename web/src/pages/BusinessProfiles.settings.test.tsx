@@ -182,7 +182,7 @@ describe("BusinessProfiles settings", () => {
       largeExpenseThresholdPercent: 20,
     });
     expect(toast).toHaveBeenCalledWith("Business profile updated");
-    expect(within(screen.getByRole("region", { name: "Starting figures" })).getByText("PHP 72,500")).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Starting figures" })).getByText("₱72,500.00")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });
 
@@ -190,7 +190,7 @@ describe("BusinessProfiles settings", () => {
     renderPage();
 
     expect(await screen.findByText("Recorded available funds")).toBeVisible();
-    expect(screen.getByText("PHP 72,500")).toBeVisible();
+    expect(screen.getByText("₱72,500.00")).toBeVisible();
     expect(screen.getByText("Your starting estimate, until you mark a past month of expenses complete.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Mark September 2026 complete" })).toBeVisible();
     expect(getFinancialPosition).toHaveBeenCalledWith(41, expect.any(AbortSignal));
@@ -208,13 +208,13 @@ describe("BusinessProfiles settings", () => {
     });
     renderPage();
 
-    expect(await screen.findByText("PHP 55,000")).toBeVisible();
+    expect(await screen.findByText("₱55,000.00")).toBeVisible();
     expect(screen.getByText("Your starting estimate, until you mark a past month of expenses complete.")).toBeVisible();
     expect(screen.getByText(/No Stall rent recorded in September 2026/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Mark September 2026 complete" })).toBeEnabled();
   });
 
-  it("says there is no estimate yet instead of showing PHP 0", async () => {
+  it("says there is no estimate yet instead of showing ₱0.00", async () => {
     getFinancialPosition.mockResolvedValue({
       ...financialPosition,
       monthlyExpenseBasis: { ...financialPosition.monthlyExpenseBasis, amount: 0, ownerEstimate: 0 },
@@ -300,7 +300,7 @@ describe("BusinessProfiles settings", () => {
       .mockResolvedValueOnce(refreshedPosition);
     renderPage();
 
-    expect(await screen.findByText("PHP 72,500")).toBeVisible();
+    expect(await screen.findByText("₱72,500.00")).toBeVisible();
     expect(getFinancialPosition).toHaveBeenCalledTimes(1);
 
     act(() => {
@@ -318,7 +318,7 @@ describe("BusinessProfiles settings", () => {
       });
     });
 
-    expect(await screen.findByText("PHP 81,000")).toBeVisible();
+    expect(await screen.findByText("₱81,000.00")).toBeVisible();
     expect(getFinancialPosition).toHaveBeenCalledTimes(2);
   });
 
@@ -359,7 +359,7 @@ describe("BusinessProfiles settings", () => {
     });
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByText("PHP 72,500")).toBeVisible();
+    expect(await screen.findByText("₱72,500.00")).toBeVisible();
     expect(getFinancialPosition).toHaveBeenCalledTimes(2);
     expect(screen.getByLabelText(/^Business name/)).toHaveValue("Unsaved cafe name");
     expect(screen.getByText("Unsaved changes")).toBeVisible();
@@ -413,9 +413,9 @@ describe("BusinessProfiles settings", () => {
     );
 
     expect(previousSignal.aborted).toBe(true);
-    expect(await screen.findByText("PHP 12,345")).toBeVisible();
+    expect(await screen.findByText("₱12,345.00")).toBeVisible();
     await act(async () => resolvePrevious(financialPosition));
-    expect(screen.queryByText("PHP 72,500")).not.toBeInTheDocument();
+    expect(screen.queryByText("₱72,500.00")).not.toBeInTheDocument();
     expect(screen.getByText("Other business")).toBeVisible();
     expect(getFinancialPosition).toHaveBeenLastCalledWith(99, expect.any(AbortSignal));
   });

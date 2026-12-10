@@ -219,7 +219,7 @@ export function ChatReplyExtras({
           onPress={() => void openRecord(reference.recordType, reference.id)}
           disabled={opening !== null}
           accessibilityRole="link"
-          accessibilityLabel={`Open record ${reference.label}, ${formatMoney(reference.amount, { decimals: true })}, ${formatDueDate(reference.date)}`}
+          accessibilityLabel={`Open record ${reference.label}, ${formatMoney(reference.amount)}, ${formatDueDate(reference.date)}`}
           accessibilityState={{ disabled: opening !== null, busy: opening === `${reference.recordType}-${reference.id}` }}
           style={[chip, { borderBottomWidth: 1, borderBottomColor: t.border }]}
         >
@@ -228,7 +228,7 @@ export function ChatReplyExtras({
               {reference.label}
             </T>
             <T variant="caption">
-              <Money value={reference.amount} decimals /> · {formatDueDate(reference.date)}
+              <Money value={reference.amount} /> · {formatDueDate(reference.date)}
             </T>
           </View>
           <Ionicons name={opening === `${reference.recordType}-${reference.id}` ? "hourglass-outline" : "arrow-forward"} size={16} color={t.textMuted} />
@@ -356,7 +356,7 @@ function AnswerTableView({ table }: { table: ChatAnswerTable }) {
               {row.note ? <Text style={{ color: t.textMuted }}> ({row.note})</Text> : null}
             </T>
             <T style={{ fontSize: typeScale.bodySm, color: t.textPrimary }}>
-              <Money value={row.amount} decimals />
+              <Money value={row.amount} />
             </T>
           </View>
           <View style={{ height: 6, borderRadius: radius.full, backgroundColor: t.border, overflow: "hidden" }}>
@@ -374,7 +374,7 @@ function AnswerTableView({ table }: { table: ChatAnswerTable }) {
       <View style={{ flexDirection: "row", borderTopWidth: 1, borderTopColor: t.border, paddingTop: space.sm }}>
         <T variant="label" style={{ flex: 1, color: t.textSecondary }}>Total</T>
         <T variant="label" style={{ color: t.textPrimary }}>
-          <Money value={table.total} decimals />
+          <Money value={table.total} />
         </T>
       </View>
     </View>

@@ -495,6 +495,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                 periodText={periodPhrase(selection)}
                 categories={categories}
                 onOpen={(record) => openInTab(navigation, "Records", "EditRecord", { record })}
+                onViewSource={(params) => openInTab(navigation, "Records", "RecordSourceDetails", params)}
                 onViewAll={() => openInTab(navigation, "Records", "RecordsList")}
               />
             ) : null}

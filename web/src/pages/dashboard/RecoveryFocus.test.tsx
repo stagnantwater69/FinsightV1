@@ -27,10 +27,10 @@ describe("dashboard today's target", () => {
     renderRecovery({}, false);
 
     const target = screen.getByRole("region", { name: "Today’s recovery target" });
-    expect(within(target).getByText("PHP 750")).toBeVisible();
+    expect(within(target).getByText("₱750.00")).toBeVisible();
     expect(within(target).getByText("more in sales to reach today’s target")).toBeVisible();
-    expect(within(target).getByText("PHP 500")).toBeVisible();
-    expect(within(target).getByText("PHP 1,250")).toBeVisible();
+    expect(within(target).getByText("₱500.00")).toBeVisible();
+    expect(within(target).getByText("₱1,250.00")).toBeVisible();
     expect(within(target).getByText("Current month · September 2026")).toBeVisible();
     // Adding a sale lives in the dashboard's quick actions, not in this card.
     expect(within(target).queryByRole("button", { name: "Add sale" })).toBeNull();
@@ -51,10 +51,10 @@ describe("dashboard today's target", () => {
     renderRecovery({ expectedSalesToDate: 12_000, paceVarianceAmount: -2_000, remainingTarget: 30_000 });
 
     const target = screen.getByRole("region", { name: "Today’s recovery target" });
-    expect(within(target).getByText("Behind by PHP 2,000")).toBeVisible();
-    expect(within(target).getByText("PHP 12,000")).toBeVisible();
+    expect(within(target).getByText("Behind by ₱2,000.00")).toBeVisible();
+    expect(within(target).getByText("₱12,000.00")).toBeVisible();
     // 10,000 recorded plus 30,000 remaining.
-    expect(within(target).getByText("PHP 40,000")).toBeVisible();
+    expect(within(target).getByText("₱40,000.00")).toBeVisible();
   });
 
   it.each([-0.5, -1e-9])("does not paint On pace in the danger colour for a sub-peso shortfall of %s", (paceVarianceAmount) => {

@@ -123,14 +123,14 @@ describe('Spending Impact — the impact gauge', () => {
     await check(q, '11000');
     await tapChart(q, 'Spending impact');
     const name = chartReadout(q, 'Spending impact').props.accessibilityLabel;
-    expect(name).toContain('Planned purchase: PHP 11,000.00');
-    expect(name).toContain('High-impact threshold: PHP 3,928.50');
+    expect(name).toContain('Planned purchase: ₱11,000.00');
+    expect(name).toContain('High-impact threshold: ₱3,928.50');
     expect(name).toContain('Hypothetical purchase; no records are changed.');
     // The what-if slip: funds, the purchase taken off, then expenses now and with it.
-    expect(q.getAllByText('PHP 13,095.00').length).toBeGreaterThan(0);
-    expect(q.getAllByText('−PHP 11,000.00').length).toBeGreaterThan(0);
-    expect(q.getAllByText('PHP 8,400.00').length).toBeGreaterThan(0);
-    expect(q.getAllByText('PHP 19,400.00').length).toBeGreaterThan(0);
+    expect(q.getAllByText('₱13,095.00').length).toBeGreaterThan(0);
+    expect(q.getAllByText('−₱11,000.00').length).toBeGreaterThan(0);
+    expect(q.getAllByText('₱8,400.00').length).toBeGreaterThan(0);
+    expect(q.getAllByText('₱19,400.00').length).toBeGreaterThan(0);
     expect(q.getByText('What-if slip')).toBeTruthy();
     expect(apiPost).not.toHaveBeenCalled();
   });
@@ -291,11 +291,11 @@ describe('Spending Impact — when the AI is unreachable', () => {
     await askAboutItem(q, { review: null, priceContext: fixtures.priceContext });
     await q.findByRole('button', { name: 'Explore Purchase price range values' });
     await tapChart(q, 'Purchase price range', 0);
-    expect(chartReadout(q, 'Purchase price range').props.accessibilityLabel).toContain('PHP 7,800.00');
+    expect(chartReadout(q, 'Purchase price range').props.accessibilityLabel).toContain('₱7,800.00');
     expect(chartReadout(q, 'Purchase price range').props.accessibilityLabel).toContain('From your own expense records');
     await fireEvent.press(q.getByRole('button', { name: 'Next value in Purchase price range' }));
     expect(chartReadout(q, 'Purchase price range').props.accessibilityLabel).toContain('Median amount from your own expense records');
-    expect(chartReadout(q, 'Purchase price range').props.accessibilityLabel).toContain('PHP 9,200.00');
+    expect(chartReadout(q, 'Purchase price range').props.accessibilityLabel).toContain('₱9,200.00');
   });
 
   it('keeps the calculated figures on screen and says why the written half is missing', async () => {

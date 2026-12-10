@@ -33,9 +33,9 @@ function renderCard(flaggedCount: number, onReviewFlags = vi.fn()) {
 describe('ExpenseSummaryCard', () => {
   it('leads each point with a figure and keeps the full sentence as its spoken label', async () => {
     const queries = await renderCard(78);
-    expect(queries.getByText('+PHP 272')).toBeTruthy();
+    expect(queries.getByText('+₱272.00')).toBeTruthy();
     expect(queries.getByText('78')).toBeTruthy();
-    expect(queries.getByLabelText(/Inventory rose the most: up PHP 272 vs Sep 1-11\./)).toBeTruthy();
+    expect(queries.getByLabelText(/Inventory rose the most: up ₱272\.00 vs Sep 1-11\./)).toBeTruthy();
   });
 
   it('leaves the top share and total change to the donut and the hero chip', async () => {

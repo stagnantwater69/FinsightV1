@@ -20,4 +20,5 @@ export { AddSalesScreen } from "./AddSalesScreen";
 export { ScanReceiptScreen } from "./ScanReceiptScreen";
 export { ImportCsvScreen } from "./ImportCsvScreen";
 export { EditRecordScreen } from "./EditRecordScreen";
+export { RecordSourceDetailsScreen } from "./RecordSourceDetailsScreen";
 export { FlagDetailScreen } from "./FlagDetailScreen";

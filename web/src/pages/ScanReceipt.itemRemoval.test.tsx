@@ -233,7 +233,7 @@ describe("an item that may repeat across overlapping photos", () => {
     const user = userEvent.setup();
     await openReview(user);
 
-    expect(screen.getByText(/page 1 also shows\s+Ink for PHP 100.00/)).toBeInTheDocument();
+    expect(screen.getByText(/page 1 also shows\s+Ink for/)).toHaveTextContent("₱100.00");
     await user.click(screen.getByRole("button", { name: "Keep Pens, it is a separate purchase" }));
     expect(screen.queryByRole("button", { name: "Keep Pens, it is a separate purchase" })).toBeNull();
     expect(mocks.delete).not.toHaveBeenCalled();

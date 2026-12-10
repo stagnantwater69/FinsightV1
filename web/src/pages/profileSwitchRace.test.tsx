@@ -275,11 +275,11 @@ describe("a business-profile switch during a slow read", () => {
     selectedProfile = profileB;
     rerender(<MemoryRouter><ThemeProvider><Dashboard /></ThemeProvider></MemoryRouter>);
 
-    expect(await screen.findByText("PHP 12,345")).toBeInTheDocument();
+    expect(await screen.findByText("₱12,345.00")).toBeInTheDocument();
     await settle(slow, { data: summaryWith(50000) });
 
-    expect(screen.queryByText("PHP 50,000")).not.toBeInTheDocument();
-    expect(screen.getByText("PHP 12,345")).toBeInTheDocument();
+    expect(screen.queryByText("₱50,000.00")).not.toBeInTheDocument();
+    expect(screen.getByText("₱12,345.00")).toBeInTheDocument();
   });
 
   it("never lets the previous profile's expense overview land under the new name", async () => {
@@ -608,9 +608,9 @@ describe("a business-profile switch during a slow read", () => {
     selectedProfile = profileB;
     rerender(tree());
 
-    expect((await screen.findAllByText("PHP 12,345")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("₱12,345.00")).length).toBeGreaterThan(0);
     await settle(slow, { data: recoveryWith(54_321) });
-    expect(screen.queryByText("PHP 54,321")).not.toBeInTheDocument();
+    expect(screen.queryByText("₱54,321.00")).not.toBeInTheDocument();
   });
 
   it("scopes notification mutations locally and refreshes only for a related business event", async () => {

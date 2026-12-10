@@ -34,7 +34,7 @@ describe('InfoTip', () => {
     await fireEvent.press(q.getByRole('button', { name: 'About the large-expense flag' }));
 
     expect(q.getByText('What the large-expense flag does')).toBeTruthy();
-    expect(q.getByText(/18,000 − .*2,500 = .*15,500/)).toBeTruthy();
+    expect(q.getByText(/18,000\.00 − .*2,500\.00 = .*15,500\.00/)).toBeTruthy();
   });
 
   it('closes the popup from its × button', async () => {

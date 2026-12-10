@@ -120,7 +120,7 @@ describe("amountValidationError", () => {
     expect(amountValidationError(String(MAX_AMOUNT))).toBeNull();
     expect(amountValidationError("999,999,999")).toBeNull();
     expect(amountValidationError(String(MAX_AMOUNT + 1))).toBe(
-      "That's larger than FinSight can check. Enter ₱999,999,999 or less.",
+      "That's larger than FinSight can check. Enter ₱999,999,999.00 or less.",
     );
     expect(amountValidationError("1000000000")).not.toBeNull();
   });
@@ -474,7 +474,7 @@ describe("the prepared Ask FinSight question", () => {
 
   it("carries the amount, the item, the band and the window", () => {
     const question = scenarioQuestion(scenario);
-    expect(question).toContain("PHP 11,000");
+    expect(question).toContain("₱11,000.00");
     expect(question).toContain("display fridge");
     expect(question).toContain("high impact");
     expect(question).toContain("your expenses in August 2026");
@@ -483,7 +483,7 @@ describe("the prepared Ask FinSight question", () => {
 
   it("still asks a whole question when there is no item", () => {
     const question = scenarioQuestion({ ...scenario, item: "   " });
-    expect(question).toContain("PHP 11,000");
+    expect(question).toContain("₱11,000.00");
     expect(question).not.toContain("  on ");
     expect(question.endsWith("?")).toBe(true);
   });
@@ -506,7 +506,7 @@ describe("the prepared Ask FinSight question", () => {
     const beyond = scenarioQuestion({ ...scenario, item: "a".repeat(FIELD_LIMITS.aiQuestion) });
     expect(beyond.length).toBeLessThanOrEqual(FIELD_LIMITS.aiQuestion);
     expect(beyond).not.toContain("aaaa");
-    expect(beyond).toContain("PHP 11,000");
+    expect(beyond).toContain("₱11,000.00");
     expect(beyond.endsWith("?")).toBe(true);
   });
 });

@@ -217,7 +217,7 @@ export function ReductionSimulationSheet({
             >
               <View style={{ gap: space.xs, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: t.border }}>
                 <T style={{ color: t.textSecondary }}>{opportunity.categoryName} · {periodLabel(period)}</T>
-                <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.titleLg, lineHeight: 32, fontVariant: ["tabular-nums"] }}>{formatMoney(evidenceBaseline, { decimals: true })}</T>
+                <T style={{ fontFamily: font.sansSemibold, fontSize: typeScale.titleLg, lineHeight: 32, fontVariant: ["tabular-nums"] }}>{formatMoney(evidenceBaseline)}</T>
                 <T variant="caption">Recorded category expenses</T>
               </View>
               <T style={{ color: t.textSecondary }}>Try a lower expense amount. This is a hypothetical check; your records stay unchanged.</T>
@@ -268,7 +268,7 @@ export function ReductionSimulationSheet({
                 />
                 {kind === "amount" && evidenceBaseline > 0 ? (
                   <T variant="caption" style={{ marginTop: 4 }}>
-                    Maximum reduction: {formatMoney(evidenceBaseline, { decimals: true })}.
+                    Maximum reduction: {formatMoney(evidenceBaseline)}.
                   </T>
                 ) : null}
                 {valueError ? (
@@ -310,7 +310,7 @@ function ReductionSimulationResult({ result, periodText }: { result: ReductionSi
     <View style={{ borderTopWidth: 1, borderTopColor: t.border, paddingTop: space.lg, gap: space.lg }}>
       <View accessibilityLiveRegion="polite" style={{ gap: space.xs }}>
         <T accessibilityRole="header" style={{ fontFamily: font.sansSemibold, fontSize: typeScale.bodyLg }}>Hypothetical result</T>
-        <T style={{ color: t.statusText.good, fontSize: typeScale.titleLg, lineHeight: 32, fontFamily: font.sansSemibold, fontVariant: ["tabular-nums"] }}>{formatMoney(result.hypotheticalReduction, { decimals: true })} lower</T>
+        <T style={{ color: t.statusText.good, fontSize: typeScale.titleLg, lineHeight: 32, fontFamily: font.sansSemibold, fontVariant: ["tabular-nums"] }}>{formatMoney(result.hypotheticalReduction)} lower</T>
         <T variant="caption">{result.requestedReductionPercent}% of this category's period total. Nothing was changed or saved.</T>
       </View>
       <BeforeAfterRow label={`${result.categoryName} (${periodText})`} before={result.categoryExpenses.before} after={result.categoryExpenses.after} />
@@ -343,7 +343,7 @@ function BeforeAfterRow({ label, before, after }: { label: string; before: numbe
         <View key={row.label} style={{ gap: space.xs }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: space.xs }}>
             <T style={{ color: t.textSecondary, fontSize: typeScale.bodySm }}>{row.label}</T>
-            <T style={{ fontFamily: font.sansSemibold, fontVariant: ["tabular-nums"] }}>{formatMoney(row.amount, { decimals: true })}</T>
+            <T style={{ fontFamily: font.sansSemibold, fontVariant: ["tabular-nums"] }}>{formatMoney(row.amount)}</T>
           </View>
           <ChartPlotPressArea selection={comparisonSelection} count={1} chartLabel={`${label} reduction simulation`}>
           <View accessible={false} style={{ height: 8, backgroundColor: t.surfaceMuted }}>

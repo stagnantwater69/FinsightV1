@@ -484,7 +484,7 @@ export function ScheduleRow({ schedule, onPress }: { schedule: RecurringSchedule
               <T style={{ flex: 1, fontFamily: font.sansMedium, color: t.textPrimary }} numberOfLines={2}>
                 {schedule.label}
               </T>
-              <Money value={schedule.expectedAmount} size={15} weight="semibold" decimals />
+              <Money value={schedule.expectedAmount} size={15} weight="semibold" />
             </View>
             <T variant="caption" style={{ marginTop: 2 }}>
               {meta}

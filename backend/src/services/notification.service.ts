@@ -1,6 +1,7 @@
 import { prisma } from "../config/prisma";
 import { ApiError } from "../middleware/error.middleware";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
+import { formatPhpAmount } from "../lib/money";
 import { Prisma, type Notification } from "@prisma/client";
 
 /** Anything with the same `.notification.create(...)` shape — the default global client, or a `$transaction` callback's `tx`. */
@@ -35,12 +36,17 @@ export const NOTIFICATION_TYPES = {
 const NOTIFICATION_LIST_LIMIT = 500;
 
 function toDTO(notification: Notification) {
+  const { message, type } = notification;
+  const recordAlert = type === NOTIFICATION_TYPES.POSSIBLE_DUPLICATE || type === NOTIFICATION_TYPES.LARGE_EXPENSE_FLAG;
   return {
     id: notification.id,
     businessProfileId: notification.businessProfileId,
     expenseRecordId: notification.expenseRecordId,
-    message: notification.message,
-    type: notification.type,
+    message: recordAlert
+      ? message.replace(/\(PHP (\d+(?:\.\d+)?)\)( on \d{4}-\d{2}-\d{2})$/, (_, amount: string, date: string) =>
+        `(${formatPhpAmount(Number(amount))})${date}`)
+      : message,
+    type,
     dateCreated: notification.dateCreated,
     readStatus: notification.readStatus,
   };

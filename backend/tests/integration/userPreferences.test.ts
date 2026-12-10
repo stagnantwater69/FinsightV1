@@ -124,17 +124,14 @@ describe("GET /auth/me stays backwards compatible", () => {
       expect(res.body, `GET /auth/me dropped or renamed "${key}"`).toHaveProperty(key);
     }
     expect(res.body.email).toBe("owner@example.com");
-    // Additive: the old keys plus exactly one new one.
-    expect(Object.keys(res.body).sort()).toEqual([...LEGACY_PROFILE_KEYS, "preferences"].sort());
+    expect(Object.keys(res.body).sort()).toEqual([...LEGACY_PROFILE_KEYS, "preferences", "suffix"].sort());
   });
 
-  it("leaves PATCH /auth/me's own shape alone", async () => {
-    // The identity endpoint was deliberately not widened — preferences have
-    // their own route — so its response must be exactly what it always was.
+  it("returns identity fields, including suffix, from PATCH /auth/me", async () => {
     const res = await request(app).patch(ME).set(...AUTH).send({ firstName: "Renamed" });
 
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body).sort()).toEqual([...LEGACY_PROFILE_KEYS].sort());
+    expect(Object.keys(res.body).sort()).toEqual([...LEGACY_PROFILE_KEYS, "suffix"].sort());
     expect(res.body.firstName).toBe("Renamed");
   });
 

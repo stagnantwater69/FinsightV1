@@ -4,6 +4,7 @@ import { Button, Card, ListCardRow, T } from "./ui";
 import { CompactRecords } from "./DashboardVisuals";
 import { SectionTitle } from "./CoachKit";
 import { formatMoney } from "../lib/money";
+import type { recordSourceParams } from "../lib/recordUpdate";
 import { SkeletonBox } from "./Skeleton";
 import { useTheme } from "../context/ThemeContext";
 import { useInsight } from "../lib/useInsight";
@@ -93,6 +94,7 @@ export function RecentRecords({
   periodText,
   categories,
   onOpen,
+  onViewSource,
   onViewAll,
 }: {
   businessProfileId: number;
@@ -102,6 +104,7 @@ export function RecentRecords({
   periodText: string;
   categories: readonly ExpenseCategory[];
   onOpen: (record: RecordItem) => void;
+  onViewSource: (params: NonNullable<ReturnType<typeof recordSourceParams>>) => void;
   onViewAll: () => void;
 }) {
   const feed = useInsight<RecordPage>(
@@ -109,7 +112,7 @@ export function RecentRecords({
     { businessProfileId, type: "all", limit: 5, sort: "date_desc", ...(range ?? {}) },
     [businessProfileId, range?.dateFrom, range?.dateTo],
   );
-  const items = feed.data?.items;
+  const items = feed.data?.items?.filter((record) => record.businessProfileId === businessProfileId);
   return (
     <View>
       <SectionHead title="Recent records" icon="list-outline" actionLabel="View all" onAction={onViewAll} />
@@ -129,6 +132,7 @@ export function RecentRecords({
           records={items}
           categoryName={(id) => categories.find((c) => c.id === id)?.name ?? "Expense"}
           onOpen={onOpen}
+          onViewSource={onViewSource}
         />
       )}
     </View>

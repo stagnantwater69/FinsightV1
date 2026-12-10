@@ -18,7 +18,7 @@ import { font, radius, space, typeScale } from "../theme/tokens";
 import { useHero } from "../theme/hero";
 import { TealPanel } from "../components/CoachKit";
 import { useTheme } from "../context/ThemeContext";
-import { initials } from "../lib/text";
+import { initials, profileName } from "../lib/text";
 import type { MoreScreenProps } from "../navigation/types";
 
 /**
@@ -69,7 +69,7 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
             <Pressable
               onPress={() => navigation.navigate("Profile")}
               accessibilityRole="button"
-              accessibilityLabel={`Signed in as ${profile.firstName} ${profile.lastName}, ${profile.email}. Open my account.`}
+              accessibilityLabel={`Signed in as ${profileName(profile)}, ${profile.email}. Open my account.`}
               style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.md, opacity: pressed ? 0.85 : 1 })}
             >
               {!compact ? <View
@@ -97,7 +97,7 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
                   Signed in as
                 </T>
                 <T style={{ fontSize: typeScale.title, color: HERO.ink, fontFamily: font.displayBold, marginTop: 1 }}>
-                  {profile.firstName} {profile.lastName}
+                  {profileName(profile)}
                 </T>
                 <T style={{ fontSize: typeScale.caption, color: HERO.muted }}>
                   {profile.email}

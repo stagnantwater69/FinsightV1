@@ -48,7 +48,14 @@ export const MIN_PASSWORD_LENGTH = 12;
 
 /** `z.string().max(100)` on names, `.max(20)` and digits only on the phone number. */
 export const MAX_NAME_LENGTH = 100;
+export const MAX_SUFFIX_LENGTH = 24;
 export const MAX_PHONE_LENGTH = 20;
+
+export function suffixError(value: string | undefined): string | undefined {
+  return (value ?? "").trim().length > MAX_SUFFIX_LENGTH
+    ? `Use ${MAX_SUFFIX_LENGTH} characters or fewer.`
+    : undefined;
+}
 
 /** The server's `/^\d*$/` on phoneNumber: digits only. */
 export function phoneNumberError(value: string | undefined): string | undefined {
@@ -134,6 +141,7 @@ export function validateLogin(input: { email: string; password: string }): Field
 export type RegisterField =
   | "firstName"
   | "lastName"
+  | "suffix"
   | "middleName"
   | "email"
   | "password"
@@ -152,6 +160,7 @@ export type RegisterField =
 export function validateRegister(input: {
   firstName: string;
   lastName: string;
+  suffix?: string;
   middleName?: string;
   email: string;
   password: string;
@@ -169,6 +178,8 @@ export function validateRegister(input: {
   else if (input.lastName.trim().length > MAX_NAME_LENGTH) {
     errors.lastName = `Keep this under ${MAX_NAME_LENGTH} characters.`;
   }
+  const invalidSuffix = suffixError(input.suffix);
+  if (invalidSuffix) errors.suffix = invalidSuffix;
 
   if ((input.middleName ?? "").trim().length > MAX_NAME_LENGTH) {
     errors.middleName = `Keep this under ${MAX_NAME_LENGTH} characters.`;

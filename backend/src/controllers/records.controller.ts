@@ -6,6 +6,7 @@ import * as recordMonthsService from "../services/recordMonths.service";
 import * as futureDatedRecordsService from "../services/futureDatedRecords.service";
 import * as recordPositionService from "../services/recordPosition.service";
 import * as recordExportService from "../services/recordExport.service";
+import { getRecordSource } from "../services/recordSource.service";
 import {
   DEFAULT_RECORD_SORT,
   RECORD_SORTS,
@@ -310,6 +311,19 @@ export async function resolveDuplicates(req: Request, res: Response) {
 }
 
 const profileQuerySchema = z.object({ businessProfileId: z.coerce.number().int().positive().max(2147483647) });
+
+const sourceQuerySchema = profileQuerySchema.extend({
+  recordId: z.coerce.number().int().positive().max(2147483647),
+  recordType: z.enum(["expense", "sales"]),
+  cursor: z.string().max(32).optional(),
+});
+
+export async function source(req: Request, res: Response) {
+  const query = sourceQuerySchema.parse(req.query);
+  const details = await getRecordSource(req.user!.id, query);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.status(200).json(details);
+}
 
 /** What "Confirm all large expenses" would confirm: count, total and the exact ids. */
 export async function heldLargeExpenses(req: Request, res: Response) {

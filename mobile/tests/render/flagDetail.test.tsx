@@ -103,7 +103,7 @@ describe('FlagDetailScreen', () => {
 
   it('explains a large-expense flag against the business limit', async () => {
     const queries = await renderScreen(rec(203, { largeExpenseFlag: true, amount: 900 }));
-    expect(queries.getByText(/over your PHP 500 large-expense limit: 5% of the PHP 10,000/)).toBeTruthy();
+    expect(queries.getByText(/over your ₱500\.00 large-expense limit: 5% of the ₱10,000\.00/)).toBeTruthy();
     expect(queries.getByText(/It is marked reviewed and the flag is cleared/)).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'Edit' }));
     expect(navigation.navigate).toHaveBeenCalledWith('EditRecord', { record: expect.objectContaining({ id: 203 }) });

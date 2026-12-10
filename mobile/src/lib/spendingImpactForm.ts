@@ -74,7 +74,7 @@ export function amountValidationError(raw: string): string | null {
     return raw.trim() === "" ? "Enter an amount to check." : "Enter a valid number.";
   }
   if (value <= 0) return "Enter an amount greater than zero.";
-  if (value > MAX_AMOUNT) return "That's larger than FinSight can check. Enter ₱999,999,999 or less.";
+  if (value > MAX_AMOUNT) return `That's larger than FinSight can check. Enter ${formatMoney(MAX_AMOUNT)} or less.`;
   return null;
 }
 

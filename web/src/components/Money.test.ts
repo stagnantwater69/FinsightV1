@@ -9,82 +9,27 @@ import { progressPercentText, roundMoneyToCentavos } from "../lib/money";
  * why it should have been tested before now.
  */
 describe("formatMoney", () => {
-  it("shows whole pesos by default, because summaries read faster without centavos", () => {
-    expect(formatMoney(5000)).toBe("PHP 5,000");
-  });
-
-  it("shows centavos on request", () => {
-    expect(formatMoney(1234.5, { decimals: true })).toBe("PHP 1,234.50");
-  });
-
-  it("groups thousands", () => {
-    expect(formatMoney(1234567, { decimals: true })).toBe("PHP 1,234,567.00");
-  });
-
-  it("drops the prefix where a column header already carries it", () => {
-    expect(formatMoney(250, { bare: true })).toBe("250");
-  });
-
-  /**
-   * A minus sign (U+2212), not a hyphen. It aligns with digits in the tabular
-   * figure face, which a hyphen does not — a column of negative amounts made of
-   * hyphens visibly fails to line up.
-   */
-  it("uses a true minus sign for negatives", () => {
-    expect(formatMoney(-500)).toBe("−PHP 500");
-    expect(formatMoney(-500)).not.toContain("-");
-  });
-
-  it("shows an explicit + only when asked, for deltas", () => {
-    expect(formatMoney(500, { signed: true })).toBe("+PHP 500");
-    expect(formatMoney(-500, { signed: true })).toBe("−PHP 500");
-    // Unsigned is the default: an ordinary amount should not look like a change.
-    expect(formatMoney(500)).toBe("PHP 500");
-  });
-
-  it("does not sign zero as negative", () => {
-    expect(formatMoney(0)).toBe("PHP 0");
-    expect(formatMoney(0, { signed: true })).toBe("+PHP 0");
-  });
-
-  it("rounds to whole pesos rather than truncating", () => {
-    expect(formatMoney(1234.6)).toBe("PHP 1,235");
-    expect(formatMoney(1234.4)).toBe("PHP 1,234");
-  });
-
-  it("shows centavos for a nonzero amount that would round to PHP 0", () => {
-    expect(formatMoney(0, { signed: true })).toBe("+PHP 0");
-    expect(formatMoney(0.01, { signed: true })).toBe("+PHP 0.01");
-    expect(formatMoney(-0.01, { signed: true })).toBe("−PHP 0.01");
-    expect(formatMoney(0.49, { signed: true })).toBe("+PHP 0.49");
-    expect(formatMoney(0.5, { signed: true })).toBe("+PHP 1");
-    expect(formatMoney(1234.4, { signed: true })).toBe("+PHP 1,234");
-    expect(formatMoney(0.49)).toBe("PHP 0.49");
-    expect(formatMoney(0.49, { decimals: true })).toBe("PHP 0.49");
-    // A sub-centavo residue is zero for both precision and sign.
-    expect(formatMoney(1e-12)).toBe("PHP 0");
-    expect(formatMoney(-1e-12)).toBe("PHP 0");
-  });
-
-  it("combines options", () => {
-    expect(formatMoney(-1234.5, { decimals: true, bare: true, signed: true })).toBe("−1,234.50");
-  });
-
   it.each([
-    [0.005, "PHP 0.01"], [-0.005, "−PHP 0.01"],
-    [0.499999999, "PHP 1"], [0.7 - 0.2, "PHP 1"],
-    [0.5, "PHP 1"], [-0.499999999, "−PHP 1"],
-  ])("normalizes %s to whole centavos before choosing precision", (value, expected) => {
+    [50, "₱50.00"],
+    [50.5, "₱50.50"],
+    [1_250.75, "₱1,250.75"],
+    [1_234_567, "₱1,234,567.00"],
+    [0, "₱0.00"],
+    [-0.01, "−₱0.01"],
+    [1.005, "₱1.01"],
+    [-1.005, "−₱1.01"],
+  ])("displays %s with a peso sign and two decimals", (value, expected) => {
     expect(formatMoney(value)).toBe(expected);
   });
 
-  it("normalizes residue signs without losing explicit decimals or bare mode", () => {
-    expect(formatMoney(-1e-12, { signed: true })).toBe("+PHP 0");
-    expect(formatMoney(-1e-12, { decimals: true })).toBe("PHP 0.00");
-    expect(formatMoney(-0, { decimals: true, bare: true, signed: true })).toBe("+0.00");
-    expect(formatMoney(1.005, { decimals: true })).toBe("PHP 1.01");
-    expect(formatMoney(-1.005, { decimals: true })).toBe("−PHP 1.01");
-    expect(formatMoney(-0.49)).toBe("−PHP 0.49");
+  it("allows a bare amount with an explicit signed delta", () => {
+    expect(formatMoney(250, { bare: true })).toBe("250.00");
+    expect(formatMoney(50, { signed: true })).toBe("+₱50.00");
+    expect(formatMoney(-1234.5, { bare: true, signed: true })).toBe("−1,234.50");
+  });
+
+  it("preserves the public showcase's optional whole-peso display", () => {
+    expect(formatMoney(1234.6, { bare: true, decimals: false })).toBe("1,235");
   });
 });
 
@@ -109,20 +54,19 @@ describe("roundMoneyToCentavos", () => {
 
 describe("formatMoney at the rounding boundaries", () => {
   it.each([
-    [0, "+PHP 0"], [-0, "+PHP 0"], [1e-12, "+PHP 0"], [-1e-12, "+PHP 0"],
-    [0.3 - (0.1 + 0.2), "+PHP 0"], [0.7 - 0.2, "+PHP 1"],
-    [0.495, "+PHP 1"], [0.4999, "+PHP 1"], [0.5, "+PHP 1"],
-    [0.01, "+PHP 0.01"], [-0.01, "−PHP 0.01"],
-    [1234.4, "+PHP 1,234"], [1234.5, "+PHP 1,235"], [-1234.5, "−PHP 1,235"],
-    [12_345_678.49, "+PHP 12,345,678"],
+    [0, "+₱0.00"], [-0, "+₱0.00"], [1e-12, "+₱0.00"], [-1e-12, "+₱0.00"],
+    [0.3 - (0.1 + 0.2), "+₱0.00"], [0.7 - 0.2, "+₱0.50"],
+    [0.495, "+₱0.50"], [0.4999, "+₱0.50"], [0.5, "+₱0.50"],
+    [0.01, "+₱0.01"], [-0.01, "−₱0.01"],
+    [1234.4, "+₱1,234.40"], [1234.5, "+₱1,234.50"], [-1234.5, "−₱1,234.50"],
+    [12_345_678.49, "+₱12,345,678.49"],
   ])("signs %s as %s", (value, expected) => {
     expect(formatMoney(value, { signed: true })).toBe(expected);
   });
 
   it("never prints a minus on a figure that reads as zero", () => {
     for (const value of [-0, -1e-12, -0.004, 0.3 - (0.1 + 0.2)]) {
-      expect(formatMoney(value)).toBe("PHP 0");
-      expect(formatMoney(value, { decimals: true })).toBe("PHP 0.00");
+      expect(formatMoney(value)).toBe("₱0.00");
     }
   });
 });

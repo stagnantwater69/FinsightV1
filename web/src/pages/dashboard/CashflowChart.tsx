@@ -40,14 +40,6 @@ function bucketLabel(date: string, granularity: CashflowGranularity, long = fals
     : { weekday: "short", timeZone: "UTC" });
 }
 
-function axisMoney(v: number) {
-  const sign = v < 0 ? "−" : "";
-  const a = Math.abs(v);
-  if (a >= 1_000_000) return `${sign}${(a / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (a >= 1000) return `${sign}${Math.round(a / 1000)}k`;
-  return `${sign}${Math.round(a)}`;
-}
-
 function CashflowTooltip({
   active,
   payload,
@@ -149,8 +141,8 @@ export function CashflowChart({
               tick={{ fontSize: 11, fill: "currentColor" }}
               axisLine={false}
               tickLine={false}
-              width={44}
-              tickFormatter={axisMoney}
+              width="auto"
+              tickFormatter={(value: number) => formatMoney(value)}
             />
             <ReferenceLine y={0} stroke="currentColor" strokeOpacity={0.35} />
             <Tooltip

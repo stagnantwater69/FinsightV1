@@ -187,7 +187,7 @@ export function ChartValueReadout({ data, selection, chartLabel, explore = true 
   if (data.length === 0 || (!explore && !active)) return null;
   const valueText = (row: ChartDatum["values"][number]) => row.value === null || !Number.isFinite(row.value)
     ? row.unavailableLabel ?? "Not recorded"
-    : row.display ?? formatMoney(row.value, { decimals: true });
+    : row.display ?? formatMoney(row.value);
   return (
     <View ref={root} style={{ marginTop: space.sm, gap: space.sm }}>
       {active ? (

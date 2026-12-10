@@ -1435,7 +1435,7 @@ describe("receipt scan review workflow", () => {
     await fireEvent.press(q.getByRole("button", { name: "Scan this receipt" }));
 
     await waitFor(() => expect(q.getByRole("button", { name: "Keep Eggs, it is a separate purchase" })).toBeTruthy());
-    expect(q.getByText("May be counted twice. Your photos overlap, and page 1 also shows Eggs for PHP 120.00.")).toBeTruthy();
+    expect(q.getByText("May be counted twice. Your photos overlap, and page 1 also shows Eggs for ₱120.00.")).toBeTruthy();
     expect(q.getByText(/Some items may be counted twice/)).toBeTruthy();
 
     await fireEvent.press(q.getByRole("button", { name: "Keep Eggs, it is a separate purchase" }));

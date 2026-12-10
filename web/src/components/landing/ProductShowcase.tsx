@@ -43,7 +43,7 @@ function AiPanel() {
           <div className="flex items-start gap-3">
             <img src="/newmascotlogo.png" width="44" height="44" className="h-11 w-11 shrink-0 rounded-full bg-white p-1 object-contain" alt="" />
             <div className="max-w-[88%] rounded-xl rounded-tl-sm border border-landing-mint-light/70 bg-landing-surface px-4 py-3 font-landing-sans text-sm leading-relaxed text-landing-charcoal">
-              <p>Supplies account for <strong>₱<Money value={12400} bare /></strong> this month, your largest recorded expense category.</p>
+              <p>Supplies account for <strong>₱<Money value={12400} bare decimals={false} /></strong> this month, your largest recorded expense category.</p>
               <p className="mt-3 border-t border-landing-mint-light/70 pt-3 text-xs text-landing-muted">Example figures. Answers cite your own records.</p>
             </div>
           </div>

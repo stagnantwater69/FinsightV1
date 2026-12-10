@@ -88,7 +88,7 @@ export function ExpenseGlance({
           <View
             accessible
             accessibilityRole="progressbar"
-            accessibilityLabel={`${formatMoney(summary.total, { decimals: true })} spent, ${share.toFixed(0)}% of ${formatMoney(availableFunds, { decimals: true })} recorded available funds${status ? `, ${status.label}` : ""}`}
+            accessibilityLabel={`${formatMoney(summary.total)} spent, ${share.toFixed(0)}% of ${formatMoney(availableFunds)} recorded available funds${status ? `, ${status.label}` : ""}`}
             accessibilityValue={{ min: 0, max: 100, now: Math.min(100, Math.round(share)), text: `${share.toFixed(0)}%` }}
             style={{ height: 10, borderRadius: radius.full, backgroundColor: t.surfaceStrong, overflow: "hidden" }}
           >

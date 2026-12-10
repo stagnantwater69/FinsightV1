@@ -19,9 +19,9 @@ const summary = expenseSummaryFigures({ totals: { current: 1001, previous: 801 }
 describe('Expense chart exploration', () => {
   it('selects comparison rows and preserves exact earlier/current periods', async () => {
     const q = await mount(<SpendingComparison total={1001} previousTotal={801.25} period="October 2026" comparedWith="September 2026" />);
-    await fireEvent.press(q.getByRole('button', { name: 'September 2026, PHP 801.25' }));
+    await fireEvent.press(q.getByRole('button', { name: 'September 2026, ₱801.25' }));
     expect(chartReadout(q, 'Spending comparison').props.accessibilityLabel).toContain('September 2026');
-    expect(chartReadout(q, 'Spending comparison').props.accessibilityLabel).toContain('PHP 801.25');
+    expect(chartReadout(q, 'Spending comparison').props.accessibilityLabel).toContain('₱801.25');
   });
   it('selects donut values without triggering category drilldown, which remains available', async () => {
     const open = vi.fn();
@@ -31,8 +31,8 @@ describe('Expense chart exploration', () => {
     expect(open).not.toHaveBeenCalled();
     await fireEvent.press(q.getByRole('button', { name: 'All 2 categories' }));
     await tapChart(q, 'Stock comparison');
-    expect(chartReadout(q, 'Category comparison').props.accessibilityLabel).toContain('PHP 750.25');
-    expect(chartReadout(q, 'Category comparison').props.accessibilityLabel).toContain('PHP 500.75');
+    expect(chartReadout(q, 'Category comparison').props.accessibilityLabel).toContain('₱750.25');
+    expect(chartReadout(q, 'Category comparison').props.accessibilityLabel).toContain('₱500.75');
     await fireEvent.press(q.getAllByRole('button', { name: /Stock,.*View these records/ })[0]!);
     expect(open).toHaveBeenCalledWith(10);
   });
@@ -46,7 +46,7 @@ describe('Expense chart exploration', () => {
     expect(q.getByText(/Oct 3.*Daily spending/)).toBeTruthy();
     await fireEvent.press(q.getByRole('button', { name: 'Running total' }));
     expect(q.getByText(/Oct 3.*Running total/)).toBeTruthy();
-    expect(q.getByText('PHP 650.75')).toBeTruthy();
+    expect(q.getByText('₱650.75')).toBeTruthy();
   });
   it('does not select an unpainted category arc when the overview total includes other spending', async () => {
     const q = await mount(<CategoryBars trends={[{ ...chartTrends[0]!, current: 300 }]} total={1000} previousTotal={500.75} comparedWith="September" onOpen={vi.fn()} />);
@@ -61,7 +61,7 @@ describe('Expense chart exploration', () => {
     // The Expense tab prints these figures as text, so it offers no separate Explore link.
     expect(q.queryByRole('button', { name: /^Explore / })).toBeNull();
     await tapChart(q, 'Share of recorded funds');
-    expect(chartReadout(q, 'Spending at a glance').props.accessibilityLabel).toContain('Recorded available funds: PHP 2,000.50');
+    expect(chartReadout(q, 'Spending at a glance').props.accessibilityLabel).toContain('Recorded available funds: ₱2,000.50');
   });
   it('does not present unavailable funds as zero', async () => {
     const missing = expenseSummaryFigures({ totals: { current: 1001, previous: 801 }, categoryTrends: chartTrends, dailyTotals: [] }, null);
@@ -69,7 +69,7 @@ describe('Expense chart exploration', () => {
     // With no funds figure there is no ring to tap; the tile says why instead of showing zero.
     expect(q.queryByLabelText('Share of recorded funds plot', { includeHiddenElements: true })).toBeNull();
     expect(q.getAllByText('Loading funds…').length).toBeGreaterThan(0);
-    expect(q.queryByText(/PHP 0\.00/)).toBeNull();
+    expect(q.queryByText(/₱0\.00/)).toBeNull();
   });
 });
 
@@ -77,7 +77,7 @@ describe("Today's goal progress", () => {
   it.each([
     [2199.99, '<100', 99],
     [2199.9999999, '100', 100],
-  ])('labels %s of PHP 2,200 as %s%%', async (todaysSales, text, now) => {
+  ])('labels %s of ₱2,200.00 as %s%%', async (todaysSales, text, now) => {
     const q = await mount(<TodayGoalCard data={{ ...chartRecovery, todaysTarget: 2200, todaysSales }} />);
     const bar = q.getByRole('progressbar', { name: `${text}% of today's target recorded` });
     expect(bar.props.accessibilityValue.now).toBe(now);
@@ -100,9 +100,9 @@ describe('Near-100 coverage never reads as 100', () => {
   });
   it.each([
     [2199.99, '<100', 99],
-    // Sub-centavo residue: the card shows PHP 2,200.00 sold, so it reads 100.
+    // Sub-centavo residue: the card shows ₱2,200.00 sold, so it reads 100.
     [2199.996, '100', 100],
-  ])('today card at %s of PHP 2,200 reads %s%%', async (todaysSales, text, now) => {
+  ])('today card at %s of ₱2,200.00 reads %s%%', async (todaysSales, text, now) => {
     const q = await mount(<RecoveryTodayCard data={{ ...nearToday, todaysSales }} />);
     expect(q.getByText(`${text}% of today's target recorded`)).toBeTruthy();
     expect(q.getByRole('progressbar', { name: `${text}% of today's target recorded` }).props.accessibilityValue.now).toBe(now);
@@ -144,24 +144,24 @@ describe('Near-100 coverage never reads as 100', () => {
 describe('Home chart exploration', () => {
   it('does not announce a loss for a sub-centavo cancellation residue', async () => {
     const q = await mount(<MoneyFlowPanel sales={0.3} expenses={0.1 + 0.2} funds={1000} periodPhrase="in October" provenance={null} salesDelta={null} expensesDelta={null} netDelta={null} against={null} />);
-    expect(q.getByLabelText('Net cash flow in October PHP 0')).toBeTruthy();
-    expect(q.getByText('+PHP 0')).toBeTruthy();
-    expect(StyleSheet.flatten(q.getByText('+PHP 0').props.style).color).toBe(LIGHT_HERO.goodInk);
+    expect(q.getByLabelText('Net cash flow in October ₱0.00')).toBeTruthy();
+    expect(q.getByText('+₱0.00')).toBeTruthy();
+    expect(StyleSheet.flatten(q.getByText('+₱0.00').props.style).color).toBe(LIGHT_HERO.goodInk);
     expect(q.queryByLabelText(/Net cash flow.*minus/)).toBeNull();
   });
 
   it('keeps a one-centavo loss negative in text, colour and accessibility', async () => {
     const q = await mount(<MoneyFlowPanel sales={100} expenses={100.01} funds={1000} periodPhrase="in October" provenance={null} salesDelta={null} expensesDelta={null} netDelta={null} against={null} />);
-    expect(q.getByLabelText('Net cash flow in October minus PHP 0.01')).toBeTruthy();
-    expect(StyleSheet.flatten(q.getByText('−PHP 0.01').props.style).color).toBe(LIGHT_HERO.badInk);
+    expect(q.getByLabelText('Net cash flow in October minus ₱0.01')).toBeTruthy();
+    expect(StyleSheet.flatten(q.getByText('−₱0.01').props.style).color).toBe(LIGHT_HERO.badInk);
   });
 
   it('explores both money-flow marks with exact cents and keeps provenance disclosure', async () => {
     const q = await mount(<MoneyFlowPanel sales={1000.25} expenses={250.75} funds={2000.50} periodPhrase="in October" provenance="Opening funds plus sales, less expenses" salesDelta={null} expensesDelta={null} netDelta={null} against={null} />);
     await fireEvent.press(q.getByRole('button', { name: /^Money in values,/ }));
-    expect(chartReadout(q, 'Money flow').props.accessibilityLabel).toContain('Recorded sales: PHP 1,000.25');
+    expect(chartReadout(q, 'Money flow').props.accessibilityLabel).toContain('Recorded sales: ₱1,000.25');
     await fireEvent(q.getByRole('button', { name: /^Money out values,/ }), 'hoverIn');
-    expect(chartReadout(q, 'Money flow').props.accessibilityLabel).toContain('Recorded expenses: PHP 250.75');
+    expect(chartReadout(q, 'Money flow').props.accessibilityLabel).toContain('Recorded expenses: ₱250.75');
     await fireEvent(q.getByRole('button', { name: /^Money out values,/ }), 'hoverOut');
     expect(chartReadout(q, 'Money flow').props.accessibilityLabel).toContain('Recorded sales');
     await fireEvent.press(q.getByRole('button', { name: 'How available funds are worked out' }));
@@ -171,17 +171,17 @@ describe('Home chart exploration', () => {
     const open = vi.fn();
     const q = await mount(<TodayGoalSummary recovery={chartRecovery} statusLabel="Below target" tone="critical" basisNote="Monthly estimate" onOpenRecovery={open} action={null} />);
     await tapChart(q, "Today's sales goal");
-    expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain('Sales recorded: PHP 0.00');
-    expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain("Today's target: PHP 150.75");
+    expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain('Sales recorded: ₱0.00');
+    expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain("Today's target: ₱150.75");
     await tapChart(q, 'Monthly expenses covered by sales');
-    expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain('Monthly expenses: PHP 1,000.50');
+    expect(chartReadout(q, 'Sales goals').props.accessibilityLabel).toContain('Monthly expenses: ₱1,000.50');
     expect(open).not.toHaveBeenCalled();
   });
   it('maps spending segments by amount and retains navigation actions', async () => {
     const trends = vi.fn(); const flow = vi.fn();
     const q = await mount(<SpendingSplitCard rows={chartCategories} onTrends={trends} onMoneyFlow={flow} />);
     await tapChart(q, 'Spending split', 280);
-    expect(chartReadout(q, 'Spending split').props.accessibilityLabel).toContain('Rent. Spending: PHP 250.75');
+    expect(chartReadout(q, 'Spending split').props.accessibilityLabel).toContain('Rent. Spending: ₱250.75');
     expect(chartReadout(q, 'Spending split').props.accessibilityLabel).toContain('25.0%');
     expect(trends).not.toHaveBeenCalled(); expect(flow).not.toHaveBeenCalled();
   });
@@ -191,10 +191,10 @@ describe('Recovery chart exploration', () => {
   it('explores coverage and current day, retaining progressbar summaries', async () => {
     const q = await mount(<><RecoveryCoachCard data={chartRecovery} period={chartPeriod} isCurrentMonth /><TodayGoalCard data={chartRecovery} /></>);
     await tapChart(q, 'Expenses paid by sales');
-    expect(chartReadout(q, 'Expenses paid by sales').props.accessibilityLabel).toContain('Sales recorded: PHP 400.25');
-    expect(chartReadout(q, 'Expenses paid by sales').props.accessibilityLabel).toContain('Sales coverage target: PHP 1,000.50');
+    expect(chartReadout(q, 'Expenses paid by sales').props.accessibilityLabel).toContain('Sales recorded: ₱400.25');
+    expect(chartReadout(q, 'Expenses paid by sales').props.accessibilityLabel).toContain('Sales coverage target: ₱1,000.50');
     await tapChart(q, "Today's goal");
-    expect(chartReadout(q, "Today's goal").props.accessibilityLabel).toContain('Sales recorded: PHP 0.00');
+    expect(chartReadout(q, "Today's goal").props.accessibilityLabel).toContain('Sales recorded: ₱0.00');
     expect(q.getAllByRole('progressbar')).toHaveLength(2);
   });
   it('keeps calendar closed/future days distinct and preserves the existing day modal', async () => {
@@ -202,7 +202,7 @@ describe('Recovery chart exploration', () => {
     // No Explore link on the Recovery target screen: focusing a day previews it.
     expect(q.queryByRole('button', { name: /^Explore / })).toBeNull();
     await fireEvent(q.getByRole('button', { name: /^Thu, Oct 1,/ }), 'focus');
-    expect(chartReadout(q, "Each day's sales").props.accessibilityLabel).toContain('Sales recorded: PHP 0.00');
+    expect(chartReadout(q, "Each day's sales").props.accessibilityLabel).toContain('Sales recorded: ₱0.00');
     await fireEvent(q.getByRole('button', { name: /^Fri, Oct 2,/ }), 'focus');
     expect(chartReadout(q, "Each day's sales").props.accessibilityLabel).toContain('Closed day');
     // A future day is disabled, so it previews through its cell's pointer handler.
@@ -210,13 +210,13 @@ describe('Recovery chart exploration', () => {
     while (futureCell && !futureCell.props.onPointerEnter) futureCell = futureCell.parent;
     await fireEvent(futureCell!, 'pointerEnter', { nativeEvent: { pointerType: 'mouse', buttons: 0 } });
     expect(chartReadout(q, "Each day's sales").props.accessibilityLabel).toContain('Future day');
-    expect(chartReadout(q, "Each day's sales").props.accessibilityLabel).not.toContain('Sales recorded: PHP 0.00');
+    expect(chartReadout(q, "Each day's sales").props.accessibilityLabel).not.toContain('Sales recorded: ₱0.00');
     await fireEvent.press(q.getByRole('button', { name: /^Thu, Oct 1,/ }));
     expect(q.getByRole('button', { name: 'Done' })).toBeTruthy();
     await tapChart(q, 'Sold');
-    expect(chartReadout(q, 'Sold').props.accessibilityLabel).toContain('Sold: PHP 0.00');
+    expect(chartReadout(q, 'Sold').props.accessibilityLabel).toContain('Sold: ₱0.00');
     await tapChart(q, 'Target');
-    expect(chartReadout(q, 'Target').props.accessibilityLabel).toContain('PHP 100.05');
+    expect(chartReadout(q, 'Target').props.accessibilityLabel).toContain('₱100.05');
     await fireEvent.press(q.getByRole('button', { name: 'Done' }));
     expect(q.queryByRole('button', { name: 'Done' })).toBeNull();
   });
@@ -233,8 +233,8 @@ describe('Recovery chart exploration', () => {
     const name = chartReadout(q, "Each day's sales").props.accessibilityLabel;
     expect(name).toContain('Sun, Oct 4');
     expect(name).toContain('Sales recorded: Not yet recorded');
-    expect(name).toContain('Daily target: PHP 200.05');
-    expect(name).not.toContain('Sales recorded: PHP 0.00');
+    expect(name).toContain('Daily target: ₱200.05');
+    expect(name).not.toContain('Sales recorded: ₱0.00');
     await fireEvent.press(future);
     expect(q.queryByRole('button', { name: 'Done' })).toBeNull();
     await fireEvent(cell, 'pointerLeave', { nativeEvent: { pointerType } });
@@ -253,8 +253,8 @@ describe('Recovery chart exploration', () => {
       return style.height;
     });
     expect(new Set(heights).size).toBe(1);
-    // The day and the amount (Oct 3 sold PHP 150.75) fit inside that height.
-    const amount = StyleSheet.flatten(q.getByText('151').props.style);
+    // The day and the amount (Oct 3 sold ₱150.75) fit inside that height.
+    const amount = StyleSheet.flatten(q.getByText('150.75').props.style);
     expect(2 * amount.lineHeight + 3 * 2 + 2 + 3).toBeLessThanOrEqual(heights[0]);
   });
   it('ignores touch and pressed mouse movement over a future calendar cell', async () => {
@@ -274,7 +274,7 @@ describe('Recovery chart exploration', () => {
     const q = await mount(<CheckpointFlags checkpoints={chartCheckpoints} today="2026-10-03" />);
     const marks = q.getAllByRole('button', { name: /^Checkpoint / });
     await fireEvent.press(marks[0]!);
-    expect(chartReadout(q, 'Weekly checkpoints').props.accessibilityLabel).toContain('Goal so far: PHP 200.25. Sales recorded: PHP 100.00');
+    expect(chartReadout(q, 'Weekly checkpoints').props.accessibilityLabel).toContain('Goal so far: ₱200.25. Sales recorded: ₱100.00');
     await fireEvent(marks[1]!, 'hoverIn');
     expect(chartReadout(q, 'Weekly checkpoints').props.accessibilityLabel).toContain('Next check');
     await fireEvent(marks[1]!, 'hoverOut');
@@ -283,7 +283,7 @@ describe('Recovery chart exploration', () => {
   it('names remaining target and estimated operating-day tiles', async () => {
     const q = await mount(<DailyTargetBreakdown period={{ ...chartPeriod, operatingDaysIsApproximated: true }} />);
     await tapChart(q, 'Remaining target breakdown');
-    expect(chartReadout(q, 'Daily target breakdown').props.accessibilityLabel).toContain('Remaining target: PHP 600.25');
+    expect(chartReadout(q, 'Daily target breakdown').props.accessibilityLabel).toContain('Remaining target: ₱600.25');
     await tapChart(q, 'Open days left');
     expect(chartReadout(q, 'Daily target breakdown').props.accessibilityLabel).toMatch(/Operating days: .*3 days/);
     expect(chartReadout(q, 'Daily target breakdown').props.accessibilityLabel).toContain('Operating days are estimated');

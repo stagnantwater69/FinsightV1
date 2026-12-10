@@ -85,7 +85,7 @@ const STARTER_DEADLINE_MS = 800;
 const STATIC_STARTERS: Record<InteractionModule, string[]> = {
   Dashboard: ["Summarise this month for me", "What needs my attention?", "How can I reduce my expenses?"],
   "Expense Insights": ["Why did my expenses increase?", "Which category is highest?", "How can I reduce my expenses?"],
-  "Spending Impact": ["What if I spend ₱11,000 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
+  "Spending Impact": ["What if I spend ₱11,000.00 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
   "Records Review": ["Why was this flagged?", "What does FinSight compare against?", "How do I stop this being flagged again?"],
   "Recovery Target": ["How much more sales do I need?", "Did I reach today's target?", "What is my adjusted daily target?"],
 };

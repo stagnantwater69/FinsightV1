@@ -94,7 +94,7 @@ export function UnusualComparison({ expense, integrated = false }: { expense: Ex
     <View style={{ gap: space.sm, ...(integrated ? {} : { ...cardSurface(t), padding: space.xl }) }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
         <T numberOfLines={2} style={{ flex: 1, fontFamily: font.sansSemibold, fontSize: typeScale.body, color: t.textPrimary }}>{expense.description}</T>
-        <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.body, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(expense.amount, { decimals: true })}</T>
+        <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.body, fontVariant: ["tabular-nums"], color: t.textPrimary }}>{formatMoney(expense.amount)}</T>
       </View>
       <T variant="caption">{expense.categoryName} · {formatDueDate(expense.date)}{multiple !== null && multiple >= 1.5 ? ` · ${multiple.toFixed(1)}× the category average` : ""}</T>
       {[
@@ -104,7 +104,7 @@ export function UnusualComparison({ expense, integrated = false }: { expense: Ex
         <View key={row.label} style={{ gap: space.xs }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: space.xs }}>
             <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>{row.label}</T>
-            {row.label === "Category average" ? <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.bodySm, fontVariant: ["tabular-nums"] }}>{formatMoney(row.amount, { decimals: true })}</T> : null}
+            {row.label === "Category average" ? <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.bodySm, fontVariant: ["tabular-nums"] }}>{formatMoney(row.amount)}</T> : null}
           </View>
           <ChartPlotPressArea selection={comparisonSelection} count={1} chartLabel={`${expense.description} comparison`}>
           <View accessible={false} style={{ height: 8, borderRadius: radius.sm, overflow: "hidden", backgroundColor: t.surfaceMuted }}>

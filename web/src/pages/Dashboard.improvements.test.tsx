@@ -57,9 +57,11 @@ let selectedBusiness = { id: 1, name: "Store" };
 const feedHandlers: {
   cashflow: () => Promise<unknown>;
   records: () => Promise<unknown>;
+  source: (config?: GetConfig) => Promise<unknown>;
 } = {
   cashflow: async () => { throw new Error("unmocked cashflow"); },
   records: async () => { throw new Error("unmocked records"); },
+  source: async () => { throw new Error("unmocked source"); },
 };
 let summaryHandler: (config?: GetConfig) => Promise<{ data: DashboardSummary }>;
 let overviewHandler: (config?: GetConfig) => Promise<{ data: DashboardExpenseOverview }>;
@@ -82,6 +84,11 @@ vi.mock("../context/ExpenseCategoryContext", () => ({
 const openChat = vi.fn();
 vi.mock("../context/AiChatContext", () => ({ useAiChat: () => ({ openChat }) }));
 
+const openEdit = vi.fn();
+vi.mock("../components/useAddRecordPopups", () => ({
+  useAddRecordPopups: () => ({ openEdit, openExpense: vi.fn(), openSales: vi.fn(), popups: null }),
+}));
+
 vi.mock("../lib/api", () => ({
   api: {
     get: async (url: string, config?: GetConfig) => {
@@ -89,6 +96,7 @@ vi.mock("../lib/api", () => ({
       if (url === "/insights/expense-overview") return overviewHandler(config);
       if (url === "/dashboard/cashflow") return feedHandlers.cashflow();
       if (url === "/records/search") return feedHandlers.records();
+      if (url === "/records/source") return feedHandlers.source(config);
       throw new Error(`unmocked GET ${url}`);
     },
   },
@@ -121,6 +129,8 @@ beforeEach(() => {
   selectedBusiness = { id: 1, name: "Store" };
   feedHandlers.cashflow = async () => { throw new Error("unmocked cashflow"); };
   feedHandlers.records = async () => { throw new Error("unmocked records"); };
+  feedHandlers.source = async () => { throw new Error("unmocked source"); };
+  openEdit.mockClear();
   summaryHandler = async () => ({ data: summary });
   overviewHandler = async () => ({ data: overview });
 });
@@ -153,11 +163,11 @@ describe("Dashboard decision-first improvements", () => {
 
     renderDashboard();
 
-    expect(await screen.findByText("PHP 61,000")).toBeVisible();
+    expect(await screen.findByText("₱61,000.00")).toBeVisible();
     const trigger = screen.getByRole("button", { name: "How it’s calculated" });
     await user.click(trigger);
     expect(
-      screen.getByText(/Starting PHP 50,000; 2 confirmed sales and 1 confirmed expense since Jan 1, 2026/),
+      screen.getByText(/Starting ₱50,000.00; 2 confirmed sales and 1 confirmed expense since Jan 1, 2026/),
     ).toBeVisible();
     // It opens over the tile, so Escape closes it and focus goes back to the trigger.
     expect(screen.getByRole("button", { name: "Close how it’s calculated" })).toHaveFocus();
@@ -224,9 +234,9 @@ describe("Dashboard decision-first improvements", () => {
     const figures = await screen.findByRole("region", { name: "Key figures" });
     await within(figures).findByText("25% increase");
     expect(within(figures).getByText("20% decrease")).toBeVisible();
-    expect(within(figures).getByText("PHP 5,000 increase")).toBeVisible();
+    expect(within(figures).getByText("₱5,000.00 increase")).toBeVisible();
     expect(within(figures).getAllByText(/vs Dec 1-31, 2025/)).toHaveLength(3);
-    expect(within(figures).getByText("−PHP 2,000")).toBeVisible();
+    expect(within(figures).getByText("−₱2,000.00")).toBeVisible();
     expect(within(figures).getByText("Expenses exceeded sales")).toBeVisible();
     expect(within(figures).queryByText("0% of sales kept")).not.toBeInTheDocument();
   });
@@ -246,7 +256,7 @@ describe("Dashboard decision-first improvements", () => {
     renderDashboard();
 
     const figures = await screen.findByRole("region", { name: "Key figures" });
-    expect(within(figures).getAllByText("PHP 3,000 increase")).toHaveLength(2);
+    expect(within(figures).getAllByText("₱3,000.00 increase")).toHaveLength(2);
     expect(within(figures).getByText("No change")).toBeVisible();
     expect(within(figures).queryByText(/Infinity|NaN/)).not.toBeInTheDocument();
   });
@@ -279,17 +289,17 @@ describe("Dashboard decision-first improvements", () => {
       ? new Promise((_resolve, reject) => { rejectNewBusiness = reject; })
       : { data: summary };
     const { rerender } = renderDashboard();
-    await screen.findByText("PHP 50,000");
+    await screen.findByText("₱50,000.00");
 
     selectedBusiness = { id: 2, name: "Second store" };
     rerender(<MemoryRouter><ThemeProvider><Dashboard /></ThemeProvider></MemoryRouter>);
 
-    expect(screen.queryByText("PHP 50,000")).not.toBeInTheDocument();
+    expect(screen.queryByText("₱50,000.00")).not.toBeInTheDocument();
     expect(screen.queryByText(/Latest transaction recorded:/)).not.toBeInTheDocument();
     await waitFor(() => expect(rejectNewBusiness).toBeTypeOf("function"));
     await act(async () => { rejectNewBusiness(new Error("offline")); });
     expect(await screen.findByText("Dashboard couldn’t load.")).toBeVisible();
-    expect(screen.queryByText("PHP 50,000")).not.toBeInTheDocument();
+    expect(screen.queryByText("₱50,000.00")).not.toBeInTheDocument();
   });
 
   it("hides old period figures instead of presenting them under a newly selected period after a failure", async () => {
@@ -299,15 +309,15 @@ describe("Dashboard decision-first improvements", () => {
       ? new Promise((_resolve, reject) => { rejectNewPeriod = reject; })
       : { data: summary };
     renderDashboard();
-    await screen.findByText("PHP 50,000");
+    await screen.findByText("₱50,000.00");
 
     await user.click(screen.getByRole("button", { name: "All time" }));
 
-    expect(screen.queryByText("PHP 50,000")).not.toBeInTheDocument();
+    expect(screen.queryByText("₱50,000.00")).not.toBeInTheDocument();
     await waitFor(() => expect(rejectNewPeriod).toBeTypeOf("function"));
     await act(async () => { rejectNewPeriod(new Error("offline")); });
     expect(await screen.findByText("Dashboard couldn’t load.")).toBeVisible();
-    expect(screen.queryByText("PHP 50,000")).not.toBeInTheDocument();
+    expect(screen.queryByText("₱50,000.00")).not.toBeInTheDocument();
   });
 
   it("replaces an invalidated in-flight summary without showing a false refresh error", async () => {
@@ -339,7 +349,7 @@ describe("Dashboard decision-first improvements", () => {
       await Promise.resolve();
     });
 
-    expect(await screen.findByText("PHP 61,000")).toBeInTheDocument();
+    expect(await screen.findByText("₱61,000.00")).toBeInTheDocument();
     expect(firstRequestAborted).toBe(true);
     expect(screen.queryByText("Dashboard couldn’t refresh.")).not.toBeInTheDocument();
   });
@@ -373,7 +383,7 @@ describe("Dashboard decision-first improvements", () => {
     };
 
     renderDashboard();
-    await screen.findByText("PHP 50,000");
+    await screen.findByText("₱50,000.00");
     await waitFor(() => expect(screen.queryByText("Comparison couldn’t load")).not.toBeInTheDocument());
     shouldFail = true;
     await act(async () => {
@@ -387,6 +397,30 @@ describe("Dashboard decision-first improvements", () => {
 });
 
 describe("Dashboard cash flow and recent records", () => {
+  it("opens a recent record's source without opening its edit form", async () => {
+    const user = userEvent.setup();
+    const record = {
+      id: 3, type: "expense", businessProfileId: 1, date: "2026-01-29T00:00:00.000Z",
+      description: "Canned goods", amount: 50.5, receiptScanId: 21,
+    };
+    feedHandlers.records = async () => ({ data: { items: [record], nextCursor: null } });
+    feedHandlers.source = vi.fn(async () => ({
+      data: {
+        kind: "receipt_scan", sourceId: 21, selectedRecord: record, title: "Original shop receipt",
+        records: [], nextCursor: null, files: [],
+      },
+    }));
+    renderDashboard();
+
+    await user.click(await screen.findByRole("button", { name: "View source for Canned goods" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Source details" }));
+    expect(await dialog.findByText("Original shop receipt")).toBeVisible();
+    expect(feedHandlers.source).toHaveBeenCalledWith(expect.objectContaining({
+      params: expect.objectContaining({ businessProfileId: 1, recordType: "expense", recordId: 3 }),
+    }));
+    expect(openEdit).not.toHaveBeenCalled();
+  });
+
   it("shows money in vs out for the chart's window, and the newest records signed by type", async () => {
     const user = userEvent.setup();
     feedHandlers.cashflow = async () => ({
@@ -410,9 +444,9 @@ describe("Dashboard cash flow and recent records", () => {
     renderDashboard();
 
     // Totals across the chart's own window, not the period's.
-    expect(await screen.findByText("PHP 39,000")).toBeInTheDocument();
-    expect(screen.getByText("PHP 16,000")).toBeInTheDocument();
-    expect(screen.getByText("+PHP 23,000")).toBeInTheDocument();
+    expect(await screen.findByText("₱39,000.00")).toBeInTheDocument();
+    expect(screen.getByText("₱16,000.00")).toBeInTheDocument();
+    expect(screen.getByText("+₱23,000.00")).toBeInTheDocument();
 
     expect(await screen.findByText("Market day takings")).toBeInTheDocument();
     expect(screen.getByText("Rice sacks")).toBeInTheDocument();

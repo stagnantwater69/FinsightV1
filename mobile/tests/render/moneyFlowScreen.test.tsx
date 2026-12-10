@@ -59,11 +59,11 @@ describe('MoneyFlowScreen', () => {
       { date: '2026-10-01', sales: 0.1 + 0.2, expenses: 0.3 },
     ] }));
     const queries = await mount();
-    expect(await queries.findByLabelText('Net, last 6 months: +PHP 0')).toBeTruthy();
+    expect(await queries.findByLabelText('Net, last 6 months: +₱0.00')).toBeTruthy();
     expect(queries.getByText('Ionicons:remove')).toBeTruthy();
     expect(queries.queryByText('Ionicons:arrow-up')).toBeNull();
     expect(queries.queryByText('Ionicons:arrow-down')).toBeNull();
-    expect(StyleSheet.flatten(queries.getByText('+PHP 0').props.style).color).toBe(lightPalette.textSecondary);
+    expect(StyleSheet.flatten(queries.getByText('+₱0.00').props.style).color).toBe(lightPalette.textSecondary);
   });
 
   it('keeps a one-centavo net loss negative in arrow, colour and accessibility', async () => {
@@ -73,9 +73,9 @@ describe('MoneyFlowScreen', () => {
       { date: '2026-10-01', sales: 0.2, expenses: 0.31 },
     ] }));
     const queries = await mount();
-    expect(await queries.findByLabelText('Net, last 6 months: −PHP 0.01')).toBeTruthy();
+    expect(await queries.findByLabelText('Net, last 6 months: −₱0.01')).toBeTruthy();
     expect(queries.getByText('Ionicons:arrow-down')).toBeTruthy();
-    expect(StyleSheet.flatten(queries.getByText('−PHP 0.01').props.style).color).toBe(lightPalette.statusText.serious);
+    expect(StyleSheet.flatten(queries.getByText('−₱0.01').props.style).color).toBe(lightPalette.statusText.serious);
   });
 
   it('keeps the cached chart visible and names its failed refresh', async () => {
@@ -93,7 +93,7 @@ describe('MoneyFlowScreen', () => {
     const queries = await mount();
     expect(await queries.findByText('Cashflow points: 2')).toBeTruthy();
     // (900 - 400) + (1200 - 600)
-    expect(queries.getByLabelText('Net, last 6 months: +PHP 1,100')).toBeTruthy();
+    expect(queries.getByLabelText('Net, last 6 months: +₱1,100.00')).toBeTruthy();
 
     fail = true;
     invalidateServerState({ pathPrefixes: ['/dashboard/cashflow'] });

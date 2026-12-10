@@ -1,3 +1,4 @@
+import { formatMoney } from "./money";
 import type { LimitedFeature, PlanLimit } from "./types";
 
 /**
@@ -46,7 +47,7 @@ export function resetDay(iso: string): string {
 }
 
 export function pesos(centavos: number): string {
-  return `₱${(centavos / 100).toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
+  return formatMoney(centavos / 100);
 }
 
 const DAY_MS = 86_400_000;

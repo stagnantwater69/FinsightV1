@@ -781,8 +781,8 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
                   ) : null}
 
                   <SlipRule />
-                  <SlipLine label="Available funds" value={formatMoney(data.funds.before, { decimals: true })} />
-                  <SlipLine label={(reviewedItem ?? itemDescription).trim() || "Planned purchase"} value={`−${formatMoney(data.plannedAmount, { decimals: true })}`} />
+                  <SlipLine label="Available funds" value={formatMoney(data.funds.before)} />
+                  <SlipLine label={(reviewedItem ?? itemDescription).trim() || "Planned purchase"} value={`−${formatMoney(data.plannedAmount)}`} />
                   {/* The double rule a receipt draws above its total. */}
                   <View style={{ marginVertical: space.md, height: 4, borderTopWidth: 1, borderBottomWidth: 1, borderColor: t.textMuted }} />
                   <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", columnGap: space.md }}>
@@ -811,8 +811,8 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
                   <T style={{ fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.textSecondary, marginBottom: space.sm }}>
                     Expenses · {periodLabel(selection)}
                   </T>
-                  <SlipLine muted label="Now" value={formatMoney(data.periodExpenses.before, { decimals: true })} />
-                  <SlipLine label="With this purchase" value={formatMoney(data.periodExpenses.after, { decimals: true })} />
+                  <SlipLine muted label="Now" value={formatMoney(data.periodExpenses.before)} />
+                  <SlipLine label="With this purchase" value={formatMoney(data.periodExpenses.after)} />
                   <Disclosure title="How impact is judged">
                     <T variant="caption" style={{ lineHeight: 17 }}>
                       That uses {percentOfFundsText(data.percentOfFunds)} of your available funds. Under{" "}

@@ -82,6 +82,8 @@ const platformField = z.enum(["web", "mobile"]).default("web");
 /** Digits only, so a letter or a symbol never reaches `User_PhoneNumber`. */
 const phoneNumberField = z.string().max(20).regex(/^\d*$/, "Use numbers only.");
 
+const nameSuffixField = z.string().trim().max(24).nullable().transform((value) => value || null).optional();
+
 export const registerSchema = z.object({
   /*
    * NO DISPOSABLE-DOMAIN REFUSAL HERE, deliberately — it was tried and removed.
@@ -106,6 +108,7 @@ export const registerSchema = z.object({
   firstName: z.string().trim().min(1).max(100),
   middleName: z.string().max(100).optional(),
   lastName: z.string().trim().min(1).max(100),
+  suffix: nameSuffixField,
   phoneNumber: phoneNumberField.optional(),
   platform: platformField,
 });
@@ -147,6 +150,7 @@ export const updateProfileSchema = z.object({
   firstName: z.string().trim().min(1).max(100).optional(),
   middleName: z.string().max(100).nullable().optional(),
   lastName: z.string().trim().min(1).max(100).optional(),
+  suffix: nameSuffixField,
   phoneNumber: phoneNumberField.nullable().optional(),
 });
 

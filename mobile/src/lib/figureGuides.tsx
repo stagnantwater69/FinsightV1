@@ -235,7 +235,7 @@ function ChoiceRow({ active, answer, result }: { active: boolean; answer: string
 
 function SumRow({ sign, label, value, strong = false }: { sign?: string; label: string; value: number | null; strong?: boolean }) {
   const t = useTheme();
-  const amount = value === null ? "Not set" : formatMoney(value, { decimals: true });
+  const amount = value === null ? "Not set" : formatMoney(value);
   const spoken = sign === "−" ? "minus " : sign === "+" ? "plus " : "";
   const ink = strong ? t.textPrimary : t.textSecondary;
   return (

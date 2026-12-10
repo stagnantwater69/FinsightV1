@@ -12,24 +12,17 @@ export function roundMoneyToCentavos(value: number): number {
   return (value < 0 ? -centavos : centavos) / 100;
 }
 
-/**
- * `decimals`: false rounds to whole pesos (web's default), true always shows
- * centavos, "auto" shows them only when they are not zero ("PHP 3,600",
- * "PHP 3,600.50"), which is how a single record's amount is listed.
- */
 export function formatMoney(
   value: number,
-  { decimals = false, bare = false, signed = false }: { decimals?: boolean | "auto"; bare?: boolean; signed?: boolean } = {}
+  { bare = false, signed = false }: { bare?: boolean; signed?: boolean } = {}
 ): string {
   const rounded = roundMoneyToCentavos(value);
-  const subPeso = Math.abs(rounded) > 0 && Math.abs(rounded) < 0.5;
-  const digits = decimals === true || subPeso || (decimals === "auto" && !Number.isInteger(rounded)) ? 2 : 0;
   const abs = Math.abs(rounded).toLocaleString("en-PH", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
   const sign = signed ? (rounded < 0 ? "−" : "+") : rounded < 0 ? "−" : "";
-  return `${sign}${bare ? "" : "PHP "}${abs}`;
+  return `${sign}${bare ? "" : "₱"}${abs}`;
 }
 
 // A plain decimal, optionally with correct thousands commas: "1250.5", "1,250.50", ".5", "-5". Not "1e3", "0x10" or "12,50".
@@ -60,14 +53,15 @@ export function amountInputError(raw: string): string | null {
   return null;
 }
 
-/** A short figure for tight spots (calendar cells, slider ends): 4.1k, 1.2M. The full amount is always shown nearby. */
+/** A scaled label for chart ticks and tight cells. Every plotted value also has an exact readout. */
 export function compactAmount(value: number): string {
   const abs = Math.abs(value);
-  const short = (n: number, unit: string) => `${n.toFixed(1).replace(/\.0$/, "")}${unit}`;
-  // Thresholds sit where rounding would print 1000k or 1000, so those step up a unit.
-  if (abs >= 999_950) return short(value / 1_000_000, "M");
-  if (abs >= 999.5) return short(value / 1_000, "k");
-  return String(Math.round(value));
+  const short = (divisor: number, unit: string) => `${formatMoney(value / divisor, { bare: true })}${unit}`;
+  if (abs >= 999_995_000_000) return short(1_000_000_000_000, "T");
+  if (abs >= 999_995_000) return short(1_000_000_000, "B");
+  if (abs >= 999_995) return short(1_000_000, "M");
+  if (abs >= 999.995) return short(1_000, "K");
+  return formatMoney(value, { bare: true });
 }
 
 export function formatPercent(value: number, decimals = 1): string {
