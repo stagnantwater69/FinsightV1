@@ -2278,3 +2278,29 @@ model SupportMessage {
   @@index([fromAdmin, readAt])
   @@map("SupportMessage")
 }
+
+/// One row per worker process group (keyed by its lanes), upserted every 30s
+/// so the admin portal can tell a live worker from one that stopped. Not a
+/// liveness probe for the container: that is the heartbeat file.
+model WorkerHeartbeat {
+  name      String   @id @map("WorkerHeartbeat_Name") @db.VarChar(64)
+  startedAt DateTime @map("WorkerHeartbeat_StartedAt")
+  beatAt    DateTime @map("WorkerHeartbeat_BeatAt")
+
+  @@index([beatAt])
+  @@map("WorkerHeartbeat")
+}
+
+/// Counts-only copy of a few failure-shaped security events, kept 90 days for
+/// the admin Security page. Never an email, IP or message: the structured log
+/// holds those. No foreign key, so recording never blocks an account deletion.
+model SecurityEventRecord {
+  id        Int      @id @default(autoincrement()) @map("SecurityEventRecord_ID")
+  event     String   @map("SecurityEventRecord_Event") @db.VarChar(48)
+  userId    Int?     @map("SecurityEventRecord_UserID")
+  createdAt DateTime @default(now()) @map("SecurityEventRecord_CreatedAt")
+
+  @@index([createdAt])
+  @@index([event, createdAt])
+  @@map("SecurityEventRecord")
+}

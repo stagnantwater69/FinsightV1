@@ -117,6 +117,15 @@ export interface AdminSystem {
   uptimeSeconds: number;
   checkedAt: string;
   queues: Record<string, number | null> | null;
+  /** Queues whose oldest waiting job is past its limit; label matches the System page row. */
+  queueWarnings: { queue: string; label: string; ageSeconds: number; limitSeconds: number }[];
+  /** Null when the database could not be read. */
+  workers: { name: string; startedAt: string; beatAt: string; stale: boolean }[] | null;
+}
+
+export interface AdminSecurityEvents {
+  since: string;
+  counts: { event: string; count: number }[];
 }
 
 export interface AdminUsage {
@@ -164,6 +173,7 @@ export const adminApi = {
     api.get<{ entries: AuditEntry[]; nextCursor: number | null }>("/admin/audit-log", { params }).then((r) => r.data),
   system: () => api.get<AdminSystem>("/admin/system").then((r) => r.data),
   usage: () => api.get<AdminUsage>("/admin/usage").then((r) => r.data),
+  securityEvents: () => api.get<AdminSecurityEvents>("/admin/security/events").then((r) => r.data),
   admins: () => api.get<{ admins: AdminMember[] }>("/admin/admins").then((r) => r.data.admins),
   payments: (params: { status: PaymentStatus; cursor?: number }) =>
     api.get<{ payments: AdminPayment[]; nextCursor: number | null }>("/admin/payments", { params }).then((r) => r.data),

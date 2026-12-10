@@ -11,6 +11,8 @@ const TABLES = [
   "AdminAuditLog",
   "SupportMessage",
   "SupportTicket",
+  "SecurityEventRecord",
+  "WorkerHeartbeat",
   "PaymentSubmission",
   "UsageReservation",
   "SubscriptionUsage",

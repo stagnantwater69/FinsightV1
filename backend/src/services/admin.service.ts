@@ -4,6 +4,7 @@ import { supabaseAdmin } from "../config/supabase";
 import { ApiError } from "../lib/apiError";
 import { securityEvent } from "../lib/securityLog";
 import { REFUSED_IN_TRANSACTION, transition } from "./accountLifecycle.service";
+import { queueWarnings, workerHeartbeats } from "./monitoring.service";
 import { readinessDetail } from "./systemStatus.service";
 
 /*
@@ -284,12 +285,20 @@ export async function listAuditLog(query: { action?: string; q?: string; cursor?
 export async function systemStatus() {
   let database: "ok" | "unavailable" = "ok";
   let queues: Awaited<ReturnType<typeof readinessDetail>> | null = null;
+  let workers: Awaited<ReturnType<typeof workerHeartbeats>> | null = null;
   try {
-    queues = await readinessDetail();
+    [queues, workers] = await Promise.all([readinessDetail(), workerHeartbeats()]);
   } catch {
     database = "unavailable";
   }
-  return { database, uptimeSeconds: Math.floor(process.uptime()), checkedAt: new Date().toISOString(), queues };
+  return {
+    database,
+    uptimeSeconds: Math.floor(process.uptime()),
+    checkedAt: new Date().toISOString(),
+    queues,
+    queueWarnings: queues ? queueWarnings(queues) : [],
+    workers,
+  };
 }
 
 /** Number of verified TOTP factors, or null when Supabase could not be asked. */

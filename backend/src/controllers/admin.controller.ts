@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { AccountStatus, PaymentStatus, SupportTicketStatus } from "@prisma/client";
 import { z } from "zod";
 import * as adminService from "../services/admin.service";
+import { securityEventCounts } from "../services/monitoring.service";
 import * as paymentService from "../services/payment.service";
 import * as supportService from "../services/support.service";
 import { readBody, supportBody } from "../routes/support.routes";
@@ -95,6 +96,10 @@ export async function auditLog(req: Request, res: Response) {
 
 export async function system(_req: Request, res: Response) {
   res.status(200).json(await adminService.systemStatus());
+}
+
+export async function securityEvents(_req: Request, res: Response) {
+  res.status(200).json(await securityEventCounts());
 }
 
 export async function admins(_req: Request, res: Response) {

@@ -14,6 +14,8 @@ const QUEUES: { label: string; count: string; age?: string; failed?: string }[] 
   { label: "Account deletions stalled", count: "stalledAccountDeletions" },
 ];
 
+const WORKER_ALL_LANES = "receipt,csv,analysis,maintenance";
+
 function age(seconds: number | null | undefined) {
   if (seconds == null) return "None waiting";
   if (seconds < 90) return `${seconds} s`;
@@ -32,6 +34,18 @@ export function AdminSystemPage() {
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data ? (
         <div className="space-y-4">
+          {data.queueWarnings.length > 0 ? (
+            <section role="alert" className="rounded-xl border border-paper-200 bg-paper p-4 text-sm">
+              <h2 className="font-semibold text-tone-danger">Queues running behind</h2>
+              <ul className="mt-1 space-y-0.5 text-ink-800">
+                {data.queueWarnings.map((warning) => (
+                  <li key={warning.queue}>
+                    {warning.label}: oldest job waiting {age(warning.ageSeconds)}, limit {age(warning.limitSeconds)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <section className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-paper-200 bg-paper p-4 text-sm">
             <span className="flex items-center gap-2">
               Database <StatusChip status={data.database === "ok" ? "ACTIVE" : "SUSPENDED"} label={data.database === "ok" ? "Reachable" : "Unreachable"} />
@@ -59,11 +73,12 @@ export function AdminSystemPage() {
                     const failed = queue.failed ? (data.queues![queue.failed] ?? 0) : null;
                     const count = data.queues![queue.count] ?? 0;
                     const alarming = (failed ?? 0) > 0 || (queue.count === "stalledAccountDeletions" && count > 0);
+                    const late = data.queueWarnings.some((warning) => warning.label === queue.label);
                     return (
                       <tr key={queue.label}>
                         <th scope="row" className="px-4 py-2.5 text-left font-semibold text-ink-800">{queue.label}</th>
                         <td className={`figure px-4 py-2.5 text-right ${alarming && failed === null ? "font-bold text-tone-danger" : ""}`}>{count}</td>
-                        <td className="px-4 py-2.5 text-right text-ink-500">{queue.age ? age(data.queues![queue.age]) : ""}</td>
+                        <td className={`px-4 py-2.5 text-right ${late ? "font-bold text-tone-danger" : "text-ink-500"}`}>{queue.age ? age(data.queues![queue.age]) : ""}</td>
                         <td className={`figure px-4 py-2.5 text-right ${failed ? "font-bold text-tone-danger" : "text-ink-500"}`}>{failed ?? ""}</td>
                       </tr>
                     );
@@ -74,9 +89,25 @@ export function AdminSystemPage() {
           ) : (
             <p role="alert" className="text-sm text-tone-danger">Queue counts are unavailable while the database can't be reached.</p>
           )}
-          <p className="text-xs text-ink-500">
-            Worker heartbeats live on the server's disk and aren't visible here. A climbing "Oldest" age is the sign a worker is behind or down.
-          </p>
+          {data.workers ? (
+            <section className="rounded-xl border border-paper-200 bg-paper p-4 text-sm">
+              <h2 className="font-semibold text-ink-900">Workers</h2>
+              {data.workers.length === 0 ? (
+                <p className="mt-1 text-ink-500">No worker has checked in yet.</p>
+              ) : (
+                <ul className="mt-2 space-y-1.5">
+                  {data.workers.map((worker) => (
+                    <li key={worker.name} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="font-semibold text-ink-800">{worker.name === WORKER_ALL_LANES ? "All lanes" : worker.name.replaceAll(",", ", ")}</span>
+                      <StatusChip status={worker.stale ? "SUSPENDED" : "ACTIVE"} label={worker.stale ? "Not checking in" : "Running"} />
+                      <span className="text-ink-500">Last seen {formatWhen(worker.beatAt)}, started {formatWhen(worker.startedAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-2 text-xs text-ink-500">Each worker checks in every 30 seconds. One that misses 90 seconds has stopped or lost the database.</p>
+            </section>
+          ) : null}
         </div>
       ) : null}
     </>

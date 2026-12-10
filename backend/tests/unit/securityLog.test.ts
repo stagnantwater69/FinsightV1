@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { info, warn } = vi.hoisted(() => ({
+const { info, warn, create } = vi.hoisted(() => ({
   info: vi.fn(),
   warn: vi.fn(),
+  create: vi.fn(),
+}));
+
+vi.mock("../../src/config/prisma", () => ({
+  prisma: { securityEventRecord: { create } },
 }));
 
 vi.mock("../../src/config/logger", () => ({
@@ -14,6 +19,27 @@ import { securityEvent } from "../../src/lib/securityLog";
 beforeEach(() => {
   info.mockReset();
   warn.mockReset();
+  create.mockReset();
+  create.mockResolvedValue({});
+});
+
+describe("security event counts", () => {
+  it("stores only the event name and user id of an allowlisted event", async () => {
+    securityEvent("login.failed", { userId: 7, email: "a@example.com", ip: "203.0.113.9" });
+    await vi.waitFor(() => expect(create).toHaveBeenCalledWith({ data: { event: "login.failed", userId: 7 } }));
+  });
+
+  it("skips events the Security page does not count", async () => {
+    securityEvent("login.succeeded", { userId: 7 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("never throws when the write fails", async () => {
+    create.mockRejectedValue(new Error("database down"));
+    expect(() => securityEvent("handoff.failed")).not.toThrow();
+    await vi.waitFor(() => expect(create).toHaveBeenCalledWith({ data: { event: "handoff.failed", userId: null } }));
+  });
 });
 
 describe("securityEvent severity", () => {
