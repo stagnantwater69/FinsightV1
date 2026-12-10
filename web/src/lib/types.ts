@@ -1549,4 +1549,59 @@ export interface SubscriptionSummary {
     plus: { priceCentavos: number; periodDays: number };
     limits: { FREE: PlanAllowance; PLUS: PlanAllowance };
   };
+  /** The owner's latest payments, newest first. */
+  payments: OwnerPayment[];
+  /** Where to send a Plus payment; null for a channel that is not set up. */
+  paymentAccounts: { GOTYME: PaymentAccount | null; MAYA: PaymentAccount | null };
+  /** Data URL of the QR an admin uploaded for each set-up account, or null. */
+  paymentQr: { GOTYME: string | null; MAYA: string | null };
+}
+
+export type PaymentChannel = "GOTYME" | "MAYA";
+export type PaymentStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface PaymentAccount {
+  name: string;
+  number: string;
+}
+
+/** A Plus payment as its owner sees it. */
+export interface OwnerPayment {
+  id: number;
+  channel: PaymentChannel;
+  reference: string;
+  amountCentavos: number;
+  /** YYYY-MM-DD. */
+  paidOn: string;
+  status: PaymentStatus;
+  rejectReason: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export type SupportCategory = "ACCOUNT" | "PAYMENT" | "RECEIPT_SCAN" | "OTHER";
+export type SupportStatus = "OPEN" | "RESOLVED";
+
+export interface SupportMessage {
+  id: number;
+  fromAdmin: boolean;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface SupportTicketSummary {
+  id: number;
+  subject: string;
+  category: SupportCategory;
+  status: SupportStatus;
+  lastMessageAt: string;
+  resolvedAt: string | null;
+  createdAt: string;
+  /** Messages from the other side not opened yet. */
+  unread: number;
+}
+
+export interface SupportTicketDetail extends Omit<SupportTicketSummary, "unread"> {
+  messages: SupportMessage[];
 }

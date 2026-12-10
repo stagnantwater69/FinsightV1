@@ -1,12 +1,12 @@
 import { Router } from "express";
 import * as notificationController from "../controllers/notification.controller";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { limitAuthenticatedWrites } from "../middleware/rateLimit.middleware";
 import { asyncHandler } from "../lib/asyncHandler";
 
 export const notificationRouter = Router();
 
-notificationRouter.use(requireAuth);
+notificationRouter.use(requireAuth, requireOwner);
 notificationRouter.use(limitAuthenticatedWrites);
 
 notificationRouter.get("/", asyncHandler(notificationController.list));

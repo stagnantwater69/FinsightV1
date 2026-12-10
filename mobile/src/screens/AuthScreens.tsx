@@ -1796,3 +1796,15 @@ export function SessionHandoffScreen({
     </AuthShell>
   );
 }
+
+/** Administrator accounts have no business data; their tools are on the website only. */
+export function AdminAccountScreen() {
+  const t = useTheme();
+  const { logout } = useAuth();
+  return (
+    <AuthShell title="This is an administrator account" subtitle="Administrator accounts don't have businesses or records.">
+      <T style={{ color: t.textSecondary }}>Sign in on the FinSight website to use the admin portal.</T>
+      <Button title="Sign out" variant="primary" onPress={() => void logout()} style={{ marginTop: space.md }} />
+    </AuthShell>
+  );
+}

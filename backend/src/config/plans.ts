@@ -35,6 +35,37 @@ export const BUSINESS_PROFILE_LIMITS: Record<PlanCode, number> = {
   PLUS: env.PLAN_PLUS_BUSINESS_PROFILES,
 };
 
+/** Proof images are removed this long after the payment was decided. */
+export const PAYMENT_PROOF_RETENTION_DAYS = 365;
+/** How long an admin's link to a proof image stays valid. */
+export const PAYMENT_PROOF_URL_TTL_SECONDS = 5 * 60;
+export const PAYMENT_PROOF_MAX_BYTES = 5 * 1024 * 1024;
+/** A QR code image is a few kilobytes; this leaves room for a phone screenshot of one. */
+export const PAYMENT_QR_MAX_BYTES = 300 * 1024;
+/** Days before Plus ends that the owner's reminder banner appears, and turns urgent. */
+export const PLUS_REMINDER_DAYS = { first: 7, last: 1 } as const;
+
+/**
+ * Rough provider cost per unit used, low and high, in centavos (measured 2026-12-09).
+ * Estimates for the Usage page only, never invoices: not every scan reaches Gemini,
+ * and an AI credit can be a category pick as well as a question.
+ */
+export const ESTIMATED_COST_CENTAVOS: Partial<Record<UsageFeature, { low: number; high: number }>> = {
+  RECEIPT_SCAN: { low: 13, high: 13 },
+  AI_CREDIT: { low: 50, high: 100 },
+};
+
+export type PaymentAccount = { name: string; number: string } | null;
+
+/** The collection accounts, or null for a channel without both a name and a number. */
+export function paymentAccounts(): { GOTYME: PaymentAccount; MAYA: PaymentAccount } {
+  const account = (name: string, number: string): PaymentAccount => (name && number ? { name, number } : null);
+  return {
+    GOTYME: account(env.PAYMENT_GOTYME_NAME, env.PAYMENT_GOTYME_NUMBER),
+    MAYA: account(env.PAYMENT_MAYA_NAME, env.PAYMENT_MAYA_NUMBER),
+  };
+}
+
 /** What GET /subscription and the admin Plans page show. */
 export function planCatalogue() {
   return {

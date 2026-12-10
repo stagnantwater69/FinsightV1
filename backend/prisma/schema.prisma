@@ -535,6 +535,8 @@ model User {
   subscription                 Subscription?
   usage                        SubscriptionUsage[]
   usageReservations            UsageReservation[]
+  paymentSubmissions           PaymentSubmission[]
+  supportTickets               SupportTicket[]
 
   @@index([status, deletionNextAttemptAt, deletionRequestedAt, id], map: "User_DeletionQueue_idx")
   @@map("User")
@@ -2169,4 +2171,150 @@ model VeryfiUsage {
   updatedAt DateTime @updatedAt @map("VeryfiUsage_UpdatedAt")
 
   @@map("VeryfiUsage")
+}
+
+enum PaymentChannel {
+  GOTYME
+  MAYA
+
+  @@map("PaymentChannel")
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("PaymentStatus")
+}
+
+/// An owner's proof of a manual GCash or Maya payment for Plus, waiting for an
+/// administrator. Price and period are copied in at submission, so a later
+/// price change never alters what this payment bought. A reference can be
+/// pending or approved once per channel (partial unique index in the
+/// migration); a rejected one may be submitted again. The proof image lives
+/// in the private payment-proofs bucket and is purged a year after the decision.
+model PaymentSubmission {
+  id                  Int            @id @default(autoincrement()) @map("PaymentSubmission_ID")
+  userId              Int            @map("User_ID")
+  plan                PlanCode       @default(PLUS) @map("PaymentSubmission_Plan")
+  priceCentavos       Int            @map("PaymentSubmission_PriceCentavos")
+  periodDays          Int            @map("PaymentSubmission_PeriodDays")
+  amountCentavos      Int            @map("PaymentSubmission_AmountCentavos")
+  channel             PaymentChannel @map("PaymentSubmission_Channel")
+  /// As the owner typed it, trimmed.
+  reference           String         @map("PaymentSubmission_Reference") @db.VarChar(40)
+  /// Uppercase, spaces and dashes removed: what uniqueness is checked on.
+  referenceNormalized String         @map("PaymentSubmission_ReferenceNormalized") @db.VarChar(40)
+  paidOn              DateTime       @map("PaymentSubmission_PaidOn") @db.Date
+  /// Null once the purge has removed the image.
+  proofKey            String?        @map("PaymentSubmission_ProofKey") @db.VarChar(200)
+  proofMime           String         @map("PaymentSubmission_ProofMime") @db.VarChar(20)
+  proofPurgedAt       DateTime?      @map("PaymentSubmission_ProofPurgedAt")
+  status              PaymentStatus  @default(PENDING) @map("PaymentSubmission_Status")
+  reviewerId          Int?           @map("PaymentSubmission_ReviewerID")
+  decidedAt           DateTime?      @map("PaymentSubmission_DecidedAt")
+  rejectReason        String?        @map("PaymentSubmission_RejectReason") @db.VarChar(500)
+  createdAt           DateTime       @default(now()) @map("PaymentSubmission_CreatedAt")
+  updatedAt           DateTime       @updatedAt @map("PaymentSubmission_UpdatedAt")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([decidedAt])
+  @@map("PaymentSubmission")
+}
+
+enum SupportTicketStatus {
+  OPEN
+  RESOLVED
+
+  @@map("SupportTicketStatus")
+}
+
+enum SupportTicketCategory {
+  ACCOUNT
+  PAYMENT
+  RECEIPT_SCAN
+  OTHER
+
+  @@map("SupportTicketCategory")
+}
+
+/// An owner's "Report a problem" thread. User-scoped, not business-scoped; deleted 180 days after it is resolved.
+model SupportTicket {
+  id            Int                   @id @default(autoincrement()) @map("SupportTicket_ID")
+  userId        Int                   @map("User_ID")
+  subject       String                @map("SupportTicket_Subject") @db.VarChar(120)
+  category      SupportTicketCategory @map("SupportTicket_Category")
+  status        SupportTicketStatus   @default(OPEN) @map("SupportTicket_Status")
+  lastMessageAt DateTime              @default(now()) @map("SupportTicket_LastMessageAt")
+  resolvedAt    DateTime?             @map("SupportTicket_ResolvedAt")
+  createdAt     DateTime              @default(now()) @map("SupportTicket_CreatedAt")
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages SupportMessage[]
+
+  @@index([userId, lastMessageAt])
+  @@index([status, lastMessageAt])
+  @@index([resolvedAt])
+  @@map("SupportTicket")
+}
+
+model SupportMessage {
+  id        Int       @id @default(autoincrement()) @map("SupportMessage_ID")
+  ticketId  Int       @map("SupportTicket_ID")
+  /// Set by the route that wrote it, never by the request body.
+  fromAdmin Boolean   @map("SupportMessage_FromAdmin")
+  body      String    @map("SupportMessage_Body") @db.VarChar(4000)
+  /// When the other side opened it.
+  readAt    DateTime? @map("SupportMessage_ReadAt")
+  createdAt DateTime  @default(now()) @map("SupportMessage_CreatedAt")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, id])
+  @@index([fromAdmin, readAt])
+  @@map("SupportMessage")
+}
+
+/// One row per worker process group (keyed by its lanes), upserted every 30s
+/// so the admin portal can tell a live worker from one that stopped. Not a
+/// liveness probe for the container: that is the heartbeat file.
+model WorkerHeartbeat {
+  name      String   @id @map("WorkerHeartbeat_Name") @db.VarChar(64)
+  startedAt DateTime @map("WorkerHeartbeat_StartedAt")
+  beatAt    DateTime @map("WorkerHeartbeat_BeatAt")
+
+  @@index([beatAt])
+  @@map("WorkerHeartbeat")
+}
+
+/// Counts-only copy of a few failure-shaped security events, kept 90 days for
+/// the admin Security page. Never an email, IP or message: the structured log
+/// holds those. No foreign key, so recording never blocks an account deletion.
+model SecurityEventRecord {
+  id        Int      @id @default(autoincrement()) @map("SecurityEventRecord_ID")
+  event     String   @map("SecurityEventRecord_Event") @db.VarChar(48)
+  userId    Int?     @map("SecurityEventRecord_UserID")
+  createdAt DateTime @default(now()) @map("SecurityEventRecord_CreatedAt")
+
+  @@index([createdAt])
+  @@index([event, createdAt])
+  @@map("SecurityEventRecord")
+}
+
+/// The QR code an admin uploaded for one payment account, shown to owners on
+/// the Plus payment form. A few kilobytes each and at most one per channel, so
+/// the image lives here rather than in a storage bucket.
+model PaymentQrCode {
+  channel     PaymentChannel @id @map("PaymentQrCode_Channel")
+  mimeType    String         @map("PaymentQrCode_MimeType") @db.VarChar(16)
+  image       Bytes          @map("PaymentQrCode_Image")
+  /// No foreign key: removing an administrator must not remove the QR.
+  updatedById Int            @map("PaymentQrCode_UpdatedByID")
+  updatedAt   DateTime       @updatedAt @map("PaymentQrCode_UpdatedAt")
+
+  @@map("PaymentQrCode")
 }

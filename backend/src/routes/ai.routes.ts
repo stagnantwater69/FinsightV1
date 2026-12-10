@@ -1,12 +1,12 @@
 import { Router } from "express";
 import * as aiController from "../controllers/ai.controller";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { LIMITS, limitAuthenticatedWrites, rateLimits, SHARED_BUDGETS } from "../middleware/rateLimit.middleware";
 import { asyncHandler } from "../lib/asyncHandler";
 
 export const aiRouter = Router();
 
-aiRouter.use(requireAuth);
+aiRouter.use(requireAuth, requireOwner);
 aiRouter.use(limitAuthenticatedWrites);
 
 /*

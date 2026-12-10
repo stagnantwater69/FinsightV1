@@ -157,6 +157,14 @@ const envSchema = z.object({
   PLAN_PLUS_CSV_IMPORTS: z.coerce.number().int().min(0).default(30),
   PLAN_FREE_BUSINESS_PROFILES: z.coerce.number().int().min(1).default(1),
   PLAN_PLUS_BUSINESS_PROFILES: z.coerce.number().int().min(1).default(3),
+  /**
+   * Where owners send a manual Plus payment. Empty shows "not configured" to
+   * owners and admins; never fill these with an example number.
+   */
+  PAYMENT_GOTYME_NAME: z.string().trim().max(80).default(""),
+  PAYMENT_GOTYME_NUMBER: z.string().trim().max(30).default(""),
+  PAYMENT_MAYA_NAME: z.string().trim().max(80).default(""),
+  PAYMENT_MAYA_NUMBER: z.string().trim().max(30).default(""),
 });
 
 const parsed = envSchema.safeParse(process.env);

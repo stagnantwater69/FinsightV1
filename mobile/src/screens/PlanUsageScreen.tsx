@@ -3,6 +3,7 @@ import { ActivityIndicator, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ContentScrollView } from "../components/ContentScrollView";
 import { Button, ErrorNote, Screen, T } from "../components/ui";
+import { PlusPayment } from "../components/PlusPayment";
 import { SubpageCard, SubpageHeader } from "../components/SubpageKit";
 import { useTheme } from "../context/ThemeContext";
 import { api, errorMessage } from "../lib/api";
@@ -37,7 +38,7 @@ function Meter({ label, used, limit, note, first }: { label: string; used: numbe
   );
 }
 
-/** Same content as web/src/pages/PlanUsage.tsx. Paying for Plus comes with the payments work. */
+/** Same content as web/src/pages/PlanUsage.tsx. */
 export function PlanUsageScreen({ navigation }: MoreScreenProps<"PlanUsage">) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -95,9 +96,11 @@ export function PlanUsageScreen({ navigation }: MoreScreenProps<"PlanUsage">) {
             </View>
           ))}
           <T style={{ marginTop: space.md, color: t.textSecondary }}>
-            {`Plus costs ${pesos(catalogue.plus.priceCentavos)} for ${catalogue.plus.periodDays} days. Paying by GCash or Maya is coming to this screen.`}
+            {`Plus costs ${pesos(catalogue.plus.priceCentavos)} for ${catalogue.plus.periodDays} days.`}
           </T>
         </SubpageCard>
+
+        <PlusPayment summary={summary} onSent={load} />
       </>
     );
   })();

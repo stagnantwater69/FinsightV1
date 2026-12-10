@@ -16,9 +16,26 @@ import { transition } from "../../src/services/accountLifecycle.service";
 import { setUserRole, writeAudit } from "../../src/services/admin.service";
 import { deleteAccount } from "../../src/services/auth.service";
 import { sessionToken, supabaseCalls } from "../helpers/adminSession";
-import { disconnectDb, makeUser, resetDb } from "../setup/testDb";
+import { disconnectDb, makeProfile, makeUser, resetDb } from "../setup/testDb";
 
 const ADMIN_GETS = ["/overview", "/users", "/users/1", "/audit-log", "/system", "/admins"];
+// One path under every owner-data router in app.ts.
+const OWNER_GETS = [
+  "/business-profiles",
+  "/ai/conversations",
+  "/records/categories",
+  "/records/expenses",
+  "/records/sales",
+  "/records/receipts",
+  "/records/receipt-batches",
+  "/records/csv-imports",
+  "/records",
+  "/dashboard",
+  "/notifications",
+  "/insights",
+  "/subscription",
+  "/support/tickets",
+];
 
 async function makeAdmin(email?: string) {
   const user = await makeUser(email ? { email } : {});
@@ -89,6 +106,38 @@ describe("admin access gate", () => {
     const res = await request(app).get("/api/v1/admin/overview").set("Authorization", `Bearer ${fresh(admin.authId)}`);
     expect(res.status).toBe(403);
     expect(res.body.code).toBe("ACCOUNT_NOT_ACTIVE");
+  });
+});
+
+describe("administrator accounts are not owners", () => {
+  it("refuses an admin on every owner router, before anything else runs", async () => {
+    const admin = await makeAdmin();
+    const token = fresh(admin.authId);
+    for (const path of OWNER_GETS) {
+      const res = await request(app).get(`/api/v1${path}`).set("Authorization", `Bearer ${token}`);
+      expect(res.status, path).toBe(403);
+      expect(res.body.code, path).toBe("OWNER_ONLY");
+    }
+    const created = await request(app).post("/api/v1/business-profiles").set("Authorization", `Bearer ${token}`).send({ name: "Admin shop" });
+    expect(created.body.code).toBe("OWNER_ONLY");
+    expect(await prisma.businessProfile.count()).toBe(0);
+    const payment = await request(app).post("/api/v1/subscription/payments").set("Authorization", `Bearer ${token}`).field("channel", "GOTYME");
+    expect(payment.body.code).toBe("OWNER_ONLY");
+    expect((await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${token}`)).status).toBe(200);
+  });
+
+  it("still lets an owner through", async () => {
+    const owner = await makeUser();
+    const res = await request(app).get("/api/v1/business-profiles").set("Authorization", `Bearer ${sessionToken(owner.authId)}`);
+    expect(res.status).toBe(200);
+  });
+
+  it("refuses to make an owner with businesses an administrator", async () => {
+    const owner = await makeUser({ email: "shop@example.com" });
+    await makeProfile(owner.id);
+    await expect(setUserRole("shop@example.com", UserRole.ADMIN, "test")).rejects.toThrow(/has businesses/);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).role).toBe(UserRole.OWNER);
+    expect(await prisma.adminAuditLog.count()).toBe(0);
   });
 });
 

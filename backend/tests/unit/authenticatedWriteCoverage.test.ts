@@ -25,12 +25,13 @@ vi.mock("../../src/middleware/auth.middleware", () => ({ requireAuth: (req: Requ
   if (!user) return res.sendStatus(401);
   req.user = { id: Number(user), authId: "synthetic-owner", email: "synthetic@example.com" };
   next();
-} }));
+}, requireOwner: (_req: Request, _res: Response, next: NextFunction) => next() }));
 vi.mock("../../src/middleware/upload.middleware", () => {
   const pass = (_req: Request, _res: Response, next: NextFunction) => next();
   return {
     uploadPhoto: { single: () => pass }, uploadCsv: { single: () => pass },
     uploadReceiptImage: { single: () => pass }, uploadReceiptEvidence: { fields: () => pass },
+    uploadPaymentProofImage: { single: () => pass }, uploadPaymentQrImage: { single: () => pass },
     prepareReceiptUploadTemporaryFiles: pass,
   };
 });

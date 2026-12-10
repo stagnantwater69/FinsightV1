@@ -47,3 +47,14 @@ export function resetDay(iso: string): string {
 export function pesos(centavos: number): string {
   return `₱${(centavos / 100).toLocaleString("en-PH", { maximumFractionDigits: 2 })}`;
 }
+
+const DAY_MS = 86_400_000;
+
+/** "first" from 7 days before Plus ends, "last" from 1 day before; null otherwise. Same rule on Android. */
+export function reminderStage(endsAt: string | null, now: number = Date.now()): "first" | "last" | null {
+  if (!endsAt) return null;
+  const left = new Date(endsAt).getTime() - now;
+  if (left <= 0) return null;
+  if (left <= DAY_MS) return "last";
+  return left <= 7 * DAY_MS ? "first" : null;
+}

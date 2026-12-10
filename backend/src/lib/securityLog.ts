@@ -1,5 +1,6 @@
 import type { Request } from "express";
 import { logger } from "../config/logger";
+import { prisma } from "../config/prisma";
 
 /**
  * The one place authentication and account-lifecycle events are recorded.
@@ -95,6 +96,33 @@ export function securityEvent(event: SecurityEvent, detail: SecurityEventDetail 
     event.endsWith(".refused_status") ||
     event.endsWith(".rolled_back");
   logger[failure ? "warn" : "info"]({ securityEvent: event, ...detail }, `security: ${event}`);
+  recordSecurityEvent(event, detail.userId);
+}
+
+/**
+ * The events the admin Security page counts. Only these reach the database,
+ * and only their name and user id: emails and IPs stay in the log.
+ */
+export const RECORDED_SECURITY_EVENTS = [
+  "login.failed",
+  "login.refused_status",
+  "register.rolled_back",
+  "recovery.delivery_failed",
+  "sessions.revoke_failed",
+  "handoff.failed",
+  "account.deletion_failed",
+  "admin.role_changed",
+] as const satisfies readonly SecurityEvent[];
+
+const RECORDED: ReadonlySet<SecurityEvent> = new Set(RECORDED_SECURITY_EVENTS);
+
+function recordSecurityEvent(event: SecurityEvent, userId: number | undefined): void {
+  if (!RECORDED.has(event)) return;
+  // Best effort: the log line above is the record of truth, and a failed
+  // count must never fail the request that raised it.
+  void Promise.resolve()
+    .then(() => prisma.securityEventRecord.create({ data: { event, userId: userId ?? null } }))
+    .catch(() => undefined);
 }
 
 /** Pulls the correlating fields off a request so call sites do not repeat them. */

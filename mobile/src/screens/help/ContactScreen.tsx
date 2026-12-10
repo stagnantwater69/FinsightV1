@@ -67,7 +67,10 @@ export function ContactScreen({ navigation }: { navigation: HelpNavigation }) {
         )}
       </SubpageCard>
       <HelpGroup title="Find help in the app" icon="help-circle-outline">
-        <HelpLink first icon="help-circle-outline" title="Questions & answers"
+        <HelpLink first icon="chatbubble-ellipses-outline" title="Report a problem"
+          detail="Send it from the app, and the reply comes back there too."
+          onPress={() => navigation.navigate("Support")} />
+        <HelpLink icon="help-circle-outline" title="Questions & answers"
           detail="Find answers about receipt scanning, your data, and FinSight's limits."
           onPress={() => navigation.navigate("Faqs")} />
         <HelpLink icon="school-outline" title="Tutorials"

@@ -6,6 +6,7 @@ import type { LimitedFeature, SubscriptionSummary } from "../lib/types";
 import { Card, PageHead } from "../components/ui";
 import { Button } from "../components/Button";
 import { SkeletonPanel } from "../components/Skeleton";
+import { PlusPayment } from "../components/PlusPayment";
 
 const ROWS: LimitedFeature[] = ["RECEIPT_SCAN", "AI_CREDIT", "CSV_IMPORT", "BUSINESS_PROFILES"];
 
@@ -137,9 +138,11 @@ export function PlanUsage() {
           </div>
           <p className="mt-3 text-sm text-ink-700">
             Plus costs <span className="figure font-semibold text-ink-900">{pesos(catalogue.plus.priceCentavos)}</span> for{" "}
-            {catalogue.plus.periodDays} days. Paying by GCash or Maya is coming to this page.
+            {catalogue.plus.periodDays} days.
           </p>
         </Card>
+
+        <PlusPayment summary={summary} onSent={load} />
       </div>
     </div>
   );

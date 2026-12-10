@@ -40,6 +40,7 @@ vi.mock("../../src/services/storage.service", async (importOriginal) => {
     deleteCsvFile: async (p: string) => (storageDeleted.push(p), true),
     deletePublicImageUrl: async (p: string) => (storageDeleted.push(p), true),
     deletePublicImagePath: async (p: string) => (storageDeleted.push(p), true),
+    deletePaymentProof: async (p: string) => (storageDeleted.push(p), true),
     listPublicImagePaths: async () => [],
     publicImagePathFromUrl: (url: string) => url,
   };
@@ -114,6 +115,25 @@ describe("account deletion leaves no receipt data behind", () => {
     await drainDeletion(ctx.user.id);
 
     expect(storageDeleted).toContain("receipts/beta-1.jpg");
+  });
+
+  it("deletes the owner's payment proofs and payment rows, and nobody else's", async () => {
+    const payment = (userId: number, key: string, reference: string) => prisma.paymentSubmission.create({
+      data: {
+        userId, priceCentavos: 9900, periodDays: 30, amountCentavos: 9900, channel: "GOTYME",
+        reference, referenceNormalized: reference, paidOn: utcDay(-1), proofKey: key, proofMime: "image/png",
+      },
+    });
+    const other = await makeOwnerWithProfile({ name: "Other Store" }, ["Inventory"]);
+    await payment(ctx.user.id, "users/mine/proof.png", "MINE123456");
+    await payment(other.user.id, "users/theirs/proof.png", "THEIRS1234");
+
+    await drainDeletion(ctx.user.id);
+
+    expect(storageDeleted).toContain("users/mine/proof.png");
+    expect(storageDeleted).not.toContain("users/theirs/proof.png");
+    expect(await prisma.paymentSubmission.count({ where: { userId: ctx.user.id } })).toBe(0);
+    expect(await prisma.paymentSubmission.count({ where: { userId: other.user.id } })).toBe(1);
   });
 
   it("touches nothing belonging to another business", async () => {

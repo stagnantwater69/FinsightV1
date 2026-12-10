@@ -7,6 +7,7 @@ import { RecentRecords, UpcomingExpenses } from "../components/DashboardFeeds";
 import { MoneyFlowPanel, SpendingSplitCard, TodayGoalSummary } from "../components/HomeVisuals";
 import { SectionTitle } from "../components/CoachKit";
 import { FutureDatedNotice } from "../components/FutureDatedNotice";
+import { PlusReminder } from "../components/PlusReminder";
 import { GreetingHero } from "../components/GreetingHero";
 import { openReviewTab } from "../lib/flaggedRecordsNavigation";
 import { AskFinSightFab } from "../components/AskFinSightFab";
@@ -420,6 +421,8 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                 action={recoveryActionLabel === "Review flagged records" ? undefined : <Button title={recoveryActionLabel} variant="primary" onPress={openRecoveryAction} />}
               />
             )}
+
+            <PlusReminder onRenew={() => openInTab(navigation, "More", "PlanUsage")} />
 
             <FutureDatedNotice
               businessProfileId={selected.id}

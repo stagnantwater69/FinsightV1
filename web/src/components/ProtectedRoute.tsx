@@ -23,7 +23,8 @@ function SessionFallback() {
   );
 }
 
-export function ProtectedRoute({ children }: { children: ReactNode }) {
+/** `admin` marks the admin portal: administrator accounts are sent there from every owner page. */
+export function ProtectedRoute({ children, admin = false }: { children: ReactNode; admin?: boolean }) {
   const { profile, loading, sessionExpired } = useAuth();
 
   if (loading) return <SessionFallback />;
@@ -34,6 +35,8 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
     // for no reason.
     return <Navigate to="/login" replace state={{ sessionExpired }} />;
   }
+
+  if (profile.role === "ADMIN" && !admin) return <Navigate to="/admin" replace />;
 
   return <>{children}</>;
 }

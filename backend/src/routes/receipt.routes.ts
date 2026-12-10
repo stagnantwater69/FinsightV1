@@ -1,6 +1,6 @@
 import { Router } from "express";
 import * as receiptScanController from "../controllers/receiptScan.controller";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import {
   prepareReceiptUploadTemporaryFiles,
   uploadReceiptEvidence,
@@ -13,7 +13,7 @@ import * as receiptProviderConsentController from "../controllers/receiptProvide
 
 export const receiptRouter = Router();
 
-receiptRouter.use(requireAuth);
+receiptRouter.use(requireAuth, requireOwner);
 receiptRouter.use(limitAuthenticatedWrites);
 receiptRouter.use((_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");

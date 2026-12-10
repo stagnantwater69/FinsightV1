@@ -11,6 +11,7 @@ import { getErrorMessage } from "../../lib/errors";
 import { useDebounced, useHorizontalTabKeys } from "../../lib/hooks";
 import { AdminPageHeader, LoadState, StatusChip } from "./AdminApp";
 import { AuditList } from "./AdminAuditPage";
+import { AdminPlanTab } from "./AdminPlanTab";
 import {
   adminApi,
   formatWhen,
@@ -144,7 +145,7 @@ export function AdminUsersPage() {
 function UserDrawer({ userId, onClose, onChanged }: { userId: number | null; onClose: () => void; onChanged: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { profile } = useAuth();
-  const [tab, setTab] = useState<"account" | "history">("account");
+  const [tab, setTab] = useState<"account" | "plan" | "history">("account");
   const [changing, setChanging] = useState(false);
   const { data, loading, error, reload } = useAdminData(
     () => (userId === null ? Promise.resolve(null) : adminApi.user(userId)),
@@ -189,7 +190,7 @@ function UserDrawer({ userId, onClose, onChanged }: { userId: number | null; onC
         {user ? (
           <>
             <div role="tablist" aria-label="Account sections" onKeyDown={onTabKeys} className="mb-4 flex gap-1 border-b border-paper-200">
-              {(["account", "history"] as const).map((name) => (
+              {(["account", "plan", "history"] as const).map((name) => (
                 <button
                   key={name}
                   role="tab"
@@ -201,7 +202,7 @@ function UserDrawer({ userId, onClose, onChanged }: { userId: number | null; onC
                   onClick={() => setTab(name)}
                   className={`min-h-tap border-b-2 px-3 text-sm font-semibold ${tab === name ? "border-brand-600 text-ink-900" : "border-transparent text-ink-500 hover:text-ink-800"}`}
                 >
-                  {name === "account" ? "Account" : `History (${user.history.length})`}
+                  {name === "account" ? "Account" : name === "plan" ? "Plan & usage" : `History (${user.history.length})`}
                 </button>
               ))}
             </div>
@@ -237,6 +238,8 @@ function UserDrawer({ userId, onClose, onChanged }: { userId: number | null; onC
                   <p className="mt-4 text-sm text-ink-500">You can't change the status of your own account.</p>
                 ) : null}
               </>
+            ) : tab === "plan" ? (
+              <AdminPlanTab userId={user.id} name={fullName(user)} />
             ) : (
               <AuditList entries={user.history} empty="No administrator has changed this account." showTarget={false} />
             )}

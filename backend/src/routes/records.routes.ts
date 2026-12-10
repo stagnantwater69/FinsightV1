@@ -1,12 +1,12 @@
 import { Router } from "express";
 import * as recordsController from "../controllers/records.controller";
-import { requireAuth } from "../middleware/auth.middleware";
+import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { LIMITS, limitAuthenticatedWrites, rateLimits } from "../middleware/rateLimit.middleware";
 import { asyncHandler } from "../lib/asyncHandler";
 
 export const recordsRouter = Router();
 
-recordsRouter.use(requireAuth);
+recordsRouter.use(requireAuth, requireOwner);
 recordsRouter.use(limitAuthenticatedWrites);
 
 recordsRouter.get("/search", asyncHandler(recordsController.search));

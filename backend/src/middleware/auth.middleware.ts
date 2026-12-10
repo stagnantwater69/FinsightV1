@@ -103,3 +103,15 @@ async function authenticate(req: Request, res: Response, next: NextFunction) {
 }
 
 export const requireAuth = asyncHandler(authenticate);
+
+/*
+ * Runs after requireAuth on every owner-data router. Administrator accounts
+ * only administer: they never hold businesses, records, plans or payments.
+ */
+export function requireOwner(req: Request, res: Response, next: NextFunction) {
+  // Not a security event: the Android app's cold start asks for business profiles before it knows the role.
+  if (req.user?.role === "ADMIN") {
+    return res.status(403).json({ error: "Administrator accounts don't have business data. Use the admin portal.", code: "OWNER_ONLY" });
+  }
+  next();
+}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { getErrorMessage } from "../../lib/errors";
+import type { LimitedFeature, PaymentChannel, PaymentStatus, PlanAllowance, PlanCode, SupportStatus, SupportTicketDetail, SupportTicketSummary, UsageFeature } from "../../lib/types";
 
 export type AccountStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "DELETION_PENDING";
 
@@ -47,14 +48,111 @@ export interface AdminOverview {
   admins: number;
   weeklySignUps: { weekStart: string; count: number }[];
   recentActions: AuditEntry[];
+  subscriptions: { pendingPayments: number; expiringSoon: number; ownersAtLimit: number };
 }
+
+export interface AdminPayment {
+  id: number;
+  userId: number;
+  user: AdminActor;
+  channel: PaymentChannel;
+  reference: string;
+  amountCentavos: number;
+  /** The Plus price when it was sent. */
+  priceCentavos: number;
+  periodDays: number;
+  /** YYYY-MM-DD. */
+  paidOn: string;
+  status: PaymentStatus;
+  rejectReason: string | null;
+  reviewerId: number | null;
+  createdAt: string;
+  decidedAt: string | null;
+  proofPurgedAt: string | null;
+  hasProof: boolean;
+}
+
+export interface AdminPaymentDetail extends AdminPayment {
+  reviewer: AdminActor | null;
+  ownerPlan: { plan: PlanCode; endsAt: string | null };
+  history: AuditEntry[];
+}
+
+export interface ApprovalChecks {
+  reference: boolean;
+  amount: boolean;
+  recipient: boolean;
+  date: boolean;
+}
+
+export interface AdminPlanUsage {
+  plan: PlanCode;
+  endsAt: string | null;
+  lapsedAt: string | null;
+  cycle: { start: string; resetsAt: string };
+  features: { feature: UsageFeature; used: number; limit: number }[];
+  businessProfiles: { used: number; limit: number };
+  payments: AdminPayment[];
+}
+
+export interface AdminPlans {
+  provisional: boolean;
+  cycleTimezone: string;
+  plus: { priceCentavos: number; periodDays: number };
+  limits: { FREE: PlanAllowance; PLUS: PlanAllowance };
+}
+
+export interface AdminSettings {
+  paymentAccounts: Record<PaymentChannel, { name: string; number: string } | null>;
+  proofRetentionDays: number;
+  proofLinkMinutes: number;
+  stepUpMinutes: number;
+  reminderDays: number[];
+  /** The QR image owners scan to pay, per account. */
+  paymentQr: Record<PaymentChannel, { image: string; updatedAt: string } | null>;
+}
+
+export type { LimitedFeature };
 
 export interface AdminSystem {
   database: "ok" | "unavailable";
   uptimeSeconds: number;
   checkedAt: string;
   queues: Record<string, number | null> | null;
+  /** Queues whose oldest waiting job is past its limit; label matches the System page row. */
+  queueWarnings: { queue: string; label: string; ageSeconds: number; limitSeconds: number }[];
+  /** Null when the database could not be read. */
+  workers: { name: string; startedAt: string; beatAt: string; stale: boolean }[] | null;
 }
+
+export interface AdminSecurityEvents {
+  since: string;
+  counts: { event: string; count: number }[];
+}
+
+export interface AdminUsage {
+  cycle: { start: string; resetsAt: string; timezone: string };
+  features: {
+    feature: UsageFeature;
+    used: number;
+    reserved: number;
+    ownersAtLimit: number;
+    estimate: { lowCentavos: number; highCentavos: number } | null;
+  }[];
+  providerBudgets: {
+    provider: string;
+    unitType: string;
+    cycleStart: string;
+    cycleEnd: string;
+    usedUnits: number;
+    reservedUnits: number;
+    limitUnits: number;
+  }[];
+}
+
+type SupportOwner = { id: number; firstName: string; lastName: string; email: string };
+export type AdminSupportTicket = SupportTicketSummary & { user: SupportOwner };
+export type AdminSupportDetail = SupportTicketDetail & { user: SupportOwner };
 
 export interface AdminMember {
   id: number;
@@ -76,7 +174,38 @@ export const adminApi = {
   auditLog: (params: { action?: string; q?: string; cursor?: number }) =>
     api.get<{ entries: AuditEntry[]; nextCursor: number | null }>("/admin/audit-log", { params }).then((r) => r.data),
   system: () => api.get<AdminSystem>("/admin/system").then((r) => r.data),
+  usage: () => api.get<AdminUsage>("/admin/usage").then((r) => r.data),
+  securityEvents: () => api.get<AdminSecurityEvents>("/admin/security/events").then((r) => r.data),
   admins: () => api.get<{ admins: AdminMember[] }>("/admin/admins").then((r) => r.data.admins),
+  payments: (params: { status: PaymentStatus; cursor?: number }) =>
+    api.get<{ payments: AdminPayment[]; nextCursor: number | null }>("/admin/payments", { params }).then((r) => r.data),
+  payment: (id: number) => api.get<AdminPaymentDetail>(`/admin/payments/${id}`).then((r) => r.data),
+  proofUrl: (id: number) => api.post<{ url: string }>(`/admin/payments/${id}/proof-url`).then((r) => r.data.url),
+  approve: (id: number, checks: ApprovalChecks) =>
+    api.post<AdminPaymentDetail>(`/admin/payments/${id}/approve`, { checks }).then((r) => r.data),
+  reject: (id: number, reason: string) =>
+    api.post<AdminPaymentDetail>(`/admin/payments/${id}/reject`, { reason }).then((r) => r.data),
+  userPlan: (id: number) => api.get<AdminPlanUsage>(`/admin/users/${id}/plan`).then((r) => r.data),
+  adjustPlus: (id: number, endsAt: string, reason: string) =>
+    api.patch<AdminPlanUsage>(`/admin/users/${id}/subscription`, { endsAt, reason }).then((r) => r.data),
+  plans: () => api.get<AdminPlans>("/admin/plans").then((r) => r.data),
+  settings: () => api.get<AdminSettings>("/admin/settings").then((r) => r.data),
+  setPaymentQr: (channel: PaymentChannel, file: File) => {
+    const form = new FormData();
+    form.append("qr", file);
+    return api.put<AdminSettings["paymentQr"]>(`/admin/payment-qr/${channel}`, form).then((r) => r.data);
+  },
+  removePaymentQr: (channel: PaymentChannel) =>
+    api.delete<AdminSettings["paymentQr"]>(`/admin/payment-qr/${channel}`).then((r) => r.data),
+  supportSummary: () => api.get<{ open: number; unread: number }>("/admin/support/summary").then((r) => r.data),
+  supportTickets: (params: { status?: SupportStatus; cursor?: number }) =>
+    api.get<{ tickets: AdminSupportTicket[]; nextCursor: number | null }>("/admin/support/tickets", { params }).then((r) => r.data),
+  supportTicket: (id: number) => api.get<AdminSupportDetail>(`/admin/support/tickets/${id}`).then((r) => r.data),
+  supportReply: (id: number, body: string) =>
+    api.post<AdminSupportDetail>(`/admin/support/tickets/${id}/messages`, { body }).then((r) => r.data),
+  supportStatus: (id: number, status: SupportStatus) =>
+    api.patch<AdminSupportDetail>(`/admin/support/tickets/${id}/status`, { status }).then((r) => r.data),
+  supportRead: (id: number, upTo: number) => api.post(`/admin/support/tickets/${id}/read`, { upTo }),
 };
 
 /** Loads once per `key` change; `reload` fetches again. */
@@ -124,7 +253,27 @@ export const STATUS_LABEL: Record<AccountStatus, string> = {
 export const ACTION_LABEL: Record<string, string> = {
   "user.status_changed": "Changed account status",
   "user.role_changed": "Changed role",
+  "payment.approved": "Approved a payment",
+  "payment.rejected": "Rejected a payment",
+  "payment.proof_viewed": "Opened a payment proof",
+  "subscription.adjusted": "Changed a Plus end date",
 };
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  PENDING: "Waiting",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+};
+
+export const CHANNEL_LABEL: Record<PaymentChannel, string> = { GOTYME: "GoTyme", MAYA: "Maya" };
+
+/** A Manila calendar date, for paid-on dates and Plus end dates. */
+export function formatDay(iso: string) {
+  return new Date(iso.length === 10 ? `${iso}T00:00:00+08:00` : iso).toLocaleDateString("en-PH", {
+    timeZone: "Asia/Manila",
+    dateStyle: "medium",
+  });
+}
 
 export function fullName(person: { firstName: string; lastName: string }) {
   return `${person.firstName} ${person.lastName}`.trim();
@@ -136,6 +285,11 @@ export function formatWhen(iso: string) {
 
 /** "ACTIVE → SUSPENDED" for a status change, the role pair for a role change. */
 export function describeChange(entry: AuditEntry) {
+  if (entry.after && "plusEndsAt" in entry.after) {
+    const end = entry.after.plusEndsAt;
+    return typeof end === "string" ? `Plus until ${formatDay(end)}` : "";
+  }
+  if (entry.targetType === "payment") return "";
   const field = entry.before && "status" in entry.before ? "status" : "role";
   const from = entry.before?.[field];
   const to = entry.after?.[field];

@@ -137,7 +137,7 @@ export const FAQS: Faq[] = [
   {
     topic: "Cost and limits",
     q: "Is FinSight free to use?",
-    a: "Yes. It is free while in active development, and no card is asked for at sign-up.",
+    a: "The Free plan is, with monthly limits on receipt scans, AI questions and CSV imports. Plus raises those limits for a fixed fee per 30 days, paid by GoTyme or Maya transfer and checked by FinSight's team. No card is asked for at sign-up.",
   },
   {
     topic: "Cost and limits",
@@ -251,6 +251,18 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     ],
   },
   {
+    /*
+     * Added with the admin portal and Plus payments. Every item is what the
+     * admin endpoints return (backend tests/contract/adminResponses.test.ts
+     * holds the allowlist); change both together.
+     */
+    heading: "What FinSight's administrators can see",
+    body: [
+      "The people who run FinSight have an administrator view. It shows your name, email address, how you sign in, whether your account is active, when you joined, how many businesses you have, your plan, and how many receipt scans, AI credits and CSV imports you have used this month. It does not show your sales, expenses, receipts, business names or Ask FinSight chats, and there is no administrator page that opens them.",
+      "If you pay for Plus, an administrator checks the payment against what you sent: the channel, reference number, amount, date and your screenshot. Every time an administrator opens the screenshot, that is written to a log. The screenshot is kept in private storage and deleted a year after your payment is approved or rejected. The payment details stay, so there is a record of what you paid. Deleting your account removes both.",
+    ],
+  },
+  {
     heading: "Where AI is involved",
     body: [
       "Two features send data to third-party AI providers: reading a receipt photograph, and answering a question you ask the assistant. Reading a receipt sends the image; asking a question sends figures drawn from your own records. The assistant is never given another business's data, and when your records do not contain an answer it says so rather than estimating one.",
@@ -291,7 +303,14 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     heading: "What FinSight is",
     body: [
-      "A financial monitoring tool. It records what you enter, organises it, and shows you what your own figures say. It is free to use while in active development.",
+      "A financial monitoring tool. It records what you enter, organises it, and shows you what your own figures say. The Free plan costs nothing. Plus is optional and raises the monthly limits.",
+    ],
+  },
+  {
+    heading: "Paying for Plus",
+    body: [
+      "You pay by GoTyme or Maya transfer and upload the receipt. FinSight's team checks it against the transfer before Plus starts, and you are told if a payment is rejected and why.",
+      "Plus lasts 30 days from approval, or is added to the end of your current Plus period. It does not renew by itself. When it ends your account returns to the Free plan and keeps all its records.",
     ],
   },
   {

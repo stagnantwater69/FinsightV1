@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "../../components/Button";
 import { CodeInput } from "../../components/CodeInput";
 import { Field } from "../../components/Field";
+import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../lib/errors";
 import { mfaState, startEnrolment, verifyCode, type MfaState } from "./mfa";
 
@@ -18,6 +19,7 @@ export function MfaGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const { logout } = useAuth();
 
   useEffect(() => {
     mfaState().then(setState, (err: unknown) => {
@@ -109,6 +111,13 @@ export function MfaGate({ children }: { children: ReactNode }) {
             </Button>
           </form>
         )}
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="mt-4 min-h-tap text-sm font-semibold text-ink-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        >
+          Sign out
+        </button>
       </div>
     </main>
   );

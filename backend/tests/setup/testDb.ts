@@ -9,6 +9,12 @@ import { resolveBusinessToday } from "../../src/lib/dates";
 const TABLES = [
   "ApiRateLimit",
   "AdminAuditLog",
+  "SupportMessage",
+  "SupportTicket",
+  "SecurityEventRecord",
+  "WorkerHeartbeat",
+  "PaymentQrCode",
+  "PaymentSubmission",
   "UsageReservation",
   "SubscriptionUsage",
   "Subscription",

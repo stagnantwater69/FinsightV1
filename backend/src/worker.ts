@@ -31,6 +31,9 @@ import {
 } from "./services/receiptPurge.service";
 import { reconcileStaleReceiptProviderDispatches } from "./services/receiptProviderDispatch.service";
 import { runCsvSourcePurgeWorkerOnce, sweepRetainedCsvSources } from "./services/csvSourcePurge.service";
+import { sweepPaymentProofs } from "./services/payment.service";
+import { sweepResolvedTickets } from "./services/support.service";
+import { WORKER_HEARTBEAT_INTERVAL_MS, beatWorker, sweepMonitoring } from "./services/monitoring.service";
 import { sendWeeklySummaries } from "./services/weeklySummary.service";
 
 const SELECTED_LANES = env.WORKER_LANES;
@@ -62,6 +65,21 @@ async function beatLiveness(): Promise<void> {
   // about to be restarted and the reason should be in the log.
   if (!written && heartbeatWritable) logger.warn({ file: heartbeatFile }, "worker liveness heartbeat is not writable");
   heartbeatWritable = written;
+}
+
+// The admin portal's view of this worker, kept apart from the container probe.
+const workerName = SELECTED_LANES.join(",");
+const workerStartedAt = new Date();
+let workerBeatOk = true;
+
+async function beatWorkerRow(): Promise<void> {
+  try {
+    await beatWorker(workerName, workerStartedAt);
+    workerBeatOk = true;
+  } catch (error) {
+    if (workerBeatOk) logger.warn({ err: error }, "worker heartbeat row could not be written");
+    workerBeatOk = false;
+  }
 }
 
 async function runReceiptLane(): Promise<boolean> {
@@ -128,6 +146,7 @@ async function runLane(lane: WorkerLane): Promise<boolean> {
 
 let laneScheduler: WorkerLaneScheduler<WorkerLane> | undefined;
 let livenessTimer: NodeJS.Timeout | undefined;
+let workerRowTimer: NodeJS.Timeout | undefined;
 let rateLimitCleanupTimer: NodeJS.Timeout | undefined;
 let sustainedUsageTimer: NodeJS.Timeout | undefined;
 let csvSweepTimer: NodeJS.Timeout | undefined;
@@ -283,6 +302,24 @@ function startMaintenanceSchedules(): void {
         if (redriven.enqueued > 0) logger.info(redriven, "re-drove stranded receipt purges");
       })
       .catch((error) => logger.error({ err: error }, "stranded receipt purge re-drive failed"));
+    // Payment proofs a year past their decision.
+    void sweepPaymentProofs()
+      .then((swept) => {
+        if (swept.purged > 0 || swept.due > swept.purged) logger.info(swept, "swept payment proofs");
+      })
+      .catch((error) => logger.error({ err: error }, "payment proof sweep failed"));
+    // Support tickets 180 days after they were resolved.
+    void sweepResolvedTickets()
+      .then((swept) => {
+        if (swept.deleted > 0) logger.info(swept, "swept resolved support tickets");
+      })
+      .catch((error) => logger.error({ err: error }, "support ticket sweep failed"));
+    // Worker heartbeats after 7 days, security event counts after 90.
+    void sweepMonitoring()
+      .then((swept) => {
+        if (swept.heartbeats > 0 || swept.securityEvents > 0) logger.info(swept, "swept monitoring rows");
+      })
+      .catch((error) => logger.error({ err: error }, "monitoring sweep failed"));
   }, 60 * 60_000);
 }
 
@@ -290,6 +327,8 @@ function startMaintenanceSchedules(): void {
 function start(): void {
   void beatLiveness();
   livenessTimer = setInterval(() => void beatLiveness(), HEARTBEAT_INTERVAL_MS);
+  void beatWorkerRow();
+  workerRowTimer = setInterval(() => void beatWorkerRow(), WORKER_HEARTBEAT_INTERVAL_MS);
 
   laneScheduler = createWorkerLaneScheduler({
     lanes: SELECTED_LANES,
@@ -318,6 +357,7 @@ async function shutdown(signal: string): Promise<void> {
   // worker should stop asserting it is live, so a probe sees the truth even
   // if the drain runs long.
   clearInterval(livenessTimer);
+  clearInterval(workerRowTimer);
   clearInterval(rateLimitCleanupTimer);
   clearInterval(sustainedUsageTimer);
   clearInterval(csvSweepTimer);
