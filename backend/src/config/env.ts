@@ -157,6 +157,12 @@ const envSchema = z.object({
   PLAN_PLUS_CSV_IMPORTS: z.coerce.number().int().min(0).default(30),
   PLAN_FREE_BUSINESS_PROFILES: z.coerce.number().int().min(1).default(1),
   PLAN_PLUS_BUSINESS_PROFILES: z.coerce.number().int().min(1).default(3),
+  /** Comma-separated user ids that skip plan allowances (test accounts). Usage is still counted. */
+  PLAN_UNLIMITED_USER_IDS: z
+    .string()
+    .default("")
+    .refine((value) => /^\s*(\d+\s*(,\s*\d+\s*)*)?$/.test(value), "a comma-separated list of user ids")
+    .transform((value) => value.split(",").map((id) => id.trim()).filter(Boolean).map(Number)),
   /**
    * Where owners send a manual Plus payment. Empty shows "not configured" to
    * owners and admins; never fill these with an example number.

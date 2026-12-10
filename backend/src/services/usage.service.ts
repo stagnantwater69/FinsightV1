@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { PlanCode, Prisma, UsageFeature, UsageReservationStatus } from "@prisma/client";
+import { env } from "../config/env";
 import { prisma } from "../config/prisma";
 import {
   BUSINESS_PROFILE_LIMITS,
@@ -52,6 +53,14 @@ function zoneOffsetMs(at: Date): number {
 }
 
 /** Plus while a subscription's end is still ahead; computed on every call, so no job can extend it. */
+/** Far above any real month, and still a plain integer for the SQL comparison. */
+export const UNLIMITED_ALLOWANCE = 1_000_000;
+
+/** The plan's allowance, or effectively none for a listed test account. */
+function allowance(userId: number, planLimit: number): number {
+  return env.PLAN_UNLIMITED_USER_IDS.includes(userId) ? UNLIMITED_ALLOWANCE : planLimit;
+}
+
 export async function effectivePlan(db: Db, userId: number, now: Date = new Date()) {
   const subscription = await db.subscription.findUnique({ where: { userId }, select: { endsAt: true } });
   const plan: PlanCode = subscription && subscription.endsAt > now ? PlanCode.PLUS : PlanCode.FREE;
@@ -153,7 +162,7 @@ export async function reserveUsage(tx: Db, action: UsageAction, now: Date = new 
   }
 
   const { plan } = await effectivePlan(tx, action.userId, now);
-  const limit = MONTHLY_LIMITS[plan][action.feature];
+  const limit = allowance(action.userId, MONTHLY_LIMITS[plan][action.feature]);
   await tx.$executeRaw`
     INSERT INTO "SubscriptionUsage" ("User_ID", "SubscriptionUsage_CycleStart", "SubscriptionUsage_Feature", "SubscriptionUsage_UpdatedAt")
     VALUES (${action.userId}, ${cycleKey}::date, ${action.feature}::"UsageFeature", now())
@@ -235,7 +244,7 @@ export function settleUsageNow(reservationId: number, outcome: UsageOutcome, rea
 export async function assertUsageAvailable(userId: number, feature: UsageFeature, now: Date = new Date()): Promise<void> {
   const { cycleStart, resetsAt } = usageCycle(now);
   const { plan } = await effectivePlan(prisma, userId, now);
-  const limit = MONTHLY_LIMITS[plan][feature];
+  const limit = allowance(userId, MONTHLY_LIMITS[plan][feature]);
   const row = await usageRow(prisma, userId, cycleStart, feature);
   if (row.used + row.reserved >= limit) {
     throw planLimitError({ feature, plan, limit, used: row.used + row.reserved, resetsAt });
@@ -250,7 +259,7 @@ export async function assertUsageAvailable(userId: number, feature: UsageFeature
 export async function assertBusinessProfileCapacity(tx: Db, userId: number, mode: "create" | "restore"): Promise<void> {
   await tx.$queryRaw`SELECT 1 FROM "User" WHERE "User_ID" = ${userId} FOR UPDATE`;
   const { plan } = await effectivePlan(tx, userId);
-  const limit = BUSINESS_PROFILE_LIMITS[plan];
+  const limit = allowance(userId, BUSINESS_PROFILE_LIMITS[plan]);
   const count = await tx.businessProfile.count({ where: { userId } });
   const allowed = mode === "create" ? count + 1 <= limit : count <= limit;
   if (!allowed) throw planLimitError({ feature: "BUSINESS_PROFILES", plan, limit, used: count, resetsAt: null });
@@ -270,7 +279,7 @@ export async function ownerUsageSummary(userId: number, now: Date = new Date()) 
   const byFeature = new Map(rows.map((row) => [row.feature, row]));
   const features = Object.values(UsageFeature).map((feature) => {
     const row = byFeature.get(feature);
-    return { feature, used: (row?.used ?? 0) + (row?.reserved ?? 0), limit: MONTHLY_LIMITS[plan][feature] };
+    return { feature, used: (row?.used ?? 0) + (row?.reserved ?? 0), limit: allowance(userId, MONTHLY_LIMITS[plan][feature]) };
   });
   return {
     plan,
@@ -279,7 +288,7 @@ export async function ownerUsageSummary(userId: number, now: Date = new Date()) 
     lapsedAt: plan === PlanCode.FREE && endsAt ? endsAt.toISOString() : null,
     cycle: { start: cycleStart.toISOString().slice(0, 10), resetsAt: resetsAt.toISOString() },
     features,
-    businessProfiles: { used: profileCount, limit: BUSINESS_PROFILE_LIMITS[plan] },
+    businessProfiles: { used: profileCount, limit: allowance(userId, BUSINESS_PROFILE_LIMITS[plan]) },
     catalogue: planCatalogue(),
   };
 }

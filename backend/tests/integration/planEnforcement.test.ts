@@ -35,7 +35,8 @@ import { createConversationWithFirstMessage } from "../../src/services/conversat
 import { confirmImport, sweepStalledCsvImports } from "../../src/services/csvImport.service";
 import { askAndRecord, reviewPurchaseForProfile, suggestCategoryForDescription } from "../../src/services/ai.service";
 import { retryScan, uploadAndScan } from "../../src/services/receiptScan.service";
-import { reserveUsageNow } from "../../src/services/usage.service";
+import { env } from "../../src/config/env";
+import { ownerUsageSummary, reserveUsageNow, UNLIMITED_ALLOWANCE } from "../../src/services/usage.service";
 import { disconnectDb, makeOwnerWithProfile, makeProfile, resetDb, utcDayString } from "../setup/testDb";
 
 let owner: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
@@ -227,5 +228,40 @@ describe("business profiles", () => {
     await prisma.businessProfile.update({ where: { id: archived.id }, data: { archivedAt: new Date() } });
     await expect(restoreBusinessProfile(owner.user.id, archived.id)).rejects.toMatchObject({ code: "PLAN_LIMIT_REACHED" });
     expect(await prisma.businessProfile.count({ where: { userId: owner.user.id } })).toBe(2);
+  });
+});
+
+describe("unlimited test accounts", () => {
+  const input = { name: "Second shop", type: "Sari-Sari Store", availableFunds: 0, expectedMonthlyExpenses: 0, operatingDays: 20 };
+  const page = () => ({ buffer: Buffer.from(`receipt-${randomUUID()}`), mimetype: "image/jpeg", originalname: "r.jpg" });
+
+  beforeEach(() => {
+    env.PLAN_UNLIMITED_USER_IDS = [owner.user.id];
+  });
+  afterAll(() => {
+    env.PLAN_UNLIMITED_USER_IDS = [];
+  });
+
+  it("skips every Free allowance but still counts the usage", async () => {
+    await fill("RECEIPT_SCAN", MONTHLY_LIMITS.FREE.RECEIPT_SCAN);
+    await fill("AI_CREDIT", MONTHLY_LIMITS.FREE.AI_CREDIT);
+    await fill("CSV_IMPORT", MONTHLY_LIMITS.FREE.CSV_IMPORT);
+
+    await uploadAndScan(owner.user.id, { businessProfileId: owner.profile.id, pages: [page()] });
+    await createConversationWithFirstMessage(owner.user.id, owner.profile.id, "Dashboard", "What should I review?", undefined, undefined, undefined, randomUUID());
+    await reserveUsageNow({ userId: owner.user.id, feature: "CSV_IMPORT", action: "over" });
+    await expect(createBusinessProfile(owner.user.id, input)).resolves.toMatchObject({ name: "Second shop" });
+
+    expect(await usage("RECEIPT_SCAN")).toEqual({ used: MONTHLY_LIMITS.FREE.RECEIPT_SCAN + 1, reserved: 0 });
+    expect(await usage("AI_CREDIT")).toEqual({ used: MONTHLY_LIMITS.FREE.AI_CREDIT + 1, reserved: 0 });
+    const summary = await ownerUsageSummary(owner.user.id);
+    expect(summary.plan).toBe("FREE");
+    expect(summary.features.every((feature) => feature.limit === UNLIMITED_ALLOWANCE)).toBe(true);
+    expect(summary.businessProfiles.limit).toBe(UNLIMITED_ALLOWANCE);
+  });
+
+  it("leaves everyone else on their plan", async () => {
+    const other = await makeOwnerWithProfile();
+    await expect(createBusinessProfile(other.user.id, input)).rejects.toMatchObject({ status: 402, code: "PLAN_LIMIT_REACHED" });
   });
 });
