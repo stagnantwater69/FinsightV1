@@ -139,7 +139,7 @@ test("editing an expense loads the existing record and submits changes", async (
   await page.goto("/records/expenses/777/edit");
   await expect(page.getByRole("heading", { name: "Edit expense" })).toBeVisible();
   await expect(page.locator("#description")).toHaveValue("Electric bill");
-  await expect(page.locator("#amount")).toHaveValue("3200");
+  await expect(page.locator("#amount")).toHaveValue("3200.00");
 
   await page.locator("#amount").fill("3450");
   await page.getByRole("button", { name: "Save changes" }).click();
