@@ -317,10 +317,14 @@ describe("proof retention", () => {
     const other = await makeOwnerWithProfile();
     ownerToken = sessionToken(other.user.authId);
     const next = await decided(400);
+    // Fixed times, not the clock: the sweep orders by updatedAt, and on a fast runner both rows can share a millisecond.
+    const now = Date.now();
+    await prisma.paymentSubmission.update({ where: { id: stuck }, data: { updatedAt: new Date(now - 2 * 60_000) } });
+    await prisma.paymentSubmission.update({ where: { id: next }, data: { updatedAt: new Date(now - 60_000) } });
     storage.deleteOk = false;
-    await sweepPaymentProofs(new Date(), 1);
+    expect(await sweepPaymentProofs(new Date(now), 1)).toEqual({ due: 1, purged: 0 });
     storage.deleteOk = true;
-    expect(await sweepPaymentProofs(new Date(), 1)).toEqual({ due: 1, purged: 1 });
+    expect(await sweepPaymentProofs(new Date(now + 1000), 1)).toEqual({ due: 1, purged: 1 });
     expect((await prisma.paymentSubmission.findUniqueOrThrow({ where: { id: next } })).proofKey).toBeNull();
     expect((await prisma.paymentSubmission.findUniqueOrThrow({ where: { id: stuck } })).proofKey).not.toBeNull();
   });
