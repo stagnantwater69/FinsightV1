@@ -43,11 +43,15 @@ const ALLOWED_KEYS = new Set([
   "provisional", "cycleTimezone", "plus", "limits", "FREE", "PLUS", "RECEIPT_SCAN", "AI_CREDIT", "CSV_IMPORT",
   "BUSINESS_PROFILES", "paymentAccounts", "GOTYME", "MAYA", "proofRetentionDays", "proofLinkMinutes",
   "stepUpMinutes", "reminderDays",
+  // usage page: totals, shared provider budgets and labelled estimates
+  "timezone", "reserved", "estimate", "lowCentavos", "highCentavos", "providerBudgets", "provider", "unitType",
+  "cycleStart", "cycleEnd", "usedUnits", "reservedUnits", "limitUnits",
 ]);
 
 /** Keys that carry money. Only payment amounts and the plan price may reach an administrator. */
 const MONEY_KEY = /amount|price|centavo|fund|balance|revenue|expense|sales|income|cost/i;
-const PERMITTED_MONEY_KEYS = new Set(["amountCentavos", "priceCentavos"]);
+// Plus the Usage page's provider cost estimates, which are not owner money.
+const PERMITTED_MONEY_KEYS = new Set(["amountCentavos", "priceCentavos", "lowCentavos", "highCentavos"]);
 
 function keysOf(value: unknown, into = new Set<string>()): Set<string> {
   if (Array.isArray(value)) value.forEach((item) => keysOf(item, into));
@@ -108,10 +112,10 @@ afterAll(disconnectDb);
 describe("admin responses expose only allowlisted account fields", () => {
   const paths = () => [
     "/overview", "/users", `/users/${ownerId}`, "/audit-log", "/admins",
-    "/payments", `/payments/${paymentId}`, `/users/${ownerId}/plan`, "/plans", "/settings",
+    "/payments", `/payments/${paymentId}`, `/users/${ownerId}/plan`, "/plans", "/settings", "/usage",
   ];
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])("endpoint #%i returns only allowed keys and no owner bookkeeping", async (index) => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])("endpoint #%i returns only allowed keys and no owner bookkeeping", async (index) => {
     const path = paths()[index]!;
     const res = await request(app).get(`/api/v1/admin${path}`).set("Authorization", `Bearer ${token}`);
     expect(res.status, path).toBe(200);

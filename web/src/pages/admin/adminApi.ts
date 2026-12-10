@@ -119,6 +119,26 @@ export interface AdminSystem {
   queues: Record<string, number | null> | null;
 }
 
+export interface AdminUsage {
+  cycle: { start: string; resetsAt: string; timezone: string };
+  features: {
+    feature: UsageFeature;
+    used: number;
+    reserved: number;
+    ownersAtLimit: number;
+    estimate: { lowCentavos: number; highCentavos: number } | null;
+  }[];
+  providerBudgets: {
+    provider: string;
+    unitType: string;
+    cycleStart: string;
+    cycleEnd: string;
+    usedUnits: number;
+    reservedUnits: number;
+    limitUnits: number;
+  }[];
+}
+
 export interface AdminMember {
   id: number;
   firstName: string;
@@ -139,6 +159,7 @@ export const adminApi = {
   auditLog: (params: { action?: string; q?: string; cursor?: number }) =>
     api.get<{ entries: AuditEntry[]; nextCursor: number | null }>("/admin/audit-log", { params }).then((r) => r.data),
   system: () => api.get<AdminSystem>("/admin/system").then((r) => r.data),
+  usage: () => api.get<AdminUsage>("/admin/usage").then((r) => r.data),
   admins: () => api.get<{ admins: AdminMember[] }>("/admin/admins").then((r) => r.data.admins),
   payments: (params: { status: PaymentStatus; cursor?: number }) =>
     api.get<{ payments: AdminPayment[]; nextCursor: number | null }>("/admin/payments", { params }).then((r) => r.data),

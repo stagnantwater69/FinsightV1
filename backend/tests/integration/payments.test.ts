@@ -33,7 +33,7 @@ import { env } from "../../src/config/env";
 import { MONTHLY_LIMITS, PLUS_PERIOD_DAYS } from "../../src/config/plans";
 import { resetRateLimits } from "../../src/middleware/rateLimit.middleware";
 import { approvePayment, normalizeReference, sweepPaymentProofs } from "../../src/services/payment.service";
-import { effectivePlan, reserveUsageNow } from "../../src/services/usage.service";
+import { effectivePlan, reserveUsageNow, usageCycle } from "../../src/services/usage.service";
 import { sessionToken } from "../helpers/adminSession";
 import { disconnectDb, makeOwnerWithProfile, makeUser, resetDb } from "../setup/testDb";
 
@@ -328,5 +328,37 @@ describe("proof retention", () => {
 describe("references", () => {
   it("normalises case, spaces and dashes", () => {
     expect(normalizeReference(" ab-12 34 ")).toBe("AB1234");
+  });
+});
+
+describe("admin usage report", () => {
+  it("totals this month across owners, counts owners at their own plan's limit, and shows only shared budgets", async () => {
+    const { cycleStart } = usageCycle();
+    const plusOwner = await makeOwnerWithProfile();
+    await prisma.subscription.create({ data: { userId: plusOwner.user.id, startsAt: new Date(Date.now() - DAY), endsAt: new Date(Date.now() + 20 * DAY) } });
+    const lastMonth = new Date(Date.UTC(cycleStart.getUTCFullYear(), cycleStart.getUTCMonth() - 1, 1));
+    await prisma.subscriptionUsage.createMany({
+      data: [
+        { userId: owner.user.id, feature: "RECEIPT_SCAN", cycleStart, used: 14, reserved: 1 },
+        { userId: plusOwner.user.id, feature: "RECEIPT_SCAN", cycleStart, used: 15 },
+        { userId: plusOwner.user.id, feature: "AI_CREDIT", cycleStart, used: 4 },
+        { userId: owner.user.id, feature: "AI_CREDIT", cycleStart: lastMonth, used: 10 },
+      ],
+    });
+    const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+    const monthEnd = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1));
+    const budget = { provider: "gemini", unitType: "DOCUMENT" as const, cycleStart: monthStart, cycleEnd: monthEnd, limitUnits: 500, usedUnits: 7 };
+    await prisma.externalProviderBudget.create({ data: { ...budget, businessProfileId: null, scope: "RESOURCE" } });
+    await prisma.externalProviderBudget.create({ data: { ...budget, businessProfileId: owner.profile.id, scope: "BUSINESS", usedUnits: 3 } });
+
+    const res = await admin("get", "/usage").expect(200);
+    expect(res.body.features).toEqual([
+      { feature: "RECEIPT_SCAN", used: 29, reserved: 1, ownersAtLimit: 1, estimate: { lowCentavos: 29 * 13, highCentavos: 29 * 13 } },
+      { feature: "AI_CREDIT", used: 4, reserved: 0, ownersAtLimit: 0, estimate: { lowCentavos: 200, highCentavos: 400 } },
+      { feature: "CSV_IMPORT", used: 0, reserved: 0, ownersAtLimit: 0, estimate: null },
+    ]);
+    expect(res.body.providerBudgets).toEqual([
+      expect.objectContaining({ provider: "gemini", usedUnits: 7, reservedUnits: 0, limitUnits: 500 }),
+    ]);
   });
 });

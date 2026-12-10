@@ -21,6 +21,7 @@ adminRouter.patch(
 );
 adminRouter.get("/audit-log", asyncHandler(adminController.auditLog));
 adminRouter.get("/system", asyncHandler(adminController.system));
+adminRouter.get("/usage", asyncHandler(adminController.usage));
 adminRouter.get("/admins", asyncHandler(adminController.admins));
 
 adminRouter.get("/payments", asyncHandler(adminController.listPayments));

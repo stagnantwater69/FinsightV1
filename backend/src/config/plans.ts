@@ -43,6 +43,16 @@ export const PAYMENT_PROOF_MAX_BYTES = 5 * 1024 * 1024;
 /** Days before Plus ends that the owner's reminder banner appears, and turns urgent. */
 export const PLUS_REMINDER_DAYS = { first: 7, last: 1 } as const;
 
+/**
+ * Rough provider cost per unit used, low and high, in centavos (measured 2026-12-09).
+ * Estimates for the Usage page only, never invoices: not every scan reaches Gemini,
+ * and an AI credit can be a category pick as well as a question.
+ */
+export const ESTIMATED_COST_CENTAVOS: Partial<Record<UsageFeature, { low: number; high: number }>> = {
+  RECEIPT_SCAN: { low: 13, high: 13 },
+  AI_CREDIT: { low: 50, high: 100 },
+};
+
 export type PaymentAccount = { name: string; number: string } | null;
 
 /** The collection accounts, or null for a channel without both a name and a number. */

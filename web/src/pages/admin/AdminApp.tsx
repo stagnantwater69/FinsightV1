@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
-import { Activity, LayoutDashboard, ListChecks, LogOut, ReceiptText, ScrollText, Settings, ShieldCheck, Users } from "lucide-react";
+import { Activity, BarChart3, LayoutDashboard, ListChecks, LogOut, ReceiptText, ScrollText, Settings, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { MfaGate } from "./MfaGate";
 import { fullName } from "./adminApi";
@@ -8,6 +8,7 @@ import { AdminOverviewPage } from "./AdminOverviewPage";
 import { AdminUsersPage } from "./AdminUsersPage";
 import { AdminAuditPage } from "./AdminAuditPage";
 import { AdminSystemPage } from "./AdminSystemPage";
+import { AdminUsagePage } from "./AdminUsagePage";
 import { AdminSecurityPage } from "./AdminSecurityPage";
 import { AdminPaymentsPage } from "./AdminPaymentsPage";
 import { AdminPlansPage, AdminSettingsPage } from "./AdminPlansPage";
@@ -17,6 +18,7 @@ const NAV = [
   { to: "/admin/users", label: "Users", icon: Users },
   { to: "/admin/payments", label: "Payments", icon: ReceiptText },
   { to: "/admin/plans", label: "Plans", icon: ListChecks },
+  { to: "/admin/usage", label: "Usage & AI", icon: BarChart3 },
   { to: "/admin/audit-log", label: "Audit log", icon: ScrollText },
   { to: "/admin/system", label: "System status", icon: Activity },
   { to: "/admin/security", label: "Security", icon: ShieldCheck },
@@ -40,6 +42,7 @@ export function AdminApp() {
           <Route path="users" element={<AdminUsersPage />} />
           <Route path="audit-log" element={<AdminAuditPage />} />
           <Route path="system" element={<AdminSystemPage />} />
+          <Route path="usage" element={<AdminUsagePage />} />
           <Route path="security" element={<AdminSecurityPage />} />
           <Route path="payments" element={<AdminPaymentsPage />} />
           <Route path="plans" element={<AdminPlansPage />} />

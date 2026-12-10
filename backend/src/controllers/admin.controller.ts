@@ -31,6 +31,10 @@ export async function overview(_req: Request, res: Response) {
   res.status(200).json({ ...base, subscriptions });
 }
 
+export async function usage(_req: Request, res: Response) {
+  res.status(200).json(await paymentService.usageReport());
+}
+
 export async function listUsers(req: Request, res: Response) {
   res.status(200).json(await adminService.listUsers(usersQuery.parse(req.query)));
 }

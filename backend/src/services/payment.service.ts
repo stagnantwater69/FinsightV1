@@ -1,4 +1,4 @@
-import { PaymentChannel, PaymentStatus, PlanCode, Prisma } from "@prisma/client";
+import { PaymentChannel, PaymentStatus, PlanCode, Prisma, UsageFeature } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { logger } from "../config/logger";
 import {
@@ -7,6 +7,7 @@ import {
   PLUS_PERIOD_DAYS,
   PLUS_PRICE_CENTAVOS,
   USAGE_CYCLE_TIMEZONE,
+  ESTIMATED_COST_CENTAVOS,
 } from "../config/plans";
 import { ApiError } from "../lib/apiError";
 import { writeAudit } from "./admin.service";
@@ -405,20 +406,14 @@ export async function adminPlanUsage(userId: number) {
   return { plan, endsAt, lapsedAt, cycle, features, businessProfiles, payments: payments.map(toAdminPayment) };
 }
 
-/** Overview figures: the queue, Plus periods ending this week, and owners who have hit a monthly limit. */
-export async function subscriptionOverview(now: Date = new Date()) {
-  const { cycleStart } = usageCycle(now);
-  const weekAhead = new Date(now.getTime() + 7 * DAY_MS);
-  const [pendingPayments, expiringSoon, nearLimit] = await Promise.all([
-    prisma.paymentSubmission.count({ where: { status: PaymentStatus.PENDING } }),
-    prisma.subscription.count({ where: { endsAt: { gt: now, lte: weekAhead } } }),
-    prisma.subscriptionUsage.findMany({
-      where: { cycleStart },
-      select: { userId: true, feature: true, used: true, reserved: true },
-    }),
-  ]);
+/** Owners at a monthly limit this cycle, per feature: used + reserved against their effective plan. */
+async function ownersAtLimitByFeature(cycleStart: Date, now: Date) {
+  const rows = await prisma.subscriptionUsage.findMany({
+    where: { cycleStart },
+    select: { userId: true, feature: true, used: true, reserved: true },
+  });
   // Free limits are the lower ones, so these are every row that could be at a limit.
-  const candidates = nearLimit.filter((row) => row.used + row.reserved >= MONTHLY_LIMITS.FREE[row.feature]);
+  const candidates = rows.filter((row) => row.used + row.reserved >= MONTHLY_LIMITS.FREE[row.feature]);
   const plus = new Set(
     (
       await prisma.subscription.findMany({
@@ -427,12 +422,63 @@ export async function subscriptionOverview(now: Date = new Date()) {
       })
     ).map((row) => row.userId),
   );
-  const atLimit = new Set(
-    candidates
-      .filter((row) => row.used + row.reserved >= MONTHLY_LIMITS[plus.has(row.userId) ? "PLUS" : "FREE"][row.feature])
-      .map((row) => row.userId),
-  );
-  return { pendingPayments, expiringSoon, ownersAtLimit: atLimit.size };
+  const byFeature = new Map<UsageFeature, Set<number>>();
+  for (const row of candidates) {
+    if (row.used + row.reserved < MONTHLY_LIMITS[plus.has(row.userId) ? "PLUS" : "FREE"][row.feature]) continue;
+    byFeature.set(row.feature, (byFeature.get(row.feature) ?? new Set()).add(row.userId));
+  }
+  return byFeature;
+}
+
+/** Overview figures: the queue, Plus periods ending this week, and owners who have hit a monthly limit. */
+export async function subscriptionOverview(now: Date = new Date()) {
+  const { cycleStart } = usageCycle(now);
+  const weekAhead = new Date(now.getTime() + 7 * DAY_MS);
+  const [pendingPayments, expiringSoon, atLimit] = await Promise.all([
+    prisma.paymentSubmission.count({ where: { status: PaymentStatus.PENDING } }),
+    prisma.subscription.count({ where: { endsAt: { gt: now, lte: weekAhead } } }),
+    ownersAtLimitByFeature(cycleStart, now),
+  ]);
+  const owners = new Set([...atLimit.values()].flatMap((set) => [...set]));
+  return { pendingPayments, expiringSoon, ownersAtLimit: owners.size };
+}
+
+/**
+ * The admin Usage page: this cycle's totals across all owners, the shared provider budgets and
+ * labelled cost estimates. Aggregates only: no owner ids, prompts, answers or receipts.
+ */
+export async function usageReport(now: Date = new Date()) {
+  const { cycleStart, resetsAt } = usageCycle(now);
+  const [totals, atLimit, budgets] = await Promise.all([
+    prisma.subscriptionUsage.groupBy({ by: ["feature"], where: { cycleStart }, _sum: { used: true, reserved: true } }),
+    ownersAtLimitByFeature(cycleStart, now),
+    prisma.externalProviderBudget.findMany({
+      where: { scope: "RESOURCE", businessProfileId: null, cycleStart: { lte: now }, cycleEnd: { gt: now } },
+      orderBy: [{ provider: "asc" }, { unitType: "asc" }],
+      select: { provider: true, unitType: true, cycleStart: true, cycleEnd: true, usedUnits: true, reservedUnits: true, limitUnits: true },
+    }),
+  ]);
+  const features = Object.values(UsageFeature).map((feature) => {
+    const row = totals.find((total) => total.feature === feature);
+    const used = row?._sum.used ?? 0;
+    const cost = ESTIMATED_COST_CENTAVOS[feature];
+    return {
+      feature,
+      used,
+      reserved: row?._sum.reserved ?? 0,
+      ownersAtLimit: atLimit.get(feature)?.size ?? 0,
+      estimate: cost ? { lowCentavos: used * cost.low, highCentavos: used * cost.high } : null,
+    };
+  });
+  return {
+    cycle: { start: cycleStart.toISOString().slice(0, 10), resetsAt: resetsAt.toISOString(), timezone: USAGE_CYCLE_TIMEZONE },
+    features,
+    providerBudgets: budgets.map((budget) => ({
+      ...budget,
+      cycleStart: budget.cycleStart.toISOString().slice(0, 10),
+      cycleEnd: budget.cycleEnd.toISOString().slice(0, 10),
+    })),
+  };
 }
 
 /* ------------------------------------------------------------------ purge */
