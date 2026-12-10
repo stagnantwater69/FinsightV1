@@ -19,6 +19,12 @@ vi.mock("../../src/config/env", () => ({
   },
 }));
 
+// The AI credit allowance has its own tests (usageReservation, planEnforcement); here it always has room.
+vi.mock("../../src/services/usage.service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../src/services/usage.service")>(),
+  reserveUsageNow: vi.fn(async () => ({ id: 1, reused: false })),
+  settleUsageNow: vi.fn(async () => true),
+}));
 vi.mock("../../src/config/prisma", () => ({
   prisma: {
     expenseCategory: { findMany: vi.fn(async () => [{ id: 1, name: "Inventory" }]) },

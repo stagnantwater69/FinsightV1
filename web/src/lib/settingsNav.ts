@@ -8,6 +8,7 @@ export const SETTINGS_TABS = [
   { to: "/profile", label: "My profile" },
   { to: "/business-profiles", label: "Business profile" },
   { to: "/account-settings", label: "Account settings" },
+  { to: "/settings/plan", label: "Plan and usage" },
   { to: "/settings/appearance", label: "Appearance" },
 ] as const;
 

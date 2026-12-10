@@ -150,6 +150,12 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
             onPress={() => navigation.navigate("BusinessProfiles")}
           />
           <Row
+            icon="speedometer-outline"
+            label="Plan and usage"
+            detail="This month's scans, AI credits and imports"
+            onPress={() => navigation.navigate("PlanUsage")}
+          />
+          <Row
             icon="notifications-outline"
             label="Alerts"
             detail="Duplicates, large expenses, anything worth a look"

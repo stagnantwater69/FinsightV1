@@ -179,9 +179,14 @@ describe("durable chat sends", () => {
   it("preserves COMPLETE when the database commit succeeds but its acknowledgement is lost", async () => {
     const key = randomUUID();
     const transaction = prisma.$transaction.bind(prisma);
-    vi.spyOn(prisma, "$transaction").mockImplementationOnce(async (...args) => {
-      await Reflect.apply(transaction, prisma, args);
-      throw new Error("Synthetic lost commit acknowledgement");
+    // The first transaction is the claim (which also reserves the AI credit);
+    // the second is the commit whose acknowledgement goes missing.
+    let calls = 0;
+    vi.spyOn(prisma, "$transaction").mockImplementation(async (...args) => {
+      const result = await Reflect.apply(transaction, prisma, args);
+      calls += 1;
+      if (calls === 2) throw new Error("Synthetic lost commit acknowledgement");
+      return result;
     });
     const saved = await create(key);
     expect(await status(key)).toMatchObject({ status: "COMPLETE", result: saved });

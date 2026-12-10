@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
-import { AccountStatus, CsvImportProcessingStatus, Prisma } from "@prisma/client";
+import { AccountStatus, CsvImportProcessingStatus, Prisma, UsageFeature } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { logger } from "../config/logger";
 import { ApiError } from "../middleware/error.middleware";
@@ -18,6 +18,7 @@ import {
 import { bulkCreateExpenseRecords, duplicateKeyOf } from "./expenseRecord.service";
 import { bulkCreateSalesRecords } from "./salesRecord.service";
 import { createNotification, NOTIFICATION_TYPES } from "./notification.service";
+import { reservationKeyHash, reserveUsage, settleUsage } from "./usage.service";
 import { enqueueExpenseAnalyses, enqueueProfileRefresh } from "./anomalyDetection/job.service";
 import {
   enqueueCsvSourcePurgesIfOrphaned,
@@ -2103,6 +2104,39 @@ async function runImportChunks(args: {
  * old code did after its inserts — the owner-facing status, the one summary
  * notification, and the coalesced profile-refresh analysis job.
  */
+function csvUsageAction(userId: number, batchId: number) {
+  return { userId, feature: UsageFeature.CSV_IMPORT, action: "csv.import", key: `batch:${batchId}` };
+}
+
+/*
+ * A CSV import's unit is settled only by the transaction that wins the batch's
+ * terminal transition, from the batch's persisted progress: any committed rows
+ * mean the owner got an import (partial success is charged); none means a refund.
+ * Deferrals settle nothing, and undo never refunds.
+ */
+async function settleCsvUsage(tx: Prisma.TransactionClient, batchId: number): Promise<void> {
+  await settleCsvUsageForBatches(tx, [batchId]);
+}
+
+async function settleCsvUsageForBatches(tx: Prisma.TransactionClient, batchIds: number[]): Promise<void> {
+  const batches = await tx.cSVImportBatch.findMany({
+    where: { id: { in: batchIds } },
+    select: { id: true, importedRows: true, businessProfile: { select: { userId: true } } },
+  });
+  const imported = new Map(batches.map((batch) => [batch.id, batch.importedRows > 0]));
+  const keys = new Map(batches.map((batch) => [reservationKeyHash(csvUsageAction(batch.businessProfile.userId, batch.id)), batch.id]));
+  const reservations = await tx.usageReservation.findMany({
+    where: { keyHash: { in: [...keys.keys()] }, status: "RESERVED" },
+    select: { id: true, keyHash: true, userId: true, cycleStart: true },
+  });
+  // One order for every settler (owner, then cycle), so two sweeps can never wait on each other's usage rows.
+  reservations.sort((a, b) => a.userId - b.userId || a.cycleStart.getTime() - b.cycleStart.getTime() || a.id - b.id);
+  for (const reservation of reservations) {
+    const didImport = imported.get(keys.get(reservation.keyHash)!) === true;
+    await settleUsage(tx, reservation.id, didImport ? "commit" : "refund", didImport ? "imported" : "nothing-imported");
+  }
+}
+
 async function completeBatch(batchId: number, userId: number, businessProfileId: number, lease: ImportLease) {
   const batch = await prisma.cSVImportBatch.findUniqueOrThrow({ where: { id: batchId } });
   const progress = readProgress(batch.resultSummary);
@@ -2126,6 +2160,7 @@ async function completeBatch(batchId: number, userId: number, businessProfileId:
     });
     if (result.count === 1) {
       await tx.cSVImportStageChunk.deleteMany({ where: { importBatchId: batchId } });
+      await settleCsvUsage(tx, batchId);
     }
     return result;
   });
@@ -2191,6 +2226,7 @@ async function failBatch(
     });
     if (result.count === 1) {
       await tx.cSVImportStageChunk.deleteMany({ where: { importBatchId: batchId } });
+      await settleCsvUsage(tx, batchId);
       await enqueueCsvSourcePurgeForTerminalBatch(
         tx,
         batchId,
@@ -2515,7 +2551,7 @@ export async function confirmStagedImport(
       },
     });
     resolveCsvAvailableFundsClassification(lockedProfile, outcomes, input);
-    return tx.cSVImportBatch.updateMany({
+    const claimed = await tx.cSVImportBatch.updateMany({
       where: {
         id: batch.id,
         stageId,
@@ -2537,6 +2573,9 @@ export async function confirmStagedImport(
         nextAttemptAt: confirmedAt,
       },
     });
+    // The first commit attempt takes the batch's unit; over the limit, the claim rolls back with it.
+    if (claimed.count === 1) await reserveUsage(tx, csvUsageAction(userId, batch.id));
+    return claimed;
   });
 
   if (claim.count !== 1) {
@@ -2844,6 +2883,7 @@ export async function confirmImport(userId: number, input: ConfirmInput): Promis
           workerId: SYNC_WORKER_ID,
         },
       });
+      await reserveUsage(tx, csvUsageAction(userId, created.id));
       return { batch: created, replayed: false };
     });
   } catch (error) {
@@ -3287,6 +3327,7 @@ export async function sweepStalledCsvImports(): Promise<number> {
       },
     });
     await tx.cSVImportStageChunk.deleteMany({ where: { importBatchId: { in: ids } } });
+    await settleCsvUsageForBatches(tx, ids);
     for (const candidate of candidates) {
       const wasLegacyUploadReservation = candidate.stageId === null
         && candidate.processingStatus === CsvImportProcessingStatus.PROCESSING;

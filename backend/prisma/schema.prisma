@@ -532,6 +532,9 @@ model User {
   chatSendRequests             ChatSendRequest[]
   reductionOpportunityFeedback ReductionOpportunityFeedback[]
   authHandoffs                 AuthHandoff[]
+  subscription                 Subscription?
+  usage                        SubscriptionUsage[]
+  usageReservations            UsageReservation[]
 
   @@index([status, deletionNextAttemptAt, deletionRequestedAt, id], map: "User_DeletionQueue_idx")
   @@map("User")
@@ -1322,6 +1325,86 @@ model AdminAuditLog {
   @@index([targetType, targetId, createdAt])
   @@index([actorId, createdAt])
   @@map("AdminAuditLog")
+}
+
+enum PlanCode {
+  FREE
+  PLUS
+
+  @@map("PlanCode")
+}
+
+enum UsageFeature {
+  RECEIPT_SCAN
+  AI_CREDIT
+  CSV_IMPORT
+
+  @@map("UsageFeature")
+}
+
+enum UsageReservationStatus {
+  RESERVED
+  COMMITTED
+  REFUNDED
+
+  @@map("UsageReservationStatus")
+}
+
+/// An owner's paid plan. No row, or endsAt in the past, means Free; expiry is
+/// computed from endsAt on every request, so no job can extend it.
+model Subscription {
+  id        Int      @id @default(autoincrement()) @map("Subscription_ID")
+  userId    Int      @unique @map("User_ID")
+  plan      PlanCode @default(PLUS) @map("Subscription_Plan")
+  startsAt  DateTime @map("Subscription_StartsAt")
+  endsAt    DateTime @map("Subscription_EndsAt")
+  createdAt DateTime @default(now()) @map("Subscription_CreatedAt")
+  updatedAt DateTime @updatedAt @map("Subscription_UpdatedAt")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([endsAt])
+  @@map("Subscription")
+}
+
+/// One owner's metered use of one feature in one monthly cycle (the 1st of the
+/// month, Asia/Manila). used + reserved never exceeds the plan limit at the
+/// moment a unit was reserved (services/usage.service.ts).
+model SubscriptionUsage {
+  id         Int          @id @default(autoincrement()) @map("SubscriptionUsage_ID")
+  userId     Int          @map("User_ID")
+  cycleStart DateTime     @map("SubscriptionUsage_CycleStart") @db.Date
+  feature    UsageFeature @map("SubscriptionUsage_Feature")
+  used       Int          @default(0) @map("SubscriptionUsage_Used")
+  reserved   Int          @default(0) @map("SubscriptionUsage_Reserved")
+  updatedAt  DateTime     @updatedAt @map("SubscriptionUsage_UpdatedAt")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cycleStart, feature], map: "SubscriptionUsage_owner_cycle_feature_key")
+  @@map("SubscriptionUsage")
+}
+
+/// One metered unit taken for one owner action. keyHash covers owner, feature,
+/// action and the caller's key, so a retried action finds its reservation
+/// instead of taking another. Settled at most once, from RESERVED only.
+model UsageReservation {
+  id           Int                    @id @default(autoincrement()) @map("UsageReservation_ID")
+  keyHash      String                 @unique(map: "UsageReservation_key") @map("UsageReservation_KeyHash") @db.Char(64)
+  inputHash    String                 @map("UsageReservation_InputHash") @db.Char(64)
+  userId       Int                    @map("User_ID")
+  feature      UsageFeature           @map("UsageReservation_Feature")
+  cycleStart   DateTime               @map("UsageReservation_CycleStart") @db.Date
+  status       UsageReservationStatus @default(RESERVED) @map("UsageReservation_Status")
+  settleReason String?                @map("UsageReservation_SettleReason") @db.VarChar(40)
+  createdAt    DateTime               @default(now()) @map("UsageReservation_CreatedAt")
+  settledAt    DateTime?              @map("UsageReservation_SettledAt")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, cycleStart, feature])
+  @@index([status, createdAt])
+  @@map("UsageReservation")
 }
 
 model ApiRateLimit {

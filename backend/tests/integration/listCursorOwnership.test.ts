@@ -10,7 +10,7 @@ import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
 import { createBusinessProfile } from "../../src/services/businessProfile.service";
 import { resolveOperatingCalendar } from "../../src/services/operatingCalendar.service";
-import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
+import { disconnectDb, grantPlus, makeOwnerWithProfile, resetDb } from "../setup/testDb";
 
 const AUTH = ["Authorization", "Bearer synthetic-token"] as const;
 const CSV = "/api/v1/records/csv-imports/batches";
@@ -117,6 +117,7 @@ describe("bounded owned history pages", () => {
     const first = await request(app).get(CSV).set(...AUTH).query({ businessProfileId: ctx.profile.id, pageSize: 1 });
     const cursor = first.body.nextCursor;
     expect(cursor).toBeTruthy();
+    await grantPlus(ctx.user.id); // a second business needs Plus
     const second = await createBusinessProfile(ctx.user.id, { name: "Second store", type: "Store", availableFunds: 0, expectedMonthlyExpenses: 0, operatingDays: 20 });
     for (const [path, businessProfileId] of [[CSV, second.id], [CHAT, ctx.profile.id]] as const) {
       const response = await request(app).get(path).set(...AUTH).query({ businessProfileId, pageSize: 1, cursor });

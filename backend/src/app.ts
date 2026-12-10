@@ -25,6 +25,7 @@ import { errorHandler, notFoundHandler } from "./middleware/error.middleware";
 import { requestTiming } from "./lib/requestTiming";
 import { readinessDetail } from "./services/systemStatus.service";
 import { adminRouter } from "./routes/admin.routes";
+import { subscriptionRouter } from "./routes/subscription.routes";
 
 export const app = express();
 
@@ -155,6 +156,7 @@ app.use("/api/v1/dashboard", dashboardRouter);
 app.use("/api/v1/notifications", notificationRouter);
 app.use("/api/v1/insights", insightsRouter);
 app.use("/api/v1/admin", adminRouter);
+app.use("/api/v1/subscription", subscriptionRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

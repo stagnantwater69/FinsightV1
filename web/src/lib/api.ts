@@ -1,4 +1,5 @@
 import axios, { AxiosError, isAxiosError, type InternalAxiosRequestConfig } from "axios";
+import { announcePlanLimit, planLimitOf } from "./planLimit";
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
 import { invalidateServerState, serverStateAccountMatches, type ServerStateInvalidation } from "./serverStateCache";
@@ -293,6 +294,10 @@ api.interceptors.response.use(
       const code = (error.response.data as { code?: string } | undefined)?.code;
       if (code === "ACCOUNT_NOT_ACTIVE" && !isCredentialCheck(error.config)) sessionExpiredHandler?.();
     }
+
+    // A plan allowance ran out: the shell's UpgradePrompt explains it, whichever screen asked.
+    const planLimit = planLimitOf(error);
+    if (planLimit) announcePlanLimit(planLimit);
 
     return Promise.reject(error);
   }

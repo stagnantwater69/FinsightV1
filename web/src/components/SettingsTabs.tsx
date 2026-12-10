@@ -6,7 +6,7 @@ import { InSettings, SETTINGS_TABS } from "../lib/settingsNav";
 const FROM_SETTINGS = { fromSettings: true };
 
 /** Always tabbed: these are only reached as settings. */
-const ALWAYS_TABBED = ["/settings/appearance", "/account-settings"];
+const ALWAYS_TABBED = ["/settings/appearance", "/settings/plan", "/account-settings"];
 
 /**
  * The settings tab strip and the layout route that turns it on. Each tab is

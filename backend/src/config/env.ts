@@ -143,6 +143,20 @@ const envSchema = z.object({
       return Number.isFinite(value) && value > 0 ? value : 1_000;
     }, z.number())
     .transform((value) => Math.min(60_000, Math.max(250, Math.round(value)))),
+  /**
+   * Plan pricing and allowances, read only by config/plans.ts. Provisional
+   * defaults until the price and limits are decided; unset uses them.
+   */
+  PLUS_PRICE_PESOS: z.coerce.number().int().min(1).max(100_000).default(99),
+  PLUS_PERIOD_DAYS: z.coerce.number().int().min(1).max(366).default(30),
+  PLAN_FREE_RECEIPT_SCANS: z.coerce.number().int().min(0).default(15),
+  PLAN_PLUS_RECEIPT_SCANS: z.coerce.number().int().min(0).default(150),
+  PLAN_FREE_AI_CREDITS: z.coerce.number().int().min(0).default(10),
+  PLAN_PLUS_AI_CREDITS: z.coerce.number().int().min(0).default(100),
+  PLAN_FREE_CSV_IMPORTS: z.coerce.number().int().min(0).default(2),
+  PLAN_PLUS_CSV_IMPORTS: z.coerce.number().int().min(0).default(30),
+  PLAN_FREE_BUSINESS_PROFILES: z.coerce.number().int().min(1).default(1),
+  PLAN_PLUS_BUSINESS_PROFILES: z.coerce.number().int().min(1).default(3),
 });
 
 const parsed = envSchema.safeParse(process.env);

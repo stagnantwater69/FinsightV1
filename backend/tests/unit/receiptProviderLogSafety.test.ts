@@ -8,6 +8,12 @@ const { logError, findCategories } = vi.hoisted(() => ({
 vi.mock("../../src/config/logger", () => ({
   logger: { error: logError, warn: vi.fn(), info: vi.fn(), fatal: vi.fn() },
 }));
+// The AI credit allowance has its own tests (usageReservation, planEnforcement); here it always has room.
+vi.mock("../../src/services/usage.service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../src/services/usage.service")>(),
+  reserveUsageNow: vi.fn(async () => ({ id: 1, reused: false })),
+  settleUsageNow: vi.fn(async () => true),
+}));
 vi.mock("../../src/config/prisma", () => ({
   prisma: { expenseCategory: { findMany: findCategories }, categoryRule: { findMany: vi.fn(async () => []) } },
 }));

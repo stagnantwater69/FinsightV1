@@ -74,6 +74,7 @@ export type MoreStackParamList = {
   ChangePassword: undefined;
   DeleteAccount: undefined;
   Settings: undefined;
+  PlanUsage: undefined;
   BusinessProfiles: undefined;
   /** No profile: create one. */
   BusinessProfileForm: { profile?: BusinessProfile } | undefined;

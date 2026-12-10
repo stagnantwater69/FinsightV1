@@ -1486,3 +1486,42 @@ export interface FutureDatedRecords {
   records: FutureDatedRecord[];
   truncated: boolean;
 }
+
+/** Plans and allowances: GET /subscription, and the 402 PLAN_LIMIT_REACHED body. */
+export type PlanCode = "FREE" | "PLUS";
+export type UsageFeature = "RECEIPT_SCAN" | "AI_CREDIT" | "CSV_IMPORT";
+export type LimitedFeature = UsageFeature | "BUSINESS_PROFILES";
+
+/** What ran out. `resetsAt` is null for business profiles, which are a total, not monthly. */
+export interface PlanLimit {
+  feature: LimitedFeature;
+  plan: PlanCode;
+  limit: number;
+  used: number;
+  resetsAt: string | null;
+}
+
+/** One plan's allowance per feature: monthly, except business profiles, which are a total. */
+export interface PlanAllowance {
+  RECEIPT_SCAN: number;
+  AI_CREDIT: number;
+  CSV_IMPORT: number;
+  BUSINESS_PROFILES: number;
+}
+
+export interface SubscriptionSummary {
+  plan: PlanCode;
+  /** When Plus ends; null on Free. */
+  endsAt: string | null;
+  /** When a past Plus ended, while the account is back on Free. */
+  lapsedAt: string | null;
+  cycle: { start: string; resetsAt: string };
+  features: { feature: UsageFeature; used: number; limit: number }[];
+  businessProfiles: { used: number; limit: number };
+  catalogue: {
+    provisional: boolean;
+    cycleTimezone: string;
+    plus: { priceCentavos: number; periodDays: number };
+    limits: { FREE: PlanAllowance; PLUS: PlanAllowance };
+  };
+}
