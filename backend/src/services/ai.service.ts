@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { env } from "../config/env";
 import { prisma } from "../config/prisma";
+import { CHAT_GEMINI_MODEL, RECEIPT_GEMINI_MODEL } from "../config/geminiPricing";
 import { ApiError } from "../middleware/error.middleware";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { buildModuleContext, type InteractionModule } from "./aiContext.service";
-import { UsageFeature, type AIInteraction } from "@prisma/client";
+import { UsageFeature, type AIInteraction, type AiTokenUsageFeature } from "@prisma/client";
 import { logger } from "../config/logger";
 import type { ReductionOpportunity } from "./reductionOpportunity.service";
 import { categoryAlternatives, loadConfirmedCategoryHistory, type CategoryAlternative } from "../lib/categoryHistory";
@@ -12,25 +13,11 @@ import { createImportCategoriser } from "../lib/importCategoriser";
 import { loadCategoryRules } from "../lib/categoryRules";
 import { groundAnswer } from "./aiAnswer.service";
 import { providerHttpError } from "../lib/aiProviderError";
+import { recordGeminiUsage, type GeminiUsageContext } from "../lib/aiTokenUsage";
 import { PLANNER_PROMPT, TOOL_DECLARATIONS, parseToolCalls, type ToolCall } from "../lib/chatTools";
 import { reportError } from "../config/errorReporting";
 import { PLAN_LIMIT_REACHED, reserveUsageNow, settleUsageNow, type UsageOutcome } from "./usage.service";
 
-// Keep the model names as named constants — Google and OpenRouter rename
-// or deprecate models often. If a call starts failing with a 404/"model
-// not found", check https://ai.google.dev/gemini-api/docs/models (Gemini)
-// or https://openrouter.ai/models (OpenRouter) before assuming the
-// integration itself broke.
-// Receipts stay on the model the provider gate (receiptProvider.ts
-// supportedVersion) and its calibration were measured against; changing it
-// needs a fresh receipt benchmark, not just a rename.
-const RECEIPT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-// 2026-12-09, measured live: chat, categories and purchase review use
-// gemini-3.5-flash (full Flash, a step up from flash-lite) with minimal
-// thinking. 3.8-flash and the gemini-4-* models cannot switch thinking off,
-// so hidden thinking ate the small output caps below and returned empty
-// answers; 3.1-pro is thinking-only.
-const CHAT_GEMINI_MODEL = "gemini-3.5-flash";
 /** Spread into every chat-model generationConfig: thinking tokens count against maxOutputTokens. */
 const GEMINI_THINKING = { thinkingConfig: { thinkingLevel: "minimal" } } as const;
 const geminiUrl = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -38,6 +25,7 @@ const geminiUrl = (model: string) => `https://generativelanguage.googleapis.com/
 // here, rather than keeping a second copy that drifts.
 export const GEMINI_ENDPOINT = geminiUrl(RECEIPT_GEMINI_MODEL);
 const CHAT_GEMINI_ENDPOINT = geminiUrl(CHAT_GEMINI_MODEL);
+const geminiUsageByResponse = new WeakMap<Response, GeminiUsageContext>();
 
 /**
  * POSTs to Gemini with the main key, then once more with
@@ -45,9 +33,15 @@ const CHAT_GEMINI_ENDPOINT = geminiUrl(CHAT_GEMINI_MODEL);
  * (quota or credit gone). A transport error or timeout is not retried, so
  * the worst-case wait stays one deadline plus one quick refusal.
  */
-export async function postToGemini(body: string, timeoutMs: number, endpoint = GEMINI_ENDPOINT): Promise<Response> {
-  const send = (key: string) =>
-    fetch(endpoint, {
+export async function postToGemini(
+  body: string,
+  timeoutMs: number,
+  endpoint = GEMINI_ENDPOINT,
+  feature: AiTokenUsageFeature = "RECEIPT_SCAN",
+): Promise<Response> {
+  const requestedModel = /\/models\/([^:/]+):/.exec(endpoint)?.[1];
+  const send = async (key: string, usedFallbackKey: boolean) => {
+    const response = await fetch(endpoint, {
       method: "POST",
       // Native REST endpoint + x-goog-api-key header — required for the
       // newer "AQ." key format, which OpenAI-compatible wrappers/shims
@@ -56,13 +50,26 @@ export async function postToGemini(body: string, timeoutMs: number, endpoint = G
       body,
       signal: AbortSignal.timeout(timeoutMs),
     });
-  const res = await send(env.GOOGLE_GEMINI_API_KEY);
+    if (response.ok && requestedModel) geminiUsageByResponse.set(response, { feature, requestedModel, usedFallbackKey });
+    return response;
+  };
+  const res = await send(env.GOOGLE_GEMINI_API_KEY, false);
   const fallbackKey = env.GOOGLE_GEMINI_FALLBACK_API_KEY;
   if ((res.status === 429 || res.status >= 500) && fallbackKey && fallbackKey !== env.GOOGLE_GEMINI_API_KEY) {
     logger.warn({ status: res.status }, "Main Gemini key refused; retrying with the fallback key");
-    return send(fallbackKey);
+    return send(fallbackKey, true);
   }
   return res;
+}
+
+export async function readGeminiJson(response: Response): Promise<unknown> {
+  const data: unknown = await response.json();
+  const context = geminiUsageByResponse.get(response);
+  if (context) {
+    geminiUsageByResponse.delete(response);
+    recordGeminiUsage(data, context);
+  }
+  return data;
 }
 
 // Deliberately a different vendor (Anthropic, via OpenRouter) than the
@@ -223,13 +230,14 @@ async function callGemini(input: AskInput): Promise<string> {
     }),
     AI_TIMEOUT_MS,
     CHAT_GEMINI_ENDPOINT,
+    "CHAT",
   );
 
   if (!res.ok) {
     throw await providerHttpError("gemini", res);
   }
 
-  const data = (await res.json()) as {
+  const data = (await readGeminiJson(res)) as {
     candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
   };
   const candidate = data.candidates?.[0];
@@ -488,9 +496,10 @@ export async function planLookups(question: string, today: string): Promise<Tool
       }),
       PLANNER_TIMEOUT_MS,
       CHAT_GEMINI_ENDPOINT,
+      "CHAT_LOOKUP",
     );
     if (!res.ok) throw await providerHttpError("gemini", res);
-    return parseToolCalls(await res.json());
+    return parseToolCalls(await readGeminiJson(res));
   } catch (err) {
     // A 429 here is expected on the free tier; the answer goes ahead without lookups.
     logger.warn({ err }, "Ask FinSight lookup planning failed; answering from the fixed context");
@@ -556,13 +565,14 @@ async function classifyWithGemini(description: string, categoryNames: string[]):
     }),
     AI_TIMEOUT_MS,
     CHAT_GEMINI_ENDPOINT,
+    "CATEGORY_SUGGESTION",
   );
 
   if (!res.ok) {
     throw await providerHttpError("gemini", res);
   }
 
-  const data = (await res.json()) as {
+  const data = (await readGeminiJson(res)) as {
     candidates?: { content?: { parts?: { text?: string }[] } }[];
   };
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -845,9 +855,10 @@ async function reviewPurchaseWithGemini(item: string, amount: number | null, bus
     }),
     AI_TIMEOUT_MS,
     CHAT_GEMINI_ENDPOINT,
+    "PURCHASE_REVIEW",
   );
   if (!res.ok) throw await providerHttpError("gemini", res);
-  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const data = (await readGeminiJson(res)) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) throw new Error("Gemini returned no text content");
   return text;

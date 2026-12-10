@@ -31,7 +31,11 @@ export type LimitedFeature = UsageFeature | "BUSINESS_PROFILES";
 export function usageCycle(now: Date = new Date()): { cycleStart: Date; resetsAt: Date } {
   const cycleStart = utcStartOfMonth(resolveBusinessToday(USAGE_CYCLE_TIMEZONE, now));
   const next = new Date(Date.UTC(cycleStart.getUTCFullYear(), cycleStart.getUTCMonth() + 1, 1));
-  return { cycleStart, resetsAt: new Date(next.getTime() - zoneOffsetMs(next)) };
+  return { cycleStart, resetsAt: usageCycleDateToInstant(next) };
+}
+
+export function usageCycleDateToInstant(date: Date): Date {
+  return new Date(date.getTime() - zoneOffsetMs(date));
 }
 
 /** How far the cycle timezone's wall clock is ahead of UTC at `at` (Manila: 8 hours). */

@@ -46,6 +46,8 @@ const ALLOWED_KEYS = new Set([
   // usage page: totals, shared provider budgets and labelled estimates
   "timezone", "reserved", "estimate", "lowCentavos", "highCentavos", "providerBudgets", "provider", "unitType",
   "cycleStart", "cycleEnd", "usedUnits", "reservedUnits", "limitUnits",
+  "daily", "date", "monthlyByModel", "model", "inputTokens", "outputTokens", "thinkingTokens", "calls",
+  "estimatedCostCentavos", "low", "high",
   // support: what the owner chose to write, and the admin's replies
   "tickets", "subject", "category", "lastMessageAt", "resolvedAt", "unread", "messages", "fromAdmin", "body", "readAt", "open",
   // security event counts: event names and numbers only
@@ -53,9 +55,11 @@ const ALLOWED_KEYS = new Set([
 ]);
 
 /** Keys that carry money. Only payment amounts and the plan price may reach an administrator. */
-const MONEY_KEY = /amount|price|centavo|fund|balance|revenue|expense|sales|income|cost/i;
+const MONEY_KEY = /amount|price|centavo|fund|balance|revenue|expense|sales|income|cost|^(low|high)$/i;
 // Plus the Usage page's provider cost estimates, which are not owner money.
-const PERMITTED_MONEY_KEYS = new Set(["amountCentavos", "priceCentavos", "lowCentavos", "highCentavos"]);
+const PERMITTED_MONEY_KEYS = new Set([
+  "amountCentavos", "priceCentavos", "lowCentavos", "highCentavos", "estimatedCostCentavos", "low", "high",
+]);
 
 function keysOf(value: unknown, into = new Set<string>()): Set<string> {
   if (Array.isArray(value)) value.forEach((item) => keysOf(item, into));
@@ -111,6 +115,12 @@ beforeAll(async () => {
   await prisma.paymentQrCode.create({ data: { channel: "MAYA", mimeType: "image/png", image: new Uint8Array([0x89, 0x50]), updatedById: 1 } });
   await prisma.workerHeartbeat.create({ data: { name: "receipt,csv", startedAt: new Date(), beatAt: new Date() } });
   await prisma.subscriptionUsage.create({ data: { userId: user.id, feature: "RECEIPT_SCAN", cycleStart: new Date(Date.UTC(2026, 0, 1)), used: 3 } });
+  await prisma.aiTokenUsage.create({
+    data: {
+      feature: "CHAT", model: "gemini-3.5-flash", inputTokens: 20, outputTokens: 10,
+      thinkingTokens: 5, usedFallbackKey: true,
+    },
+  });
   // An audit row so the history and audit-log responses are not empty.
   await request(app)
     .patch(`/api/v1/admin/users/${user.id}/status`)
@@ -124,12 +134,12 @@ afterAll(disconnectDb);
 describe("admin responses expose only allowlisted account fields", () => {
   const paths = () => [
     "/overview", "/users", `/users/${ownerId}`, "/audit-log", "/admins",
-    "/payments", `/payments/${paymentId}`, `/users/${ownerId}/plan`, "/plans", "/settings", "/usage",
+    "/payments", `/payments/${paymentId}`, `/users/${ownerId}/plan`, "/plans", "/settings", "/usage", "/usage/ai",
     "/support/summary", "/support/tickets", `/support/tickets/${ticketId}`,
     "/security/events",
   ];
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])("endpoint #%i returns only allowed keys and no owner bookkeeping", async (index) => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])("endpoint #%i returns only allowed keys and no owner bookkeeping", async (index) => {
     const path = paths()[index]!;
     const res = await request(app).get(`/api/v1/admin${path}`).set("Authorization", `Bearer ${token}`);
     expect(res.status, path).toBe(200);

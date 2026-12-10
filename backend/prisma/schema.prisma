@@ -2318,3 +2318,24 @@ model PaymentQrCode {
 
   @@map("PaymentQrCode")
 }
+
+enum AiTokenUsageFeature {
+  RECEIPT_SCAN
+  CHAT
+  CHAT_LOOKUP
+  CATEGORY_SUGGESTION
+  PURCHASE_REVIEW
+}
+
+model AiTokenUsage {
+  id              Int                 @id @default(autoincrement()) @map("AiTokenUsage_ID")
+  createdAt       DateTime            @default(now()) @map("AiTokenUsage_CreatedAt")
+  feature         AiTokenUsageFeature @map("AiTokenUsage_Feature")
+  model           String              @map("AiTokenUsage_Model") @db.VarChar(128)
+  inputTokens     Int                 @map("AiTokenUsage_InputTokens")
+  outputTokens    Int                 @map("AiTokenUsage_OutputTokens")
+  thinkingTokens  Int                 @map("AiTokenUsage_ThinkingTokens")
+  usedFallbackKey Boolean             @map("AiTokenUsage_UsedFallbackKey")
+
+  @@index([createdAt, id])
+}

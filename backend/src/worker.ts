@@ -21,6 +21,7 @@ import {
   sweepStalledCsvImports,
 } from "./services/csvImport.service";
 import { cleanUpExpiredRateLimits } from "./middleware/rateLimit.middleware";
+import { sweepAiTokenUsage } from "./services/aiUsage.service";
 import { sweepSustainedUsage } from "./services/usageAlerts.service";
 import { enqueueDailyProfileAnalyses, runAnalysisWorkerOnce } from "./services/anomalyDetection/job.service";
 import { purgeUnverifiedRegistrations, runAccountDeletionWorkerOnce } from "./services/accountDeletion.service";
@@ -320,6 +321,11 @@ function startMaintenanceSchedules(): void {
         if (swept.heartbeats > 0 || swept.securityEvents > 0) logger.info(swept, "swept monitoring rows");
       })
       .catch((error) => logger.error({ err: error }, "monitoring sweep failed"));
+    void sweepAiTokenUsage()
+      .then((deleted) => {
+        if (deleted > 0) logger.info({ deleted }, "swept Gemini token usage");
+      })
+      .catch((error) => logger.error({ err: error }, "Gemini token usage sweep failed"));
   }, 60 * 60_000);
 }
 
