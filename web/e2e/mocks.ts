@@ -239,6 +239,16 @@ export async function mockBackendSession(
     });
   });
 
+  // The Plus renewal banner asks for the plan on every page; a Free owner has none to show.
+  await page.route("**/subscription", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ plan: "FREE", endsAt: null, features: [], payments: [], paymentAccounts: { GOTYME: null, MAYA: null }, paymentQr: { GOTYME: null, MAYA: null } }),
+    });
+  });
+
   await page.route("**/notifications**", async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
