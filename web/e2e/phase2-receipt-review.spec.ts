@@ -650,7 +650,7 @@ test("refreshes a stale scan revision while preserving the owner's item draft", 
 
   await expect(page.getByText(/receipt changed in another request/i)).toBeVisible();
   await expect(page.getByLabel("Item name")).toHaveValue("Premium rice");
-  await expect(page.getByLabel("Item amount")).toHaveValue("120.5");
+  await expect(page.getByLabel("Item amount")).toHaveValue("120.50");
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
   await expect(page.getByRole("button", { name: "Edit Premium rice", exact: true })).toBeVisible();
