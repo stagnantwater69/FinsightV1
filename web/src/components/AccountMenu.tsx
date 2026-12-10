@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePresence } from "../lib/usePresence";
 import { SlidingIndicator } from "./SlidingIndicator";
 import { Link, useNavigate } from "react-router-dom";
@@ -9,10 +9,12 @@ import { THEMES, useTheme } from "../context/ThemeContext";
 import { THEME_LABELS } from "../lib/appearance";
 import { useDismiss } from "../lib/hooks";
 import { STATUS_TEXT_COLORS } from "../lib/chartPalette";
+import { api } from "../lib/api";
 import {
   IconBell,
   IconBusiness,
   IconChevronDown,
+  IconHelp,
   IconLogout,
   IconProfile,
   IconSettings,
@@ -46,6 +48,16 @@ export function AccountMenu() {
 
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
+  // Unread support replies, checked each time the menu opens.
+  const [supportUnread, setSupportUnread] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api.get<{ unread: number }>("/support/summary").then((res) => live && setSupportUnread(res.data.unread), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [open]);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const logoutPending = useRef(false);
@@ -153,6 +165,16 @@ export function AccountMenu() {
                   style={{ backgroundColor: STATUS_TEXT_COLORS.critical }}
                 >
                   {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              ) : null}
+            </Link>
+            <Link to="/support" onClick={() => setOpen(false)} className={item}>
+              <IconHelp aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
+              Report a problem
+              {supportUnread > 0 ? (
+                <span className="ml-auto rounded-full bg-tone-brand px-1.5 text-[10.5px] font-bold text-white">
+                  {supportUnread > 99 ? "99+" : supportUnread}
+                  <span className="sr-only"> new {supportUnread === 1 ? "reply" : "replies"}</span>
                 </span>
               ) : null}
             </Link>

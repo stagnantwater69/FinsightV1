@@ -39,6 +39,7 @@ vi.mock("../../lib/supabaseClient", () => ({
 vi.mock("./adminApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./adminApi")>()),
   adminApi: {
+    supportSummary: async () => ({ open: 0, unread: 0 }),
     overview: async () => ({
       totalAccounts: 3,
       statusCounts: { ACTIVE: 2, SUSPENDED: 1, PENDING_VERIFICATION: 0, DELETION_PENDING: 0 },

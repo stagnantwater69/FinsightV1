@@ -536,6 +536,7 @@ model User {
   usage                        SubscriptionUsage[]
   usageReservations            UsageReservation[]
   paymentSubmissions           PaymentSubmission[]
+  supportTickets               SupportTicket[]
 
   @@index([status, deletionNextAttemptAt, deletionRequestedAt, id], map: "User_DeletionQueue_idx")
   @@map("User")
@@ -2223,4 +2224,57 @@ model PaymentSubmission {
   @@index([userId, createdAt])
   @@index([decidedAt])
   @@map("PaymentSubmission")
+}
+
+enum SupportTicketStatus {
+  OPEN
+  RESOLVED
+
+  @@map("SupportTicketStatus")
+}
+
+enum SupportTicketCategory {
+  ACCOUNT
+  PAYMENT
+  RECEIPT_SCAN
+  OTHER
+
+  @@map("SupportTicketCategory")
+}
+
+/// An owner's "Report a problem" thread. User-scoped, not business-scoped; deleted 180 days after it is resolved.
+model SupportTicket {
+  id            Int                   @id @default(autoincrement()) @map("SupportTicket_ID")
+  userId        Int                   @map("User_ID")
+  subject       String                @map("SupportTicket_Subject") @db.VarChar(120)
+  category      SupportTicketCategory @map("SupportTicket_Category")
+  status        SupportTicketStatus   @default(OPEN) @map("SupportTicket_Status")
+  lastMessageAt DateTime              @default(now()) @map("SupportTicket_LastMessageAt")
+  resolvedAt    DateTime?             @map("SupportTicket_ResolvedAt")
+  createdAt     DateTime              @default(now()) @map("SupportTicket_CreatedAt")
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages SupportMessage[]
+
+  @@index([userId, lastMessageAt])
+  @@index([status, lastMessageAt])
+  @@index([resolvedAt])
+  @@map("SupportTicket")
+}
+
+model SupportMessage {
+  id        Int       @id @default(autoincrement()) @map("SupportMessage_ID")
+  ticketId  Int       @map("SupportTicket_ID")
+  /// Set by the route that wrote it, never by the request body.
+  fromAdmin Boolean   @map("SupportMessage_FromAdmin")
+  body      String    @map("SupportMessage_Body") @db.VarChar(4000)
+  /// When the other side opened it.
+  readAt    DateTime? @map("SupportMessage_ReadAt")
+  createdAt DateTime  @default(now()) @map("SupportMessage_CreatedAt")
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, id])
+  @@index([fromAdmin, readAt])
+  @@map("SupportMessage")
 }

@@ -32,6 +32,7 @@ import {
 import { reconcileStaleReceiptProviderDispatches } from "./services/receiptProviderDispatch.service";
 import { runCsvSourcePurgeWorkerOnce, sweepRetainedCsvSources } from "./services/csvSourcePurge.service";
 import { sweepPaymentProofs } from "./services/payment.service";
+import { sweepResolvedTickets } from "./services/support.service";
 import { sendWeeklySummaries } from "./services/weeklySummary.service";
 
 const SELECTED_LANES = env.WORKER_LANES;
@@ -290,6 +291,12 @@ function startMaintenanceSchedules(): void {
         if (swept.purged > 0 || swept.due > swept.purged) logger.info(swept, "swept payment proofs");
       })
       .catch((error) => logger.error({ err: error }, "payment proof sweep failed"));
+    // Support tickets 180 days after they were resolved.
+    void sweepResolvedTickets()
+      .then((swept) => {
+        if (swept.deleted > 0) logger.info(swept, "swept resolved support tickets");
+      })
+      .catch((error) => logger.error({ err: error }, "support ticket sweep failed"));
   }, 60 * 60_000);
 }
 

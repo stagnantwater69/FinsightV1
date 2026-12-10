@@ -22,6 +22,14 @@ adminRouter.patch(
 adminRouter.get("/audit-log", asyncHandler(adminController.auditLog));
 adminRouter.get("/system", asyncHandler(adminController.system));
 adminRouter.get("/usage", asyncHandler(adminController.usage));
+
+// Support replies and status changes don't change anyone's account, so no fresh code is needed.
+adminRouter.get("/support/summary", asyncHandler(adminController.supportSummary));
+adminRouter.get("/support/tickets", asyncHandler(adminController.listSupport));
+adminRouter.get("/support/tickets/:id", asyncHandler(adminController.getSupport));
+adminRouter.post("/support/tickets/:id/messages", rateLimit(LIMITS.ADMIN_WRITE), asyncHandler(adminController.replySupport));
+adminRouter.patch("/support/tickets/:id/status", rateLimit(LIMITS.ADMIN_WRITE), asyncHandler(adminController.setSupportStatus));
+adminRouter.post("/support/tickets/:id/read", asyncHandler(adminController.readSupport));
 adminRouter.get("/admins", asyncHandler(adminController.admins));
 
 adminRouter.get("/payments", asyncHandler(adminController.listPayments));

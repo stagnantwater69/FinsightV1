@@ -181,6 +181,8 @@ const COVERED: Record<string, string> = {
   "/faqs": "Faqs",
   "/tutorials": "Tutorials",
   "/contact": "Contact",
+  "/support": "Support",
+  "/support/:id": "SupportTicket",
   "/privacy": "Privacy",
   "/terms": "Terms",
 };

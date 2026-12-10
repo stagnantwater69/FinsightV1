@@ -1551,3 +1551,30 @@ export interface OwnerPayment {
   createdAt: string;
   decidedAt: string | null;
 }
+
+/** Same shapes as web/src/lib/types.ts. */
+export type SupportCategory = "ACCOUNT" | "PAYMENT" | "RECEIPT_SCAN" | "OTHER";
+export type SupportStatus = "OPEN" | "RESOLVED";
+
+export interface SupportMessage {
+  id: number;
+  fromAdmin: boolean;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface SupportTicketSummary {
+  id: number;
+  subject: string;
+  category: SupportCategory;
+  status: SupportStatus;
+  lastMessageAt: string;
+  resolvedAt: string | null;
+  createdAt: string;
+  unread: number;
+}
+
+export interface SupportTicketDetail extends Omit<SupportTicketSummary, "unread"> {
+  messages: SupportMessage[];
+}

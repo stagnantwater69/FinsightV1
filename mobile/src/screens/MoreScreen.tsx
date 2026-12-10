@@ -202,6 +202,12 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
             onPress={() => navigation.navigate("Tutorials")}
           />
           <Row
+            icon="chatbubble-ellipses-outline"
+            label="Report a problem"
+            detail="Send it from here; the reply comes back here"
+            onPress={() => navigation.navigate("Support")}
+          />
+          <Row
             icon="mail-outline"
             label="Contact us"
             detail="Something wrong? We would rather hear about it"

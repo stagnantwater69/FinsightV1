@@ -85,6 +85,8 @@ export type MoreStackParamList = {
   Faqs: undefined;
   Tutorials: undefined;
   Contact: undefined;
+  Support: undefined;
+  SupportTicket: { id: number };
   Privacy: undefined;
   Terms: undefined;
 };

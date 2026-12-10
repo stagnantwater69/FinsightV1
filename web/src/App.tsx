@@ -67,6 +67,7 @@ const AddRecurringSchedule = lazy(() => route.loadRecurringScheduleRoute().then(
 const EditRecurringSchedule = lazy(() => route.loadRecurringScheduleRoute().then((m) => ({ default: m.EditRecurringSchedule })));
 const Categories = lazy(() => route.loadCategoriesRoute().then((m) => ({ default: m.Categories })));
 const Notifications = lazy(() => route.loadNotificationsRoute().then((m) => ({ default: m.Notifications })));
+const Support = lazy(() => route.loadSupportRoute().then((m) => ({ default: m.Support })));
 const Onboarding = lazy(() => route.loadOnboardingRoute().then((m) => ({ default: m.Onboarding })));
 // Its own chunk and layout: owners never download it, and it mounts none of the owner-data providers.
 const AdminApp = lazy(() => import("./pages/admin/AdminApp").then((m) => ({ default: m.AdminApp })));
@@ -164,6 +165,8 @@ function App() {
                   </Route>
                   <Route path="/settings" element={<Navigate to="/settings/appearance" replace />} />
                   <Route path="/notifications" element={<Notifications />} />
+                  <Route path="/support" element={<Support />} />
+                  <Route path="/support/:id" element={<Support />} />
                   <Route path="/business-profiles/all" element={<AllBusinessProfiles />} />
                   <Route path="/business-profiles/new" element={<CreateBusinessProfile />} />
                   <Route path="/business-profiles/:id/edit" element={<EditBusinessProfile />} />

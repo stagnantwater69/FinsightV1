@@ -6,10 +6,8 @@ import { CircleHelp, Mail, MessageSquareWarning } from "lucide-react";
 /**
  * Contact.
  *
- * Deliberately NOT a form. A form implies a mailbox somewhere that a person
- * reads, and there is no endpoint behind one today — a contact form that
- * silently discards messages is worse than no contact page at all. The
- * mailbox is the support address, so this page links to it instead.
+ * Deliberately NOT a form. Signed-in owners report problems from /support,
+ * where the reply comes back; everyone else gets the support address.
  *
  * The address lives in lib/marketingContent — one place to change it, and the
  * Android app's Contact screen shows the same one.
@@ -33,7 +31,16 @@ export function Contact() {
             >
               <Mail className="h-5 w-5" />
             </span>
-            <h2 className="mt-4 font-landing-display text-lg font-semibold text-landing-charcoal">Email us</h2>
+            <h2 className="mt-4 font-landing-display text-lg font-semibold text-landing-charcoal">Report a problem</h2>
+            <p className="mt-2 text-sm leading-relaxed text-landing-muted">
+              Have an account? Sign in and send it from the app, and the reply comes back there too.
+            </p>
+            <p className="mt-2.5">
+              <Link to="/support" className="inline-flex min-h-tap items-center text-sm font-semibold text-landing-green underline-offset-4 hover:underline">
+                Report a problem
+              </Link>
+            </p>
+            <h2 className="mt-6 font-landing-display text-lg font-semibold text-landing-charcoal">Email us</h2>
             {SUPPORT_EMAIL_AVAILABLE ? (
               <>
                 <p className="mt-2 text-sm leading-relaxed text-landing-muted">

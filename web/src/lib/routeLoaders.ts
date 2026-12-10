@@ -38,6 +38,7 @@ export const loadSpendingImpactRoute = () => import("../pages/SpendingImpact");
 export const loadRecurringScheduleRoute = () => import("../pages/RecurringScheduleForm");
 export const loadCategoriesRoute = () => import("../pages/Categories");
 export const loadNotificationsRoute = () => import("../pages/Notifications");
+export const loadSupportRoute = () => import("../pages/Support");
 export const loadOnboardingRoute = () => import("../pages/Onboarding");
 
 type RouteModuleLoader = () => Promise<unknown>;
@@ -77,6 +78,7 @@ const protectedRouteLoaders: Array<{
   { matches: (path) => path === "/settings/appearance", load: loadAppearanceRoute },
   { matches: (path) => path === "/settings/plan", load: loadPlanUsageRoute },
   { matches: (path) => path === "/notifications", load: loadNotificationsRoute },
+  { matches: (path) => path === "/support" || path.startsWith("/support/"), load: loadSupportRoute },
   { matches: (path) => path === "/business-profiles", load: loadBusinessProfilesRoute },
   { matches: (path) => path === "/business-profiles/all", load: loadAllBusinessProfilesRoute },
   { matches: (path) => path === "/business-profiles/new", load: loadCreateBusinessProfileRoute },

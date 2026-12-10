@@ -51,6 +51,7 @@ import { NotificationsScreen } from "./src/screens/NotificationsScreen";
 import { MoreScreen } from "./src/screens/MoreScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { PlanUsageScreen } from "./src/screens/PlanUsageScreen";
+import { SupportScreen, SupportTicketScreen } from "./src/screens/SupportScreens";
 import { UpgradePrompt } from "./src/components/UpgradePrompt";
 import {
   AddExpenseScreen,
@@ -400,6 +401,8 @@ function MoreStack() {
       <MoreNav.Screen name="Faqs" component={FaqsScreen} options={{ headerShown: false }} />
       <MoreNav.Screen name="Tutorials" component={TutorialsScreen} options={{ headerShown: false }} />
       <MoreNav.Screen name="Contact" component={ContactScreen} options={{ headerShown: false }} />
+      <MoreNav.Screen name="Support" component={SupportScreen} options={{ headerShown: false }} />
+      <MoreNav.Screen name="SupportTicket" component={SupportTicketScreen} options={{ headerShown: false }} />
       <MoreNav.Screen name="Privacy" component={PrivacyScreen} options={{ headerShown: false }} />
       <MoreNav.Screen name="Terms" component={TermsScreen} options={{ headerShown: false }} />
     </MoreNav.Navigator>

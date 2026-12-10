@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { getErrorMessage } from "../../lib/errors";
-import type { LimitedFeature, PaymentChannel, PaymentStatus, PlanAllowance, PlanCode, UsageFeature } from "../../lib/types";
+import type { LimitedFeature, PaymentChannel, PaymentStatus, PlanAllowance, PlanCode, SupportStatus, SupportTicketDetail, SupportTicketSummary, UsageFeature } from "../../lib/types";
 
 export type AccountStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "DELETION_PENDING";
 
@@ -139,6 +139,10 @@ export interface AdminUsage {
   }[];
 }
 
+type SupportOwner = { id: number; firstName: string; lastName: string; email: string };
+export type AdminSupportTicket = SupportTicketSummary & { user: SupportOwner };
+export type AdminSupportDetail = SupportTicketDetail & { user: SupportOwner };
+
 export interface AdminMember {
   id: number;
   firstName: string;
@@ -174,6 +178,15 @@ export const adminApi = {
     api.patch<AdminPlanUsage>(`/admin/users/${id}/subscription`, { endsAt, reason }).then((r) => r.data),
   plans: () => api.get<AdminPlans>("/admin/plans").then((r) => r.data),
   settings: () => api.get<AdminSettings>("/admin/settings").then((r) => r.data),
+  supportSummary: () => api.get<{ open: number; unread: number }>("/admin/support/summary").then((r) => r.data),
+  supportTickets: (params: { status?: SupportStatus; cursor?: number }) =>
+    api.get<{ tickets: AdminSupportTicket[]; nextCursor: number | null }>("/admin/support/tickets", { params }).then((r) => r.data),
+  supportTicket: (id: number) => api.get<AdminSupportDetail>(`/admin/support/tickets/${id}`).then((r) => r.data),
+  supportReply: (id: number, body: string) =>
+    api.post<AdminSupportDetail>(`/admin/support/tickets/${id}/messages`, { body }).then((r) => r.data),
+  supportStatus: (id: number, status: SupportStatus) =>
+    api.patch<AdminSupportDetail>(`/admin/support/tickets/${id}/status`, { status }).then((r) => r.data),
+  supportRead: (id: number, upTo: number) => api.post(`/admin/support/tickets/${id}/read`, { upTo }),
 };
 
 /** Loads once per `key` change; `reload` fetches again. */

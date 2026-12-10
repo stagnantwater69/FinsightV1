@@ -46,6 +46,8 @@ const ALLOWED_KEYS = new Set([
   // usage page: totals, shared provider budgets and labelled estimates
   "timezone", "reserved", "estimate", "lowCentavos", "highCentavos", "providerBudgets", "provider", "unitType",
   "cycleStart", "cycleEnd", "usedUnits", "reservedUnits", "limitUnits",
+  // support: what the owner chose to write, and the admin's replies
+  "tickets", "subject", "category", "lastMessageAt", "resolvedAt", "unread", "messages", "fromAdmin", "body", "readAt", "open",
 ]);
 
 /** Keys that carry money. Only payment amounts and the plan price may reach an administrator. */
@@ -68,6 +70,7 @@ let token = "";
 let ownerId = 0;
 let ownerAuthId = "";
 let paymentId = 0;
+let ticketId = 0;
 
 beforeAll(async () => {
   await resetDb();
@@ -98,6 +101,10 @@ beforeAll(async () => {
     },
   });
   paymentId = payment.id;
+  const ticket = await prisma.supportTicket.create({
+    data: { userId: user.id, subject: "Can't scan", category: "RECEIPT_SCAN", messages: { create: { fromAdmin: false, body: "Help please" } } },
+  });
+  ticketId = ticket.id;
   await prisma.subscriptionUsage.create({ data: { userId: user.id, feature: "RECEIPT_SCAN", cycleStart: new Date(Date.UTC(2026, 0, 1)), used: 3 } });
   // An audit row so the history and audit-log responses are not empty.
   await request(app)
@@ -113,9 +120,10 @@ describe("admin responses expose only allowlisted account fields", () => {
   const paths = () => [
     "/overview", "/users", `/users/${ownerId}`, "/audit-log", "/admins",
     "/payments", `/payments/${paymentId}`, `/users/${ownerId}/plan`, "/plans", "/settings", "/usage",
+    "/support/summary", "/support/tickets", `/support/tickets/${ticketId}`,
   ];
 
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])("endpoint #%i returns only allowed keys and no owner bookkeeping", async (index) => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])("endpoint #%i returns only allowed keys and no owner bookkeeping", async (index) => {
     const path = paths()[index]!;
     const res = await request(app).get(`/api/v1/admin${path}`).set("Authorization", `Bearer ${token}`);
     expect(res.status, path).toBe(200);

@@ -1,8 +1,10 @@
 import type { Request, Response } from "express";
-import { AccountStatus, PaymentStatus } from "@prisma/client";
+import { AccountStatus, PaymentStatus, SupportTicketStatus } from "@prisma/client";
 import { z } from "zod";
 import * as adminService from "../services/admin.service";
 import * as paymentService from "../services/payment.service";
+import * as supportService from "../services/support.service";
+import { readBody, supportBody } from "../routes/support.routes";
 import { planCatalogue, paymentAccounts, PAYMENT_PROOF_RETENTION_DAYS, PAYMENT_PROOF_URL_TTL_SECONDS, PLUS_REMINDER_DAYS } from "../config/plans";
 import { STEP_UP_WINDOW_MS } from "../middleware/admin.middleware";
 
@@ -33,6 +35,38 @@ export async function overview(_req: Request, res: Response) {
 
 export async function usage(_req: Request, res: Response) {
   res.status(200).json(await paymentService.usageReport());
+}
+
+const supportQuery = z.object({ status: z.enum(SupportTicketStatus).optional(), cursor: id.optional() });
+
+export async function listSupport(req: Request, res: Response) {
+  res.status(200).json(await supportService.listTickets(supportQuery.parse(req.query)));
+}
+
+export async function supportSummary(_req: Request, res: Response) {
+  res.status(200).json(await supportService.supportSummary());
+}
+
+export async function getSupport(req: Request, res: Response) {
+  res.status(200).json(await supportService.getTicket(id.parse(req.params.id)));
+}
+
+export async function replySupport(req: Request, res: Response) {
+  const body = z.object({ body: supportBody }).parse(req.body);
+  res.status(201).json(
+    await supportService.reply({ actorId: req.user!.id, ticketId: id.parse(req.params.id), body: body.body, requestId: requestIdOf(req) }),
+  );
+}
+
+export async function setSupportStatus(req: Request, res: Response) {
+  const body = z.object({ status: z.enum(SupportTicketStatus) }).parse(req.body);
+  res.status(200).json(
+    await supportService.setStatus({ actorId: req.user!.id, ticketId: id.parse(req.params.id), status: body.status, requestId: requestIdOf(req) }),
+  );
+}
+
+export async function readSupport(req: Request, res: Response) {
+  res.status(200).json(await supportService.markRead(id.parse(req.params.id), readBody.parse(req.body).upTo));
 }
 
 export async function listUsers(req: Request, res: Response) {

@@ -34,6 +34,7 @@ const OWNER_GETS = [
   "/notifications",
   "/insights",
   "/subscription",
+  "/support/tickets",
 ];
 
 async function makeAdmin(email?: string) {
