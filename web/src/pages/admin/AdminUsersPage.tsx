@@ -3,13 +3,12 @@ import { useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { Button } from "../../components/Button";
 import { DataTable, type Column } from "../../components/DataTable";
-import { Field, TextInput } from "../../components/Field";
-import { Modal } from "../../components/Modal";
+import { Field, TextInput, Textarea } from "../../components/Field";
 import { useToast } from "../../components/Toast";
 import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../lib/errors";
 import { useDebounced, useHorizontalTabKeys } from "../../lib/hooks";
-import { AdminPageHeader, LoadState, StatusChip } from "./AdminApp";
+import { AdminModal, AdminPageHeader, LoadState, StatusChip } from "./AdminPageParts";
 import { AuditList } from "./AdminAuditPage";
 import { AdminPlanTab } from "./AdminPlanTab";
 import {
@@ -89,11 +88,11 @@ export function AdminUsersPage() {
   return (
     <>
       <AdminPageHeader title="Users">
-        Account details only. Administrators can't see anyone's sales, expenses, receipts, chats or business names.
+        Find an account, review its status and subscription, or manage sign-in access.
       </AdminPageHeader>
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="admin-toolbar">
         <label className="sr-only" htmlFor="user-search">Search by name or email</label>
-        <TextInput id="user-search" type="search" placeholder="Search name or email" value={search} onChange={(event) => setSearch(event.target.value)} className="max-w-sm flex-1" />
+        <TextInput id="user-search" type="search" placeholder="Search name or email" value={search} onChange={(event) => setSearch(event.target.value)} className="max-w-sm flex-[1_1_15rem]" />
         <label className="sr-only" htmlFor="user-status">Status</label>
         <select id="user-status" value={status} onChange={(event) => setParam("status", event.target.value)} className="min-h-tap rounded-lg border border-control-edge bg-paper px-3 text-sm text-ink-800">
           <option value="">All statuses</option>
@@ -177,14 +176,14 @@ function UserDrawer({ userId, onClose, onChanged }: { userId: number | null; onC
         event.preventDefault();
         if (!changing) onClose();
       }}
-      className="m-0 ml-auto h-full max-h-none w-full max-w-xl bg-paper-50 p-0 text-ink-900 shadow-lg backdrop:bg-ink-900/40 motion-safe:animate-slide-up"
+      className="m-0 ml-auto h-full max-h-none w-full max-w-xl bg-paper-50 p-0 text-ink-900 shadow-lg backdrop:bg-ink-900/40 admin-drawer"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-paper-200 bg-paper px-5 py-3">
+      <header className="flex items-center justify-between gap-2 border-b border-paper-200 bg-paper px-5 py-3">
         <h2 className="min-w-0 truncate text-lg font-bold">{user ? fullName(user) : "Account"}</h2>
         <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-lg text-ink-500 hover:bg-paper-100">
           <X aria-hidden className="h-5 w-5" />
         </button>
-      </div>
+      </header>
       <div className="px-5 py-4">
         <LoadState loading={loading && !user} error={error} onRetry={reload} />
         {user ? (
@@ -209,7 +208,7 @@ function UserDrawer({ userId, onClose, onChanged }: { userId: number | null; onC
             <div role="tabpanel" id="admin-tabpanel" aria-labelledby={`admin-tab-${tab}`}>
             {tab === "account" ? (
               <>
-                <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
+                <dl className="admin-definition">
                   <dt className="font-semibold text-ink-500">Email</dt>
                   <dd className="break-all">{user.email}</dd>
                   <dt className="font-semibold text-ink-500">Status</dt>
@@ -281,13 +280,15 @@ function StatusDialog({ user, onClose, onDone }: { user: AdminAccountDetail; onC
     setErrors(next);
     if (next.reason || next.code) return;
     setBusy(true);
+    let verifying = true;
     try {
       await verifyCode(digits);
+      verifying = false;
       const updated = await adminApi.setStatus(user.id, suspending ? "SUSPENDED" : "ACTIVE", reason.trim());
       toast(suspending ? `${fullName(user)} is suspended and signed out everywhere.` : `${fullName(user)} can sign in again.`);
       onDone(updated);
     } catch (err) {
-      setErrors({ form: getErrorMessage(err) });
+      setErrors(verifying ? { code: getErrorMessage(err) } : { form: getErrorMessage(err) });
       setCode("");
     } finally {
       setBusy(false);
@@ -295,7 +296,7 @@ function StatusDialog({ user, onClose, onDone }: { user: AdminAccountDetail; onC
   }
 
   return (
-    <Modal open onClose={onClose} busy={busy} title={suspending ? `Suspend ${fullName(user)}?` : `Reactivate ${fullName(user)}?`}>
+    <AdminModal open onClose={onClose} busy={busy} title={suspending ? `Suspend ${fullName(user)}?` : `Reactivate ${fullName(user)}?`}>
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm text-ink-600">
           {suspending
@@ -303,13 +304,13 @@ function StatusDialog({ user, onClose, onDone }: { user: AdminAccountDetail; onC
             : "They can sign in again straight away with their usual method."}
         </p>
         <Field label="Reason" htmlFor="status-reason" error={errors.reason} hint="Kept in the audit log.">
-          <textarea
+          <Textarea
             id="status-reason"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             maxLength={500}
             rows={3}
-            className="w-full rounded-lg border border-control-edge bg-paper px-3 py-2 text-base text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+            disabled={busy}
           />
         </Field>
         <Field label="Authenticator code" htmlFor="status-code" error={errors.code} hint="Confirms it's you making this change.">
@@ -325,13 +326,13 @@ function StatusDialog({ user, onClose, onDone }: { user: AdminAccountDetail; onC
           />
         </Field>
         {errors.form ? <p role="alert" className="text-sm text-tone-danger">{errors.form}</p> : null}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" variant={suspending ? "danger" : "brand"} disabled={busy}>
             {busy ? "Saving…" : suspending ? "Suspend account" : "Reactivate account"}
           </Button>
         </div>
       </form>
-    </Modal>
+    </AdminModal>
   );
 }

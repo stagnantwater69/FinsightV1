@@ -1,11 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "../../components/Button";
-import { Field, TextInput } from "../../components/Field";
-import { Modal } from "../../components/Modal";
+import { Field, TextInput, Textarea } from "../../components/Field";
 import { useToast } from "../../components/Toast";
 import { getErrorMessage } from "../../lib/errors";
 import { FEATURE_LABEL, pesos, resetDay } from "../../lib/planLimit";
-import { LoadState, StatusChip } from "./AdminApp";
+import { AdminModal, LoadState, StatusChip } from "./AdminPageParts";
 import { adminApi, CHANNEL_LABEL, formatDay, PAYMENT_STATUS_LABEL, useAdminData, type AdminPlanUsage } from "./adminApi";
 import { verifyCode } from "./mfa";
 
@@ -21,7 +20,7 @@ export function AdminPlanTab({ userId, name }: { userId: number; name: string })
       <LoadState loading={loading && !plan} error={error} onRetry={reload} />
       {plan ? (
         <>
-          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
+          <dl className="admin-definition">
             <dt className="font-semibold text-ink-500">Plan</dt>
             <dd>
               {plan.plan === "PLUS" ? `Plus until ${formatDay(plan.endsAt!)}` : "Free"}
@@ -100,14 +99,16 @@ function AdjustDialog({ userId, name, endsAt, onClose, onDone }: {
     setErrors(next);
     if (next.day || next.reason || next.code) return;
     setBusy(true);
+    let verifying = true;
     try {
       await verifyCode(digits);
+      verifying = false;
       // The end of that day in Manila, where owners live.
       const updated = await adminApi.adjustPlus(userId, `${day}T23:59:59+08:00`, reason.trim());
       toast(updated.plan === "PLUS" ? `${name} has Plus until ${formatDay(updated.endsAt!)}.` : `${name} is on Free.`);
       onDone(updated);
     } catch (err) {
-      setErrors({ form: getErrorMessage(err) });
+      setErrors(verifying ? { code: getErrorMessage(err) } : { form: getErrorMessage(err) });
       setCode("");
     } finally {
       setBusy(false);
@@ -115,7 +116,7 @@ function AdjustDialog({ userId, name, endsAt, onClose, onDone }: {
   }
 
   return (
-    <Modal open onClose={onClose} busy={busy} title={`Change ${name}'s Plus end date`}>
+    <AdminModal open onClose={onClose} busy={busy} title={`Change ${name}'s Plus end date`}>
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm text-ink-600">
           For corrections, such as a payment approved for the wrong account. Pick today to end Plus tonight.
@@ -124,13 +125,13 @@ function AdjustDialog({ userId, name, endsAt, onClose, onDone }: {
           <TextInput id="adjust-day" type="date" value={day} onChange={(event) => setDay(event.target.value)} className="max-w-[12rem]" />
         </Field>
         <Field label="Reason" htmlFor="adjust-reason" error={errors.reason} hint="Kept in the audit log.">
-          <textarea
+          <Textarea
             id="adjust-reason"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             maxLength={500}
             rows={3}
-            className="w-full rounded-lg border border-control-edge bg-paper px-3 py-2 text-base text-ink-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+            disabled={busy}
           />
         </Field>
         <Field label="Authenticator code" htmlFor="adjust-code" error={errors.code} hint="Confirms it's you making this change.">
@@ -145,11 +146,11 @@ function AdjustDialog({ userId, name, endsAt, onClose, onDone }: {
           />
         </Field>
         {errors.form ? <p role="alert" className="text-sm text-tone-danger">{errors.form}</p> : null}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" variant="brand" disabled={busy}>{busy ? "Saving…" : "Save end date"}</Button>
         </div>
       </form>
-    </Modal>
+    </AdminModal>
   );
 }

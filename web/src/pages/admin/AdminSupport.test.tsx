@@ -43,6 +43,8 @@ describe("admin support inbox", () => {
     expect(await screen.findByText("It spins forever.")).toBeInTheDocument();
     await waitFor(() => expect(calls.supportRead).toHaveBeenCalledWith(7, 1));
 
+    await user.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByRole("dialog", { name: "Reply to support request" })).toBeInTheDocument();
     await user.type(screen.getByLabelText("Your reply"), "Try updating the app.");
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(calls.supportReply).toHaveBeenCalledWith(7, "Try updating the app.");

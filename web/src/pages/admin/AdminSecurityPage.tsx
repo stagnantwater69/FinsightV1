@@ -1,4 +1,4 @@
-import { AdminPageHeader, LoadState, StatusChip } from "./AdminApp";
+import { AdminPageHeader, AdminTable, LoadState, StatusChip } from "./AdminPageParts";
 import { adminApi, formatWhen, fullName, STATUS_LABEL, useAdminData } from "./adminApi";
 
 const EVENT_LABEL: Record<string, string> = {
@@ -16,11 +16,11 @@ function SecurityEventCounts() {
   const { data, loading, error, reload } = useAdminData(adminApi.securityEvents, "security-events");
   return (
     <section className="mt-6">
-      <h2 className="font-semibold text-ink-900">Last 7 days</h2>
-      <p className="mt-0.5 text-sm text-ink-500">Counts only. Who and from where stays in the server log.</p>
+      <h2 className="text-base font-bold">Last 7 days</h2>
+      <p className="mt-0.5 text-sm text-ink-500">Security event counts from the server log.</p>
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data ? (
-        <div className="mt-3 overflow-x-auto rounded-xl border border-paper-200 bg-paper">
+        <AdminTable label="Security events table scroll area">
           <table className="w-full text-sm">
             <caption className="sr-only">Security events in the last 7 days</caption>
             <tbody className="divide-y divide-paper-200">
@@ -32,7 +32,7 @@ function SecurityEventCounts() {
               ))}
             </tbody>
           </table>
-        </div>
+        </AdminTable>
       ) : null}
     </section>
   );
@@ -43,12 +43,11 @@ export function AdminSecurityPage() {
   return (
     <>
       <AdminPageHeader title="Security">
-        Who can open this portal. Administrators are added or removed from the server console, never from here, and each one
-        needs an authenticator app.
+        Review administrator access and authenticator status. Manage administrator roles from the server console.
       </AdminPageHeader>
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data ? (
-        <div className="overflow-x-auto rounded-xl border border-paper-200 bg-paper">
+        <AdminTable label="Administrators table scroll area">
           <table className="w-full text-sm">
             <caption className="sr-only">Administrators</caption>
             <thead>
@@ -81,7 +80,7 @@ export function AdminSecurityPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </AdminTable>
       ) : null}
       <SecurityEventCounts />
     </>

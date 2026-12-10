@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { getErrorMessage } from "../../lib/errors";
 import type { LimitedFeature, PaymentChannel, PaymentStatus, PlanAllowance, PlanCode, SupportStatus, SupportTicketDetail, SupportTicketSummary, UsageFeature } from "../../lib/types";
@@ -150,6 +150,23 @@ export interface AdminUsage {
   }[];
 }
 
+export type GeminiUsageFeature = "RECEIPT_SCAN" | "CHAT" | "CHAT_LOOKUP" | "CATEGORY_SUGGESTION" | "PURCHASE_REVIEW";
+
+export interface GeminiTokenTotals {
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  calls: number;
+}
+
+export interface GeminiUsage {
+  daily: { date: string; features: (GeminiTokenTotals & { feature: GeminiUsageFeature })[] }[];
+  monthlyByModel: (GeminiTokenTotals & { model: string; estimatedCostCentavos: GeminiCostEstimate })[];
+  estimatedCostCentavos: GeminiCostEstimate;
+}
+
+export type GeminiCostEstimate = { low: number; high: number } | null;
+
 type SupportOwner = { id: number; firstName: string; lastName: string; email: string };
 export type AdminSupportTicket = SupportTicketSummary & { user: SupportOwner };
 export type AdminSupportDetail = SupportTicketDetail & { user: SupportOwner };
@@ -175,6 +192,7 @@ export const adminApi = {
     api.get<{ entries: AuditEntry[]; nextCursor: number | null }>("/admin/audit-log", { params }).then((r) => r.data),
   system: () => api.get<AdminSystem>("/admin/system").then((r) => r.data),
   usage: () => api.get<AdminUsage>("/admin/usage").then((r) => r.data),
+  geminiUsage: () => api.get<GeminiUsage>("/admin/usage/ai").then((r) => r.data),
   securityEvents: () => api.get<AdminSecurityEvents>("/admin/security/events").then((r) => r.data),
   admins: () => api.get<{ admins: AdminMember[] }>("/admin/admins").then((r) => r.data.admins),
   payments: (params: { status: PaymentStatus; cursor?: number }) =>
@@ -217,6 +235,7 @@ export function useAdminData<T>(load: () => Promise<T>, key: string) {
     loading: true,
   });
   const [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick((n) => n + 1), []);
   // `key` names what `load` depends on, so the latest `load` is read from a ref.
   const latest = useRef(load);
   useEffect(() => {
@@ -239,7 +258,7 @@ export function useAdminData<T>(load: () => Promise<T>, key: string) {
     data: current ? state.data : null,
     error: current ? state.error : null,
     loading: state.loading || !current,
-    reload: () => setTick((n) => n + 1),
+    reload,
   };
 }
 

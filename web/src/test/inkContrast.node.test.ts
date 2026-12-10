@@ -471,3 +471,52 @@ describe("fixed brand fills take fixed foregrounds", () => {
     expect(offenders, offenders.join("\n")).toEqual([]);
   });
 });
+
+describe("admin console contrast", () => {
+  const styles = fs.readFileSync(path.join(SRC, "pages/admin/admin.css"), "utf8");
+
+  function tokens(selector: string) {
+    const rule = styles.indexOf(selector);
+    expect(rule, selector).toBeGreaterThanOrEqual(0);
+    const block = styles.slice(rule, styles.indexOf("\n}", rule));
+    return Object.fromEntries(
+      [...block.matchAll(/--([\w-]+):\s*(\d+) (\d+) (\d+);/g)].map(([, key, r, g, b]) => [key, [Number(r), Number(g), Number(b)] as Rgb]),
+    );
+  }
+
+  const light = tokens(".admin-console {");
+  const dark = { ...light, ...tokens('.admin-console[data-admin-theme="dark"] {') };
+  for (const [theme, t] of Object.entries({ light, dark })) {
+    it(`${theme}: text and status surfaces clear AA`, () => {
+      for (const surface of ["paper", "paper-50", "paper-100", "paper-200"]) {
+        for (const ink of ["ink-500", "ink-600", "ink-700", "ink-800", "ink-900", "ink-950", "brand-700"]) {
+          expect(contrast(t[ink], t[surface]), `${ink} on ${surface}`).toBeGreaterThanOrEqual(AA);
+        }
+      }
+      for (const tone of ["brand", "accent", "danger", "info", "neutral"]) {
+        for (const surface of [`tint-${tone}`, "paper", "paper-50"]) {
+          expect(contrast(t[`tone-${tone}`], t[surface]), `tone-${tone} on ${surface}`).toBeGreaterThanOrEqual(AA);
+        }
+      }
+      for (const button of ["control", "control-strong"]) {
+        expect(contrast(t["on-control"], t[button]), `on-control on ${button}`).toBeGreaterThanOrEqual(AA);
+      }
+      for (const surface of ["rail", "rail-hover", "rail-active"]) {
+        for (const ink of ["rail-ink", "rail-muted", "rail-accent", "rail-warning"]) {
+          expect(contrast(t[`console-${ink}`], t[`console-${surface}`]), `${ink} on ${surface}`).toBeGreaterThanOrEqual(AA);
+        }
+      }
+    });
+
+    it(`${theme}: focus, control outlines, and chart series clear non-text AA`, () => {
+      for (const surface of ["paper", "paper-50", "paper-100"]) {
+        for (const stroke of ["focus", "control-edge"]) {
+          expect(contrast(t[stroke], t[surface]), `${stroke} on ${surface}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+      for (const series of ["receipt", "chat", "lookup", "category", "review"]) {
+        expect(contrast(t[`console-chart-${series}`], t.paper), `chart ${series} on paper`).toBeGreaterThanOrEqual(3);
+      }
+    });
+  }
+});

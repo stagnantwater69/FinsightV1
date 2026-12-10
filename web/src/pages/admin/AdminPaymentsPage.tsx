@@ -4,12 +4,11 @@ import { X } from "lucide-react";
 import { Button } from "../../components/Button";
 import { DataTable, type Column } from "../../components/DataTable";
 import { Checkbox, Field, TextInput, Textarea } from "../../components/Field";
-import { Modal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { getErrorMessage } from "../../lib/errors";
 import { pesos } from "../../lib/planLimit";
 import type { PaymentStatus } from "../../lib/types";
-import { AdminPageHeader, LoadState, StatusChip } from "./AdminApp";
+import { AdminModal, AdminPageHeader, LoadState, StatusChip } from "./AdminPageParts";
 import { AuditList } from "./AdminAuditPage";
 import {
   adminApi,
@@ -84,11 +83,10 @@ export function AdminPaymentsPage() {
   return (
     <>
       <AdminPageHeader title="Payments">
-        GoTyme and Maya payments for Plus. Open each one, check it against its proof, then approve or reject it. The oldest
-        waiting payment is first.
+        Review GoTyme and Maya payment proofs for Plus. The oldest waiting payment appears first.
       </AdminPageHeader>
-      <div className="mb-4">
-        <label className="sr-only" htmlFor="payment-status">Show</label>
+      <div className="admin-toolbar">
+        <label htmlFor="payment-status" className="font-semibold">Payment status</label>
         <select
           id="payment-status"
           value={status}
@@ -113,12 +111,12 @@ export function AdminPaymentsPage() {
           loading={loading && !data}
           caption="Plus payments"
           paginate={false}
-          empty={<p className="py-8 text-center text-sm text-ink-500">{status === "PENDING" ? "No payments are waiting." : "None yet."}</p>}
+          empty={<p className="py-8 text-center text-sm text-ink-500">{status === "PENDING" ? "No payments are waiting." : "No payments with this status."}</p>}
           mobileRow={(payment) => (
             <button type="button" onClick={() => setOpenId(payment.id)} className="flex w-full items-start justify-between gap-3 py-1 text-left">
               <span className="min-w-0">
                 <span className="block font-semibold text-ink-900">{fullName(payment.user)}</span>
-                <span className="block text-sm text-ink-500">
+                <span className="block break-words text-sm text-ink-500">
                   {CHANNEL_LABEL[payment.channel]} · {payment.reference}
                 </span>
               </span>
@@ -200,19 +198,19 @@ function PaymentDrawer({ paymentId, onClose, onDecided }: { paymentId: number | 
         event.preventDefault();
         if (!deciding) onClose();
       }}
-      className="m-0 ml-auto h-full max-h-none w-full max-w-2xl bg-paper-50 p-0 text-ink-900 shadow-lg backdrop:bg-ink-900/40 motion-safe:animate-slide-up"
+      className="m-0 ml-auto h-full max-h-none w-full max-w-2xl bg-paper-50 p-0 text-ink-900 shadow-lg backdrop:bg-ink-900/40 admin-drawer"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-paper-200 bg-paper px-5 py-3">
+      <header className="flex items-center justify-between gap-2 border-b border-paper-200 bg-paper px-5 py-3">
         <h2 className="min-w-0 truncate text-lg font-bold">{payment ? `Payment from ${fullName(payment.user)}` : "Payment"}</h2>
         <button type="button" onClick={onClose} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-lg text-ink-500 hover:bg-paper-100">
           <X aria-hidden className="h-5 w-5" />
         </button>
-      </div>
+      </header>
       <div className="space-y-5 px-5 py-4">
         <LoadState loading={loading && !payment} error={error} onRetry={reload} />
         {payment ? (
           <>
-            <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 text-sm">
+            <dl className="admin-definition">
               <dt className="font-semibold text-ink-500">Status</dt>
               <dd><StatusChip status={payment.status} label={PAYMENT_STATUS_LABEL[payment.status]} /></dd>
               <dt className="font-semibold text-ink-500">Owner</dt>
@@ -250,7 +248,7 @@ function PaymentDrawer({ paymentId, onClose, onDecided }: { paymentId: number | 
               ) : null}
             </dl>
 
-            <section aria-label="Proof" className="rounded-xl border border-paper-200 bg-paper p-4">
+            <section aria-label="Proof" className="admin-panel p-4">
               <h3 className="text-base font-bold">Proof</h3>
               {!payment.hasProof ? (
                 <p className="mt-1 text-sm text-ink-700">
@@ -258,7 +256,7 @@ function PaymentDrawer({ paymentId, onClose, onDecided }: { paymentId: number | 
                 </p>
               ) : shownProof ? (
                 <>
-                  <img src={shownProof.url} alt={`Payment proof sent by ${fullName(payment.user)}`} className="mt-3 max-h-[28rem] w-auto rounded-lg border border-paper-200" />
+                  <img src={shownProof.url} alt={`Payment proof sent by ${fullName(payment.user)}`} className="mt-3 max-h-[28rem] max-w-full w-auto rounded-lg border border-paper-200" />
                   <p className="mt-2 text-xs text-ink-500">This link stops working after five minutes.</p>
                 </>
               ) : (
@@ -273,9 +271,9 @@ function PaymentDrawer({ paymentId, onClose, onDecided }: { paymentId: number | 
             </section>
 
             {payment.status === "PENDING" ? (
-              <section aria-label="Decision" className="rounded-xl border border-paper-200 bg-paper p-4">
-                <h3 className="text-base font-bold">Check against the proof</h3>
-                <div className="mt-2">
+              <section aria-label="Decision" className="admin-panel p-4">
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-base font-bold">Check against the proof</legend>
                   <Checkbox label={`The reference on the proof is ${payment.reference}`} checked={checks.reference} onChange={(value) => setChecks({ ...checks, reference: value })} />
                   <Checkbox
                     label={`The amount on the proof is ${pesos(payment.amountCentavos)}`}
@@ -285,7 +283,7 @@ function PaymentDrawer({ paymentId, onClose, onDecided }: { paymentId: number | 
                   />
                   <Checkbox label={`It was paid to FinSight's ${CHANNEL_LABEL[payment.channel]} account`} checked={checks.recipient} onChange={(value) => setChecks({ ...checks, recipient: value })} />
                   <Checkbox label={`The date on the proof is ${formatDay(payment.paidOn)}`} checked={checks.date} onChange={(value) => setChecks({ ...checks, date: value })} />
-                </div>
+                </fieldset>
                 <div className="mt-4 flex flex-wrap justify-end gap-2">
                   <Button type="button" variant="danger" onClick={() => setDeciding("reject")}>Reject</Button>
                   <Button type="button" onClick={() => setDeciding("approve")} disabled={!allChecked}>
@@ -352,9 +350,11 @@ function DecisionDialog({
     setErrors(next);
     if (next.code || next.reason) return;
     setBusy(true);
+    let verifying = approving;
     try {
       if (approving) {
         await verifyCode(digits);
+        verifying = false;
         const updated = await adminApi.approve(payment.id, checks);
         toast(`${owner} is on Plus until ${updated.ownerPlan.endsAt ? formatDay(updated.ownerPlan.endsAt) : "the new end date"}.`);
         onDone(updated);
@@ -364,7 +364,7 @@ function DecisionDialog({
         onDone(updated);
       }
     } catch (err) {
-      setErrors({ form: getErrorMessage(err) });
+      setErrors(verifying ? { code: getErrorMessage(err) } : { form: getErrorMessage(err) });
       setCode("");
     } finally {
       setBusy(false);
@@ -372,7 +372,7 @@ function DecisionDialog({
   }
 
   return (
-    <Modal open onClose={onClose} busy={busy} title={approving ? `Approve ${owner}'s payment?` : `Reject ${owner}'s payment?`}>
+    <AdminModal open onClose={onClose} busy={busy} title={approving ? `Approve ${owner}'s payment?` : `Reject ${owner}'s payment?`}>
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm text-ink-600">
           {approving
@@ -397,13 +397,13 @@ function DecisionDialog({
           </Field>
         )}
         {errors.form ? <p role="alert" className="text-sm text-tone-danger">{errors.form}</p> : null}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" variant={approving ? "brand" : "danger"} disabled={busy}>
             {busy ? "Saving…" : approving ? "Approve payment" : "Reject payment"}
           </Button>
         </div>
       </form>
-    </Modal>
+    </AdminModal>
   );
 }

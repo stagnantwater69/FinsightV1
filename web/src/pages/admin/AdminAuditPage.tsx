@@ -3,7 +3,7 @@ import { Button } from "../../components/Button";
 import { TextInput } from "../../components/Field";
 import { getErrorMessage } from "../../lib/errors";
 import { useDebounced } from "../../lib/hooks";
-import { AdminPageHeader, LoadState } from "./AdminApp";
+import { AdminPageHeader, LoadState } from "./AdminPageParts";
 import { ACTION_LABEL, adminApi, describeChange, formatWhen, fullName, useAdminData, type AuditEntry } from "./adminApi";
 
 export function AuditList({ entries, empty, showTarget = true }: { entries: AuditEntry[]; empty: string; showTarget?: boolean }) {
@@ -11,7 +11,7 @@ export function AuditList({ entries, empty, showTarget = true }: { entries: Audi
   return (
     <ul className="divide-y divide-paper-200">
       {entries.map((entry) => (
-        <li key={entry.id} className="py-2.5 text-sm">
+        <li key={entry.id} className="break-words py-3 text-sm">
           <p className="font-semibold text-ink-900">
             {ACTION_LABEL[entry.action] ?? entry.action}
             {showTarget ? (
@@ -65,9 +65,9 @@ export function AdminAuditPage() {
   return (
     <>
       <AdminPageHeader title="Audit log">
-        Every administrator action, newest first. Rows cannot be edited or deleted, including by administrators.
+        Administrator actions, newest first. Search by reason, account ID, or request ID.
       </AdminPageHeader>
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className="admin-toolbar">
         <label className="sr-only" htmlFor="audit-search">Search reasons, account ids or request ids</label>
         <TextInput
           id="audit-search"
@@ -75,7 +75,7 @@ export function AdminAuditPage() {
           placeholder="Search reason, account id or request id"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          className="max-w-sm flex-1"
+          className="max-w-sm flex-[1_1_15rem]"
         />
         <label className="sr-only" htmlFor="audit-action">Action</label>
         <select
@@ -92,7 +92,7 @@ export function AdminAuditPage() {
       </div>
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data ? (
-        <section className="rounded-xl border border-paper-200 bg-paper px-4">
+        <section aria-label="Administrator actions" className="admin-panel px-4">
           <AuditList entries={entries} empty={q || action ? "No entries match." : "No administrator has changed anything yet."} />
         </section>
       ) : null}

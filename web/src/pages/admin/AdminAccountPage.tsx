@@ -1,6 +1,6 @@
 import { SecurityPanel, SessionsPanel } from "../../components/AccountSecurity";
 import { useAuth } from "../../context/AuthContext";
-import { AdminPageHeader, LoadState, StatusChip } from "./AdminApp";
+import { AdminPageHeader, LoadState, StatusChip } from "./AdminPageParts";
 import { adminApi, fullName, useAdminData } from "./adminApi";
 
 /** The signed-in administrator's own account: who they are, their authenticator, password and sessions. */
@@ -10,8 +10,9 @@ export function AdminAccountPage() {
   const me = data?.find((admin) => admin.id === profile?.id);
   return (
     <>
-      <AdminPageHeader title="My account">Your administrator sign-in. It has no businesses and can't be used in the owner app.</AdminPageHeader>
-      <dl className="grid max-w-2xl grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-3 rounded-xl border border-paper-200 bg-paper p-4 text-sm">
+      <AdminPageHeader title="My account">Manage your administrator credentials and sessions.</AdminPageHeader>
+      <h2 className="mb-2 text-base font-bold">Profile</h2>
+      <dl className="admin-panel admin-definition max-w-2xl p-4">
         <dt className="font-semibold text-ink-500">Name</dt>
         <dd>{profile ? fullName(profile) : ""}</dd>
         <dt className="font-semibold text-ink-500">Email</dt>
@@ -31,12 +32,15 @@ export function AdminAccountPage() {
       </dl>
       {error ? <LoadState loading={false} error={error} onRetry={reload} /> : null}
       <p className="mt-3 max-w-2xl text-sm text-ink-500">
-        A lost authenticator is reset from the server console, never from this page.
+        Reset a lost authenticator from the server console.
       </p>
-      <div className="mt-6 grid max-w-4xl items-stretch gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(22rem,100%),1fr))]">
-        <SecurityPanel />
-        <SessionsPanel onLogOutEverywhere={logoutEverywhere} />
-      </div>
+      <section className="mt-6 max-w-4xl" aria-labelledby="admin-sign-in-settings">
+        <h2 id="admin-sign-in-settings" className="mb-2 text-base font-bold">Sign-in settings</h2>
+        <div className="grid items-stretch gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(22rem,100%),1fr))]">
+          <SecurityPanel />
+          <SessionsPanel onLogOutEverywhere={logoutEverywhere} />
+        </div>
+      </section>
     </>
   );
 }

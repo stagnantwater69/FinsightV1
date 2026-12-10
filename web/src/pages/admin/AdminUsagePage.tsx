@@ -1,4 +1,5 @@
-import { AdminPageHeader, LoadState } from "./AdminApp";
+import { AdminPageHeader, AdminTable, LoadState } from "./AdminPageParts";
+import { GeminiUsageReport } from "./GeminiUsageReport";
 import { adminApi, useAdminData } from "./adminApi";
 import { FEATURE_LABEL, pesos, resetDay } from "../../lib/planLimit";
 
@@ -6,7 +7,7 @@ const th = "px-4 py-2 font-semibold";
 const td = "px-4 py-2";
 
 function range(estimate: { lowCentavos: number; highCentavos: number } | null) {
-  if (!estimate) return "—";
+  if (!estimate) return "N/A";
   return estimate.lowCentavos === estimate.highCentavos
     ? pesos(estimate.lowCentavos)
     : `${pesos(estimate.lowCentavos)}–${pesos(estimate.highCentavos)}`;
@@ -14,20 +15,30 @@ function range(estimate: { lowCentavos: number; highCentavos: number } | null) {
 
 export function AdminUsagePage() {
   const { data, loading, error, reload } = useAdminData(adminApi.usage, "usage");
+  const gemini = useAdminData(adminApi.geminiUsage, "gemini-usage");
   const month = data ? new Date(`${data.cycle.start}T00:00:00Z`).toLocaleDateString("en-PH", { timeZone: "UTC", month: "long", year: "numeric" }) : "";
   return (
     <>
       <AdminPageHeader title="Usage & AI">
-        This month's totals across all owners. Counts only: no question, answer or receipt is shown here.
+        Gemini token usage, owner allowances, and the shared receipt-reading budget.
       </AdminPageHeader>
-      <LoadState loading={loading && !data} error={error} onRetry={reload} />
-      {data ? (
-        <div className="space-y-6">
+      <div className="space-y-6">
+        <section aria-labelledby="gemini-usage-heading" className="space-y-3">
+          <div>
+            <h2 id="gemini-usage-heading" className="text-base font-bold">Gemini token usage</h2>
+            <p className="mt-0.5 text-ink-500">Counts cover Gemini responses that include token metadata.</p>
+          </div>
+          <LoadState loading={gemini.loading && !gemini.data} error={gemini.error} onRetry={gemini.reload} />
+          {gemini.data ? <GeminiUsageReport data={gemini.data} /> : null}
+        </section>
+        <LoadState loading={loading && !data} error={error} onRetry={reload} />
+        {data ? (
+          <>
           <section>
             <h2 className="mb-2 text-base font-bold text-ink-900">
-              {month} <span className="font-normal text-ink-500">· resets {resetDay(data.cycle.resetsAt)}, Manila time</span>
+              Plan usage <span className="font-normal text-ink-500">· {month}, resets {resetDay(data.cycle.resetsAt)} Manila time</span>
             </h2>
-            <div className="overflow-x-auto rounded-xl border border-paper-200 bg-paper">
+            <AdminTable label="Plan usage table scroll area">
               <table className="w-full text-sm">
                 <caption className="sr-only">Usage this month</caption>
                 <thead>
@@ -51,21 +62,20 @@ export function AdminUsagePage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </AdminTable>
             <p className="mt-2 max-w-3xl text-xs text-ink-500">
-              Estimates use ₱0.13 a scan and ₱0.50–₱1.00 an AI credit, measured in December 2026. They are not invoices: not
-              every scan reaches Gemini, and an AI credit can be a category pick as well as a question.
+              Plan-based estimates use ₱0.13 per scan and ₱0.50–₱1.00 per AI credit. Scans and credits measure plan activity.
             </p>
           </section>
 
           <section>
             <h2 className="mb-2 text-base font-bold text-ink-900">Shared receipt-reading budget</h2>
             {data.providerBudgets.length === 0 ? (
-              <p className="rounded-xl border border-paper-200 bg-paper p-4 text-sm text-ink-500">
+              <p className="admin-panel p-4 text-sm text-ink-500">
                 Nothing recorded this month. A budget appears after the first receipt is sent to an outside reader.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-paper-200 bg-paper">
+              <AdminTable label="Receipt-reading budget table scroll area">
                 <table className="w-full text-sm">
                   <caption className="sr-only">Provider budgets this month</caption>
                   <thead>
@@ -87,15 +97,16 @@ export function AdminUsagePage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </AdminTable>
             )}
             <p className="mt-2 max-w-3xl text-xs text-ink-500">
               Counted per calendar month in UTC, so it turns over 8 hours after the owners' allowances. Ask FinSight's
               chat has no budget of its own here.
             </p>
           </section>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </div>
     </>
   );
 }
