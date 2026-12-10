@@ -13,6 +13,7 @@ import { AdminSupportPage } from "./AdminSupportPage";
 import { AdminSecurityPage } from "./AdminSecurityPage";
 import { AdminPaymentsPage } from "./AdminPaymentsPage";
 import { AdminPlansPage, AdminSettingsPage } from "./AdminPlansPage";
+import { AdminAccountPage } from "./AdminAccountPage";
 
 const NAV = [
   { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
@@ -50,6 +51,7 @@ export function AdminApp() {
           <Route path="payments" element={<AdminPaymentsPage />} />
           <Route path="plans" element={<AdminPlansPage />} />
           <Route path="settings" element={<AdminSettingsPage />} />
+          <Route path="account" element={<AdminAccountPage />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </AdminLayout>
@@ -95,8 +97,11 @@ function AdminLayout({ children }: { children: ReactNode }) {
           ))}
         </nav>
         <div className="mt-auto border-t border-white/15 px-5 py-4 text-sm">
-          <p className="font-bold text-white">{profile ? fullName(profile) : ""}</p>
-          <p className="truncate text-brand-100">{profile?.email}</p>
+          <NavLink to="/admin/account" className="block rounded-lg hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+            <span className="block font-bold text-white">{profile ? fullName(profile) : ""}</span>
+            <span className="block truncate text-brand-100">{profile?.email}</span>
+            <span className="block text-xs text-brand-100">My account</span>
+          </NavLink>
           <button type="button" onClick={() => void logout()} className="mt-3 flex min-h-tap items-center gap-2 font-semibold text-white hover:underline">
             <LogOut aria-hidden className="h-4 w-4" /> Sign out
           </button>
