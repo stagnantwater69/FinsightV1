@@ -90,8 +90,10 @@ test("keeps the uploaded file and edited mapping through review and confirms onl
   // that page's in-flight requests; WebKit and Firefox report each cancelled
   // load as an error, which says nothing about the import.
   const onImportScreen = () => new URL(page.url()).pathname.startsWith("/records/csv-imports");
+  // Firefox logs a request the reload cancelled as a CORS failure with no status.
+  const cancelledLoad = (text: string) => text.includes("CORS request did not succeed") && text.includes("Status code: (null)");
   page.on("console", (message) => {
-    if (message.type() === "error" && onImportScreen()) consoleErrors.push(message.text());
+    if (message.type() === "error" && onImportScreen() && !cancelledLoad(message.text())) consoleErrors.push(message.text());
   });
   page.on("pageerror", (error) => {
     if (onImportScreen()) pageErrors.push(error.message);
