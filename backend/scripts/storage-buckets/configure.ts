@@ -17,8 +17,9 @@ Required environment:
   SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY
   SUPABASE_STORAGE_BUCKET=receipts
 
-This command updates only the existing receipts and csv-imports buckets.
-It never creates a bucket and never touches avatars.`;
+This command updates only the existing receipts, csv-imports and payment-proofs
+buckets. It never creates a bucket (create a missing one in the Supabase dashboard
+first) and never touches avatars.`;
 
 function requiresApply(argv: string[]): boolean {
   return argv.length === 1 && argv[0] === "--apply";
