@@ -4,6 +4,7 @@ import { Button } from "./Button";
 import { useToast } from "./Toast";
 import { useConfirm } from "./ConfirmDialog";
 import { Field, FormError, MoneyInput, TextInput } from "./Field";
+import { SkeletonFormFields } from "./Skeleton";
 import { TransactionDateField, useTransactionDate } from "./TransactionDateField";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
@@ -226,7 +227,7 @@ export function AddSalesModal({
       {/* noValidate: errors show under each field instead of the browser's tooltip. */}
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {!editing ? <ManualCreateRecovery recovery={recovery} /> : null}
-        {loading ? <p className="text-sm text-ink-500">Loading…</p> : null}
+        {loading ? <SkeletonFormFields fields={3} label="Loading sale…" /> : null}
         {loadError ? (
           <FormError>
             {loadError}

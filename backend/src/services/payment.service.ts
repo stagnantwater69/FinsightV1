@@ -13,7 +13,7 @@ import {
 import { ApiError } from "../lib/apiError";
 import { writeAudit } from "./admin.service";
 import { deletePaymentProof, signedPaymentProofUrl, uploadPaymentProof } from "./storage.service";
-import { effectivePlan, ownerUsageSummary, usageCycle } from "./usage.service";
+import { effectivePlan, eligibleSubscriptions, ownerUsageSummary, usageCycle } from "./usage.service";
 
 const DAY_MS = 86_400_000;
 export const PAYMENT_PAGE_SIZE = 25;
@@ -57,6 +57,57 @@ function isUniqueViolation(error: unknown) {
 function referenceUsed() {
   return new ApiError(409, "This reference number has already been sent. Check it against your receipt.", {
     code: "PAYMENT_REFERENCE_USED",
+  });
+}
+
+export async function setSandboxSubscription(userId: number, enabled: boolean) {
+  if (env.PLUS_BILLING_MODE !== "sandbox") {
+    throw new ApiError(403, "Subscription Sandbox mode is disabled.");
+  }
+  await prisma.$transaction(async (tx) => {
+    if ((await lockOwner(tx, userId)) !== "ACTIVE") throw new ApiError(403, "This account can't change its plan.");
+    if (!enabled) {
+      await tx.subscription.deleteMany({ where: { userId, isSimulated: true } });
+      return;
+    }
+    const startsAt = new Date();
+    const current = await tx.subscription.findUnique({ where: { userId }, select: { endsAt: true } });
+    if (current && current.endsAt > startsAt) return;
+
+    const period = { plan: PlanCode.PLUS, startsAt, endsAt: new Date(startsAt.getTime() + PLUS_PERIOD_DAYS * DAY_MS), isSimulated: true };
+    await tx.subscription.upsert({ where: { userId }, create: { userId, ...period }, update: period });
+  });
+}
+
+export async function cancelOwnSubscription(input: { userId: number; endsAt: Date; isSimulated: boolean; requestId?: string }) {
+  await prisma.$transaction(async (tx) => {
+    if ((await lockOwner(tx, input.userId)) !== "ACTIVE") throw new ApiError(403, "This account can't change its plan.");
+    const current = await tx.subscription.findUnique({
+      where: { userId: input.userId, ...eligibleSubscriptions() },
+      select: { startsAt: true, endsAt: true, isSimulated: true },
+    });
+    const now = new Date();
+    if (!current || current.endsAt <= now) return;
+    if (current.endsAt.getTime() !== input.endsAt.getTime() || current.isSimulated !== input.isSimulated) {
+      throw new ApiError(409, "Your Plus period changed. Reload the page to review it before cancelling.");
+    }
+    if (current.isSimulated) {
+      await tx.subscription.delete({ where: { userId: input.userId } });
+      return;
+    }
+    if (current.startsAt >= now) throw new ApiError(409, "Your Plus period has just started. Try again in a moment.");
+
+    await tx.subscription.update({ where: { userId: input.userId }, data: { endsAt: now } });
+    await writeAudit(tx, {
+      actorId: input.userId,
+      action: "subscription.cancelled",
+      targetType: "user",
+      targetId: String(input.userId),
+      reason: "Owner cancelled Plus",
+      requestId: input.requestId,
+      before: { plusEndsAt: current.endsAt.toISOString() },
+      after: { plusEndsAt: now.toISOString() },
+    });
   });
 }
 
@@ -300,13 +351,13 @@ export async function approvePayment(input: { actorId: number; paymentId: number
       data: { status: PaymentStatus.APPROVED, reviewerId: input.actorId, decidedAt: now },
     });
     if (decided.count === 0) throw alreadyDecided();
-    const current = await tx.subscription.findUnique({ where: { userId: found.userId }, select: { startsAt: true, endsAt: true } });
-    const active = current !== null && current.endsAt > now;
+    const current = await tx.subscription.findUnique({ where: { userId: found.userId }, select: { endsAt: true, isSimulated: true } });
+    const active = current !== null && !current.isSimulated && current.endsAt > now;
     const endsAt = new Date((active ? current.endsAt : now).getTime() + payment.periodDays * DAY_MS);
     await tx.subscription.upsert({
       where: { userId: found.userId },
       create: { userId: found.userId, plan: PlanCode.PLUS, startsAt: now, endsAt },
-      update: { plan: PlanCode.PLUS, endsAt, ...(active ? {} : { startsAt: now }) },
+      update: { plan: PlanCode.PLUS, isSimulated: false, endsAt, ...(active ? {} : { startsAt: now }) },
     });
     await writeAudit(tx, {
       actorId: input.actorId,
@@ -364,7 +415,10 @@ export async function adjustSubscription(input: { actorId: number; userId: numbe
   }
   await prisma.$transaction(async (tx) => {
     await lockOwner(tx, input.userId);
-    const current = await tx.subscription.findUnique({ where: { userId: input.userId }, select: { startsAt: true, endsAt: true } });
+    const current = await tx.subscription.findUnique({
+      where: { userId: input.userId, ...eligibleSubscriptions() },
+      select: { startsAt: true, endsAt: true, isSimulated: true },
+    });
     const active = current !== null && current.endsAt > now;
     if (!active && input.endsAt <= now) throw new ApiError(409, "This account has no Plus period to end.");
     // A lapsed or missing period restarts today; an active one keeps its start.
@@ -375,7 +429,7 @@ export async function adjustSubscription(input: { actorId: number; userId: numbe
     await tx.subscription.upsert({
       where: { userId: input.userId },
       create: { userId: input.userId, plan: PlanCode.PLUS, startsAt, endsAt: input.endsAt },
-      update: { plan: PlanCode.PLUS, startsAt, endsAt: input.endsAt },
+      update: { plan: PlanCode.PLUS, startsAt, endsAt: input.endsAt, isSimulated: active && current.isSimulated },
     });
     await writeAudit(tx, {
       actorId: input.actorId,
@@ -418,7 +472,7 @@ async function ownersAtLimitByFeature(cycleStart: Date, now: Date) {
   const plus = new Set(
     (
       await prisma.subscription.findMany({
-        where: { userId: { in: [...new Set(candidates.map((row) => row.userId))] }, endsAt: { gt: now } },
+        where: { ...eligibleSubscriptions(), userId: { in: [...new Set(candidates.map((row) => row.userId))] }, endsAt: { gt: now } },
         select: { userId: true },
       })
     ).map((row) => row.userId),
@@ -438,7 +492,7 @@ export async function subscriptionOverview(now: Date = new Date()) {
   const weekAhead = new Date(now.getTime() + 7 * DAY_MS);
   const [pendingPayments, expiringSoon, atLimit] = await Promise.all([
     prisma.paymentSubmission.count({ where: { status: PaymentStatus.PENDING } }),
-    prisma.subscription.count({ where: { endsAt: { gt: now, lte: weekAhead } } }),
+    prisma.subscription.count({ where: { ...eligibleSubscriptions(), endsAt: { gt: now, lte: weekAhead } } }),
     ownersAtLimitByFeature(cycleStart, now),
   ]);
   const owners = new Set([...atLimit.values()].flatMap((set) => [...set]));

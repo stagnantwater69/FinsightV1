@@ -1,6 +1,6 @@
 import { SlidingIndicator } from "./SlidingIndicator";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useMatch } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { usePersistentState } from "../lib/hooks";
 import { BusinessSwitcher } from "./BusinessSwitcher";
@@ -11,6 +11,7 @@ import { ThemeSwitcher } from "./ThemeSwitcher";
 import { AccountMenu } from "./AccountMenu";
 import { PrefetchLink as Link } from "./PrefetchLink";
 import { prefetchPrimaryRoutes } from "../lib/routeLoaders";
+import { RECORD_SOURCE_PATH } from "../lib/recordSource";
 import {
   IconBusiness,
   IconCalendar,
@@ -150,6 +151,7 @@ const EXTRA_PAGE_TITLES: Record<string, string> = {
   "/records/receipts/new": "Scan receipt",
   "/records/csv-imports/new": "Import CSV",
   "/records/flagged": "Needs review",
+  "/records/source": "Source details",
   "/insights/recovery/month-end-review": "Month-end review",
   "/business-profiles/new": "New business",
   "/records/categories": "Categories",
@@ -251,6 +253,7 @@ function SidebarLink({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { selected } = useBusinessProfiles();
+  const recordSource = useMatch(RECORD_SOURCE_PATH);
   const location = useLocation();
 
   const [collapsed, setCollapsed] = usePersistentState("finsight.sidebarCollapsed", false, isBool);
@@ -625,7 +628,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 Business, then page. Takes the mark's place from lg up, where
                 the sidebar carries the logo; `flex-1` makes it the spacer that
                 pushes search and actions to the right edge. */}
-            <nav aria-label="Breadcrumb" className="hidden min-w-0 flex-1 lg:block">
+            <nav aria-label="Breadcrumb" className={`hidden min-w-0 flex-1 ${recordSource ? "xl:block" : "lg:block"}`}>
               <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
                 {selected ? (
                   <>
@@ -635,6 +638,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                         className="block max-w-[14rem] truncate rounded-md text-ink-500 transition hover:text-ink-900"
                       >
                         {selected.name}
+                      </Link>
+                    </li>
+                    <li aria-hidden className="shrink-0 text-ink-400">
+                      <IconChevronDown className="h-3.5 w-3.5 -rotate-90" />
+                    </li>
+                  </>
+                ) : null}
+                {recordSource ? (
+                  <>
+                    <li className="shrink-0">
+                      <Link to={{ pathname: "/records", search: location.search }} className="rounded-md text-ink-500 hover:text-ink-900">
+                        Records
                       </Link>
                     </li>
                     <li aria-hidden className="shrink-0 text-ink-400">

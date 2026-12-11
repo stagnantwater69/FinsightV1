@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card, PageHead } from "../components/ui";
+import { LoadingRows, SkeletonLine } from "../components/Skeleton";
 import { Field, FormError, SelectInput, TextInput, Textarea } from "../components/Field";
 import { SupportMessages, SupportReply } from "../components/SupportThread";
 import { SUPPORT_CATEGORY_LABEL, SUPPORT_MAX_LENGTH, formatSupportTime } from "../lib/support";
@@ -36,7 +37,7 @@ function SupportHome() {
         {error ? (
           <p role="alert" className="mt-3 text-sm text-tone-danger">{error}</p>
         ) : tickets === null ? (
-          <p role="status" className="mt-3 text-sm text-ink-500">Loading…</p>
+          <LoadingRows label="Loading support requests…" className="mt-2" />
         ) : tickets.length === 0 ? (
           <p className="mt-3 text-sm text-ink-500">None yet.</p>
         ) : (
@@ -145,7 +146,11 @@ function SupportTicketView({ id }: { id: number }) {
       {error ? (
         <p role="alert" className="text-sm text-tone-danger">{error}</p>
       ) : !ticket ? (
-        <p role="status" className="text-sm text-ink-500">Loading…</p>
+        <Card className="space-y-4 p-5">
+          <SkeletonLine className="h-6 w-48 max-w-full" />
+          <LoadingRows label="Loading your support request…" />
+          <div className="skeleton h-20 rounded-xl" aria-hidden />
+        </Card>
       ) : (
         <Card className="space-y-5 p-5">
           <div>

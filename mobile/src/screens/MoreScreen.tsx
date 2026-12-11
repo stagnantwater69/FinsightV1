@@ -151,7 +151,7 @@ export function MoreScreen({ navigation }: MoreScreenProps<"MoreHome">) {
           />
           <Row
             icon="speedometer-outline"
-            label="Plan and usage"
+            label="Subscription"
             detail="This month's scans, AI credits and imports"
             onPress={() => navigation.navigate("PlanUsage")}
           />

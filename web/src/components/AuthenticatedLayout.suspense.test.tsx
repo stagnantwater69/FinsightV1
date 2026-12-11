@@ -59,15 +59,19 @@ function deferredModule() {
 }
 
 describe("authenticated route suspension", () => {
-  it("keeps the authenticated shell mounted around an accessible content fallback", async () => {
+  it.each([
+    ["/slow", null],
+    ["/records", ".divide-y"],
+    ["/calendar", ".grid-cols-7"],
+  ])("keeps the shell and shows the loading layout for %s", async (path, placeholder) => {
     const route = deferredModule();
     const SlowPage = lazy(() => route.promise);
 
     render(
-      <MemoryRouter initialEntries={["/slow"]}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<AuthenticatedLayout />}>
-            <Route path="/slow" element={<SlowPage />} />
+            <Route path={path} element={<SlowPage />} />
           </Route>
         </Routes>
       </MemoryRouter>,
@@ -78,6 +82,7 @@ describe("authenticated route suspension", () => {
     expect(screen.getByText("Persistent top bar")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Loading page…");
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
+    if (placeholder) expect(screen.getByRole("status").querySelector(placeholder)).toBeInTheDocument();
 
     await act(async () => {
       route.resolve({ default: () => <h1>Loaded route</h1> });

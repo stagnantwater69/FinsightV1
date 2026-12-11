@@ -1,4 +1,5 @@
 import { SkeletonLine } from "../../components/Skeleton";
+import { InlineLoading } from "../../components/InlineLoading";
 import type { CsvImportStatus } from "../../lib/types";
 
 /**
@@ -22,10 +23,8 @@ export function ImportProgress({
 
   if (!progress) {
     return (
-      <div aria-busy="true" className="space-y-3 card rounded-2xl bg-paper p-5">
-        <p aria-live="polite" className="text-sm font-medium text-ink-700">
-          Importing your records…
-        </p>
+      <div className="space-y-3 card rounded-2xl bg-paper p-5">
+        <InlineLoading align="start" className="font-medium">Importing your records…</InlineLoading>
         <p className="text-xs text-ink-500">
           Waiting for the latest import status.
         </p>
@@ -52,6 +51,7 @@ export function ImportProgress({
       */}
       <div
         role="progressbar"
+        aria-label="CSV import progress"
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={processed}

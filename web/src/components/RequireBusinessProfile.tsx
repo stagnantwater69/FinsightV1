@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { readOnboarding } from "../lib/onboardingDraft";
+import { RouteContentFallback } from "./RouteContentFallback";
 
 /**
  * Sends an owner who has no business yet into the setup wizard.
@@ -22,15 +23,15 @@ import { readOnboarding } from "../lib/onboardingDraft";
  * the prompt on the dashboard. Redirecting them anyway would make Skip a lie,
  * and a skip button that does not skip is worse than none.
  *
- * Nothing renders until the profile list has loaded. The alternative is a
- * flash of the dashboard followed by a redirect, which reads as a glitch.
+ * The route's placeholder covers the profile lookup before the page or
+ * onboarding redirect renders.
  */
 export function RequireBusinessProfile() {
   const { profile: user } = useAuth();
   const { profiles, loading, error } = useBusinessProfiles();
   const location = useLocation();
 
-  if (loading) return null;
+  if (loading) return <RouteContentFallback message="Preparing your workspace…" />;
 
   // An empty list only means "no business yet" when the load SUCCEEDED. A
   // failed fetch leaves the same empty array behind, and treating that as

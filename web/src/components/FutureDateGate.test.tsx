@@ -89,9 +89,10 @@ describe("FutureDateGate", () => {
     expect(screen.queryByText("Dashboard figures")).not.toBeInTheDocument();
   });
 
-  it("shows nothing of a gated page before the first check answers", () => {
+  it("shows the loading layout while gated figures wait for the first check", () => {
     mocks.get.mockReturnValue(new Promise(() => {}));
     renderAt("/dashboard");
+    expect(screen.getByRole("status")).toHaveTextContent("Checking record dates…");
     expect(screen.queryByText("Dashboard figures")).not.toBeInTheDocument();
   });
 

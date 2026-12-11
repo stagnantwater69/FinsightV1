@@ -1356,13 +1356,14 @@ enum UsageReservationStatus {
 /// An owner's paid plan. No row, or endsAt in the past, means Free; expiry is
 /// computed from endsAt on every request, so no job can extend it.
 model Subscription {
-  id        Int      @id @default(autoincrement()) @map("Subscription_ID")
-  userId    Int      @unique @map("User_ID")
-  plan      PlanCode @default(PLUS) @map("Subscription_Plan")
-  startsAt  DateTime @map("Subscription_StartsAt")
-  endsAt    DateTime @map("Subscription_EndsAt")
-  createdAt DateTime @default(now()) @map("Subscription_CreatedAt")
-  updatedAt DateTime @updatedAt @map("Subscription_UpdatedAt")
+  id          Int      @id @default(autoincrement()) @map("Subscription_ID")
+  userId      Int      @unique @map("User_ID")
+  plan        PlanCode @default(PLUS) @map("Subscription_Plan")
+  startsAt    DateTime @map("Subscription_StartsAt")
+  endsAt      DateTime @map("Subscription_EndsAt")
+  isSimulated Boolean  @default(false) @map("Subscription_IsSimulated")
+  createdAt   DateTime @default(now()) @map("Subscription_CreatedAt")
+  updatedAt   DateTime @updatedAt @map("Subscription_UpdatedAt")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

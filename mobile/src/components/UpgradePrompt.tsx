@@ -53,12 +53,15 @@ export function UpgradePrompt({ onOpenPlan }: { onOpenPlan: () => void }) {
       {FEATURE_NOTE[limit.feature] ? <T style={{ color: t.textMuted }}>{FEATURE_NOTE[limit.feature]}</T> : null}
       {limit.plan === "FREE" && plus && plusLimit !== undefined ? (
         <T style={{ color: t.textSecondary }}>
-          {`Plus gives you ${plusLimit}${monthly ? " a month" : ""} for ${pesos(plus.plus.priceCentavos)} every ${plus.plus.periodDays} days. You can pay by GoTyme or Maya on the Plan and usage screen.`}
+          {`Plus gives you ${plusLimit}${monthly ? " a month" : ""}. `}
+          {summary?.billingMode === "sandbox"
+            ? "You can try Plus at no charge in Subscription."
+            : `Plus costs ${pesos(plus.plus.priceCentavos)} every ${plus.plus.periodDays} days. You can pay by GoTyme or Maya in Subscription.`}
         </T>
       ) : null}
       <View style={{ gap: space.sm }}>
         <Button
-          title="See plan and usage"
+          title="Open Subscription"
           onPress={() => {
             close();
             onOpenPlan();

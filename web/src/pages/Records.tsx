@@ -35,13 +35,14 @@ import { useConfirm } from "../components/ConfirmDialog";
 import { useDebounced } from "../lib/hooks";
 import { useToast } from "../components/Toast";
 import { ExportCsvButton } from "../components/ExportCsvButton";
+import { InlineLoading } from "../components/InlineLoading";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
 import { AddExpenseModal, type DuplicateExpenseSeed } from "../components/AddExpenseModal";
 import { AddSalesModal, type DuplicateSalesSeed } from "../components/AddSalesModal";
 import { clearPendingManualCreate, performManualRecordCreate, type ManualCreatePayload, type PendingManualCreate } from "../lib/manualRecordCreate";
 import { captureServerStateAccount } from "../lib/serverStateCache";
 import { DuplicateReviewModal } from "../components/DuplicateReviewModal";
-import { RecordSourceModal } from "../components/RecordSourceModal";
+import { RecordSourceLink } from "./records/RecordSourceLink";
 import { hasRecordSource } from "../lib/recordSource";
 import {
   activeAdvancedCount,
@@ -385,8 +386,6 @@ export function Records() {
   // for the same "stay on the list" reason as Add above.
   const [editingExpenseId, setEditingExpenseId] = useState<number | null>(null);
   const [editingSalesId, setEditingSalesId] = useState<number | null>(null);
-  const [sourceRecord, setSourceRecord] = useState<RecordItem | null>(null);
-  useEffect(() => setSourceRecord(null), [selected?.id]);
   const [duplicateExpenseSeed, setDuplicateExpenseSeed] = useState<DuplicateExpenseSeed | null>(null);
   const [duplicateSalesSeed, setDuplicateSalesSeed] = useState<DuplicateSalesSeed | null>(null);
   /**
@@ -820,7 +819,7 @@ export function Records() {
       header: "Description",
       width: "grow",
       cell: (r) => (
-        <span className="line-clamp-2 min-w-0 font-medium text-ink-900" title={r.description}>
+        <span className="block w-0 min-w-full truncate font-medium text-ink-900" title={r.description}>
           {r.description}
         </span>
       ),
@@ -866,15 +865,7 @@ export function Records() {
       cell: (r) => (
         <div className="text-xs text-ink-500">
           {hasRecordSource(r) ? (
-            <button
-              type="button"
-              className="tap-inline flex-col items-start justify-center text-left link-action"
-              aria-label={`View source for ${r.description}`}
-              onClick={() => setSourceRecord(r)}
-            >
-              <span className="block">View source</span>
-              <span className="block text-ink-500">{RECORD_SOURCE_LABELS[r.source as RecordSource] ?? r.source}</span>
-            </button>
+            <RecordSourceLink record={r} search={queryKey} />
           ) : RECORD_SOURCE_LABELS[r.source as RecordSource] ?? r.source}
         </div>
       ),
@@ -1391,24 +1382,16 @@ export function Records() {
                   </div>
                 </div>
                 {hasRecordSource(r) ? (
-                  <button
-                    type="button"
-                    className="tap-inline text-xs link-action"
-                    aria-label={`View source for ${r.description}`}
-                    onClick={() => setSourceRecord(r)}
-                  >
-                    View source
-                  </button>
+                  <RecordSourceLink record={r} search={queryKey} />
                 ) : null}
               </div>
-            );          }}
+            );
+          }}
         />
       )}
 
       {loadingMore ? (
-        <p role="status" className="mt-4 text-center text-xs text-ink-500">
-          Loading more records…
-        </p>
+        <InlineLoading className="mt-4">Loading more records…</InlineLoading>
       ) : null}
 
       {/* Both add modals need a business for the record to belong to, so with
@@ -1457,10 +1440,6 @@ export function Records() {
           loadRecords();
           loadFlaggedCount();
         }}
-      />
-      <RecordSourceModal
-        record={sourceRecord?.businessProfileId === selected?.id ? sourceRecord : null}
-        onClose={() => setSourceRecord(null)}
       />
     </div>
   );

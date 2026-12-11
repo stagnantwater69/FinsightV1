@@ -32,6 +32,8 @@ export const FEATURE_LABEL: Record<LimitedFeature, string> = {
   BUSINESS_PROFILES: "Business profiles",
 };
 
+export const PLAN_FEATURES: LimitedFeature[] = ["RECEIPT_SCAN", "AI_CREDIT", "CSV_IMPORT", "BUSINESS_PROFILES"];
+
 /** One sentence on what a unit is, where it is not obvious. */
 export const FEATURE_NOTE: Partial<Record<LimitedFeature, string>> = {
   AI_CREDIT: "One credit is one Ask FinSight question, a regenerated answer, a purchase review or an AI category pick.",

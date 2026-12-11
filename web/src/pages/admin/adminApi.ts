@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { getErrorMessage } from "../../lib/errors";
+import { cachedApiGet } from "../../lib/serverStateApi";
+import type { AdminSnapshotRequest } from "./useAdminSnapshot";
 import type { LimitedFeature, PaymentChannel, PaymentStatus, PlanAllowance, PlanCode, SupportStatus, SupportTicketDetail, SupportTicketSummary, UsageFeature } from "../../lib/types";
 
 export type AccountStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "DELETION_PENDING";
@@ -49,6 +51,19 @@ export interface AdminOverview {
   weeklySignUps: { weekStart: string; count: number }[];
   recentActions: AuditEntry[];
   subscriptions: { pendingPayments: number; expiringSoon: number; ownersAtLimit: number };
+}
+
+export interface AdminSupportSummary {
+  open: number;
+  unread: number;
+}
+
+function adminSnapshot<T>(url: string, request?: AdminSnapshotRequest) {
+  return cachedApiGet<T>(url, { signal: request?.signal }, { businessProfileId: null }, {
+    force: request?.force,
+    staleTimeMs: 15_000,
+    cacheTimeMs: 60_000,
+  }).then((response) => response.data);
 }
 
 export interface AdminPayment {
@@ -182,7 +197,7 @@ export interface AdminMember {
 }
 
 export const adminApi = {
-  overview: () => api.get<AdminOverview>("/admin/overview").then((r) => r.data),
+  overview: (request?: AdminSnapshotRequest) => adminSnapshot<AdminOverview>("/admin/overview", request),
   users: (params: { q?: string; status?: string; sort?: string; cursor?: number }) =>
     api.get<{ users: AdminAccount[]; nextCursor: number | null }>("/admin/users", { params }).then((r) => r.data),
   user: (id: number) => api.get<AdminAccountDetail>(`/admin/users/${id}`).then((r) => r.data),
@@ -215,7 +230,7 @@ export const adminApi = {
   },
   removePaymentQr: (channel: PaymentChannel) =>
     api.delete<AdminSettings["paymentQr"]>(`/admin/payment-qr/${channel}`).then((r) => r.data),
-  supportSummary: () => api.get<{ open: number; unread: number }>("/admin/support/summary").then((r) => r.data),
+  supportSummary: (request?: AdminSnapshotRequest) => adminSnapshot<AdminSupportSummary>("/admin/support/summary", request),
   supportTickets: (params: { status?: SupportStatus; cursor?: number }) =>
     api.get<{ tickets: AdminSupportTicket[]; nextCursor: number | null }>("/admin/support/tickets", { params }).then((r) => r.data),
   supportTicket: (id: number) => api.get<AdminSupportDetail>(`/admin/support/tickets/${id}`).then((r) => r.data),
@@ -276,6 +291,10 @@ export const ACTION_LABEL: Record<string, string> = {
   "payment.rejected": "Rejected a payment",
   "payment.proof_viewed": "Opened a payment proof",
   "subscription.adjusted": "Changed a Plus end date",
+  "subscription.cancelled": "Cancelled a Plus period",
+  "support.replied": "Replied to a support request",
+  "support.resolved": "Resolved a support request",
+  "support.reopened": "Reopened a support request",
 };
 
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {

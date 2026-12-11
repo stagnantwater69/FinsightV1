@@ -316,6 +316,8 @@ const sourceQuerySchema = profileQuerySchema.extend({
   recordId: z.coerce.number().int().positive().max(2147483647),
   recordType: z.enum(["expense", "sales"]),
   cursor: z.string().max(32).optional(),
+  csvReview: z.literal("true").optional(),
+  csvSort: z.enum(RECORD_SORTS).optional(),
 });
 
 export async function source(req: Request, res: Response) {

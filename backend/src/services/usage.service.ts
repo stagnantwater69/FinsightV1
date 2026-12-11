@@ -65,10 +65,22 @@ function allowance(userId: number, planLimit: number): number {
   return env.PLAN_UNLIMITED_USER_IDS.includes(userId) ? UNLIMITED_ALLOWANCE : planLimit;
 }
 
+export function eligibleSubscriptions() {
+  return env.PLUS_BILLING_MODE === "sandbox" ? {} : { isSimulated: false };
+}
+
 export async function effectivePlan(db: Db, userId: number, now: Date = new Date()) {
-  const subscription = await db.subscription.findUnique({ where: { userId }, select: { endsAt: true } });
+  const subscription = await db.subscription.findUnique({
+    where: { userId, ...eligibleSubscriptions() },
+    select: { startsAt: true, endsAt: true, isSimulated: true },
+  });
   const plan: PlanCode = subscription && subscription.endsAt > now ? PlanCode.PLUS : PlanCode.FREE;
-  return { plan, endsAt: subscription?.endsAt ?? null };
+  return {
+    plan,
+    startsAt: subscription?.startsAt ?? null,
+    endsAt: subscription?.endsAt ?? null,
+    isSimulated: plan === PlanCode.PLUS && !!subscription?.isSimulated,
+  };
 }
 
 const FEATURE_WORDS: Record<LimitedFeature, string> = {
@@ -272,7 +284,7 @@ export async function assertBusinessProfileCapacity(tx: Db, userId: number, mode
 /** The owner's plan and this cycle's counters, for GET /subscription. */
 export async function ownerUsageSummary(userId: number, now: Date = new Date()) {
   const { cycleStart, resetsAt } = usageCycle(now);
-  const [{ plan, endsAt }, rows, profileCount] = await Promise.all([
+  const [{ plan, startsAt, endsAt, isSimulated }, rows, profileCount] = await Promise.all([
     effectivePlan(prisma, userId, now),
     prisma.subscriptionUsage.findMany({
       where: { userId, cycleStart },
@@ -287,6 +299,9 @@ export async function ownerUsageSummary(userId: number, now: Date = new Date()) 
   });
   return {
     plan,
+    isSimulated,
+    unlimited: env.PLAN_UNLIMITED_USER_IDS.includes(userId),
+    startsAt: plan === PlanCode.PLUS ? startsAt?.toISOString() ?? null : null,
     // Shown only while it matters: a lapsed end date is history, not a plan.
     endsAt: plan === PlanCode.PLUS ? endsAt!.toISOString() : null,
     lapsedAt: plan === PlanCode.FREE && endsAt ? endsAt.toISOString() : null,

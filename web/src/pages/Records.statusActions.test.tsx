@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ profile: { id: 17 } }) }));
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { Records } from "./Records";
+import { RecordSource } from "./RecordSource";
+import { RECORD_SOURCE_PATH } from "../lib/recordSource";
 import type { BusinessProfile, RecordItem } from "../lib/types";
 
 /** The status column is where the owner acts: "Check" explains and confirms, "Repeat?" compares. */
@@ -38,25 +40,53 @@ const records = [
 const patches: { url: string; body: unknown }[] = [];
 const compared: unknown[] = [];
 const sourceRequests: unknown[] = [];
+const importedSale = { ...records[3], categoryId: undefined };
+const importedExpense = { ...records[3], type: "expense", categoryId: 1 };
 
 vi.mock("../lib/api", () => ({
   api: {
-    get: async (url: string, config?: { params?: { recordType: string } }) => {
+    get: async (url: string, config?: { params?: { recordType?: string; importBatchId?: number } }) => {
+      if (url === "/records/search" && config?.params?.importBatchId === 81) {
+        return { data: { items: [importedExpense, importedSale], totalCount: 2 } };
+      }
       if (url === "/records/search") return { data: { items: records, nextCursor: null } };
       if (url === "/records/flagged/count") return { data: { expenses: 2, sales: 0, total: 2 } };
+      if (url === "/records/expenses/1") return {
+        data: {
+          ...records[0],
+          vendor: "Hardware shop",
+          origin: {
+            kind: "receipt_scan",
+            scanId: 40,
+            items: [
+              { id: 20, lineNumber: 2, name: "Door gasket", quantity: 2, unitPrice: 4000, amount: 8000, categoryName: "Repairs" },
+            ],
+            otherLines: [
+              { lineNumber: 1, name: "Measuring tape", quantity: null, unitPrice: null, amount: 350, recordId: 4 },
+            ],
+            siblings: [{ id: 4, description: "Equipment", amount: 350, categoryId: 2, categoryName: "Tools" }],
+          },
+        },
+      };
       if (url === "/records/source") {
         sourceRequests.push(config?.params);
         if (config?.params?.recordType === "sales") return {
           data: {
             kind: "csv_import", sourceId: 81, title: "owner.csv", nextCursor: null, files: [],
-            selectedRecord: records[3],
-            records: [{ ...records[3], type: "expense" }],
+            selectedRecord: importedSale, records: [], selectedPosition: 1,
+            csvSummary: {
+              totalRows: 2, mixedTypes: true, firstDate: base.date, lastDate: base.date,
+              categories: [{ id: 1, name: "Inventory" }],
+            },
           },
         };
         return {
           data: {
             kind: "receipt_scan", sourceId: 40, title: "Hardware shop", nextCursor: null,
-            files: [{ label: "Receipt page 1", url: "https://files.example/receipt.jpeg" }],
+            files: [
+              { label: "Receipt page 1", url: "https://files.example/receipt.jpeg" },
+              { label: "Receipt page 2", url: "https://files.example/receipt-2.jpeg" },
+            ],
             selectedRecord: records[0],
             records: [{ ...records[0], id: 4, description: "Equipment" }],
           },
@@ -72,7 +102,7 @@ vi.mock("../lib/api", () => ({
     delete: async () => ({ data: {} }),
   },
 }));
-vi.mock("../context/BusinessProfileContext", () => ({ useBusinessProfiles: () => ({ selected: profile }) }));
+vi.mock("../context/BusinessProfileContext", () => ({ useBusinessProfiles: () => ({ selected: profile, profiles: [profile], selectProfile: vi.fn() }) }));
 vi.mock("../context/ExpenseCategoryContext", () => ({ useExpenseCategories: () => ({ categories: [] }) }));
 vi.mock("../components/Toast", () => ({ useToast: () => () => {} }));
 vi.mock("../components/ConfirmDialog", () => ({ useConfirm: () => async () => true }));
@@ -85,10 +115,13 @@ vi.mock("../components/DuplicateReviewModal", () => ({
   },
 }));
 
-function renderPage() {
+function renderPage(entry = "/records") {
   return render(
-    <MemoryRouter initialEntries={["/records"]}>
-      <Records />
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/records" element={<Records />} />
+        <Route path={RECORD_SOURCE_PATH} element={<RecordSource />} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -134,33 +167,82 @@ describe("clickable record statuses", () => {
 });
 
 describe("record source details", () => {
-  it("opens the exact scan with its other records and original receipt", async () => {
+  it.each([
+    ["Receipt scan for Freezer repair", "/records/source/1/expense/1?type=expense", "Hardware shop"],
+    ["CSV upload for CSV item", "/records/source/1/sales/1?type=expense", "owner.csv"],
+  ])("opens %s inside FinSight and keeps the ledger filter on return", async (name, href, title) => {
     const user = userEvent.setup();
-    renderPage();
-    const [trigger] = await screen.findAllByRole("button", { name: "View source for Freezer repair" });
-    await user.click(trigger!);
-    const dialog = within(screen.getByRole("dialog", { name: "Source details" }));
-    const selected = (await dialog.findByText("Expense · Selected record")).closest("tr");
-    expect(selected).toHaveAttribute("aria-current", "true");
-    expect(selected).toHaveTextContent("₱8,000.00");
-    expect(dialog.getByText("Equipment")).toBeVisible();
-    expect(dialog.getByRole("img", { name: "Receipt page 1" })).toBeVisible();
-    expect(dialog.getByRole("link", { name: "Open Receipt page 1" })).toHaveAttribute("href", "https://files.example/receipt.jpeg");
-    expect(sourceRequests).toEqual([{ businessProfileId: 1, recordType: "expense", recordId: 1 }]);
-    expect(screen.queryByRole("button", { name: "View source for Ice" })).not.toBeInTheDocument();
+    renderPage("/records?type=expense");
+    const [sourceLink] = await screen.findAllByRole("link", { name: new RegExp(name) });
+    expect(sourceLink).toHaveAttribute("href", href);
+    expect(screen.queryByRole("link", { name: /for Ice/ })).not.toBeInTheDocument();
+    expect(sourceRequests).toEqual([]);
+
+    await user.click(sourceLink!);
+    expect(await screen.findByRole("heading", { name: title })).toBeVisible();
+    const recordsLink = screen.getByRole("link", { name: "Records" });
+    expect(recordsLink).toHaveAttribute("href", "/records?type=expense");
+    await user.click(recordsLink);
+    expect((await screen.findAllByRole("link", { name: new RegExp(name) }))[0]).toHaveAttribute("href", href);
   });
 
-  it("distinguishes sales from expenses with the same ID and says when the CSV is missing", async () => {
+  it("filters individual receipt items and opens the current original page", async () => {
     const user = userEvent.setup();
-    renderPage();
-    const [trigger] = await screen.findAllByRole("button", { name: "View source for CSV item" });
-    await user.click(trigger!);
-    const dialog = within(screen.getByRole("dialog", { name: "Source details" }));
-    const table = await dialog.findByRole("table", { name: "Records from this source" });
+    renderPage("/records/source/1/expense/1?type=expense");
+    const details = within(screen.getByRole("region", { name: "Source details" }));
+    const selectedCategory = await details.findByRole("button", { name: /Repairs \(1\)/ });
+    expect(selectedCategory).toHaveAttribute("aria-pressed", "true");
+    expect(selectedCategory).toHaveTextContent("₱8,000.00");
+    expect(details.getByRole("rowheader", { name: "Door gasket" })).toBeVisible();
+    expect(details.queryByRole("rowheader", { name: "Measuring tape" })).not.toBeInTheDocument();
+    await user.click(details.getByRole("button", { name: /Tools \(1\)/ }));
+    expect(details.getByRole("rowheader", { name: "Measuring tape" })).toBeVisible();
+    await user.click(details.getByRole("button", { name: "All (2)" }));
+    const items = details.getByRole("table", { name: "Receipt items in line order" });
+    const summary = within(details.getByRole("region", { name: "Receipt summary" }));
+    expect(summary.getByText("Hardware shop")).toBeVisible();
+    expect(summary.getByText("Freezer repair")).toBeVisible();
+    expect(summary.getByText("Oct 17, 2026")).toBeVisible();
+    expect(summary.getByText("₱8,350.00")).toBeVisible();
+    expect(within(items).getAllByRole("columnheader").map((column) => column.textContent)).toEqual(["Item", "Qty", "Price", "Category"]);
+    const [first, second] = within(items).getAllByRole("rowheader");
+    expect(first).toHaveTextContent("Measuring tape");
+    expect(first?.closest("tr")).toHaveTextContent("Tools");
+    expect(second).toHaveTextContent("Door gasket");
+    expect(second?.closest("tr")).toHaveAttribute("aria-current", "true");
+    expect(second?.closest("tr")).toHaveTextContent("₱8,000.00");
+    expect(second?.closest("tr")).toHaveTextContent("Repairs");
+    expect(details.queryByText("Equipment")).not.toBeInTheDocument();
+    expect(details.getByRole("img", { name: "Receipt page 1" })).toBeVisible();
+    expect(details.getByRole("button", { name: "Zoom in" })).toBeVisible();
+    expect(details.getByRole("button", { name: "Rotate right" })).toBeVisible();
+    expect(details.getByRole("link", { name: "Open original receipt page 1" })).toHaveAttribute("href", "https://files.example/receipt.jpeg");
+    await user.click(details.getByRole("tab", { name: "View page 2 of 2" }));
+    expect(details.getByRole("link", { name: "Open original receipt page 2" })).toHaveAttribute("href", "https://files.example/receipt-2.jpeg");
+    expect(screen.getByRole("link", { name: "Records" })).toHaveAttribute("href", "/records?type=expense");
+    expect(sourceRequests).toEqual([{ businessProfileId: 1, recordType: "expense", recordId: 1, csvReview: "true", csvSort: "date_desc" }]);
+  });
+
+  it("shows imported rows by type and says when the CSV is missing", async () => {
+    renderPage("/records/source/1/sales/1");
+    const details = within(screen.getByRole("region", { name: "Source details" }));
+    const table = await details.findByRole("table", { name: "Records imported from this CSV" });
+    expect(details.getByRole("heading", { name: "Imported rows" })).toBeVisible();
+    expect(within(table).getByRole("columnheader", { name: "Type" })).toBeInTheDocument();
+    expect(within(table).getByRole("columnheader", { name: "Category" })).toBeInTheDocument();
+    expect(await within(table).findByRole("cell", { name: "Inventory" })).toBeVisible();
+    const selected = table.querySelector('[aria-current="true"]') as HTMLElement;
+    expect(within(selected).getByRole("cell", { name: "—" })).toBeVisible();
     expect(table.querySelectorAll('[aria-current="true"]')).toHaveLength(1);
-    expect(table.querySelector('[aria-current="true"]')).toHaveTextContent("Sale · Selected record");
-    expect(dialog.getAllByText("₱50.50")).toHaveLength(2);
-    expect(dialog.getByText("The original file is unavailable.")).toBeVisible();
-    expect(sourceRequests).toEqual([{ businessProfileId: 1, recordType: "sales", recordId: 1 }]);
+    expect(table.querySelector('[aria-current="true"]')).toHaveTextContent("Selected record");
+    expect(within(table).getAllByText("₱50.50")).toHaveLength(2);
+    expect(details.getByText("The original file is unavailable.")).toBeVisible();
+    expect(sourceRequests).toEqual([{ businessProfileId: 1, recordType: "sales", recordId: 1, csvReview: "true", csvSort: "date_desc" }]);
+  });
+
+  it("does not request the source of a business the owner cannot access", async () => {
+    renderPage("/records/source/2/sales/1");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This record source is unavailable.");
+    expect(sourceRequests).toEqual([]);
   });
 });

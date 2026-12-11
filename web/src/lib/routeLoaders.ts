@@ -19,6 +19,7 @@ export const loadEditBusinessProfileRoute = () => import("../pages/EditBusinessP
 export const loadOperatingScheduleRoute = () => import("../pages/OperatingSchedule");
 export const loadRecoveryNotificationPreferencesRoute = () => import("../pages/RecoveryNotificationPreferences");
 export const loadRecordsRoute = () => import("../pages/Records");
+export const loadRecordSourceDetails = () => import("../components/SourceDetails");
 export const loadAddExpenseRoute = () => import("../pages/AddExpense");
 export const loadAddSalesRecordRoute = () => import("../pages/AddSalesRecord");
 export const loadEditExpenseRoute = () => import("../pages/EditExpense");
@@ -56,6 +57,7 @@ const protectedRouteLoaders: Array<{
 }> = [
   { matches: (path) => path === "/dashboard", load: loadDashboardRoute },
   { matches: (path) => path === "/records", load: loadRecordsRoute },
+  { matches: (path) => /^\/records\/source\/[^/]+\/(expense|sales)\/[^/]+\/?$/.test(path), load: loadRecordSourceDetails },
   { matches: (path) => path === "/records/categories", load: loadCategoriesRoute },
   { matches: (path) => path === "/records/expenses/new", load: loadAddExpenseRoute },
   { matches: (path) => /^\/records\/expenses\/[^/]+\/edit$/.test(path), load: loadEditExpenseRoute },
