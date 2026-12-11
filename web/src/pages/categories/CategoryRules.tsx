@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "../../components/Button";
 import { Field, FormError, SelectInput, TextInput } from "../../components/Field";
 import { Panel } from "../../components/ui";
+import { LoadingRows } from "../../components/Skeleton";
 import { deleteCategoryRule, listCategoryRules, saveCategoryRules } from "../../lib/categoryRules";
 import { getErrorMessage } from "../../lib/errors";
 import { FIELD_LIMITS } from "../../lib/fieldLimits";
@@ -92,7 +93,7 @@ export function CategoryRules({ businessProfileId, categories }: { businessProfi
           </Button>
         </div>
       ) : rules === null ? (
-        <p role="status" className="text-sm text-ink-500">Loading rules…</p>
+        <LoadingRows label="Loading rules…" rows={2} />
       ) : rules.length === 0 ? (
         <p className="text-sm text-ink-500">
           No rules yet.

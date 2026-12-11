@@ -781,12 +781,11 @@ async function groupItemsIntoSplits(
     throw new ApiError(400, "Every item on the receipt needs a category before saving");
   }
 
-  const groups = new Map<number, { centavos: number; names: string[]; itemIds: number[] }>();
+  const groups = new Map<number, { centavos: number; itemIds: number[] }>();
   for (const item of items) {
     const categoryId = chosen.get(item.id)!;
-    const group = groups.get(categoryId) ?? { centavos: 0, names: [], itemIds: [] };
+    const group = groups.get(categoryId) ?? { centavos: 0, itemIds: [] };
     group.centavos += Math.round(Number(item.amount) * 100);
-    group.names.push(item.name);
     group.itemIds.push(item.id);
     groups.set(categoryId, group);
   }
@@ -794,9 +793,6 @@ async function groupItemsIntoSplits(
   return [...groups.entries()].map(([categoryId, g]) => ({
     categoryId,
     amount: g.centavos / 100,
-    // The item names ARE the description — "Buns, Ground beef patty, Eggs
-    // tray" says far more on the Records table than "Purchase from Puregold".
-    description: g.names.join(", ").slice(0, 255),
     itemIds: g.itemIds,
   }));
 }

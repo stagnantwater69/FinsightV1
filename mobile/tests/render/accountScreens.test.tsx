@@ -94,13 +94,61 @@ beforeEach(() => {
   logoutEverywhere.mockReset().mockResolvedValue(undefined);
   setProfileFromServer.mockReset().mockImplementation((updated: Profile) => { profile = updated; });
   apiUpload.mockReset(); apiDelete.mockReset();
-  apiGet.mockReset().mockResolvedValue({ hasPassword: true }); apiPost.mockReset().mockResolvedValue({});
+  apiGet.mockReset().mockImplementation(async (path: string) => path === '/subscription' ? {
+    plan: 'PLUS',
+    billingMode: 'sandbox',
+    isSimulated: true,
+    unlimited: false,
+    startsAt: '2026-12-11T00:00:00+08:00',
+    endsAt: '2027-01-10T00:00:00+08:00',
+    cycle: { resetsAt: '2027-01-01T00:00:00+08:00' },
+    features: [
+      { feature: 'RECEIPT_SCAN', used: 3, limit: 150 },
+      { feature: 'AI_CREDIT', used: 2, limit: 100 },
+      { feature: 'CSV_IMPORT', used: 0, limit: 30 },
+    ],
+    businessProfiles: { used: 1, limit: 3 },
+  } : { hasPassword: true });
+  apiPost.mockReset().mockResolvedValue({});
   launchPicker.mockReset().mockResolvedValue({ canceled: true, assets: [] });
   navigate.mockReset(); goBack.mockReset(); dispatch.mockReset(); preventRemove.mockReset();
 });
 afterEach(async () => { await cleanup(); takeFlash(); vi.restoreAllMocks(); });
 
 describe('My account overview', () => {
+  it('cancels simulated Plus only after confirmation', async () => {
+    apiPost.mockResolvedValue({
+      plan: 'FREE',
+      billingMode: 'sandbox',
+      cycle: { resetsAt: '2027-01-01T00:00:00+08:00' },
+      features: [{ feature: 'RECEIPT_SCAN', used: 3, limit: 15 }],
+      businessProfiles: { used: 1, limit: 1 },
+    });
+    const screen = await render(tree(ProfileScreen));
+    const cancel = await screen.findByRole('button', { name: 'Cancel subscription' });
+    await fireEvent.press(cancel);
+    expect(screen.getByRole('header', { name: 'Cancel simulated Plus?' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep Plus' }));
+    expect(apiPost).not.toHaveBeenCalled();
+    await fireEvent.press(cancel);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel Plus' }));
+    expect(apiPost).toHaveBeenCalledExactlyOnceWith('/subscription/cancel', {
+      endsAt: '2027-01-10T00:00:00+08:00',
+      isSimulated: true,
+    });
+    expect(await screen.findByRole('header', { name: 'Free plan' })).toBeTruthy();
+  });
+
+  it('shows the current simulated plan, subscription dates and remaining usage', async () => {
+    const screen = await render(tree(ProfileScreen));
+    expect(await screen.findByRole('header', { name: 'Simulated Plus' })).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Receipt scans' }).props.accessibilityValue).toMatchObject({ now: 3, max: 150 });
+    expect(screen.getByRole('progressbar', { name: 'Business profiles' }).props.accessibilityValue).toMatchObject({ now: 1, max: 3 });
+    expect(screen.getByText('December 11, 2026')).toBeTruthy();
+    expect(screen.getByText('January 10, 2027')).toBeTruthy();
+    expect(screen.getByText('147 remaining')).toBeTruthy();
+  });
+
   it.each(['light', 'dark'] as const)('opens separate account forms without sign-out controls in %s', async (mode) => {
     const screen = await render(tree(ProfileScreen, mode));
     expect(screen.getAllByText(initialProfile.email)).toHaveLength(2);

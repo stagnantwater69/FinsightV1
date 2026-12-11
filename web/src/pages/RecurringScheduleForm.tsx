@@ -7,6 +7,7 @@ import { useConfirm } from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
 import { Checkbox, Field, FormError, MoneyInput, TextInput } from "../components/Field";
 import { FormPage, InfoNote } from "../components/ui";
+import { SkeletonFormFields } from "../components/Skeleton";
 import { Modal } from "../components/Modal";
 import { formatDueDate } from "../components/RecurringAgenda";
 import { api } from "../lib/api";
@@ -470,7 +471,14 @@ export function EditRecurringSchedule() {
   }, [id, profileId]);
 
   if (loadError) return <p className="text-sm text-tone-danger">{loadError}</p>;
-  if (!selected || !schedule) return <p className="text-sm text-ink-500">Loading…</p>;
+  if (!selected) return <NoBusinessProfile />;
+  if (!schedule) {
+    return (
+      <FormPage eyebrow="Insights" title="Edit recurring payment">
+        <SkeletonFormFields fields={4} label="Loading recurring payment…" />
+      </FormPage>
+    );
+  }
 
   return (
     <FormPage eyebrow="Insights" title="Edit recurring payment" subtitle={lastMatchText(schedule)}>

@@ -11,6 +11,7 @@ import {
   loadDashboardRoute,
   loadEditExpenseRoute,
   loadExpenseInsightRoute,
+  loadRecordSourceDetails,
   prefetchPrimaryRoutes,
   prefetchRoute,
   routeLoaderFor,
@@ -23,6 +24,7 @@ describe("route intent prefetch", () => {
     expect(routeLoaderFor("/dashboard")).toBe(loadDashboardRoute);
     expect(routeLoaderFor("/records/expenses/new")).toBe(loadAddExpenseRoute);
     expect(routeLoaderFor("/records/expenses/42/edit")).toBe(loadEditExpenseRoute);
+    expect(routeLoaderFor("/records/source/10/expense/42?type=expense")).toBe(loadRecordSourceDetails);
     expect(routeLoaderFor("/insights/expense-behavior")).toBe(loadExpenseInsightRoute);
     expect(routeLoaderFor("/insights/expense-behavior?period=month#top")).toBe(loadExpenseInsightRoute);
     expect(routeLoaderFor("/not-a-route")).toBeUndefined();

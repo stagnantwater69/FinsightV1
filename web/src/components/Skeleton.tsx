@@ -42,9 +42,9 @@ export function SkeletonPanel({ lines = 4, title = true }: { lines?: number; tit
 }
 
 /** The inside of FormPage's card while a record loads: label and field rows, then the save button. */
-export function SkeletonFormFields({ fields = 5 }: { fields?: number }) {
+export function SkeletonFormFields({ fields = 5, label = "Loading" }: { fields?: number; label?: string }) {
   return (
-    <div role="status" aria-label="Loading" className="space-y-5">
+    <div role="status" aria-label={label} className="space-y-5">
       {Array.from({ length: fields }).map((_, i) => (
         <div key={i}>
           <SkeletonLine className="w-24" />
@@ -59,23 +59,41 @@ export function SkeletonFormFields({ fields = 5 }: { fields?: number }) {
 /** Matches a Records table row / card. */
 export function SkeletonRows({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-paper-200">
+    <div className="divide-y divide-paper-200" aria-hidden>
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex items-center gap-4 px-4 py-4">
-          <SkeletonLine className="w-20 shrink-0" />
-          <SkeletonLine className="flex-1" />
-          <SkeletonLine className="w-24 shrink-0" />
+          <SkeletonLine className="w-12 shrink-0 sm:w-20" />
+          <SkeletonLine className="min-w-0 flex-1" />
+          <SkeletonLine className="w-14 shrink-0 sm:w-24" />
         </div>
       ))}
     </div>
   );
 }
 
-/** Full dashboard skeleton, matching the real grid so nothing jumps. */
-export function SkeletonDashboard() {
+export function LoadingRows({ label, rows = 3, className = "" }: { label: string; rows?: number; className?: string }) {
   return (
-    <div className="space-y-6" aria-busy="true" aria-live="polite">
-      <span className="sr-only">Loading your dashboard…</span>
+    <div role="status" className={className}>
+      <span className="sr-only">{label}</span>
+      <SkeletonRows rows={rows} />
+    </div>
+  );
+}
+
+export function SkeletonChart({ label, className = "h-60" }: { label: string; className?: string }) {
+  return (
+    <div role="status">
+      <span className="sr-only">{label}</span>
+      <div className={`skeleton w-full rounded-xl ${className}`} aria-hidden />
+    </div>
+  );
+}
+
+/** Full dashboard skeleton, matching the real grid so nothing jumps. */
+export function SkeletonDashboard({ label = "Loading your dashboard…" }: { label?: string }) {
+  return (
+    <div role="status" className="space-y-6">
+      <span className="sr-only">{label}</span>
       <div className="flex justify-between gap-5" aria-hidden="true">
         <SkeletonLine className="h-3 w-40" />
         <SkeletonLine className="h-3 w-40" />

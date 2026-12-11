@@ -1,37 +1,16 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "../../components/Button";
 import { TextInput } from "../../components/Field";
 import { getErrorMessage } from "../../lib/errors";
 import { useDebounced } from "../../lib/hooks";
 import { AdminPageHeader, LoadState } from "./AdminPageParts";
-import { ACTION_LABEL, adminApi, describeChange, formatWhen, fullName, useAdminData, type AuditEntry } from "./adminApi";
-
-export function AuditList({ entries, empty, showTarget = true }: { entries: AuditEntry[]; empty: string; showTarget?: boolean }) {
-  if (entries.length === 0) return <p className="py-6 text-center text-sm text-ink-500">{empty}</p>;
-  return (
-    <ul className="divide-y divide-paper-200">
-      {entries.map((entry) => (
-        <li key={entry.id} className="break-words py-3 text-sm">
-          <p className="font-semibold text-ink-900">
-            {ACTION_LABEL[entry.action] ?? entry.action}
-            {showTarget ? (
-              <span className="font-normal text-ink-500"> · {entry.targetType === "payment" ? "payment" : "account"} #{entry.targetId}</span>
-            ) : null}
-            {describeChange(entry) ? <span className="font-normal text-ink-500"> · {describeChange(entry)}</span> : null}
-          </p>
-          <p className="text-ink-700">“{entry.reason}”</p>
-          <p className="text-xs text-ink-500">
-            {entry.actor ? fullName(entry.actor) : entry.actorId === null ? "Server console" : `Admin #${entry.actorId}`} ·{" "}
-            {formatWhen(entry.createdAt)}
-          </p>
-        </li>
-      ))}
-    </ul>
-  );
-}
+import { AuditList } from "./AdminAuditList";
+import { ACTION_LABEL, adminApi, useAdminData, type AuditEntry } from "./adminApi";
 
 export function AdminAuditPage() {
-  const [action, setAction] = useState("");
+  const [params, setParams] = useSearchParams();
+  const action = (params.get("action") ?? "").slice(0, 60);
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim(), 300);
   const { data, loading, error, reload } = useAdminData(() => adminApi.auditLog({ action: action || undefined, q: q || undefined }), `${action}|${q}`);
@@ -81,10 +60,16 @@ export function AdminAuditPage() {
         <select
           id="audit-action"
           value={action}
-          onChange={(event) => setAction(event.target.value)}
+          onChange={(event) => {
+            const next = new URLSearchParams(params);
+            if (event.target.value) next.set("action", event.target.value);
+            else next.delete("action");
+            setParams(next, { replace: true });
+          }}
           className="min-h-tap rounded-lg border border-control-edge bg-paper px-3 text-sm text-ink-800"
         >
           <option value="">All actions</option>
+          {action && !Object.hasOwn(ACTION_LABEL, action) ? <option value={action}>{action}</option> : null}
           {Object.entries(ACTION_LABEL).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}

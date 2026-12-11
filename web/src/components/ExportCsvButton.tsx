@@ -5,6 +5,7 @@ import { getErrorMessage } from "../lib/errors";
 import { todayIso } from "../lib/dates";
 import { countFor, exportRequest, MAX_EXPORT_ROWS, presetMonths, type ExportMode, type ExportMonth, type ExportType } from "../lib/exportChoice";
 import { Button } from "./Button";
+import { LoadingRows } from "./Skeleton";
 import { Checkbox } from "./Field";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
@@ -284,7 +285,7 @@ export function ExportCsvButton({
 
           {mode === "months" ? (
             counts === null ? (
-              <p role="status" className="text-sm text-ink-500">Loading your months…</p>
+              <LoadingRows label="Loading your months…" rows={2} />
             ) : counts.length === 0 ? (
               <p className="text-sm text-ink-500">No records yet.</p>
             ) : (

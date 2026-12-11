@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { usePresence } from "../lib/usePresence";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useDismiss, useMenuKeys } from "../lib/hooks";
 import { BEFORE_BUSINESS_PROFILE_SWITCH } from "../lib/navigationGuards";
+import { RECORD_SOURCE_PATH } from "../lib/recordSource";
 import {
   IconBusiness,
   IconCheck,
@@ -212,7 +213,9 @@ export function BusinessSwitcher({
                   const scopedRoute = location.pathname.match(
                     /^\/business-profiles\/\d+\/(edit|operating-schedule|recovery-notifications)$/,
                   );
-                  if (scopedRoute?.[1] === "edit") {
+                  if (matchPath(RECORD_SOURCE_PATH, location.pathname)) {
+                    navigate("/records");
+                  } else if (scopedRoute?.[1] === "edit") {
                     navigate("/business-profiles");
                   } else if (scopedRoute?.[1]) {
                     navigate(`/business-profiles/${p.id}/${scopedRoute[1]}`);

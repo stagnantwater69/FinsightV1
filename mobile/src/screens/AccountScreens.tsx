@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Callout, ErrorNote, Field, Screen, T } from "../components/ui";
 import { ContentScrollView, CONTENT_WIDTH } from "../components/ContentScrollView";
+import { CurrentPlanCard } from "../components/CurrentPlanCard";
 import { PhotoUpload } from "../components/PhotoUpload";
 import { TAP_FLOOR } from "../components/touchTarget";
 import { SubpageCard, SubpageHeader, SubpageIcon } from "../components/SubpageKit";
@@ -135,6 +136,7 @@ export function ProfileScreen({ navigation }: MoreScreenProps<"Profile">) {
           {profile.suffix ? <ContactRow label="Suffix" value={profile.suffix} divider /> : null}
           <ContactRow label="Phone number" value={profile.phoneNumber || "Not added"} />
         </SubpageCard>
+        {profile.role !== "ADMIN" && <CurrentPlanCard key={profile.id} memberSince={profile.createdAt} />}
         <SubpageCard title="Sign-in & security" icon="lock-closed-outline">
           <View style={{ gap: space.xs, paddingBottom: space.md, borderBottomWidth: 1, borderBottomColor: t.border }}>
             <T style={{ color: t.textPrimary }}>Sign-in email</T>

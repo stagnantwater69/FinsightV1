@@ -340,6 +340,7 @@ export interface SourceRecord {
   description: string;
   amount: number;
   date: string;
+  categoryName?: string | null;
 }
 
 export interface RecordSourceDetails {
@@ -350,6 +351,14 @@ export interface RecordSourceDetails {
   records: SourceRecord[];
   nextCursor: string | null;
   files: { label: string; url: string }[];
+  csvSummary?: {
+    totalRows: number;
+    mixedTypes: boolean;
+    firstDate: string | null;
+    lastDate: string | null;
+    categories: { id: number; name: string }[];
+  };
+  selectedPosition?: number;
 }
 
 /**
@@ -1540,6 +1549,10 @@ export interface PlanAllowance {
 
 export interface SubscriptionSummary {
   plan: PlanCode;
+  billingMode: "sandbox" | "manual";
+  isSimulated: boolean;
+  unlimited: boolean;
+  startsAt: string | null;
   /** When Plus ends; null on Free. */
   endsAt: string | null;
   /** When a past Plus ended, while the account is back on Free. */

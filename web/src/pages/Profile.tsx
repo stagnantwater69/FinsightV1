@@ -28,6 +28,7 @@ import { Field, FormError, TextInput } from "../components/Field";
 import { AvatarUpload } from "../components/Avatar";
 import { SkeletonPanel } from "../components/Skeleton";
 import { SecurityPanel } from "../components/AccountSecurity";
+import { CurrentPlanCard } from "../components/CurrentPlanCard";
 
 export function Profile() {
   const { profile, updateProfile, uploadAvatar } = useAuth();
@@ -405,6 +406,8 @@ export function Profile() {
               </div>
             )}
           </Card>
+
+          {profile.role !== "ADMIN" && <CurrentPlanCard key={profile.id} memberSince={profile.createdAt} />}
 
           <section aria-labelledby="account-security-heading">
             <div className="mb-5 flex items-start gap-3">

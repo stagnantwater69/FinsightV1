@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ExternalLink, Maximize, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
 import { api } from "../../lib/api";
 import { receiptPageImageFromResponse } from "./receiptPageImage";
 import type {
@@ -11,6 +12,8 @@ import type {
 const MIN_ZOOM = 50;
 const MAX_ZOOM = 200;
 const ZOOM_STEP = 25;
+const EMPTY_FILES: File[] = [];
+const INLINE_FIT_HEIGHT = "var(--receipt-preview-height, calc(70dvh - 1rem * var(--density, 1) - 2px))";
 
 interface ImageDimensions {
   width: number;
@@ -27,6 +30,7 @@ function ReceiptImageCanvas({
   rotation,
   zoom,
   imageDimensions,
+  fitHeight,
   onDimensions,
   onError,
 }: {
@@ -35,6 +39,7 @@ function ReceiptImageCanvas({
   rotation: number;
   zoom: number;
   imageDimensions: ImageDimensions | null;
+  fitHeight?: string;
   onDimensions: (width: number, height: number) => void;
   onError: () => void;
 }) {
@@ -42,6 +47,7 @@ function ReceiptImageCanvas({
   const quarterTurn = rotation % 180 !== 0;
   const aspect = measured.height / measured.width;
   const canvasWidth = (quarterTurn ? aspect : 1) * zoom;
+  const fittedWidthScale = (quarterTurn ? aspect : 1 / aspect) * zoom / 100;
   const imageWidth = quarterTurn ? 100 / aspect : 100;
   const imagePosition = rotation === 90
     ? { left: "100%", top: "0" }
@@ -53,13 +59,13 @@ function ReceiptImageCanvas({
 
   return (
     <div
-      className="relative shrink-0"
+      className={`relative shrink-0 ${fitHeight ? "overflow-hidden" : ""}`}
       style={{
-        width: `${canvasWidth}%`,
+        width: fitHeight ? `min(${zoom}%, calc(${fitHeight} * ${fittedWidthScale}))` : `${canvasWidth}%`,
         aspectRatio: quarterTurn
           ? `${measured.height} / ${measured.width}`
           : `${measured.width} / ${measured.height}`,
-        marginInline: canvasWidth <= 100 ? "auto" : 0,
+        marginInline: fitHeight || canvasWidth <= 100 ? "auto" : 0,
       }}
     >
       <img
@@ -70,7 +76,7 @@ function ReceiptImageCanvas({
           if (naturalWidth > 0 && naturalHeight > 0) onDimensions(naturalWidth, naturalHeight);
         }}
         onError={onError}
-        className="absolute h-auto max-w-none object-contain transition-transform duration-200 motion-reduce:transition-none"
+        className={`absolute h-auto max-w-none object-contain ${fitHeight ? "" : "transition-transform duration-200 motion-reduce:transition-none"}`}
         style={{
           width: `${imageWidth}%`,
           left: imagePosition.left,
@@ -85,7 +91,8 @@ function ReceiptImageCanvas({
 
 interface ReceiptPagePreviewProps {
   scanId: number;
-  files: File[];
+  files?: File[];
+  savedPages?: { label: string; url: string }[];
   pageEvidence?: ReceiptPageEvidence[];
   pageProcessing?: ReceiptPageProcessing[];
   pageQualities?: ReceiptPageQuality[];
@@ -120,7 +127,8 @@ function dimensions(width: number | null, height: number | null): string {
 
 export function ReceiptPagePreview({
   scanId,
-  files,
+  files = EMPTY_FILES,
+  savedPages,
   pageEvidence,
   pageProcessing,
   pageQualities,
@@ -163,6 +171,7 @@ export function ReceiptPagePreview({
 
   const pageCount = Math.max(
     pageUrls.length,
+    savedPages?.length ?? 0,
     pageEvidence?.length ?? 0,
     pageProcessing?.length ?? 0,
     pageQualities?.length ?? 0,
@@ -170,7 +179,9 @@ export function ReceiptPagePreview({
   const evidence = pageEvidence?.[selectedPage];
   const pageNumber = selectedPage + 1;
   const sourceImage = sourceImages[pageNumber];
-  const sourceUrl = pageUrls[selectedPage] ?? sourceImage?.url;
+  const savedPage = savedPages?.[selectedPage];
+  const savedPageFailed = savedPage && sourceErrors[pageNumber] === savedPage.url;
+  const sourceUrl = pageUrls[selectedPage] ?? (savedPageFailed ? undefined : savedPage?.url) ?? sourceImage?.url;
   const derivedImage = derivedImages[selectedPage + 1];
   const selectedUrl = selectedVariant === "derived" && derivedImage ? derivedImage.url : sourceUrl;
   const variantLabel = selectedVariant === "derived" && evidence?.derived
@@ -180,6 +191,7 @@ export function ReceiptPagePreview({
   const pageLabel = `Page ${selectedPage + 1} of ${pageCount}`;
   const selectedRotation = rotationByPage[pageNumber] ?? 0;
   const selectedZoom = zoomByPage[pageNumber] ?? 100;
+  const inlineScrollable = !savedPage || selectedZoom > 100;
   const imageKey = `${pageNumber}:${selectedVariant}`;
   const metadataDimensions = selectedVariant === "derived"
     ? validDimensions(derivedImage?.width, derivedImage?.height)
@@ -273,6 +285,10 @@ export function ReceiptPagePreview({
   }
 
   function handleSelectedImageError() {
+    if (savedPage) {
+      setSourceErrors((current) => ({ ...current, [pageNumber]: savedPage.url }));
+      return;
+    }
     if (selectedVariant === "derived") {
       setDerivedImages((current) => {
         const next = { ...current };
@@ -322,74 +338,151 @@ export function ReceiptPagePreview({
     });
   }
 
-  return (
-    <section aria-label="Receipt page evidence" className="min-w-0">
-      {pageCount > 1 ? (
-        <div className="mb-3">
-          <div
-            role="tablist"
-            aria-label="Receipt pages"
-            aria-orientation="horizontal"
-            className="flex gap-2 overflow-x-auto pb-1"
-          >
-            {Array.from({ length: pageCount }, (_, index) => {
-              const url = pageUrls[index] ?? sourceImages[index + 1]?.url;
-              const quality = pageQualities?.[index];
-              const qualityWarning = quality?.tooBlurredToTrust === true || quality?.tooSmallToRead === true;
-              const selected = selectedPage === index;
-              return (
-                <button
-                  key={index + 1}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  aria-controls="receipt-page-panel"
-                  tabIndex={selected ? 0 : -1}
-                  aria-label={`View page ${index + 1} of ${pageCount}${qualityWarning ? ", quality warning" : ""}`}
-                  onClick={() => {
-                    selectPage(index);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "ArrowRight") {
-                      event.preventDefault();
-                      movePageFocus(index + 1);
-                    } else if (event.key === "ArrowLeft") {
-                      event.preventDefault();
-                      movePageFocus(index - 1);
-                    } else if (event.key === "Home") {
-                      event.preventDefault();
-                      movePageFocus(0);
-                    } else if (event.key === "End") {
-                      event.preventDefault();
-                      movePageFocus(pageCount - 1);
-                    }
-                  }}
-                  ref={(node) => {
-                    pageTabs.current[index] = node;
-                  }}
-                  className={`tap min-w-20 shrink-0 overflow-hidden rounded-xl text-left transition ${
-                    selected
-                      ? "bg-tint-brand text-tone-brand ring-2 ring-edge-brand"
-                      : "bg-paper-100 text-ink-600 ring-1 ring-paper-200 hover:bg-paper-200"
-                  }`}
-                >
-                  {url ? (
-                    <img src={url} alt="" className="h-14 w-full object-cover" />
-                  ) : (
-                    <span aria-hidden className="block h-14 bg-paper-200" />
-                  )}
-                  <span className="block px-2 py-1 text-xs font-semibold">
-                    Page {index + 1}
-                    {qualityWarning ? <span className="sr-only">, quality warning</span> : null}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
+  const controlButtonClass = savedPage
+    ? "inline-flex min-h-tap min-w-tap items-center justify-center rounded-lg text-ink-600 hover:bg-paper-100 disabled:opacity-40"
+    : "tap-inline min-h-tap rounded-lg px-3 py-2 text-xs font-semibold text-ink-600 transition hover:bg-paper-100 hover:text-ink-900 disabled:opacity-40";
+  const rotateButtonClass = savedPage ? `${controlButtonClass} border border-paper-200` : controlButtonClass;
+  const pagePicker = pageCount > 1 ? (
+    <div className={savedPage ? "min-w-0" : "mb-3"}>
+      <div
+        role="tablist"
+        aria-label="Receipt pages"
+        aria-orientation="horizontal"
+        className={`scroll-slim flex overflow-x-auto ${savedPage ? "gap-1.5 p-0.5" : "gap-2 pb-1"}`}
+      >
+        {Array.from({ length: pageCount }, (_, index) => {
+          const url = pageUrls[index] ?? savedPages?.[index]?.url ?? sourceImages[index + 1]?.url;
+          const quality = pageQualities?.[index];
+          const qualityWarning = quality?.tooBlurredToTrust === true || quality?.tooSmallToRead === true;
+          const selected = selectedPage === index;
+          return (
+            <button
+              key={index + 1}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls="receipt-page-panel"
+              tabIndex={selected ? 0 : -1}
+              aria-label={`View page ${index + 1} of ${pageCount}${qualityWarning ? ", quality warning" : ""}`}
+              onClick={() => {
+                selectPage(index);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight") {
+                  event.preventDefault();
+                  movePageFocus(index + 1);
+                } else if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  movePageFocus(index - 1);
+                } else if (event.key === "Home") {
+                  event.preventDefault();
+                  movePageFocus(0);
+                } else if (event.key === "End") {
+                  event.preventDefault();
+                  movePageFocus(pageCount - 1);
+                }
+              }}
+              ref={(node) => {
+                pageTabs.current[index] = node;
+              }}
+              className={`tap shrink-0 overflow-hidden text-left transition ${savedPage ? "min-h-tap min-w-[4.25rem] rounded-lg" : "min-w-20 rounded-xl"} ${
+                selected
+                  ? `bg-tint-brand text-tone-brand ${savedPage ? "ring-1 ring-tone-brand" : "ring-2 ring-edge-brand"}`
+                  : "bg-paper-100 text-ink-600 ring-1 ring-paper-200 hover:bg-paper-200"
+              }`}
+            >
+              {url ? (
+                <img src={url} alt="" className={savedPage ? "h-11 w-8 shrink-0 object-cover" : "h-14 w-full object-cover"} />
+              ) : (
+                <span aria-hidden className={savedPage ? "block h-11 w-8 shrink-0 bg-paper-200" : "block h-14 bg-paper-200"} />
+              )}
+              <span className={`block px-2 py-1 font-semibold ${savedPage ? "max-w-9 text-[10px] leading-tight" : "text-xs"}`}>
+                Page {index + 1}
+                {qualityWarning ? <span className="sr-only">, quality warning</span> : null}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
+  const viewerControls = selectedUrl ? (
+    <div className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label={`Controls for ${pageLabel.toLowerCase()}`}>
+      <div className={savedPage ? "flex items-center rounded-lg border border-paper-200" : "flex min-w-0 flex-wrap items-center gap-1"}>
+        <button
+          type="button"
+          onClick={() => changeZoom(-ZOOM_STEP)}
+          disabled={selectedZoom <= MIN_ZOOM}
+          aria-label="Zoom out"
+          className={controlButtonClass}
+        >
+          {savedPage ? <Minus size={16} aria-hidden /> : "Zoom out"}
+        </button>
+        <button
+          type="button"
+          onClick={resetZoom}
+          aria-label={`Reset receipt zoom to 100 percent. Current zoom ${selectedZoom} percent.`}
+          className={`rounded-lg px-1 text-xs font-semibold tabular-nums text-ink-700 hover:bg-paper-100 ${savedPage ? "min-h-tap min-w-[2.25rem]" : "tap-inline min-h-tap min-w-16"}`}
+        >
+          {selectedZoom}%
+        </button>
+        <button
+          type="button"
+          onClick={() => changeZoom(ZOOM_STEP)}
+          disabled={selectedZoom >= MAX_ZOOM}
+          aria-label="Zoom in"
+          className={controlButtonClass}
+        >
+          {savedPage ? <Plus size={16} aria-hidden /> : "Zoom in"}
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={() => rotateSelectedPage(-90)}
+        aria-label="Rotate left"
+        className={rotateButtonClass}
+      >
+        {savedPage ? <RotateCcw size={16} aria-hidden /> : "Rotate left"}
+      </button>
+      <button
+        type="button"
+        onClick={() => rotateSelectedPage(90)}
+        aria-label="Rotate right"
+        className={rotateButtonClass}
+      >
+        {savedPage ? <RotateCw size={16} aria-hidden /> : "Rotate right"}
+      </button>
+      <button
+        type="button"
+        onClick={() => zoomRef.current?.showModal()}
+        aria-label={`Enlarge ${variantLabel.toLowerCase()}, receipt ${pageLabel.toLowerCase()}`}
+        className={rotateButtonClass}
+      >
+        {savedPage ? <Maximize size={16} aria-hidden /> : "Enlarge"}
+      </button>
+    </div>
+  ) : null;
 
-      <div id="receipt-page-panel" role="tabpanel" aria-label={pageLabel} tabIndex={0} className="min-w-0">
+  return (
+    <section aria-label="Receipt page evidence" className={`min-w-0 ${savedPage ? "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col" : ""}`}>
+      {savedPage ? (
+        <>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3">
+            <h2 className="text-lg font-semibold text-ink-900">Original receipt</h2>
+            <a href={savedPage.url} target="_blank" rel="noreferrer" aria-label={`Open original ${savedPage.label.toLowerCase()}`} className="link-action inline-flex min-h-tap items-center gap-1.5 text-sm">
+              Open original <ExternalLink size={15} aria-hidden />
+            </a>
+          </div>
+          {pagePicker || viewerControls ? (
+            <div className="mb-3 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2">
+              {pagePicker}
+              {viewerControls}
+            </div>
+          ) : null}
+        </>
+      ) : pagePicker}
+
+      <div id="receipt-page-panel" role="tabpanel" aria-label={pageLabel} tabIndex={0} className={`min-w-0 ${savedPage ? "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col" : ""}`}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           {evidence?.derived ? (
             <div className="flex flex-wrap gap-2" role="group" aria-label={`Image version for page ${selectedPage + 1}`}>
@@ -420,56 +513,7 @@ export function ReceiptPagePreview({
               </button>
             </div>
           ) : <span />}
-          {selectedUrl ? (
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`Controls for ${pageLabel.toLowerCase()}`}>
-              <button
-                type="button"
-                onClick={() => changeZoom(-ZOOM_STEP)}
-                disabled={selectedZoom <= MIN_ZOOM}
-                className="tap-inline min-h-tap rounded-lg px-3 py-2 text-xs font-semibold text-ink-600 transition hover:bg-paper-100 hover:text-ink-900 disabled:opacity-40"
-              >
-                Zoom out
-              </button>
-              <button
-                type="button"
-                onClick={resetZoom}
-                aria-label={`Reset receipt zoom to 100 percent. Current zoom ${selectedZoom} percent.`}
-                className="tap-inline min-h-tap min-w-16 rounded-lg px-2 py-2 text-xs font-semibold tabular-nums text-ink-600 transition hover:bg-paper-100 hover:text-ink-900"
-              >
-                {selectedZoom}%
-              </button>
-              <button
-                type="button"
-                onClick={() => changeZoom(ZOOM_STEP)}
-                disabled={selectedZoom >= MAX_ZOOM}
-                className="tap-inline min-h-tap rounded-lg px-3 py-2 text-xs font-semibold text-ink-600 transition hover:bg-paper-100 hover:text-ink-900 disabled:opacity-40"
-              >
-                Zoom in
-              </button>
-              <button
-                type="button"
-                onClick={() => rotateSelectedPage(-90)}
-                className="tap-inline min-h-tap rounded-lg px-3 py-2 text-xs font-semibold text-ink-600 transition hover:bg-paper-100 hover:text-ink-900"
-              >
-                Rotate left
-              </button>
-              <button
-                type="button"
-                onClick={() => rotateSelectedPage(90)}
-                className="tap-inline min-h-tap rounded-lg px-3 py-2 text-xs font-semibold text-ink-600 transition hover:bg-paper-100 hover:text-ink-900"
-              >
-                Rotate right
-              </button>
-              <button
-                type="button"
-                onClick={() => zoomRef.current?.showModal()}
-                aria-label={`Enlarge ${variantLabel.toLowerCase()}, receipt ${pageLabel.toLowerCase()}`}
-                className="tap-inline min-h-tap rounded-lg px-3 py-2 text-xs font-semibold text-tone-brand transition hover:bg-tint-brand"
-              >
-                Enlarge
-              </button>
-            </div>
-          ) : null}
+          {savedPage ? null : viewerControls}
           <span className="sr-only" aria-live="polite">
             {pageLabel} orientation: {selectedRotation} degrees. Zoom: {selectedZoom} percent.
           </span>
@@ -478,27 +522,37 @@ export function ReceiptPagePreview({
         {selectedUrl ? (
           <div
             role="region"
-            tabIndex={0}
-            aria-label={`Scrollable ${variantLabel.toLowerCase()}, receipt ${pageLabel.toLowerCase()}`}
-            className="scroll-slim max-h-[70dvh] min-h-52 w-full touch-auto overflow-auto rounded-xl border border-paper-200 bg-paper-100 p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            tabIndex={inlineScrollable ? 0 : undefined}
+            aria-label={`${inlineScrollable ? "Scrollable " : ""}${variantLabel.toLowerCase()}, receipt ${pageLabel.toLowerCase()}`}
+            className={`scroll-slim max-h-[70dvh] min-h-52 w-full touch-auto rounded-xl border border-paper-200 bg-paper-100 p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${inlineScrollable ? "overflow-auto" : "overflow-hidden xl:flex xl:flex-col xl:justify-center"} ${savedPage ? "relative xl:min-h-0 xl:max-h-none xl:flex-1 xl:[container-type:size] xl:[--receipt-preview-height:100cqh]" : ""}`}
           >
+            {savedPage && !selectedDimensions ? (
+              <div role="status" className="pointer-events-none absolute inset-2 z-10 flex justify-center">
+                <span className="sr-only">Loading receipt photo…</span>
+                <div aria-hidden className="skeleton h-full w-2/5 rounded-lg" />
+              </div>
+            ) : null}
             <ReceiptImageCanvas
               url={selectedUrl}
-              alt={`${variantLabel}, receipt ${pageLabel.toLowerCase()}`}
+              alt={savedPage?.label ?? `${variantLabel}, receipt ${pageLabel.toLowerCase()}`}
               rotation={selectedRotation}
               zoom={selectedZoom}
               imageDimensions={selectedDimensions}
+              fitHeight={savedPage ? INLINE_FIT_HEIGHT : undefined}
               onDimensions={rememberImageDimensions}
               onError={handleSelectedImageError}
             />
           </div>
         ) : (
-          <div className="flex min-h-52 items-center justify-center rounded-xl border border-paper-200 bg-paper-100 p-4 text-center text-sm text-ink-600">
+          <div className={`flex min-h-52 items-center justify-center rounded-xl border border-paper-200 bg-paper-100 p-4 text-center text-sm text-ink-600 ${savedPage ? "xl:min-h-0 xl:flex-1" : ""}`}>
             {sourceLoadingPage === pageNumber ? (
-              <p role="status">Loading source image…</p>
+              <div role="status" className="flex w-full justify-center">
+                <span className="sr-only">Loading source image…</span>
+                <div aria-hidden className="skeleton h-40 w-2/5 rounded-lg" />
+              </div>
             ) : (
               <div>
-                <p>{sourceErrors[pageNumber] ?? "The source image is not available."}</p>
+                <p>{savedPageFailed ? "The photo could not be displayed. Reload this tab to refresh the image link." : sourceErrors[pageNumber] ?? "The source image is not available."}</p>
                 {evidence ? (
                   <button
                     type="button"
@@ -517,7 +571,7 @@ export function ReceiptPagePreview({
           </div>
         )}
 
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs">
+        <div className="mt-2 flex shrink-0 flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs">
           <p className="font-semibold text-ink-700">{pageLabel}</p>
           {selectedQuality?.tooBlurredToTrust || selectedQuality?.tooSmallToRead ? (
             <p className="font-semibold text-tone-accent">
@@ -526,17 +580,19 @@ export function ReceiptPagePreview({
                 : "Resolution warning: check small print closely."}
             </p>
           ) : null}
-          <p className="w-full text-ink-500">
-            Viewing {variantLabel.toLowerCase()}
-            {selectedVariant === "derived" && derivedImage
-              ? dimensions(derivedImage.width, derivedImage.height)
-              : dimensions(evidence?.source.width ?? null, evidence?.source.height ?? null)}.
-          </p>
-          <p className="w-full text-ink-500">
-            {processingNote(evidence, pageProcessing?.[selectedPage])}
-          </p>
+          {savedPage ? null : (
+            <>
+              <p className="w-full text-ink-500">
+                Viewing {variantLabel.toLowerCase()}
+                {selectedVariant === "derived" && derivedImage
+                  ? dimensions(derivedImage.width, derivedImage.height)
+                  : dimensions(evidence?.source.width ?? null, evidence?.source.height ?? null)}.
+              </p>
+              <p className="w-full text-ink-500">{processingNote(evidence, pageProcessing?.[selectedPage])}</p>
+            </>
+          )}
           {derivedError ? <p className="w-full font-medium text-tone-danger" role="alert">{derivedError}</p> : null}
-          <p className="w-full text-ink-500">Use the zoom controls or Enlarge to inspect small print.</p>
+          {savedPage ? null : <p className="w-full text-ink-500">Use the zoom controls or Enlarge to inspect small print.</p>}
         </div>
       </div>
 

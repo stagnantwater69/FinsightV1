@@ -1,20 +1,24 @@
 import { ReceiptPurgeMode, type Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../lib/apiError";
+import { recordCursorWhere, recordSortDirection, recordSortField, type RecordSort } from "../lib/recordSort";
 import { signedCsvFileUrl, signedReceiptImageUrl } from "./storage.service";
 
 const PAGE_SIZE = 50;
 const RECORD_FIELDS = { id: true, description: true, date: true, amount: true } as const;
+const EXPENSE_FIELDS = { ...RECORD_FIELDS, category: { select: { name: true, businessProfileId: true } } } as const;
 
 type RecordType = "expense" | "sales";
-type RecordFields = Prisma.ExpenseRecordGetPayload<{ select: typeof RECORD_FIELDS }>;
+type ExpenseFields = Prisma.ExpenseRecordGetPayload<{ select: typeof EXPENSE_FIELDS }>;
+type RecordFields = Omit<ExpenseFields, "category"> & { category?: ExpenseFields["category"] };
 type SelectedRecordFields = RecordFields & { importBatchId: number | null; receiptScanId?: number | null };
 type RecordScope = { businessProfileId: number; businessProfile: { userId: number; archivedAt: null } };
 type Source = { kind: "receipt_scan"; id: number } | { kind: "csv_import"; id: number };
 type RecordKey = { type: RecordType; id: number };
 
-function recordDto(row: RecordFields, type: RecordType) {
-  return { ...row, type, amount: Number(row.amount) };
+function recordDto({ id, description, date, amount, category }: RecordFields, type: RecordType, businessProfileId: number) {
+  const categoryName = category?.businessProfileId === businessProfileId ? category.name : null;
+  return { id, description, date, amount: Number(amount), type, categoryName };
 }
 
 function decodeCursor(cursor: string | undefined): RecordKey | undefined {
@@ -31,7 +35,7 @@ async function listOtherRecords(scope: RecordScope, source: Source, selected: Re
       ...(source.kind === "receipt_scan" ? { receiptScanId: source.id } : { importBatchId: source.id }),
       id: { gt: after?.id, not: selected.type === "expense" ? selected.id : undefined },
     },
-    select: RECORD_FIELDS,
+    select: EXPENSE_FIELDS,
     orderBy: { id: "asc" },
     take: PAGE_SIZE + 1,
   });
@@ -46,7 +50,10 @@ async function listOtherRecords(scope: RecordScope, source: Source, selected: Re
     take: PAGE_SIZE + 1 - expenses.length,
   }) : [];
 
-  const page = [...expenses.map((row) => recordDto(row, "expense")), ...sales.map((row) => recordDto(row, "sales"))];
+  const page = [
+    ...expenses.map((row) => recordDto(row, "expense", scope.businessProfileId)),
+    ...sales.map((row) => recordDto(row, "sales", scope.businessProfileId)),
+  ];
   const records = page.slice(0, PAGE_SIZE);
   const last = records.at(-1);
   return { records, nextCursor: page.length > PAGE_SIZE && last ? `${last.type}:${last.id}` : null };
@@ -96,16 +103,58 @@ async function csvFiles(scope: RecordScope, id: number) {
   return { title: batch.title, files: url ? [{ label: batch.title, url }] : [] };
 }
 
+function csvRecordsWhere(scope: RecordScope, importBatchId: number) {
+  return { ...scope, importBatchId, source: "CSV_UPLOAD" as const };
+}
+
+async function csvSummary(scope: RecordScope, importBatchId: number) {
+  const where = csvRecordsWhere(scope, importBatchId);
+  const dateSummary = { _count: true, _min: { date: true }, _max: { date: true } } as const;
+  const [expenses, sales, categories] = await Promise.all([
+    prisma.expenseRecord.aggregate({ where, ...dateSummary }),
+    prisma.salesReferenceRecord.aggregate({ where, ...dateSummary }),
+    prisma.expenseCategory.findMany({
+      where: { businessProfileId: scope.businessProfileId, expenseRecords: { some: where } },
+      select: { id: true, name: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    }),
+  ]);
+  const dates = [expenses._min.date, expenses._max.date, sales._min.date, sales._max.date]
+    .filter((date): date is Date => date !== null)
+    .sort((a, b) => a.getTime() - b.getTime());
+  return {
+    totalRows: expenses._count + sales._count,
+    mixedTypes: expenses._count > 0 && sales._count > 0,
+    firstDate: dates[0] ?? null,
+    lastDate: dates.at(-1) ?? null,
+    categories,
+  };
+}
+
+async function csvSelectedPosition(scope: RecordScope, importBatchId: number, record: RecordFields, type: RecordType, sort: RecordSort) {
+  const where = csvRecordsWhere(scope, importBatchId);
+  const reverseSort: RecordSort = `${recordSortField(sort)}_${recordSortDirection(sort) === "asc" ? "desc" : "asc"}`;
+  const key = { id: record.id, date: record.date, amount: record.amount.toString() };
+  // `/records/search` places expenses before sales on equal dates or amounts.
+  const expensesBefore = recordCursorWhere({ ...key, mode: type === "expense" ? "same-type" : "include-key" }, reverseSort);
+  const salesBefore = recordCursorWhere({ ...key, mode: type === "sales" ? "same-type" : "exclude-key" }, reverseSort);
+  const [expenses, sales] = await Promise.all([
+    prisma.expenseRecord.count({ where: { ...where, AND: expensesBefore } }),
+    prisma.salesReferenceRecord.count({ where: { ...where, AND: salesBefore } }),
+  ]);
+  return expenses + sales;
+}
+
 export async function getRecordSource(
   userId: number,
-  query: { businessProfileId: number; recordId: number; recordType: RecordType; cursor?: string },
+  query: { businessProfileId: number; recordId: number; recordType: RecordType; cursor?: string; csvReview?: "true"; csvSort?: RecordSort },
 ) {
   const { businessProfileId, recordId, recordType } = query;
   const cursor = decodeCursor(query.cursor);
   const scope: RecordScope = { businessProfileId, businessProfile: { userId, archivedAt: null } };
   const where = { ...scope, id: recordId };
   const record: SelectedRecordFields | null = recordType === "expense"
-    ? await prisma.expenseRecord.findFirst({ where, select: { ...RECORD_FIELDS, importBatchId: true, receiptScanId: true } })
+    ? await prisma.expenseRecord.findFirst({ where, select: { ...EXPENSE_FIELDS, importBatchId: true, receiptScanId: true } })
     : await prisma.salesReferenceRecord.findFirst({ where, select: { ...RECORD_FIELDS, importBatchId: true } });
   if (!record) throw new ApiError(404, "Record not found");
 
@@ -115,15 +164,33 @@ export async function getRecordSource(
     : record.importBatchId !== null ? { kind: "csv_import", id: record.importBatchId } : null;
   if (!source) throw new ApiError(404, "Record source not found");
 
+  const selectedRecord = recordDto(record, recordType, businessProfileId);
+  if (source.kind === "csv_import" && query.csvReview) {
+    const [fileDetails, summary, selectedPosition] = await Promise.all([
+      csvFiles(scope, source.id),
+      csvSummary(scope, source.id),
+      query.csvSort ? csvSelectedPosition(scope, source.id, record, recordType, query.csvSort) : undefined,
+    ]);
+    return {
+      kind: source.kind,
+      sourceId: source.id,
+      selectedRecord,
+      ...fileDetails,
+      csvSummary: summary,
+      selectedPosition,
+      records: [],
+      nextCursor: null,
+    };
+  }
+
   const [fileDetails, otherRecords] = await Promise.all([
     source.kind === "receipt_scan" ? receiptFiles(scope, source.id) : csvFiles(scope, source.id),
     listOtherRecords(scope, source, { type: recordType, id: recordId }, cursor),
   ]);
-  const { id, amount, date, description } = record;
   return {
     kind: source.kind,
     sourceId: source.id,
-    selectedRecord: recordDto({ id, amount, date, description }, recordType),
+    selectedRecord,
     ...fileDetails,
     ...otherRecords,
   };
