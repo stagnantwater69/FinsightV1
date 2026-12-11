@@ -19,7 +19,6 @@ import { ContentScrollView } from "../components/ContentScrollView";
  * rather than a dropdown, a bottom sheet rather than a dialog.
  */
 import { InfoTip } from "../components/InfoTip";
-import { StarterCategoryChoices } from "../components/StarterCategoryChoices";
 import { LargeExpenseThresholdGuide, MonthlyEstimateGuide } from "../lib/figureGuides";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type TextInputInstance, Animated, AppState, BackHandler, Easing, KeyboardAvoidingView, Platform, View, useWindowDimensions } from "react-native";
@@ -338,7 +337,6 @@ export function OnboardingScreen({
 
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState<BusinessProfileDraft>(EMPTY_DRAFT);
-  const [starterCategoryKeys, setStarterCategoryKeys] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -433,7 +431,6 @@ export function OnboardingScreen({
 
   function update(key: BusinessTextField, value: string) {
     touched.current = true;
-    if (key === "type" && value.trim() !== draft.type.trim()) setStarterCategoryKeys([]);
     setDraft((d) => applyFieldUpdate(d, key, value));
     // Cleared on edit rather than revalidated per keystroke: an error that
     // disappears as you start fixing it encourages, one that rewrites itself
@@ -456,8 +453,7 @@ export function OnboardingScreen({
     creating.current = true;
     setBusy(true);
     try {
-      const payload = toBusinessProfileInput(draft);
-      await createProfile(starterCategoryKeys.length ? { ...payload, starterCategoryKeys } : payload);
+      await createProfile(toBusinessProfileInput(draft));
       if (userId) await clearOnboarding(userId);
       setCreated(true);
       setStep(3);
@@ -635,13 +631,6 @@ export function OnboardingScreen({
                   ) : null}
 
                   {fieldErrors.type ? <ErrorNote>{fieldErrors.type}</ErrorNote> : null}
-
-                  <StarterCategoryChoices
-                    businessType={draft.type}
-                    selectedKeys={starterCategoryKeys}
-                    onChange={setStarterCategoryKeys}
-                    disabled={busy}
-                  />
 
                   <StepFooter>
                     <Button title="Continue" variant="primary" onPress={continueFromBasics} />

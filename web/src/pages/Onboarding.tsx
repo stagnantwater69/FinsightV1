@@ -27,8 +27,6 @@ import { FormError } from "../components/Field";
 import { Wordmark } from "../components/Wordmark";
 import { formatMoney } from "../components/Money";
 import { BusinessBasicsFields, BusinessNumbersFields } from "../components/BusinessFields";
-import { StarterCategories } from "../components/StarterCategories";
-import { useStarterCategories } from "../lib/useStarterCategories";
 import { getErrorMessage } from "../lib/errors";
 import {
   EMPTY_DRAFT,
@@ -196,7 +194,6 @@ export function Onboarding() {
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const starterCategories = useStarterCategories(draft.type);
   /** The business created at the end of step 2. Step 3 imports into it. */
   const [createdProfileId, setCreatedProfileId] = useState<number | null>(null);
 
@@ -279,10 +276,7 @@ export function Onboarding() {
     setError(null);
     setSubmitting(true);
     try {
-      const created = await createProfile({
-        ...toBusinessProfileInput(draft),
-        ...(starterCategories.keys.length ? { starterCategoryKeys: starterCategories.keys } : {}),
-      });
+      const created = await createProfile(toBusinessProfileInput(draft));
       if (userId) clearOnboarding(userId);
       setCreatedProfileId(created.id);
       goTo(3);
@@ -385,7 +379,6 @@ export function Onboarding() {
                   }}
                 >
                   <BusinessBasicsFields draft={draft} errors={fieldErrors} update={update} brief />
-                  <StarterCategories picker={starterCategories} disabled={submitting} />
                   <div className="flex justify-end border-t border-paper-200 pt-5">
                     <Button type="submit" variant="primary">
                       Continue

@@ -9,7 +9,6 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Checkbox, EmptyState, ErrorNote, Field, Money, Screen, T } from "../components/ui";
 import { PhotoUpload } from "../components/PhotoUpload";
 import { EstimateUnsure } from "../components/EstimateUnsure";
-import { StarterCategoryChoices } from "../components/StarterCategoryChoices";
 import { ContentScrollView } from "../components/ContentScrollView";
 import { SubpageCard, SubpageHeader, SubpageIcon } from "../components/SubpageKit";
 import { FormScreen } from "../components/FormScreen";
@@ -381,22 +380,18 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
   const [form, setForm] = useState<BusinessProfileDraft>(() =>
     existing ? draftFromProfile(existing) : { ...EMPTY_DRAFT, type: "Sari-sari store" },
   );
-  const [starterCategoryKeys, setStarterCategoryKeys] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({});
   const initialForm = useRef(form);
-  const leaving = useDiscardGuard(navigation, false, !busy && (
-    starterCategoryKeys.length > 0 || JSON.stringify(form) !== JSON.stringify(initialForm.current)
-  ));
+  const leaving = useDiscardGuard(navigation, false, !busy && JSON.stringify(form) !== JSON.stringify(initialForm.current));
   // The logo is uploaded on its own, immediately, rather than travelling with
   // the form — so it is held apart from the fields Save writes.
   const [logoUrl, setLogoUrl] = useState<string | null>(existing?.logoUrl ?? null);
   // Through applyFieldUpdate rather than a bare spread: the threshold field
   // carries a touched flag that has to be set with it. See businessProfileDraft.ts.
   const set = (k: BusinessTextField) => (v: string) => {
-    if (k === "type" && v.trim() !== form.type.trim()) setStarterCategoryKeys([]);
     setForm((f) => applyFieldUpdate(f, k, v));
     setFieldErrors((errors) => ({ ...errors, [k]: undefined }));
   };
@@ -433,7 +428,7 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
       if (existing) {
         await updateProfile(existing.id, payload);
       } else {
-        await createProfile(starterCategoryKeys.length ? { ...payload, starterCategoryKeys } : payload);
+        await createProfile(payload);
       }
       leaving.current = true;
       navigation.goBack();
@@ -501,14 +496,6 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
               submitBehavior="submit"
               onSubmitEditing={() => fundsRef.current?.focus()}
             />
-            {!existing ? (
-              <StarterCategoryChoices
-                businessType={form.type}
-                selectedKeys={starterCategoryKeys}
-                onChange={setStarterCategoryKeys}
-                disabled={busy}
-              />
-            ) : null}
             <Field
               ref={fundsRef}
               error={fieldErrors.availableFunds}
