@@ -4,8 +4,6 @@ import type { BusinessProfileInput } from "../lib/types";
 import { Button } from "./Button";
 import { FormError } from "./Field";
 import { BusinessBasicsFields, BusinessNumbersFields, DetailRow } from "./BusinessFields";
-import { StarterCategories } from "./StarterCategories";
-import { useStarterCategories } from "../lib/useStarterCategories";
 import { Card } from "./ui";
 import {
   EMPTY_DRAFT,
@@ -125,7 +123,6 @@ export function BusinessProfileForm({
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const starterCategories = useStarterCategories(initialValues ? "" : draft.type);
   const [dirty, setDirty] = useState(false);
   const [resetVersion, setResetVersion] = useState(0);
   // Settings only: which card is open for editing; the rest show saved values.
@@ -191,10 +188,7 @@ export function BusinessProfileForm({
 
     setSubmitting(true);
     try {
-      await onSubmit({
-        ...toBusinessProfileInput(draft),
-        ...(starterCategories.keys.length ? { starterCategoryKeys: starterCategories.keys } : {}),
-      });
+      await onSubmit(toBusinessProfileInput(draft));
       setBaseline(draft);
       setDirty(false);
       if (editing) finishEditing();
@@ -362,7 +356,6 @@ export function BusinessProfileForm({
           compact={compact}
           brief={!compact}
         />
-        {!initialValues ? <StarterCategories picker={starterCategories} disabled={submitting} /> : null}
       </Section>
 
       <Section
