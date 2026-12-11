@@ -4,9 +4,10 @@ import { Field, FormError, SelectInput, TextInput } from "../../components/Field
 import { Panel } from "../../components/ui";
 import { deleteCategoryRule, listCategoryRules, saveCategoryRules } from "../../lib/categoryRules";
 import { getErrorMessage } from "../../lib/errors";
+import { FIELD_LIMITS } from "../../lib/fieldLimits";
 import type { CategoryRule, ExpenseCategory } from "../../lib/types";
 
-const KIND_LABEL: Record<CategoryRule["kind"], string> = { item: "Item", vendor: "Shop" };
+const KIND_LABEL: Record<CategoryRule["kind"], string> = { item: "Item", vendor: "Shop", itemVendor: "Item and shop" };
 
 /**
  * The owner's filing rules: "always file this item, or everything from this
@@ -19,10 +20,13 @@ export function CategoryRules({ businessProfileId, categories }: { businessProfi
   const [reload, setReload] = useState(0);
   const [kind, setKind] = useState<CategoryRule["kind"]>("item");
   const [text, setText] = useState("");
+  const [vendor, setVendor] = useState("");
+  const [alternate, setAlternate] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [saving, setSaving] = useState(false);
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const canSave = !saving && rules !== null && Boolean(text.trim() && categoryId && (kind !== "itemVendor" || vendor.trim()));
 
   useEffect(() => {
     let current = true;
@@ -36,13 +40,24 @@ export function CategoryRules({ businessProfileId, categories }: { businessProfi
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault();
-    if (!text.trim() || !categoryId) return;
+    if (!canSave) return;
+    const mainText = text.trim();
+    const alternateText = alternate.trim();
+    const descriptions = [mainText];
+    const compare = (value: string) => value.replace(/\s+/g, " ").toLowerCase();
+    if (alternateText && compare(alternateText) !== compare(mainText)) descriptions.push(alternateText);
+    const ruleCategoryId = Number(categoryId);
     setSaving(true);
     setError(null);
     try {
-      const [saved] = await saveCategoryRules(businessProfileId, [{ kind, text: text.trim(), categoryId: Number(categoryId) }]);
-      if (saved) setRules((prev) => [saved, ...(prev ?? []).filter((rule) => rule.id !== saved.id)]);
+      const saved = await saveCategoryRules(businessProfileId, kind === "itemVendor"
+        ? descriptions.map((description) => ({ kind, text: description, vendor: vendor.trim(), categoryId: ruleCategoryId }))
+        : [{ kind, text: mainText, categoryId: ruleCategoryId }]);
+      const savedById = new Map(saved.map((rule) => [rule.id, rule]));
+      setRules((prev) => [...savedById.values(), ...(prev ?? []).filter((rule) => !savedById.has(rule.id))]);
       setText("");
+      setVendor("");
+      setAlternate("");
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -66,7 +81,7 @@ export function CategoryRules({ businessProfileId, categories }: { businessProfi
   return (
     <Panel title="Filing rules" className="mt-6">
       <p className="mb-4 text-sm text-ink-600">
-        FinSight files these items and shops here every time, before it suggests anything.
+        FinSight follows your filing rules first when it suggests a category.
       </p>
 
       {loadError ? (
@@ -80,7 +95,7 @@ export function CategoryRules({ businessProfileId, categories }: { businessProfi
         <p role="status" className="text-sm text-ink-500">Loading rules…</p>
       ) : rules.length === 0 ? (
         <p className="text-sm text-ink-500">
-          No rules yet. Add one below to always file an item or a shop under the same category.
+          No rules yet.
         </p>
       ) : (
         <ul className="divide-y divide-paper-200">
@@ -106,22 +121,35 @@ export function CategoryRules({ businessProfileId, categories }: { businessProfi
         </ul>
       )}
 
-      <form onSubmit={handleAdd} className="mt-4 grid gap-3 border-t border-paper-200 pt-4 sm:grid-cols-[auto_1fr_1fr_auto] sm:items-end">
+      <form onSubmit={handleAdd} className={`mt-4 grid gap-3 border-t border-paper-200 pt-4 sm:items-end ${kind === "itemVendor" ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-[auto_1fr_1fr_auto]"}`}>
         <Field label="Rule for" htmlFor="rule-kind">
-          <SelectInput id="rule-kind" value={kind} onChange={(e) => setKind(e.target.value as CategoryRule["kind"])}>
+          <SelectInput id="rule-kind" value={kind} onChange={(e) => {
+            const next = e.target.value as CategoryRule["kind"];
+            setKind(next);
+            if (next !== "itemVendor") {
+              setVendor("");
+              setAlternate("");
+            }
+          }}>
             <option value="item">An item</option>
             <option value="vendor">A shop</option>
+            <option value="itemVendor">An item from a shop</option>
           </SelectInput>
         </Field>
-        <Field label={kind === "item" ? "Item name" : "Shop name"} htmlFor="rule-text">
+        <Field label={kind === "vendor" ? "Shop name" : "Item description"} htmlFor="rule-text">
           <TextInput
             id="rule-text"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            maxLength={255}
-            placeholder={kind === "item" ? "e.g. COKE 1.5L" : "e.g. Meralco"}
+            maxLength={kind === "vendor" ? 255 : FIELD_LIMITS.recordDescription}
+            placeholder={kind === "vendor" ? "e.g. Meralco" : "e.g. Rice 5 kg"}
           />
         </Field>
+        {kind === "itemVendor" ? (
+          <Field label="Shop name" htmlFor="rule-vendor">
+            <TextInput id="rule-vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} maxLength={FIELD_LIMITS.vendor} />
+          </Field>
+        ) : null}
         <Field label="Category" htmlFor="rule-category">
           <SelectInput id="rule-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
             <option value="">Choose a category</option>
@@ -130,7 +158,12 @@ export function CategoryRules({ businessProfileId, categories }: { businessProfi
             ))}
           </SelectInput>
         </Field>
-        <Button type="submit" variant="primary" size="sm" disabled={saving || rules === null || !text.trim() || !categoryId}>
+        {kind === "itemVendor" ? (
+          <Field label="Alternate item description" optional hint="Add a second wording for the same item from this shop." htmlFor="rule-alternate" className="lg:col-span-3">
+            <TextInput id="rule-alternate" value={alternate} onChange={(e) => setAlternate(e.target.value)} maxLength={FIELD_LIMITS.recordDescription} />
+          </Field>
+        ) : null}
+        <Button type="submit" variant="primary" size="sm" disabled={!canSave}>
           {saving ? "Saving…" : "Add rule"}
         </Button>
       </form>

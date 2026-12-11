@@ -90,7 +90,7 @@ describe("category history and receipt currency", () => {
     const scan = await prisma.receiptScan.create({ data: { businessProfileId: owner.profile.id, imageFile: "private/pending.jpg" } });
     // An item only history could place: the word lists would answer "Rice" on their own.
     await record("ZX-9 gizmo kit", owner.categories.Inventory, undefined, scan.id);
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "NONE" }] } }] }) });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"kind":"none"}' }] } }] }) });
     vi.stubGlobal("fetch", fetchMock);
     expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "ZX-9 gizmo kit")).toBeNull();
     const other = await makeOwnerWithProfile();
@@ -106,7 +106,8 @@ describe("category history and receipt currency", () => {
 
   it("asks the model when the only local answer is a category the business lacks, and never offers Uncategorized", async () => {
     await prisma.expenseCategory.create({ data: { businessProfileId: owner.profile.id, name: "Uncategorized" } });
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "Utilities" }] } }] }) });
+    const text = JSON.stringify({ kind: "pick", categoryId: owner.categories.Utilities });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
     vi.stubGlobal("fetch", fetchMock);
     // Locally this is Licenses and Permits, which this business does not have.
     expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "Barangay clearance renewal"))
@@ -118,7 +119,8 @@ describe("category history and receipt currency", () => {
   it("lets the model overrule a low local guess, and falls back to that guess when the model has nothing", async () => {
     const store = await makeOwnerWithProfile({ type: "Sari-sari store" }, ["Inventory", "Salaries"]);
     // Locally only the kind of business speaks here, and it says stock.
-    const answering = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "Salaries" }] } }] }) });
+    const text = JSON.stringify({ kind: "pick", categoryId: store.categories.Salaries });
+    const answering = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
     vi.stubGlobal("fetch", answering);
     expect(await suggestCategoryForDescription(store.user.id, store.profile.id, "Sweldo ni Ate Joy"))
       .toEqual({ categoryId: store.categories.Salaries, categoryName: "Salaries", source: "ai", alternatives: [] });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { CategorySelect } from "../components/CategorySelect";
+import { ExpenseCategorySuggestion } from "../components/ExpenseCategorySuggestion";
 import { Celebration } from "../components/Confirmation";
 import { hasCelebratedFirstRecord, markFirstRecordCelebrated } from "../components/Confirmation";
 import { Button, ButtonLink } from "../components/Button";
@@ -10,11 +11,10 @@ import { Field, FormError, MoneyInput, TextInput } from "../components/Field";
 import { Money } from "../components/Money";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
-import type { CategorySuggestion, RecordItem } from "../lib/types";
+import type { RecordItem } from "../lib/types";
 import { FormPage } from "../components/ui";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { NoBusinessProfile } from "../components/NoBusinessProfile";
-import { ResultDetails } from "../components/ResultDetails";
 import { TransactionDateField, useTransactionDate } from "../components/TransactionDateField";
 import { useAuth } from "../context/AuthContext";
 import { useManualRecordCreate } from "../lib/useManualRecordCreate";
@@ -55,10 +55,6 @@ function AddExpenseForm() {
   // product becomes true for this owner. It earns a real confirmation screen
   // rather than a silent redirect back to an empty list.
   const [firstRecord, setFirstRecord] = useState<RecordItem | null>(null);
-  const [suggestion, setSuggestion] = useState<CategorySuggestion | null>(null);
-  const [suggesting, setSuggesting] = useState(false);
-  const [suggestionError, setSuggestionError] = useState<string | null>(null);
-  const suggestionRequest = useRef<AbortController | null>(null);
   const savePending = useRef(false);
   const confirmedSave = useRef(false);
   const recovery = useManualRecordCreate(selected?.id, "expense");
@@ -75,37 +71,6 @@ function AddExpenseForm() {
     setTransactionDate(frozenBody.date);
     setDescription(frozenBody.description); setVendor(frozenBody.vendor ?? ""); setAmount(frozenBody.amount); setAmountText("");
   }, [frozenBody, setTransactionDate]);
-
-  useEffect(() => {
-    setSuggestion(null);
-    setSuggestionError(null);
-    setSuggesting(false);
-    suggestionRequest.current?.abort();
-    return () => suggestionRequest.current?.abort();
-  }, [description, vendor, categoryId]);
-
-  async function suggestCategory() {
-    if (!selected || suggesting || !description.trim()) return;
-    const controller = new AbortController();
-    suggestionRequest.current?.abort();
-    suggestionRequest.current = controller;
-    setSuggesting(true);
-    setSuggestionError(null);
-    try {
-      const { data } = await api.post<{ suggestion: CategorySuggestion | null }>("/ai/suggest-category", {
-        businessProfileId: selected.id,
-        description: description.trim(),
-        ...(vendor.trim() ? { vendor: vendor.trim() } : {}),
-      }, { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      setSuggestion(data.suggestion);
-      if (!data.suggestion) setSuggestionError("No clear match. Choose a category above.");
-    } catch {
-      if (!controller.signal.aborted) setSuggestionError("Suggestions are unavailable. Choose a category above.");
-    } finally {
-      if (!controller.signal.aborted) setSuggesting(false);
-    }
-  }
 
   if (!selected) return <NoBusinessProfile />;
 
@@ -242,40 +207,7 @@ function AddExpenseForm() {
         <Field label="Category" htmlFor="category" required error={shownErrors.category}>
           <CategorySelect id="category" value={categoryId} onChange={setCategoryId} />
         </Field>
-        {description.trim() ? (
-          <div className="space-y-1 text-sm text-ink-700">
-            <Button type="button" variant="secondary" onClick={suggestCategory} disabled={suggesting || submitting}>
-              {suggesting ? "Finding a category…" : "Suggest a category"}
-            </Button>
-            {suggestion ? (
-              <div className="mt-2">
-                <p>Suggested: <strong>{suggestion.categoryName}</strong></p>
-                <Button type="button" variant="secondary" onClick={() => setCategoryId(suggestion.categoryId)} disabled={submitting}>
-                  Apply suggestion
-                </Button>
-                <ResultDetails label="Category suggestion details">
-                  <p>{suggestion.source === "rule" ? "From a rule you set." : suggestion.source === "history" ? "Based on your previously saved choices." : "Based on your description and vendor."} Check that the category fits before saving.</p>
-                </ResultDetails>
-                {suggestion.alternatives?.length ? (
-                  <div className="mt-2">
-                    <p className="text-xs text-ink-500">Or file it under:</p>
-                    <ul className="mt-1 space-y-1">
-                      {suggestion.alternatives.map((alt) => (
-                        <li key={alt.categoryId}>
-                          <button type="button" className="tap-inline link" onClick={() => setCategoryId(alt.categoryId)} disabled={submitting}>
-                            {alt.categoryName}
-                          </button>{" "}
-                          <span className="text-xs text-ink-500">{alt.reason}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            {suggestionError ? <p role="status" className="text-xs text-ink-500">{suggestionError}</p> : null}
-          </div>
-        ) : null}
+        <ExpenseCategorySuggestion businessProfileId={selected.id} description={description} vendor={vendor} categoryId={categoryId} onApply={setCategoryId} />
         <TransactionDateField field={dateField} error={shownErrors.date} />
         </fieldset>
         {error ? <FormError>{error}</FormError> : null}

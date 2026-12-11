@@ -90,17 +90,19 @@ const suggestCategorySchema = z.object({
   businessProfileId: z.number().int().positive().max(2147483647),
   description: z.string().min(1).max(255),
   vendor: z.string().max(150).optional(),
+  includeReviewChoices: z.boolean().default(false),
 });
 
 export async function suggestCategory(req: Request, res: Response) {
   const input = suggestCategorySchema.parse(req.body);
-  const suggestion = await aiService.suggestCategoryForDescription(
+  const result = await aiService.resolveCategorySuggestion(
     req.user!.id,
     input.businessProfileId,
     input.description,
     input.vendor,
+    { includeReviewChoices: input.includeReviewChoices },
   );
-  res.status(200).json({ suggestion });
+  res.status(200).json(result);
 }
 
 /*

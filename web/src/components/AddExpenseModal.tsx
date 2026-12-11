@@ -6,6 +6,7 @@ import { useConfirm } from "./ConfirmDialog";
 import { Callout } from "./ui";
 import { Field, FormError, MoneyInput, TextInput } from "./Field";
 import { CategorySelect } from "./CategorySelect";
+import { ExpenseCategorySuggestion } from "./ExpenseCategorySuggestion";
 import { Money } from "./Money";
 import { api } from "../lib/api";
 import { getErrorMessage, isFutureDateError } from "../lib/errors";
@@ -359,6 +360,9 @@ export function AddExpenseModal({
             onBlur={() => markTouched("category")}
           />
         </Field>
+        {open && !editing && !recovery.frozen ? (
+          <ExpenseCategorySuggestion key={formScope} businessProfileId={businessProfileId} description={description} vendor={vendor} categoryId={categoryId} onApply={setCategoryId} />
+        ) : null}
         <Field label="Date" htmlFor={dateFieldId} required error={shownErrors.date}>
           <TextInput
             type="date"

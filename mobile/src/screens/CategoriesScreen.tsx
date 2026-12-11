@@ -308,7 +308,9 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
           </>
         ) : null}
         </>}
-        ListFooterComponent={categoryListReady && categories.length > 0 ? <CategoryRulesCard businessProfileId={selected.id} categories={categories} /> : undefined}
+        ListFooterComponent={categoryListReady && categories.length > 0 ? (
+          <CategoryRulesCard key={selected.id} businessProfileId={selected.id} categories={categories} />
+        ) : undefined}
         ListEmptyComponent={categoryListReady ? (
           keyword.trim() ? (
             <EmptyState title="No categories match that search" body="Try a shorter word, or clear the search box." action={<Button title="Clear search" variant="ghost" onPress={() => setKeyword("")} />} />
