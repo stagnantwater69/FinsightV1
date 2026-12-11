@@ -1,0 +1,50 @@
+{
+  "provenance": "synthetic",
+  "profiles": [
+    {
+      "id": 1,
+      "businessType": "Carinderia",
+      "categories": [
+        { "id": 1, "name": "Ingredients", "description": "Food used to cook dishes for sale." },
+        { "id": 2, "name": "Staff Meals", "description": "Food bought for staff to eat." },
+        { "id": 3, "name": "Fuel" },
+        { "id": 4, "name": "Maintenance and Repairs" },
+        { "id": 5, "name": "Packaging Materials" }
+      ],
+      "rules": [
+        { "kind": "item", "description": "Cooking Gas Refill", "categoryId": 3 },
+        { "kind": "vendor", "description": "Gas Depot A", "categoryId": 4 }
+      ],
+      "expenses": [
+        { "sequence": 1, "description": "Rice 5KG", "vendor": "Market A", "categoryId": 1, "evaluate": false },
+        { "sequence": 2, "description": "Rice 5 KG", "vendor": "Market A", "categoryId": 2, "evaluate": false },
+        { "sequence": 3, "description": "RICE 5KG", "vendor": "Market A", "categoryId": 1, "cohort": "purpose-conflict" },
+        { "sequence": 4, "description": "Rice 5 kg", "vendor": "Market A", "categoryId": 2, "cohort": "purpose-conflict" },
+        { "sequence": 5, "description": "Cooking Gas Refill", "vendor": "Gas Depot A", "categoryId": 3, "cohort": "rule" },
+        { "sequence": 6, "description": "Regulator maintenance", "vendor": "Gas Depot A", "categoryId": 4, "cohort": "rule" },
+        { "sequence": 7, "description": "ZW-28 tall trays", "vendor": "Packaging Shop A", "categoryId": 5, "evaluate": false },
+        { "sequence": 8, "description": "ZW 28 TALL TRAYS", "vendor": "Packaging Shop A", "categoryId": 5, "cohort": "repeat" },
+        { "sequence": 9, "description": "TALL TRAYS ZW28", "vendor": "Packaging Shop A", "categoryId": 5, "cohort": "wording-variant" },
+        { "sequence": 10, "description": "Eggs for customers' meals", "categoryId": 1, "cohort": "new-purchase" }
+      ]
+    },
+    {
+      "id": 2,
+      "businessType": "Printing Service",
+      "categories": [
+        { "id": 6, "name": "Office Supplies" },
+        { "id": 7, "name": "Internet and Telecommunications" },
+        { "id": 8, "name": "Licenses and Permits" },
+        { "id": 9, "name": "Equipment" }
+      ],
+      "expenses": [
+        { "sequence": 1, "description": "PLDT fiber subscription", "vendor": "Provider A", "categoryId": 7, "evaluate": false },
+        { "sequence": 2, "description": "PLDT FIBER SUBSCRIPTION", "vendor": "Provider A", "categoryId": 7, "cohort": "repeat" },
+        { "sequence": 3, "description": "Municipal business permit renewal", "categoryId": 8, "cohort": "new-purchase" },
+        { "sequence": 4, "description": "D-403 refill sheets", "vendor": "Supply Shop A", "categoryId": 6, "evaluate": false },
+        { "sequence": 5, "description": "REFILL SHEETS D403", "vendor": "Supply Shop A", "categoryId": 6, "cohort": "wording-variant" },
+        { "sequence": 6, "description": "ZW-28 tall trays", "vendor": "Packaging Shop A", "categoryId": 9, "cohort": "new-purchase" }
+      ]
+    }
+  ]
+}

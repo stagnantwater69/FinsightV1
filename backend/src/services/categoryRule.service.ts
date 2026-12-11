@@ -7,6 +7,7 @@ export interface CategoryRuleInput {
   kind: CategoryRuleKind;
   /** The item name or shop name as the owner saw it. */
   text: string;
+  vendor?: string;
   categoryId: number;
 }
 
@@ -35,6 +36,14 @@ export async function listCategoryRules(userId: number, businessProfileId: numbe
   return rules.map(toDTO);
 }
 
+function labelForRule(input: CategoryRuleInput): string {
+  const text = input.text.trim();
+  if (input.kind !== "itemVendor") return text;
+
+  const label = Array.from(`${text} from ${input.vendor?.trim() ?? ""}`);
+  return label.length > 255 ? `${label.slice(0, 254).join("")}…` : label.join("");
+}
+
 /**
  * Saves the owner's rules. One per item or shop: saving another category for
  * the same one replaces the old rule rather than adding a rival to it.
@@ -45,7 +54,11 @@ export async function saveCategoryRules(userId: number, businessProfileId: numbe
   const owned = await prisma.expenseCategory.count({ where: { id: { in: categoryIds }, businessProfileId } });
   if (owned !== categoryIds.length) throw new ApiError(404, "Category not found");
 
-  const prepared = inputs.map((input) => ({ ...input, label: input.text.trim(), matchKey: ruleMatchKey(input.kind, input.text) }));
+  const prepared = inputs.map((input) => ({
+    ...input,
+    label: labelForRule(input),
+    matchKey: ruleMatchKey(input.kind, input.text, input.vendor),
+  }));
   if (prepared.some((rule) => !rule.matchKey)) throw new ApiError(400, "A rule needs an item or shop name with letters or numbers");
   // Normalising spaces out "a1a1" as "a 1 a 1", so the key can outgrow the text.
   if (prepared.some((rule) => rule.matchKey.length > 255)) throw new ApiError(400, "That name is too long for a rule");

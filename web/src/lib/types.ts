@@ -114,6 +114,7 @@ export interface BusinessProfileInput {
   expectedMonthlyExpenses: number | null;
   operatingDays: number;
   largeExpenseThresholdPercent: number;
+  starterCategoryKeys?: string[];
 }
 
 /** Record-derived balance anchored to the owner's starting funds. */
@@ -1490,8 +1491,16 @@ export interface CategorySuggestion {
   categoryId: number;
   categoryName: string;
   source?: "rule" | "history" | "local" | "ai";
+  reason?: string;
   /** Up to two next-best categories, best first. */
   alternatives?: CategoryAlternative[];
+}
+
+export interface CategorySuggestionResult {
+  suggestion: CategorySuggestion | null;
+  alternatives?: CategoryAlternative[];
+  clarification?: "purchasePurpose";
+  ruleOffer?: Pick<CategorySuggestion, "categoryId" | "categoryName">;
 }
 
 /** A next-best category and the owner-facing reason it is offered. */
@@ -1504,8 +1513,7 @@ export interface CategoryAlternative {
 /** GET/POST /records/categories/rules: an owner's "always file this here". */
 export interface CategoryRule {
   id: number;
-  /** "item": this exact item name; "vendor": everything from this shop. */
-  kind: "item" | "vendor";
+  kind: "item" | "vendor" | "itemVendor";
   /** The item or shop name as the owner gave it. */
   label: string;
   categoryId: number;

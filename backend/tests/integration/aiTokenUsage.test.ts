@@ -79,7 +79,7 @@ describe("Gemini usage recording", () => {
   it("returns the category suggestion while a usage insert is pending and tolerates its rejection", async () => {
     const { user, profile, categories } = await makeOwnerWithProfile();
     const token = sessionToken(user.authId);
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(geminiReply("Inventory")));
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(geminiReply(JSON.stringify({ kind: "pick", categoryId: categories.Inventory }))));
     let rejectInsert: ((error: Error) => void) | undefined;
     const write = vi.spyOn(prisma.aiTokenUsage, "create").mockImplementationOnce(() => {
       return new Promise<never>((_resolve, reject) => {

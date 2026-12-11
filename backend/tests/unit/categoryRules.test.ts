@@ -29,6 +29,18 @@ describe("owner category rules", () => {
     expect(categoryFromRules(rules, "Tape", "SM")).toBeNull();
   });
 
+  it("uses both approved descriptions only at the specified shop", () => {
+    const vendor = "Market A";
+    const approved = ["Dinorado rice 5kg", "DINORADO R 5KG"].map((description) => ({
+      kind: "itemVendor", matchKey: ruleMatchKey("itemVendor", description, vendor),
+      categoryId: 7, categoryName: "Ingredients",
+    }));
+    expect(categoryFromRules(approved, "Dinorado rice 5kg", vendor)?.categoryId).toBe(7);
+    expect(categoryFromRules(approved, "DINORADO R 5 KG", "market a")?.categoryId).toBe(7);
+    expect(categoryFromRules(approved, "DINORADO R 5KG", "Market B")).toBeNull();
+    expect(categoryFromRules(approved, "DINORADO R 10KG", vendor)).toBeNull();
+  });
+
   it("is the import categoriser's first, high-confidence answer", () => {
     const categoriser = createImportCategoriser({
       categories: [{ id: 1, name: "Inventory" }, { id: 3, name: "Utilities" }],

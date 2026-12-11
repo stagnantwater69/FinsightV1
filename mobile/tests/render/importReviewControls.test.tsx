@@ -108,7 +108,12 @@ describe("import review controls", () => {
     await fireEvent.press(q.getByRole("button", { name: "Suggest a category" }));
     await waitFor(() => expect(q.getByText("Suggested: Inventory")).toBeTruthy());
     expect(apply).not.toHaveBeenCalled();
-    expect(post).toHaveBeenCalledWith("/ai/suggest-category", { businessProfileId: 3, description: "Coffee beans", vendor: "Supplier" });
+    expect(post).toHaveBeenCalledWith("/ai/suggest-category", {
+      businessProfileId: 3,
+      description: "Coffee beans",
+      vendor: "Supplier",
+      includeReviewChoices: true,
+    }, expect.any(AbortSignal));
     await fireEvent.press(q.getByRole("button", { name: "Apply suggestion" }));
     expect(apply).toHaveBeenCalledWith(701);
   });
