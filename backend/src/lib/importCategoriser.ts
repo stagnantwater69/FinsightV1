@@ -7,7 +7,7 @@ import {
   taxonomyKeyForName,
   type TaxonomyKey,
 } from "./expenseTaxonomy";
-import { categoriseReceiptLines, filesGoodsAsStock, productClassOf, type CategoryConfidence } from "./itemCategoriser";
+import { categoriseReceiptLines, conflictingPurposeChoices, stockedProductClasses, withoutNegatedPurposes, type CategoryConfidence } from "./itemCategoriser";
 import { DEFAULT_IMPORT_CATEGORY } from "./recordTypeDetection";
 
 /**
@@ -131,7 +131,7 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
   const uncategorisedName = uncategorisedExisting?.name ?? DEFAULT_IMPORT_CATEGORY;
   const assignable = input.categories.filter((category) => !UNCATEGORISED_PATTERN.test(category.name.trim()));
   const assignableIds = new Set(assignable.map((category) => category.id));
-  const stocksGoods = filesGoodsAsStock(input.history);
+  const stocksGoods = stockedProductClasses(input.history);
 
   const existingByNorm = new Map<string, string>();
   for (const category of assignable) {
@@ -207,20 +207,20 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
 
   /** What the description's own words say, ignoring rules and earlier choices. */
   function fromWords(description: string, vendor: string | undefined): ImportCategoryDecision {
-    const itemNamed = productClassOf(description) !== null;
     const decision = categoriseReceiptLines(
       [{ name: description, quantity: null }],
       { businessType: input.businessType, vendor: vendor ?? null, stocksGoods },
     )[0];
-    if (decision && itemNamed) return fromTaxonomy(decision.key, decision.confidence);
+    if (decision?.source === "item" && !decision.guessed) return fromTaxonomy(decision.key, decision.confidence);
 
-    const text = ledgerText(description);
+    const text = withoutNegatedPurposes(ledgerText(description));
+    if (!decision && conflictingPurposeChoices(description, assignable)) return uncategorised;
     const ledger = LEDGER_WORDS.find((entry) => entry.pattern.test(text));
     if (ledger) return fromTaxonomy(ledger.key, ledger.confidence);
-    const alias = aliasInDescription(description);
+    const alias = aliasInDescription(text);
     if (alias) return fromTaxonomy(alias, "medium");
 
-    // Nothing in the words; the kind of shop is the last, weakest clue.
+    // Nothing in the words; the kind of shop or a similar-looking item is the last, weakest clue.
     if (decision) return fromTaxonomy(decision.key, "low");
     return uncategorised;
   }
