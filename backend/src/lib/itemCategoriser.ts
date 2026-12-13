@@ -475,9 +475,10 @@ export function businessContextOf(businessType: string | null | undefined): Busi
   const text = normaliseItemText(businessType ?? "");
   // Word starts, not whole words: "agri" is "Agriculture", "distribut" is "distributor".
   if (/\b(food|restaurant|cafe|carinderia|eatery|baker|bakeshop|catering|kitchen|canteen|coffee|milk ?tea|snack ?bar|food ?cart|lutong|ulam|kakanin)/.test(text)) return "food";
+  // Services before reseller: "Repair shop" and "Laundry shop" sell a service, not the goods they buy.
+  if (/\b(service|salon|barber|repair|laundr|consult|transport|deliver|printing|freelanc|tutor|clinic|spa\b|studio|agenc|rental)/.test(text)) return "services";
   if (/\b(sari|retail|online|sell|store|shop|mart\b|grocer|trading|merchandis|distribut|wholesal|reseller|dealer|tindahan|boutique)/.test(text)) return "reseller";
   if (/\b(agri|farm|poultry|pigger|livestock|fisher|fishpond|crop|garden|nurser)/.test(text)) return "agriculture";
-  if (/\b(service|salon|barber|repair|laundr|consult|transport|deliver|printing|freelanc|tutor|clinic|spa\b|studio|agenc|rental)/.test(text)) return "services";
   return "unknown";
 }
 
