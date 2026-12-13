@@ -16,13 +16,11 @@ export type StarterSignal =
   | "open-findings"
   | "category-rise"
   | "unusual-expenses"
-  | "recovery-setup"
-  | "recovery-incomplete"
-  | "recovery-today-gap"
-  | "recovery-behind"
-  | "recovery-ahead"
-  | "recovery-target-change"
-  | "missing-sales-days"
+  | "budget-setup"
+  | "budget-over"
+  | "budget-at-risk"
+  | "budget-on-track"
+  | "budget-next-month"
   | "overdue-payment"
   | "upcoming-payment"
   | "records-review"
@@ -36,13 +34,11 @@ const PERIOD = String.raw`(?: [^?]+)?`;
 
 const FIXED: Record<Exclude<StarterSignal, "category-rise" | "unusual-expenses" | "overdue-payment" | "upcoming-payment">, string> = {
   "open-findings": "Which flagged expense should I check first?",
-  "recovery-setup": "What do I need to set up my sales target?",
-  "recovery-incomplete": "Are this month's sales all recorded?",
-  "recovery-today-gap": "How much more do I need to sell today?",
-  "recovery-behind": "How can I catch up this month?",
-  "recovery-ahead": "What does being ahead of target mean?",
-  "recovery-target-change": "Why did my daily sales target change?",
-  "missing-sales-days": "Which recent days have no sales recorded?",
+  "budget-setup": "How do I set my monthly budget?",
+  "budget-over": "Which category is over budget?",
+  "budget-at-risk": "Which category may go over budget?",
+  "budget-on-track": "How much can I still spend this month?",
+  "budget-next-month": "What should my budget be next month?",
   "records-review": "Which records need checking first?",
   "review-duplicate": "Is this record entered twice?",
   "review-amount": "Is this amount normal for this category?",
@@ -75,6 +71,9 @@ export function starterSignalOf(question: string): StarterSignal | null {
   return PATTERNS.find(([, pattern]) => pattern.test(q))?.[0] ?? null;
 }
 
+/** The budget block's header; aiContext writes it, starters promote it. */
+export const BUDGET_HEADER = "=== BUDGET TARGET (this month to date) ===";
+
 /**
  * The context block that answers each starter, by its === header ===.
  * Null where the answer already sits near the front (the snapshot, the focus
@@ -84,13 +83,11 @@ export const EVIDENCE_HEADER: Record<StarterSignal, string | null> = {
   "open-findings": "=== EXPENSE BEHAVIOR DETAIL ===",
   "unusual-expenses": "=== EXPENSE BEHAVIOR DETAIL ===",
   "category-rise": null,
-  "recovery-setup": "=== RECOVERY TARGET DETAIL ===",
-  "recovery-incomplete": "=== IS THE DATA COMPLETE? ===",
-  "recovery-today-gap": "=== RECOVERY TARGET DETAIL ===",
-  "recovery-behind": "=== RECOVERY TARGET DETAIL ===",
-  "recovery-ahead": "=== RECOVERY TARGET DETAIL ===",
-  "recovery-target-change": "=== RECOVERY TARGET DETAIL ===",
-  "missing-sales-days": "=== IS THE DATA COMPLETE? ===",
+  "budget-setup": BUDGET_HEADER,
+  "budget-over": BUDGET_HEADER,
+  "budget-at-risk": BUDGET_HEADER,
+  "budget-on-track": BUDGET_HEADER,
+  "budget-next-month": BUDGET_HEADER,
   "overdue-payment": "=== UPCOMING REPEATING PAYMENTS",
   "upcoming-payment": null,
   "records-review": "=== RECORDS NEEDING REVIEW ===",

@@ -22,7 +22,7 @@ import type { BusinessProfile, FinancialPosition } from "../lib/types";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { useDiscardGuard } from "../lib/useDiscardGuard";
 import { availableFundsProvenance, monthlyExpenseBasisProvenance } from "../lib/financialPosition";
-import { formatMonthLabel } from "../lib/monthEndReview";
+import { formatMonthLabel } from "../lib/monthKeys";
 import { useInsight } from "../lib/useInsight";
 import {
   EMPTY_DRAFT,

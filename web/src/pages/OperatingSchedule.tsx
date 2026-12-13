@@ -258,7 +258,7 @@ export function OperatingSchedule() {
         title="Operating schedule"
         info={
           <InfoTip title="What the operating schedule is for" label="About the operating schedule">
-            <p>FinSight counts the days your business is actually open. That count drives your daily averages, such as average daily sales, and the daily targets in your recovery plan.</p>
+            <p>FinSight counts the days your business is actually open. That count drives your daily averages, such as average daily sales.</p>
             <p>Without a schedule, FinSight has to estimate open days, so those daily figures can be off. Days you mark closed don't count against you.</p>
           </InfoTip>
         }

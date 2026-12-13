@@ -22,7 +22,7 @@ describe('InsightHeader title switcher', () => {
     expect(q.getByText('Explore insights')).toBeTruthy();
     for (const text of [
       'Spending impact', 'How spending affects your business',
-      'Recovery target', 'How much to sell to cover costs',
+      'Budget target', 'What to spend this month, by category',
       'Where your money goes',
     ]) {
       expect(q.getAllByText(text).length).toBeGreaterThan(0);
@@ -36,15 +36,15 @@ describe('InsightHeader title switcher', () => {
     const { navigation, queries } = mount('ExpenseBehavior', 'Expenses');
     const q = await queries;
     await fireEvent.press(q.getByRole('button', { name: 'Expenses. Switch insight' }));
-    await fireEvent.press(q.getByText('Recovery target'));
-    expect(navigation.navigate).toHaveBeenCalledWith('RecoveryTarget');
+    await fireEvent.press(q.getByText('Budget target'));
+    expect(navigation.navigate).toHaveBeenCalledWith('BudgetTarget');
   });
 
   it('does not navigate when the current screen is chosen again', async () => {
-    const { navigation, queries } = mount('RecoveryTarget', 'Recovery target');
+    const { navigation, queries } = mount('BudgetTarget', 'Budget target');
     const q = await queries;
-    await fireEvent.press(q.getByRole('button', { name: 'Recovery target. Switch insight' }));
-    await fireEvent.press(q.getAllByText('Recovery target').at(-1)!);
+    await fireEvent.press(q.getByRole('button', { name: 'Budget target. Switch insight' }));
+    await fireEvent.press(q.getAllByText('Budget target').at(-1)!);
     expect(navigation.navigate).not.toHaveBeenCalled();
   });
 });

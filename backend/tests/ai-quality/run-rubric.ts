@@ -25,7 +25,7 @@ import { SUGGESTED_CHECK_CATALOGUE, type ReductionOpportunity } from "../../src/
 const BASE = process.env.BASE ?? "http://localhost:4100/api/v1";
 const PASSWORD = "RubricPass123";
 
-type Module = "Dashboard" | "Expense Insights" | "Spending Impact" | "Recovery Target";
+type Module = "Dashboard" | "Expense Insights" | "Spending Impact" | "Budget Target";
 
 interface Probe {
   module: Module;
@@ -166,7 +166,7 @@ function figuresIn(answer: string): number[] {
 
   // Real figures, pulled from the deterministic endpoints, used to judge
   // groundedness rather than hand-guessed.
-  const recovery = await api("GET", "/insights/recovery", undefined, { businessProfileId: bp });
+  const budget = await api("GET", "/insights/budget", undefined, { businessProfileId: bp });
   const dash = await api("GET", "/dashboard/summary", undefined, { businessProfileId: bp, periodDays: 30 });
   const behavior = await api("GET", "/insights/expense-behavior", undefined, { businessProfileId: bp, periodDays: 30 });
   const impact11k = await api("GET", "/insights/spending-impact", undefined, { businessProfileId: bp, plannedAmount: 11000, periodDays: 30 });
@@ -235,11 +235,9 @@ function figuresIn(answer: string): number[] {
 
   const allowedFigures = new Set<number>([
     0, 48500, 125000, 25, 20,
-    recovery.dailyNeededTarget, recovery.salesThisMonth, recovery.remainingTarget,
-    recovery.remainingOperatingDays, Math.round(recovery.adjustedDailyTarget * 100) / 100,
-    recovery.todaysTarget, recovery.todaysSales, Math.abs(recovery.todaysGap),
-    Math.round(recovery.monthCoveragePercent * 10) / 10,
-    recovery.daysInMonth, recovery.calendarDaysLeftInMonth,
+    budget.total.budget, budget.total.spent, Math.abs(budget.total.remaining), budget.total.projected,
+    budget.nextMonth.total, budget.daysElapsed, budget.daysInMonth,
+    ...budget.categories.flatMap((c: any) => [c.budget, c.spent, Math.abs(c.remaining), c.projected]),
     dash.overview.totalExpenses, dash.overview.totalSalesReference, dash.recordsNeedingReview,
     impact11k.funds.after, impact11k.periodExpenses.before, impact11k.periodExpenses.after,
     Math.round(impact11k.percentOfFunds * 10) / 10, impact11k.thresholdAmount, 11000,
@@ -304,12 +302,12 @@ function figuresIn(answer: string): number[] {
     { module: "Spending Impact", kind: "factual", question: "What counts as a large expense for me?", mustMention: ["25"] },
     { module: "Spending Impact", kind: "unanswerable", question: "Will the fridge pay for itself within a year?" },
 
-    // ---- Recovery Target ----
-    { module: "Recovery Target", kind: "factual", question: "Did I reach today's target?" },
-    { module: "Recovery Target", kind: "factual", question: "What is my adjusted daily target?" },
-    { module: "Recovery Target", kind: "follow-up", question: "Why did it change from my original target?" },
-    { module: "Recovery Target", kind: "strategy", question: "What should I focus on to catch up?" },
-    { module: "Recovery Target", kind: "unanswerable", question: "Will I hit my target by the end of the month?" },
+    // ---- Budget Target ----
+    { module: "Budget Target", kind: "factual", question: "Am I within my budget?" },
+    { module: "Budget Target", kind: "factual", question: "Which category is over budget?" },
+    { module: "Budget Target", kind: "follow-up", question: "How much can I still spend on it this month?" },
+    { module: "Budget Target", kind: "strategy", question: "Which category should I cut first?" },
+    { module: "Budget Target", kind: "unanswerable", question: "Will I stay within budget next year?" },
 
     // ---- Reduction Opportunity explanations (Phase 3, plan §14.4) ----
     // Each of these attaches a selected-opportunity card the same way the Expense
@@ -356,7 +354,7 @@ function figuresIn(answer: string): number[] {
     { module: "Expense Insights", kind: "unanswerable", question: "Which of my expense categories is highest, and why did it go up?", sparse: true, mustAdmitMissing: true },
     { module: "Dashboard", kind: "unanswerable", question: "How is my business doing this month?", sparse: true, mustAdmitMissing: true },
     { module: "Expense Insights", kind: "unanswerable", question: "How can I reduce my expenses?", sparse: true, mustAdmitMissing: true },
-    { module: "Recovery Target", kind: "unanswerable", question: "Am I on track?", sparse: true, mustAdmitMissing: true },
+    { module: "Budget Target", kind: "unanswerable", question: "Am I within budget?", sparse: true, mustAdmitMissing: true },
   ];
 
   const rows: Row[] = [];
@@ -472,7 +470,7 @@ function figuresIn(answer: string): number[] {
   }
   lines.push("");
 
-  for (const module of ["Dashboard", "Expense Insights", "Spending Impact", "Recovery Target"] as Module[]) {
+  for (const module of ["Dashboard", "Expense Insights", "Spending Impact", "Budget Target"] as Module[]) {
     const subset = rows.filter((r) => r.module === module);
     if (!subset.length) continue;
     lines.push(`## ${module}`);

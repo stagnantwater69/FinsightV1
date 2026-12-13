@@ -43,7 +43,7 @@ import * as haptics from "../../lib/haptics";
 import { recordSourceParams, recordUpdatePath } from "../../lib/recordUpdate";
 import { TAP, font, radius, space, typeScale } from "../../theme/tokens";
 import { useTheme } from "../../context/ThemeContext";
-import { RECORD_SOURCE_LABELS, type RecordItem, type RecordSource } from "../../lib/types";
+import { EXPENSE_COST_TYPE_LABELS, RECORD_SOURCE_LABELS, type ExpenseCostBehavior, type RecordItem, type RecordSource } from "../../lib/types";
 import { placeSavedRecord, takeSavedRecord, type SavedRecord } from "../../lib/savedRecordHandoff";
 import { RecordCard, type RecordCardPosition } from "./RecordCard";
 import { claimNextBatch } from "../../lib/loadMoreGuard";
@@ -140,6 +140,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   // The endpoint has supported these three since before mobile had any UI for
   // them, so a phone could only ever filter by type and keyword.
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [costBehavior, setCostBehavior] = useState<ExpenseCostBehavior | null>(null);
   const [source, setSource] = useState<RecordSource | null>(null);
   /**
    * Which CSV import to narrow to, and the list to choose from.
@@ -220,6 +221,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
       type,
       keyword: searchTerm || undefined,
       categoryId: categoryId ?? undefined,
+      costBehavior: type === "sales" ? undefined : costBehavior ?? undefined,
       source: source ?? undefined,
       importBatchId: source === "CSV_UPLOAD" && importBatchId ? importBatchId : undefined,
       dateFrom: isCompleteDate(dateFrom) ? dateFrom : undefined,
@@ -227,7 +229,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
       limit: 100,
       cursor,
     }),
-    [selected?.id, type, searchTerm, categoryId, source, importBatchId, dateFrom, dateTo],
+    [selected?.id, type, searchTerm, categoryId, costBehavior, source, importBatchId, dateFrom, dateTo],
   );
 
   const currentQuery = useMemo(() => buildQuery(), [buildQuery]);
@@ -270,7 +272,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   const showsSaved = justSaved !== null
     && justSaved.record.businessProfileId === selected?.id
     && (type === "all" || type === justSaved.record.type)
-    && !searchTerm && categoryId == null && !source && !isCompleteDate(dateFrom) && !isCompleteDate(dateTo)
+    && !searchTerm && categoryId == null && costBehavior == null && !source && !isCompleteDate(dateFrom) && !isCompleteDate(dateTo)
     && (visibleLoadedAt === null || visibleLoadedAt < justSaved.at);
   // Every loaded batch, in one continuous list; the next batch loads as the end comes into view.
   const listedRecords = (showsSaved && placeSavedRecord(loadedRecords, justSaved.record, visibleNextCursor !== null)) || loadedRecords;
@@ -395,6 +397,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
 
   const activeFilters =
     (categoryId !== null ? 1 : 0) +
+    (costBehavior !== null ? 1 : 0) +
     (source !== null ? 1 : 0) +
     (importBatchId !== null ? 1 : 0) +
     (isCompleteDate(dateFrom) ? 1 : 0) +
@@ -404,6 +407,9 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   const filterChips: { key: string; label: string; remove: () => void }[] = [];
   const chosenCategory = categories.find((c) => c.id === categoryId);
   if (chosenCategory) filterChips.push({ key: "category", label: chosenCategory.name, remove: () => setCategoryId(null) });
+  if (costBehavior) {
+    filterChips.push({ key: "cost-type", label: `Cost type: ${EXPENSE_COST_TYPE_LABELS[costBehavior]}`, remove: () => setCostBehavior(null) });
+  }
   if (source) {
     filterChips.push({
       key: "source",
@@ -431,10 +437,19 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   }
 
   // Read from state rather than the chips: the type pills make no chip, and a stale category id can be on with no chip.
-  const filtersActive = type !== "all" || categoryId != null || source != null || importBatchId != null || isCompleteDate(dateFrom) || isCompleteDate(dateTo);
+  const filtersActive = type !== "all" || activeFilters > 0;
+
+  function selectType(nextType: typeof type) {
+    setType(nextType);
+    if (nextType === "sales") {
+      setCategoryId(null);
+      setCostBehavior(null);
+    }
+  }
 
   function clearFilters() {
     setCategoryId(null);
+    setCostBehavior(null);
     setSource(null);
     // Cleared with the rest. Left behind it would keep scoping the list to one
     // import while the sheet says no filters are active — and its own control
@@ -542,6 +557,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         const word = route?.params?.keyword;
         if (typeof word === "string") setKeyword(word.slice(0, 60));
         if (route?.params?.type) setType(route.params.type);
+        setCostBehavior(null);
         if (route?.params?.categoryId === undefined) setCategoryId(null);
         setShowFilters(true);
         navigation.setParams({ dateFrom: undefined, dateTo: undefined, keyword: undefined, type: undefined });
@@ -550,6 +566,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
       const incoming = route?.params?.categoryId;
       if (incoming === undefined) return;
       setCategoryId(incoming);
+      setCostBehavior(null);
       if (route?.params?.type) setType(route.params.type);
       setShowFilters(true);
       navigation.setParams({ categoryId: undefined, type: undefined });
@@ -669,8 +686,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
     }
   }, []);
 
-  const categoryNames = useMemo(
-    () => new Map(categories.map((category) => [category.id, category.name])),
+  const categoriesById = useMemo(
+    () => new Map(categories.map((category) => [category.id, category])),
     [categories],
   );
   const openRecord = useCallback((record: RecordItem) => navigation.navigate("EditRecord", { record }), [navigation]);
@@ -683,6 +700,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
       const dayKey = item.date.slice(0, 10);
       const startsDay = index === 0 || visibleRecordsRef.current[index - 1]?.date.slice(0, 10) !== dayKey;
       const endsDay = visibleRecordsRef.current[index + 1]?.date.slice(0, 10) !== dayKey;
+      const category = item.categoryId === undefined ? undefined : categoriesById.get(item.categoryId);
       // One card per day, like a statement — see RecordCardPosition.
       const position: RecordCardPosition = startsDay ? (endsDay ? "solo" : "first") : endsDay ? "last" : "middle";
       return (
@@ -703,7 +721,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         ) : null}
         <RecordRow
           item={item}
-          categoryName={categoryNames.get(item.categoryId ?? -1) ?? "—"}
+          categoryName={category?.name ?? "—"}
+          costType={category ? EXPENSE_COST_TYPE_LABELS[category.costBehavior ?? "UNCLASSIFIED"] : undefined}
           onOpen={openRecord}
           onViewSource={openSource}
           onDelete={confirmDelete}
@@ -714,7 +733,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         </>
       );
     },
-    [categoryNames, confirmDelete, openRecord, openSource, resolve, t, justSavedKey],
+    [categoriesById, confirmDelete, openRecord, openSource, resolve, t, justSavedKey],
   );
 
   if (!selected) {
@@ -891,7 +910,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           </View>
 
           {/* Export lives in the filter sheet: this row is tapped all day, an export rarely. */}
-          <FilterPills options={RECORD_TYPES} value={type} onChange={setType} />
+          <FilterPills options={RECORD_TYPES} value={type} onChange={selectType} />
 
           {/* What is filtered, each one removable, only while something is. */}
           {filterChips.length > 0 ? (
@@ -949,7 +968,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
               businessProfileId={selected.id}
               businessName={selected.name}
               today={businessToday(selected.timezone)}
-              filteredQuery={filterChips.length > 0 || type !== "all" || searchTerm ? { ...currentQuery, limit: undefined, cursor: undefined } : null}
+              filteredQuery={filtersActive || searchTerm ? { ...currentQuery, limit: undefined, cursor: undefined } : null}
               onExport={(query, name) => { setExportOpen(false); void exportCsv(query, name); }}
             />
           ) : null}
@@ -958,7 +977,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         <RecordFilterSheet
           visible={showFilters}
           onClose={() => setShowFilters(false)}
-          values={{ categoryId, source, importBatchId, dateFrom, dateTo, rangeLabel }}
+          values={{ categoryId, costBehavior, source, importBatchId, dateFrom, dateTo, rangeLabel }}
           categories={categories}
           importBatches={importBatches}
           importLoading={importFront.loading || importState.loading}
@@ -967,6 +986,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           onMoreImports={() => void importCollection.loadNext()}
           onRetryImports={() => { if (importState.error && importState.cursor) void importCollection.loadNext(); else void importFront.load(); }}
           onCategory={setCategoryId}
+          onCostBehavior={type === "sales" ? undefined : setCostBehavior}
+          onEditCategories={() => navigation.navigate("Categories")}
           onSource={(next) => {
             setSource(next);
             // Cleared with the source it belongs to — a batch left selected
@@ -1063,9 +1084,10 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
  * One list row. Memoised with record-taking handlers, so a load-more or a
  * neighbour's edit doesn't re-render every card already on screen.
  */
-const RecordRow = memo(function RecordRow({ item, categoryName, onOpen, onViewSource, onDelete, onResolve, position, highlight }: {
+const RecordRow = memo(function RecordRow({ item, categoryName, costType, onOpen, onViewSource, onDelete, onResolve, position, highlight }: {
   item: RecordItem;
   categoryName: string;
+  costType?: string;
   onOpen: (record: RecordItem) => void;
   onViewSource: (params: NonNullable<ReturnType<typeof recordSourceParams>>) => void;
   onDelete: (record: RecordItem) => void;
@@ -1078,6 +1100,7 @@ const RecordRow = memo(function RecordRow({ item, categoryName, onOpen, onViewSo
     <RecordCard
       r={item}
       categoryName={categoryName}
+      costType={costType}
       onPress={() => onOpen(item)}
       onViewSource={sourceParams ? () => onViewSource(sourceParams) : undefined}
       onDelete={() => onDelete(item)}

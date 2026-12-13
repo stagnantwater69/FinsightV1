@@ -23,25 +23,18 @@ import {
   PURCHASE_WORD,
   RECURRING_CUE,
   recordedTransaction,
-  recoveryWhatIf,
   reductionWhatIf,
   LOOKUP_CUE,
   type BreakdownIntent,
-  type RecoveryWhatIf,
 } from "../lib/chatIntents";
 import { extractComparedMonths } from "../lib/questionPeriod";
 import { resolveQuestion } from "../lib/questionResolution";
 import { breakdownLines, breakdownTable, bucketDates, loadBreakdown, type AnswerTable, type Breakdown } from "./aiAnalytics.service";
 import type { ToolCall } from "../lib/chatTools";
 import { getDashboardSummary } from "./dashboard.service";
-import {
-  getExpenseBehavior,
-  getRecoveryInsight,
-  loadRecoveryTargets,
-  simulateRecoveryScenario,
-  simulateSpendingImpact,
-} from "./insights.service";
-import { NOTICEABLE_BAND_FRACTION, type ImpactBand, type RecoveryChangeReason, type RecoveryStatus, type RecoveryTargets } from "./analysis.service";
+import { getExpenseBehavior, simulateSpendingImpact } from "./insights.service";
+import { NOTICEABLE_BAND_FRACTION, type ImpactBand } from "./analysis.service";
+import { resolveOperatingCalendar } from "./operatingCalendar.service";
 import { confidenceReason, SUGGESTED_CHECK_CATALOGUE, type ReductionOpportunity } from "./reductionOpportunity.service";
 import { calculateAvailableFundsForOwnedBusiness } from "./financialPosition.service";
 import type { OwnedBusinessContext } from "./ownedBusinessContext.service";
@@ -51,12 +44,14 @@ import { amountFlagEvidence, plainFindingReasons } from "../lib/findingReasons";
 import { ApiError } from "../middleware/error.middleware";
 import { recordTag, tagFinancialFacts, type AnswerBasis, type ChatAction, type RecordReference } from "./aiAnswer.service";
 import { logger } from "../config/logger";
-import { EVIDENCE_HEADER, promoteEvidence, starterSignalOf } from "../lib/askStarters";
+import { BUDGET_HEADER, EVIDENCE_HEADER, promoteEvidence, starterSignalOf } from "../lib/askStarters";
+import { getBudget } from "./budgetData.service";
+import type { BudgetStatus, CostBehavior } from "./budget.service";
 
 export const INTERACTION_MODULES = [
   "Expense Insights",
   "Spending Impact",
-  "Recovery Target",
+  "Budget Target",
   "Dashboard",
   // The unified review queue's "Explain this flag" entry point. Context is the
   // owner's open findings and flagged records — bounded, server-derived
@@ -85,15 +80,15 @@ export const MAX_AI_CONTEXT_BYTES = 24_000;
 export const MAX_AI_ANALYSIS_CATEGORIES = 25;
 export const MAX_AI_INSUFFICIENT_HISTORY_CATEGORIES = 20;
 const CONTEXT_OMISSION_NOTICE = "[Additional lower-priority context omitted to fit the request budget.]";
-// Days of daily-coverage history the Recovery Target block tabulates.
-const RECOVERY_COVERAGE_DAYS = 7;
+// Recent days the completeness check looks at for missing sales.
+const COMPLETENESS_DAYS = 7;
 
 // ============================================================
 // Per-message loaders
 // ============================================================
 //
 // The snapshot and the detail blocks legitimately need some of the SAME
-// server-computed figures (expense behaviour; recovery targets). Before the
+// server-computed figures (expense behaviour). Before the
 // Dashboard was widened each context used a given figure once, so fetching it
 // per block cost nothing; a Dashboard message now assembles four blocks on top
 // of the snapshot and would otherwise pay for the same expensive reads twice
@@ -114,7 +109,6 @@ type ExpenseBehavior = Awaited<ReturnType<typeof getExpenseBehavior>>;
 
 interface ContextLoaders {
   behavior: () => Promise<ExpenseBehavior>;
-  recoveryTargets: () => Promise<RecoveryTargets>;
 }
 
 function once<T>(load: () => Promise<T>): () => Promise<T> {
@@ -162,7 +156,7 @@ export type ChatFocus =
   | { kind: "record"; recordType: "expense" | "sales"; recordId: number };
 
 /**
- * Screens whose figures follow the page's period selector. Recovery Target's
+ * Screens whose figures follow the page's period selector. Budget Target's
  * chat figures stay month to date, Spending Impact simulates a purchase, and
  * Records Review is about one flag.
  */
@@ -233,33 +227,6 @@ function peso(n: number): string {
   return `PHP ${n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-// Authoritative, server-decided phrasing for `recovery.status` (plan §8.1/§9.7)
-// — replaces the old needsSetup/onTrack special-casing here now that `status`
-// is finer-grained and covers cases (no_current_month_data, covered, ahead)
-// that boolean pair couldn't express.
-function recoveryStatusPhrase(status: RecoveryStatus): string {
-  switch (status) {
-    case "needs_setup":
-      return "SETUP NEEDED — the starting monthly expense estimate is missing, so there is no target to compare against";
-    case "no_current_month_data":
-      return "NO SALES RECORDED THIS MONTH — there is nothing to compare pace against yet";
-    case "data_incomplete":
-      return "DATA INCOMPLETE — some records need review before this can be trusted";
-    case "covered":
-      return "COVERED — the sales coverage target for this month has been reached";
-    case "ahead":
-      return "AHEAD OF PACE — recorded sales are running above the expected pace to date";
-    case "on_pace":
-      return "ON PACE — recorded sales are within the expected pace to date";
-    case "behind":
-      return "BEHIND — the adjusted daily target is now above the original daily target";
-    default: {
-      const exhaustive: never = status;
-      return exhaustive;
-    }
-  }
-}
-
 function profileLines(profile: BusinessProfile): string[] {
   return [
     "=== BUSINESS PROFILE ===",
@@ -300,11 +267,10 @@ export async function buildFinancialSnapshot(
   const ownedContext = { userId, profile } as OwnedBusinessContext;
   const periodWhere = { businessProfileId: profile.id, date: periodDateFilter(period, today) };
   const [
-    behavior, recovery, availableFunds, flaggedExpenses, duplicateCount, largestExpenses, periodSales,
+    behavior, availableFunds, flaggedExpenses, duplicateCount, largestExpenses, periodSales,
     bestSalesDay, weakestSalesDay, expensesNeedingReview, salesNeedingReview,
   ] = await Promise.all([
     (loaders?.behavior ?? (() => loadExpenseBehaviorForContext(userId, profile.id, periodSelectionOf(period))))(),
-    (loaders?.recoveryTargets ?? (() => loadRecoveryTargets(profile, today)))(),
     calculateAvailableFundsForOwnedBusiness(ownedContext, today),
     prisma.expenseRecord.findMany({
       where: { businessProfileId: profile.id, largeExpenseFlag: true, date: { lte: utcEndOfDay(today) } },
@@ -444,50 +410,10 @@ export async function buildFinancialSnapshot(
     trends: behavior.categoryTrends,
     needsReview: expensesNeedingReview + salesNeedingReview,
     flagged: flaggedExpenses.length + duplicateCount,
-    recoveryStatus: recovery.status,
   });
-
-  if (recovery.status === "needs_setup") {
-    // No estimate: every target would be built on zero, so none is given.
-    lines.push(
-      "",
-      "Recovery status (month to date):",
-      "- Monthly expenses: not set yet, so there is no daily target or remaining target.",
-      `- Sales recorded this month: ${peso(recovery.salesThisMonth)}`,
-      `- Overall: ${recoveryStatusPhrase(recovery.status)}`,
-      ...meaning,
-    );
-    return lines;
-  }
-
-  lines.push(
-    "",
-    "Recovery status (month to date):",
-    recovery.monthlyExpenseBasis.source === "previous_complete_month"
-      ? `- Monthly expenses: ${peso(recovery.monthlyExpenseBasis.amount)} from ${recovery.monthlyExpenseBasis.sourceMonth} confirmed expense records (${recovery.monthlyExpenseBasis.eligibleRecordCount} eligible record(s))`
-      : `- Monthly expenses: ${peso(recovery.monthlyExpenseBasis.amount)} starting estimate; the preceding month's expense records are not confirmed complete`,
-    `- Sell this much each day: ${peso(recovery.dailyNeededTarget)} per open day`,
-    `- Sales recorded this month: ${peso(recovery.salesThisMonth)} of ${peso(
-      recovery.expectedMonthlyExpenses
-    )} needed (${recovery.monthCoveragePercent.toFixed(1)}% covered)`,
-    `- Remaining target: ${peso(recovery.remainingTarget)} across ${recovery.remainingOperatingDays} remaining operating day(s)`,
-    `- New daily goal from here: ${peso(recovery.adjustedDailyTarget)}`,
-    `- Overall: ${recoveryStatusPhrase(recovery.status)}`,
-    ...meaning,
-  );
-
+  lines.push(...meaning);
   return lines;
 }
-
-const RECOVERY_MEANING: Record<RecoveryStatus, string> = {
-  needs_setup: "Worth checking: set your monthly expenses in Recovery target so FinSight can tell you how much to sell each day.",
-  no_current_month_data: "Worth checking: no sales are recorded this month yet, so adding them lets FinSight show whether you are on pace.",
-  data_incomplete: "Worth checking: some of this month's records need review, so the recovery pace may change once they are settled.",
-  covered: "What it means: this month's sales already cover the monthly expenses FinSight is tracking.",
-  ahead: "What it means: sales this month are running ahead of the pace needed to cover monthly expenses.",
-  on_pace: "What it means: sales this month are keeping up with the pace needed to cover monthly expenses.",
-  behind: "What it means: sales this month are behind the pace needed to cover monthly expenses. Worth checking: the new daily goal on Recovery target.",
-};
 
 /**
  * Plain-language readings FinSight works out itself, so Fin can say what the
@@ -501,7 +427,6 @@ export function snapshotMeaning(input: {
   trends: ReadonlyArray<{ categoryName: string; current: number; previous: number }>;
   needsReview: number;
   flagged: number;
-  recoveryStatus: RecoveryStatus;
 }): string[] {
   const lines: string[] = [];
   if (input.totalPrevious > 0 && input.totalCurrent !== input.totalPrevious) {
@@ -523,7 +448,6 @@ export function snapshotMeaning(input: {
   if (input.flagged > 0) {
     lines.push("Worth checking: some expense records carry a flag. A flag means worth a look, not that something is wrong.");
   }
-  lines.push(RECOVERY_MEANING[input.recoveryStatus]);
   return lines.length > 0 ? ["", "What these figures mean (worked out by FinSight; reuse this wording, add no figures to it):", ...lines.map((l) => `- ${l}`)] : [];
 }
 
@@ -594,99 +518,84 @@ async function expenseInsightsLines(
   return lines;
 }
 
-type RecoveryInsight = Awaited<ReturnType<typeof getRecoveryInsight>>;
+const BUDGET_STATUS_WORDS: Record<BudgetStatus, string> = {
+  over: "over budget",
+  at_risk: "may go over budget",
+  on_track: "on track",
+  no_budget: "no budget set",
+};
+const BUDGET_STATUS_ORDER: Record<BudgetStatus, number> = { over: 0, at_risk: 1, on_track: 2, no_budget: 3 };
+/** Categories listed in the budget block; the rest are counted in one line. */
+const MAX_BUDGET_CATEGORIES = 8;
 
-// Short, human phrase for `RecoveryChangeReason` (plan §8.2/§10.3, Phase 3).
-// `no_material_change` deliberately has no phrase — recoveryLines never emits
-// a "why it changed" line for it; see the caller.
-function recoveryChangeReasonPhrase(reason: RecoveryChangeReason): string {
-  switch (reason) {
-    case "sales_added":
-      return "sales were recorded";
-    case "open_day_elapsed":
-      return "a day elapsed";
-    case "baseline_changed":
-    case "schedule_changed":
-    case "data_changed":
-      return "your setup or schedule changed";
-    case "no_material_change":
-      return "";
-    default: {
-      const exhaustive: never = reason;
-      return exhaustive;
-    }
+/**
+ * This month's Budget target, the same figures the Budget target page shows.
+ * One figure per line, each line naming its category, so the answer check can
+ * bind every amount to its own subject.
+ */
+async function budgetLines(userId: number, profile: BusinessProfile): Promise<string[]> {
+  const b = await getBudget(userId, profile.id);
+  const lines = ["", BUDGET_HEADER, `Day ${b.daysElapsed} of ${b.daysInMonth} in ${b.month}.`];
+  if (b.total.budget <= 0) {
+    lines.push(
+      b.basis.months.length === 0
+        ? "No budget yet: there are no finished months with confirmed expense records to suggest one. What it means: the owner can type a budget per category on the Budget target page."
+        : "No budget yet. What it means: the owner can set one per category on the Budget target page.",
+      `Spent so far this month: ${peso(b.total.spent)}`,
+    );
+    return lines;
   }
-}
-
-async function recoveryLines(
-  userId: number,
-  profile: BusinessProfile,
-  loadInsight?: () => Promise<RecoveryInsight>
-): Promise<string[]> {
-  const recovery = await (loadInsight ?? (() =>
-    getRecoveryInsight(userId, profile.id, RECOVERY_COVERAGE_DAYS, undefined, { evaluateAlerts: false })))();
-  const lines = [
-    "",
-    "=== RECOVERY TARGET DETAIL ===",
-    `Today's target: ${peso(recovery.todaysTarget)}`,
-    `Sales recorded today: ${peso(recovery.todaysSales)}`,
-    `Today's gap: ${peso(Math.abs(recovery.todaysGap))} ${recovery.todaysStatus} target`,
-    `Calendar days left in this month: ${recovery.calendarDaysLeftInMonth} of ${recovery.daysInMonth}`,
-    // A zero target (setup missing, or a closed day) would make "reached" a false comfort.
-    ...(recovery.needsSetup || recovery.todaysTarget <= 0
-      ? []
-      : [recovery.todaysStatus === "below"
-        ? "What it means: today's recorded sales have not reached today's target yet. Worth checking: whether today's sales are all recorded."
-        : "What it means: today's recorded sales have reached today's target."]),
-    "",
-    "How remaining operating days is derived: the business profile stores a monthly operating-day count, not a weekly schedule, so the remaining operating days figure is an approximation (monthly operating days scaled by the fraction of the month still ahead). Say so if asked how precise it is.",
-    "",
-    "Recent daily coverage:",
-  ];
-  for (const d of recovery.dailyCoverage) {
-    if (d.status === "closed") {
-      lines.push(`- ${d.date}: closed (not an operating day) — recorded ${peso(d.sales)}, no target applies`);
+  lines.push(
+    `Budget for this month: ${peso(b.total.budget)}`,
+    `Spent so far this month: ${peso(b.total.spent)}`,
+    `${b.total.remaining >= 0 ? "Left to spend this month" : "Spent over this month's budget"}: ${peso(Math.abs(b.total.remaining))}`,
+    `Projected spending by month end at this pace: ${peso(b.total.projected)}`,
+    `Overall: ${BUDGET_STATUS_WORDS[b.total.status]}`,
+    b.basis.months.length > 0
+      ? `Suggested amounts are the average of ${b.basis.months.length} finished month(s) (${b.basis.months.join(", ")}); the owner may have changed some.`
+      : "The owner typed this budget; there are no finished months to average yet.",
+  );
+  if (b.basis.capped) lines.push(`Variable budget suggestions were lowered using usual monthly sales of ${peso(b.basis.avgSales)}.`);
+  const ranked = b.categories
+    .filter((c) => c.budget > 0 || c.spent > 0)
+    .sort((x, y) => BUDGET_STATUS_ORDER[x.status] - BUDGET_STATUS_ORDER[y.status] || y.spent - x.spent);
+  lines.push("By category, most urgent first:");
+  for (const c of ranked.slice(0, MAX_BUDGET_CATEGORIES)) {
+    if (c.status === "no_budget") {
+      // New spending with nothing to compare against: no "over budget" line.
+      lines.push(
+        `- ${c.name} (${BUDGET_COST_TYPES[c.costBehavior]}): ${BUDGET_STATUS_WORDS[c.status]}`,
+        `- ${c.name} spent so far: ${peso(c.spent)}`,
+      );
       continue;
     }
-    lines.push(`- ${d.date}: recorded ${peso(d.sales)} against ${peso(d.neededTarget as number)} needed — ${d.status} target`);
-  }
-
-  // ---- Phase 3 additions (plan §10.3/§11): deterministic facts the Recovery
-  // Target page itself would show, provided as plain arithmetic strings —
-  // never as a prompt asking the model to interpret the underlying figures.
-  // Each is additive; none of them touch the status-derived lines above.
-  if (recovery.dataWarnings.length > 0 && recovery.provisionalSalesThisMonth > 0) {
     lines.push(
-      `- Note: ${peso(
-        recovery.provisionalSalesThisMonth
-      )} of this month's recorded sales is pending review or flagged as a possible duplicate; the figures above include it.`
+      `- ${c.name} (${BUDGET_COST_TYPES[c.costBehavior]}): ${BUDGET_STATUS_WORDS[c.status]}`,
+      `- ${c.name} budget: ${peso(c.budget)}`,
+      `- ${c.name} spent so far: ${peso(c.spent)}`,
+      `- ${c.name} ${c.remaining >= 0 ? "left to spend" : "spent over budget"}: ${peso(Math.abs(c.remaining))}`,
+      `- ${c.name} projected by month end: ${peso(c.projected)}`,
     );
   }
-
-  // Only surfaced when setup isn't already the bigger issue — the
-  // "SETUP NEEDED" status line (elsewhere in this context) already covers
-  // that more urgent case, and piling this on top of it would be noise.
-  if (!recovery.needsSetup && recovery.setupIssues.includes("operating_schedule_missing")) {
-    lines.push("- Operating days are approximated from a monthly count, not an exact weekly schedule.");
+  if (ranked.length > MAX_BUDGET_CATEGORIES) lines.push(`- ${ranked.length - MAX_BUDGET_CATEGORIES} more categories are not listed here; all are on the Budget target page.`);
+  if (b.advice.length > 0) {
+    lines.push("Worth checking (FinSight's own tips from these figures):");
+    for (const tip of b.advice) lines.push(`- ${tip.message}`);
   }
-
-  if (recovery.changeSincePreviousDay) {
-    const { adjustedDailyTargetDelta, primaryReason } = recovery.changeSincePreviousDay;
-    // Defensive: "no_material_change" already means "don't add this line",
-    // and a defensive zero-delta check covers any other case that would
-    // otherwise read as "increased/decreased by PHP 0.00".
-    if (primaryReason !== "no_material_change" && adjustedDailyTargetDelta !== 0) {
-      const direction = adjustedDailyTargetDelta > 0 ? "increased" : "decreased";
-      lines.push(
-        `- Since yesterday: adjusted daily target ${direction} by ${peso(
-          Math.abs(adjustedDailyTargetDelta)
-        )} (${recoveryChangeReasonPhrase(primaryReason)}).`
-      );
-    }
+  if (b.nextMonth.total > 0) {
+    lines.push(`Suggested budget for ${b.nextMonth.month}${b.nextMonth.estimate ? " (an estimate while this month is still running)" : ""}: ${peso(b.nextMonth.total)}`);
   }
-
+  lines.push("Base spending-cut suggestions on variable categories. For fixed costs, suggest checking the bill or rate instead of cutting.");
+  lines.push("FinSight calculated these figures. Use them as given; do not add or subtract them yourself.");
   return lines;
 }
+
+const BUDGET_COST_TYPES: Record<CostBehavior, string> = {
+  FIXED: "fixed bill",
+  VARIABLE: "variable cost",
+  MIXED: "mixed cost",
+  UNCLASSIFIED: "cost type not set",
+};
 
 const IMPACT_BAND_REASON: Record<ImpactBand, string> = {
   "High Impact": "Why: FinSight marks this purchase as High Impact because its share of available funds is above your High Impact threshold. Worth checking: whether the money left would still cover the bills and stock you still need to pay for.",
@@ -889,7 +798,6 @@ export type PeriodSource = "question" | "follow-up" | "breakdown" | "page";
 function whatIfIntents(context: string, hasPurchaseAmount: boolean): string[] {
   return [
     ...(hasPurchaseAmount && context.includes("=== SPENDING IMPACT ===") ? ["whatif:purchase"] : []),
-    ...(context.includes("=== RECOVERY WHAT-IF: ") ? ["whatif:recovery"] : []),
     ...(context.includes("=== COST-CUT WHAT-IF: ") ? ["whatif:cut"] : []),
   ];
 }
@@ -1414,58 +1322,6 @@ async function monthComparisonLines(
 }
 
 /**
- * "What if I sell 3,000 a day?" and "what if my monthly costs were 100k?".
- * Daily sales are projected over the open days Recovery Target already counts;
- * monthly costs go through the same simulator the Recovery Target page uses.
- * Nothing is saved either way. One figure per line, for the answer check.
- */
-async function recoveryWhatIfLines(
-  userId: number,
-  profile: BusinessProfile,
-  today: Date,
-  whatIf: RecoveryWhatIf,
-): Promise<string[]> {
-  // "Now", not "current": the answer check reads the words before a figure as its subject, and "current" names other lines.
-  const footer =
-    "FinSight calculated these figures and saved nothing. Use them as given; do not recalculate them. " +
-    'Say "now" for today\'s figures, as these lines do (for example "PHP 3,625.00 now"), not "current".';
-  if (whatIf.kind === "monthly-costs") {
-    const scenario = await simulateRecoveryScenario(userId, profile.id, whatIf.amount);
-    return [
-      "",
-      `=== RECOVERY WHAT-IF: if monthly expenses were ${peso(whatIf.amount)} ===`,
-      `Monthly expenses Recovery Target uses now: ${peso(scenario.current.expectedMonthlyExpenses)}`,
-      `New daily goal now: ${peso(scenario.current.adjustedDailyTarget)}`,
-      `New daily goal in this what-if: ${peso(scenario.hypothetical.adjustedDailyTarget)}`,
-      `Sales still needed this month now: ${peso(scenario.current.remainingTarget)}`,
-      `Sales still needed this month in this what-if: ${peso(scenario.hypothetical.remainingTarget)}`,
-      footer,
-    ];
-  }
-
-  const targets = await loadRecoveryTargets(profile, today);
-  const days = targets.remainingOperatingDays;
-  const lines = ["", `=== RECOVERY WHAT-IF: selling ${peso(whatIf.amount)} on each open day left this month ===`];
-  if (days <= 0) {
-    lines.push("There are no open days left this month, so this pace would not change this month's figures.");
-    return lines;
-  }
-  const added = Number((whatIf.amount * days).toFixed(2));
-  const remaining = targets.remainingTarget;
-  lines.push(
-    `Open days left this month, as Recovery Target counts them: ${days}`,
-    `Sales this pace would add by month end: ${peso(added)}`,
-    `Sales still needed this month now: ${peso(remaining)}`,
-    added >= remaining
-      ? `Sales this pace would add beyond what is still needed: ${peso(Number((added - remaining).toFixed(2)))}`
-      : `Sales still uncovered at month end at this pace: ${peso(Number((remaining - added).toFixed(2)))}`,
-    `New daily goal now, for comparison: ${peso(targets.adjustedDailyTarget)}`,
-    footer,
-  );
-  return lines;
-}
-
-/**
  * "What if I cut Supplies by 10%?" through the Reduction Opportunities
  * simulator. The category must be one of the owner's own, named in the question.
  */
@@ -1517,13 +1373,17 @@ async function reductionWhatIfLines(
  * open days with no sales recorded, and records still uncategorised. Records
  * waiting for review and receipts waiting to be confirmed are in other blocks.
  */
-async function completenessLines(
-  profile: BusinessProfile,
-  today: Date,
-  loadInsight: () => Promise<RecoveryInsight>,
-): Promise<string[]> {
-  const [insight, uncategorised] = await Promise.all([
-    loadInsight(),
+async function completenessLines(profile: BusinessProfile, today: Date): Promise<string[]> {
+  const from = utcAddDays(today, -COMPLETENESS_DAYS);
+  // Today is still in progress, so no sales yet is not a gap.
+  const to = utcAddDays(today, -1);
+  const [calendar, salesDays, uncategorised] = await Promise.all([
+    // Null when no weekly schedule is set: every day then counts as open.
+    resolveOperatingCalendar(profile.id, from, to),
+    prisma.salesReferenceRecord.groupBy({
+      by: ["date"],
+      where: { businessProfileId: profile.id, date: { gte: from, lte: utcEndOfDay(to) } },
+    }),
     prisma.expenseRecord.count({
       where: {
         businessProfileId: profile.id,
@@ -1531,17 +1391,18 @@ async function completenessLines(
       },
     }),
   ]);
-  const todayKey = utcDateKey(today);
-  // Today is still in progress, so no sales yet is not a gap.
-  const quiet = insight.dailyCoverage
-    .filter((day) => day.status !== "closed" && day.sales === 0 && day.date !== todayKey)
-    .map((day) => day.date);
+  const recorded = new Set(salesDays.map((row) => utcDateKey(row.date)));
+  const quiet: string[] = [];
+  for (let day = from; day <= to; day = utcAddDays(day, 1)) {
+    const key = utcDateKey(day);
+    if (calendar?.get(key) !== false && !recorded.has(key)) quiet.push(key);
+  }
   return [
     "",
     "=== IS THE DATA COMPLETE? ===",
     quiet.length > 0
-      ? `Open days in the last ${RECOVERY_COVERAGE_DAYS} days with no sales recorded: ${quiet.join(", ")}`
-      : `Every open day in the last ${RECOVERY_COVERAGE_DAYS} days has sales recorded.`,
+      ? `Open days in the last ${COMPLETENESS_DAYS} days with no sales recorded: ${quiet.join(", ")}`
+      : `Every open day in the last ${COMPLETENESS_DAYS} days has sales recorded.`,
     `Expense records still without a category (Uncategorized): ${uncategorised}`,
     "Missing sales, unreviewed records and uncategorised records all make totals less reliable. Say which gaps exist plainly, without blame.",
   ];
@@ -1725,7 +1586,7 @@ async function recordsReviewLines(profile: BusinessProfile, refs: ReferenceRegis
 // those, and the drawer has no way to switch modules mid-conversation, so the
 // Dashboard gets the union of the three detail blocks that back those
 // questions. Every other module stays deliberately narrow — that narrowness is
-// what stops an expense-behaviour question from being answered with recovery
+// what stops an expense-behaviour question from being answered with budget
 // arithmetic.
 //
 // Token cost of the union is small: the expensive shared part
@@ -1748,7 +1609,6 @@ function moduleDetailPromises(
   module: InteractionModule,
   scenario: ExtractedScenario | undefined,
   loadBehavior: () => Promise<ExpenseBehavior>,
-  loadRecoveryInsight: () => Promise<RecoveryInsight>,
   reductionOpportunity: ReductionOpportunity | undefined,
   refs: ReferenceRegistry = new ReferenceRegistry(),
   period: QuestionPeriod | null = null
@@ -1763,8 +1623,8 @@ function moduleDetailPromises(
       return reductionOpportunity
         ? [expenseInsightsLines(userId, profile, loadBehavior, refs), Promise.resolve(reductionOpportunityLines(reductionOpportunity))]
         : [expenseInsightsLines(userId, profile, loadBehavior, refs)];
-    case "Recovery Target":
-      return [recoveryLines(userId, profile, loadRecoveryInsight)];
+    case "Budget Target":
+      return [budgetLines(userId, profile)];
     case "Spending Impact":
       return [spendingImpactLines(userId, profile, scenario!)];
     case "Records Review":
@@ -1778,7 +1638,7 @@ function moduleDetailPromises(
       return [
         dashboardLines(userId, profile, period),
         expenseInsightsLines(userId, profile, loadBehavior, refs),
-        recoveryLines(userId, profile, loadRecoveryInsight),
+        budgetLines(userId, profile),
         recordsReviewLines(profile, refs),
       ];
   }
@@ -1791,7 +1651,7 @@ function steeringLine(module: InteractionModule, hasReductionOpportunity: boolea
   if (module === "Dashboard") {
     return (
       "The owner is currently looking at the Dashboard screen. This context also covers their expense behaviour, " +
-      "recovery pace and review queue, so a question that ranges across those can be answered directly from what is above. " +
+      "this month's budget and review queue, so a question that ranges across those can be answered directly from what is above. " +
       (hasScenario
         ? "The planned purchase in this message has already been calculated — see the SPENDING IMPACT section above."
         : "Do not invite questions about planned purchases — no purchase scenario has been calculated for this message.")
@@ -2007,7 +1867,6 @@ async function runLookup(
   today: Date,
   call: ToolCall,
   refs: ReferenceRegistry,
-  loadRecoveryInsight: () => Promise<RecoveryInsight>,
   pagePeriod: PagePeriodForLookups | null = null,
 ): Promise<RichBlock> {
   switch (call.name) {
@@ -2028,8 +1887,8 @@ async function runLookup(
       return findRecordsBlock(profile, today, call.args, refs, pagePeriod);
     case "compare_periods":
       return comparePeriodsBlock(profile, today, call.args);
-    case "recovery_status":
-      return { ...EMPTY_RICH, lines: await recoveryLines(userId, profile, loadRecoveryInsight), intents: ["tool:recovery_status"] };
+    case "get_budget":
+      return { ...EMPTY_RICH, lines: await budgetLines(userId, profile), intents: ["tool:get_budget"] };
     case "open_findings":
       return { ...EMPTY_RICH, lines: await recordsReviewLines(profile, refs), intents: ["tool:open_findings"] };
   }
@@ -2048,14 +1907,13 @@ async function lookupBlock(
   question: string,
   plan: (question: string, today: string) => Promise<ToolCall[]>,
   refs: ReferenceRegistry,
-  loadRecoveryInsight: () => Promise<RecoveryInsight>,
   pagePeriod: PagePeriodForLookups | null = null,
 ): Promise<RichBlock> {
   const calls = await plan(question, utcDateKey(today));
   if (calls.length === 0) return EMPTY_RICH;
   const results = await Promise.all(
     calls.map((call) =>
-      runLookup(userId, profile, today, call, refs, loadRecoveryInsight, pagePeriod).catch((err: unknown) => {
+      runLookup(userId, profile, today, call, refs, pagePeriod).catch((err: unknown) => {
         logger.warn({ err, lookup: call.name }, "Ask FinSight lookup failed; answering without it");
         return EMPTY_RICH;
       }),
@@ -2144,25 +2002,19 @@ export async function buildModuleContext(
     pagePeriod?: PeriodSelection | null;
   } = {}
 ): Promise<ModuleContext> {
-  // Business-local, not server-UTC — getRecoveryInsight/simulateRecoveryScenario
-  // resolve "today" this same way (see insights.service.ts), and this value
-  // feeds the unshared loadRecoveryTargets(profile, today) call below plus the
-  // "Today's date" line the model is given. A raw utcToday() here would drift
-  // out of sync with getRecoveryInsight's own resolution for roughly a third
-  // of every day (whenever the business's local calendar date has already
-  // turned over but the server's UTC date hasn't), silently showing the AI a
-  // different "today" than the Recovery Target screen itself uses.
+  // Business-local, not server-UTC: the budget, the dashboard and the
+  // "Today's date" line the model is given all resolve "today" this way. A raw
+  // utcToday() would drift for part of every day, whenever the business's local
+  // date has turned over but the server's UTC date hasn't.
   const today = resolveBusinessToday(profile.timezone);
   // Spending Impact always parses the message. Anywhere else a what-if is
   // calculated only for an unmistakable planned purchase with an amount, so
   // "how much did I spend on rice?" or "what if I sell 3,000 a day?" never
   // turns into a purchase simulation.
   const extracted = extractScenario(question);
-  // A sales-pace, monthly-cost or cost-cut what-if is not a planned purchase,
-  // even when it says "spending".
-  const recoveryIf = recoveryWhatIf(question);
+  // A cost-cut what-if is not a planned purchase, even when it says "spending".
   const reductionIf = module === "Spending Impact" ? null : reductionWhatIf(question);
-  const otherWhatIf = recoveryIf !== null || reductionIf !== null;
+  const otherWhatIf = reductionIf !== null;
   const askedWhatIf =
     module !== "Spending Impact" &&
     !otherWhatIf &&
@@ -2171,7 +2023,7 @@ export async function buildModuleContext(
     PURCHASE_WORD.test(question);
   const scenario = module === "Spending Impact" || askedWhatIf ? extracted : undefined;
   // The period the question names ("January", "last month", "ngayong linggo"),
-  // or null for the default rolling window. Recovery figures are month-to-date
+  // or null for the default rolling window. Budget figures are month-to-date
   // by definition and deliberately ignore it.
   //
   // "What about last year?" names a period but no topic: it borrows the topic
@@ -2208,16 +2060,6 @@ export async function buildModuleContext(
   // return the same rows at more cost).
   const loadBehavior = once(() => loadExpenseBehaviorForContext(userId, profile.id, periodSelectionOf(period)));
 
-  // The recovery detail block already computes the snapshot's recovery targets
-  // on its way to the daily-coverage table — getRecoveryInsight returns those
-  // targets verbatim alongside its own figures. So when a module renders that
-  // block, the snapshot reads its targets off the same result instead of
-  // running loadRecoveryTargets a second time; when it doesn't, the snapshot
-  // keeps doing the cheaper targets-only read on its own. The numbers are the
-  // same either way — both paths anchor on the same business-local day and
-  // the same profile row.
-  const loadRecoveryInsight = once(() => getRecoveryInsight(userId, profile.id, RECOVERY_COVERAGE_DAYS, undefined, { evaluateAlerts: false }));
-  const rendersRecoveryDetail = module === "Dashboard" || module === "Recovery Target";
 
   // The focus resolves first and on its own: when it is strict and does not
   // belong to this owner, nothing else should be read or billed.
@@ -2226,7 +2068,7 @@ export async function buildModuleContext(
     : { lines: [], actions: [] };
 
   const comparedMonths = extractComparedMonths(question, today);
-  const checksCompleteness = rendersRecoveryDetail || COMPLETENESS_CUE.test(question);
+  const checksCompleteness = module === "Dashboard" || COMPLETENESS_CUE.test(question);
   // The planner is a billed model call, so it runs only when a fixed block has
   // not already answered: no breakdown, no month comparison, no what-if, no
   // flag in focus, and the question asks for a ranking, filter or comparison.
@@ -2240,24 +2082,21 @@ export async function buildModuleContext(
     : undefined;
   const [
     grouped, lookups, basis,
-    snapshot, matches, filtered, whatIf, recoveryScenario, costCut, comparison, vendors, completeness,
+    snapshot, matches, filtered, whatIf, costCut, comparison, vendors, completeness,
     recorded, recurring, activity, alerts, upcoming, ...details
   ] = await Promise.all([
     breakdown
       ? breakdownBlock(profile, today, breakdown, period ?? { selection: { kind: "rolling", days: DEFAULT_PERIOD_DAYS }, label: periodLabelOf(null) }, onlyMonths)
       : Promise.resolve(EMPTY_RICH),
     plansLookups
-      ? lookupBlock(userId, profile, today, topicText, options.planLookups!, refs, loadRecoveryInsight, fromPage ? { period: fromPage, question } : null)
+      ? lookupBlock(userId, profile, today, topicText, options.planLookups!, refs, fromPage ? { period: fromPage, question } : null)
       : Promise.resolve(EMPTY_RICH),
     answerBasis(profile, today, period),
     buildFinancialSnapshot(
       userId,
       profile,
       today,
-      {
-        behavior: loadBehavior,
-        recoveryTargets: rendersRecoveryDetail ? loadRecoveryInsight : undefined,
-      },
+      { behavior: loadBehavior },
       { refs, period }
     ),
     matchingRecordLines(profile, topicText, today, period, refs),
@@ -2266,18 +2105,16 @@ export async function buildModuleContext(
       ? Promise.resolve<string[]>([])
       : amountFilterLines(profile, question, today, period, refs),
     askedWhatIf ? spendingImpactLines(userId, profile, extracted) : Promise.resolve<string[]>([]),
-    recoveryIf ? recoveryWhatIfLines(userId, profile, today, recoveryIf) : Promise.resolve<string[]>([]),
     reductionIf ? reductionWhatIfLines(userId, profile, question, reductionIf, period) : Promise.resolve<string[]>([]),
     comparedMonths ? monthComparisonLines(profile, today, comparedMonths) : Promise.resolve<string[]>([]),
     topVendorLines(profile, today, period),
-    // Shares the Recovery Target read on the screens that load it anyway.
-    checksCompleteness ? completenessLines(profile, today, loadRecoveryInsight) : Promise.resolve<string[]>([]),
+    checksCompleteness ? completenessLines(profile, today) : Promise.resolve<string[]>([]),
     recordedTransactionBlock(profile, today, question, refs),
     RECURRING_CUE.test(question) ? recurringCandidateBlock(profile) : Promise.resolve(EMPTY_BLOCK),
     recentActivityLines(profile),
     unreadAlertLines(userId, profile, module !== "Dashboard"),
     upcomingPaymentLines(profile, today),
-    ...moduleDetailPromises(userId, profile, module, scenario, loadBehavior, loadRecoveryInsight, reductionOpportunity, refs, period),
+    ...moduleDetailPromises(userId, profile, module, scenario, loadBehavior, reductionOpportunity, refs, period),
   ]);
 
   const actions: ChatAction[] = [...focus.actions, ...recorded.actions, ...recurring.actions, ...grouped.actions, ...lookups.actions];
@@ -2302,7 +2139,6 @@ export async function buildModuleContext(
     matches,
     filtered,
     whatIf,
-    recoveryScenario,
     costCut,
     comparison,
     recurring.lines,
@@ -2326,9 +2162,9 @@ export async function buildModuleContext(
       ? ["The owner opened this chat from the specific item described under \"THE FLAG/RECORD THE OWNER IS ASKING ABOUT\" above. That item comes first."]
       : []),
     fromPage
-      ? `The owner did not name a period. The page they asked from shows ${fromPage.label}, so figures labelled with that period cover it; recovery figures are always the current month to date. Say "${fromPage.label}" when you give those figures.`
+      ? `The owner did not name a period. The page they asked from shows ${fromPage.label}, so figures labelled with that period cover it; budget figures are always the current month to date. Say "${fromPage.label}" when you give those figures.`
       : period
-      ? `The owner asked about ${period.label}. Figures labelled with that period cover it; recovery figures are always the current month to date.`
+      ? `The owner asked about ${period.label}. Figures labelled with that period cover it; budget figures are always the current month to date.`
       : `No period was named, so figures cover the last ${DEFAULT_PERIOD_DAYS} days unless labelled otherwise.`,
     `Today's date: ${utcDateKey(today)}. All amounts are Philippine pesos.`,
   ];

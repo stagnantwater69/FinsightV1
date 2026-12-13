@@ -12,5 +12,5 @@
  */
 export { ExpenseBehaviorScreen } from "./ExpenseBehaviorScreen";
 export { SpendingImpactScreen } from "./SpendingImpactScreen";
-export { RecoveryTargetScreen } from "./RecoveryTargetScreen";
+export { BudgetTargetScreen } from "./BudgetTargetScreen";
 export { PaymentCalendarScreen } from "./PaymentCalendarScreen";

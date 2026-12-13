@@ -18,8 +18,8 @@ export const NOTIFICATION_TYPES = {
   NEEDS_REVIEW: "Needs Review",
   ANOMALY_FINDING: "Anomaly Finding",
   RECURRING_SCHEDULE: "Recurring Schedule",
-  // [ADDED] Recovery Target plan §10.8/§11 Phase 6 — see
-  // recoveryNotification.service.ts, the only writer of this type.
+  // Written by the retired Recovery Target alerts. Nothing writes it now; kept
+  // so notifications already stored with this type still list and render.
   RECOVERY_TARGET: "Recovery Target",
   // [ADDED] weeklySummary.service.ts is the only writer of this type.
   WEEKLY_SUMMARY: "Weekly Summary",
@@ -60,9 +60,7 @@ export async function createNotification(
   expenseRecordId?: number,
   // Optional so every existing caller (which passes the global `prisma`
   // implicitly) is unaffected; a caller that needs this write to commit
-  // atomically with other writes (recoveryNotification.service.ts's
-  // per-trigger advisory-lock transaction, see its doc comment) passes its
-  // `tx` here instead.
+  // atomically with other writes passes its `tx` here instead.
   client: NotificationWriteClient = prisma
 ) {
   await client.notification.create({

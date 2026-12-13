@@ -84,12 +84,8 @@ test("business profile exposes dirty, cancel, and saved states", async ({
   await expect(
     page.getByRole("heading", { name: "Recorded financial position" }),
   ).toBeVisible();
-  await expect(page.getByText("Used for your Recovery Target.", { exact: true })).toBeVisible();
   await expect(page.locator("button", { hasText: "Change logo" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Manage schedule/ })).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /Manage notifications/ }),
-  ).toBeVisible();
 
   const editIdentity = page.getByRole("button", { name: "Edit business identity" });
   const businessName = page.getByLabel("Business name");

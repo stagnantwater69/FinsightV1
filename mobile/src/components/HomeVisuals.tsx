@@ -3,7 +3,7 @@ import { InfoTip } from "./InfoTip";
 import { NetGuide } from "../lib/figureGuides";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { CardWash, T } from "./ui";
+import { T } from "./ui";
 import { cardSurface } from "../theme/card";
 import { GrowFill } from "./GrowFill";
 import { InfoSheet } from "./InfoSheet";
@@ -12,12 +12,9 @@ import { TAP_FLOOR } from "./touchTarget";
 import { ChartPlotPressArea, ChartValueReadout, useChartSelection, type ChartDatum, type ChartSelection } from "./ChartInteraction";
 import { useTheme } from "../context/ThemeContext";
 import { formatMoney, roundMoneyToCentavos } from "../lib/money";
-import { checkpointPercentText, todayPercent } from "../lib/recoveryPeriodView";
 import { comparableDelta, deltaPillText, deltaTone, type SummaryDelta } from "../lib/dashboardFigures";
 import { useHero } from "../theme/hero";
-import { plural } from "../lib/text";
 import { font, radius, space, typeScale } from "../theme/tokens";
-import type { RecoveryTargets } from "../lib/types";
 
 /*
  * Home's own pieces in the redesigned style. Every figure is one the summary
@@ -171,120 +168,6 @@ export function MoneyFlowPanel({
       </InfoTip>
       </View>
     </TealPanel>
-  );
-}
-
-/**
- * Today's sales goal from the month's recovery target, with the month's
- * coverage under it. The same numbers as the Recovery screen's top, in brief.
- * The chip beside today's target speaks for today only; `statusLabel` and
- * `tone` are the month's status and sit on the month row.
- */
-export function TodayGoalSummary({
-  recovery,
-  statusLabel,
-  tone,
-  basisNote,
-  onOpenRecovery,
-  action,
-}: {
-  recovery: RecoveryTargets;
-  statusLabel: string;
-  tone: "good" | "warning" | "critical";
-  basisNote: string | null;
-  onOpenRecovery: () => void;
-  action?: ReactNode;
-}) {
-  const t = useTheme();
-  const { width, fontScale } = useWindowDimensions();
-  const stacked = width < 390 || fontScale > 1.2;
-  const [showBasis, setShowBasis] = useState(false);
-  const todayPct = todayPercent(recovery);
-  const todayReached = recovery.todaysTarget <= 0 || todayPct >= 100;
-  const todayLabel = todayReached ? "Reached" : recovery.todaysSales > 0 ? "In progress" : "No sales yet";
-  const todayTone = todayReached ? "good" : "warning";
-  const coverage = Math.max(0, Math.min(100, recovery.monthCoveragePercent));
-  const goalData: ChartDatum[] = [
-    { key: "today", label: "Today's sales goal", values: [{ label: "Sales recorded", value: recovery.todaysSales }, { label: "Today's target", value: recovery.todaysTarget }, { label: "Coverage", value: todayPct, display: `${checkpointPercentText(todayPct)}%` }, { label: "Gap", value: recovery.todaysGap, display: formatMoney(recovery.todaysGap, { signed: true }) }], note: todayLabel },
-    { key: "month", label: "Monthly expenses covered by sales", values: [{ label: "Sales this month", value: recovery.salesThisMonth }, { label: "Monthly expenses", value: recovery.expectedMonthlyExpenses }, { label: "Coverage", value: recovery.monthCoveragePercent, display: `${checkpointPercentText(recovery.monthCoveragePercent)}%` }], note: basisNote ? `${statusLabel}. ${basisNote}` : statusLabel },
-  ];
-  const goalSelection = useChartSelection(goalData, recovery.asOfDate);
-  return (
-    <View style={{ ...cardSurface(t), padding: space.xl }}>
-      <CardWash />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.sm }}>
-        <T accessibilityRole="header" style={{ fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.ACCENT.text }}>
-          Today's sales goal
-        </T>
-        <Pressable accessibilityRole="link" accessibilityLabel="Open Recovery" onPress={onOpenRecovery} hitSlop={8} style={({ pressed }) => ({ minHeight: TAP_FLOOR, justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-          <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: t.brandText }}>Recovery ›</T>
-        </Pressable>
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md }}>
-        <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.titleLg, color: t.textPrimary }}>{formatMoney(recovery.todaysTarget)}</T>
-        <StatusChip label={todayLabel} tone={todayTone} />
-      </View>
-      <ChartPlotPressArea selection={goalSelection} count={goalData.length} chartLabel="Today's sales goal" indexAtPoint={() => 0}>
-      <View
-        accessible
-        accessibilityRole="progressbar"
-        accessibilityLabel="Today's sales goal"
-        accessibilityValue={{ min: 0, max: 100, now: todayPct >= 100 ? 100 : Math.min(99, Math.round(todayPct)) }}
-        style={{ height: 14, borderRadius: 7, backgroundColor: t.surfaceStrong, overflow: "hidden", marginTop: space.md }}
-      >
-        <GrowFill percent={todayPct} style={{ borderRadius: 7, backgroundColor: t.ACCENT.fill }} />
-      </View>
-      </ChartPlotPressArea>
-      <View style={{ flexDirection: stacked ? "column" : "row", gap: space.xs, justifyContent: "space-between", marginTop: 6 }}>
-        <T variant="caption" style={{ color: t.textSecondary }}>{`${formatMoney(recovery.todaysSales)} sold today`}</T>
-        <T variant="caption" style={{ color: t.textSecondary }}>{`${plural(recovery.remainingOperatingDays, "day")} left`}</T>
-      </View>
-
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: space.md }}>
-        <ChartPlotPressArea selection={goalSelection} count={goalData.length} chartLabel="Monthly expenses covered by sales" indexAtPoint={() => 1} style={{ flex: 1 }}>
-        <View
-          accessible
-          accessibilityRole="progressbar"
-          accessibilityLabel="Monthly expenses covered by sales"
-          accessibilityValue={{ min: 0, max: 100, now: recovery.monthCoveragePercent >= 100 ? 100 : Math.min(99, Math.round(coverage)) }}
-          style={{ height: 6, borderRadius: 3, backgroundColor: t.surfaceStrong, overflow: "hidden" }}
-        >
-          <GrowFill percent={coverage} style={{ backgroundColor: t.status[tone] }} />
-        </View>
-        </ChartPlotPressArea>
-        <T style={{ fontFamily: font.monoSemibold, fontSize: typeScale.caption, color: t.textPrimary }}>{`${checkpointPercentText(recovery.monthCoveragePercent)}%`}</T>
-        <T variant="caption">of the month</T>
-        <StatusChip label={statusLabel} tone={tone} />
-        {basisNote ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="How the monthly target is worked out"
-            onPress={() => setShowBasis(true)}
-            hitSlop={12}
-            style={({ pressed }) => ({ minWidth: TAP_FLOOR, minHeight: TAP_FLOOR, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
-          >
-            <Ionicons name="information-circle-outline" size={18} color={t.textMuted} />
-          </Pressable>
-        ) : null}
-      </View>
-      <ChartValueReadout data={goalData} selection={goalSelection} chartLabel="Sales goals" explore={false} />
-      {basisNote ? (
-        <InfoSheet visible={showBasis} onClose={() => setShowBasis(false)} title="Monthly target">
-          <T variant="body">{basisNote}</T>
-        </InfoSheet>
-      ) : null}
-      {action ? <View style={{ marginTop: space.md }}>{action}</View> : null}
-    </View>
-  );
-}
-
-/** A status word on its tone's wash: the word is the signal, the colour backs it up. */
-function StatusChip({ label, tone }: { label: string; tone: "good" | "warning" | "critical" }) {
-  const t = useTheme();
-  return (
-    <View style={{ paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.full, backgroundColor: t.statusSurface[tone] }}>
-      <T style={{ fontSize: typeScale.micro, fontFamily: font.sansSemibold, color: t.statusText[tone] }}>{label}</T>
-    </View>
   );
 }
 

@@ -66,17 +66,18 @@ const OPPORTUNITY_COST_BEHAVIOR_LABEL: Record<
   ReductionOpportunity["costBehavior"],
   string
 > = {
-  fixed: "Fixed cost",
-  variable: "Variable cost",
-  mixed: "Mixed cost",
+  fixed: "Same every month",
+  variable: "Goes up when you sell more",
+  // The server no longer sends these two.
+  mixed: "",
   unclassified: "",
 };
 
 const OPPORTUNITY_COST_BEHAVIOR_NOTE: Partial<
   Record<ReductionOpportunity["costBehavior"], string>
 > = {
-  fixed: "Fixed cost: check the contract or whether it is still needed.",
-  mixed: "Mixed cost: part stays flat, part changes with activity.",
+  fixed: "This cost stays about the same every month: check the bill or contract, or whether you still need it.",
+  variable: "This cost goes up when you sell more: check supplier prices and how much you buy.",
 };
 
 /**
@@ -567,8 +568,9 @@ export function ReductionOpportunitiesPanel({
             Showing recently loaded opportunity data; the latest
             refresh failed.
           </p>
-        ) : !reductionOpportunities ||
-          !reductionHasOpportunities ? null : (
+        ) : !reductionOpportunities || !reductionHasOpportunities ? (
+          <p className="text-sm text-ink-600">No reduction opportunities were found for this period.</p>
+        ) : (
           <>
             {reductionOpportunities.dataQuality.status === "limited" &&
             reductionOpportunities.dataQuality.message ? (

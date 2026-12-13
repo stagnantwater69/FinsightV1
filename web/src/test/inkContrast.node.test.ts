@@ -444,7 +444,7 @@ describe("fixed brand fills take fixed foregrounds", () => {
     }
   });
 
-  it("amber, still used for the Recovery Meter and warnings, keeps its fixed dark foreground", () => {
+  it("amber, still used for warnings, keeps its fixed dark foreground", () => {
     // Any amber fill takes accent-950, never an ink step (see the sweep below).
     expect(contrast(fixedStep("accent", 950), fixedStep("accent", 400))).toBeGreaterThanOrEqual(AA);
     expect(contrast(fixedStep("accent", 950), fixedStep("accent", 500))).toBeGreaterThanOrEqual(AA);

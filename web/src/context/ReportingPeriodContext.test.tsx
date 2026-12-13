@@ -270,7 +270,7 @@ describe("ReportingPeriodProvider business ownership", () => {
   });
 });
 
-const scopeNames = ["dashboard", "expense-insight", "recovery-target", "spending-impact"] as const;
+const scopeNames = ["dashboard", "expense-insight", "spending-impact"] as const;
 const scopedPeriods: Partial<Record<(typeof scopeNames)[number], ReturnType<typeof useReportingPeriod>>> = {};
 
 function ScopedProbe({ name }: { name: (typeof scopeNames)[number] }) {
@@ -303,14 +303,14 @@ describe("independent page reporting periods", () => {
     await waitForScopes();
     act(() => scopedPeriods["expense-insight"]!.setSelection({ kind: "month", month: "2026-07" }));
     expect(scopedPeriods["expense-insight"]!.selection).toEqual({ kind: "month", month: "2026-07" });
-    for (const name of ["dashboard", "recovery-target", "spending-impact"] as const) {
+    for (const name of ["dashboard", "spending-impact"] as const) {
       expect(scopedPeriods[name]!.selection).toEqual({ kind: "month", month: "2026-08" });
     }
     act(() => scopedPeriods["expense-insight"]!.setSelection({ kind: "all" }));
-    act(() => scopedPeriods["recovery-target"]!.setSelection({ kind: "week" }));
+    act(() => scopedPeriods["spending-impact"]!.setSelection({ kind: "week" }));
     expect(scopedPeriods["expense-insight"]!.selection).toEqual({ kind: "all" });
     expect(scopedPeriods.dashboard!.selection).toEqual({ kind: "month", month: "2026-08" });
-    expect(scopedPeriods["spending-impact"]!.selection).toEqual({ kind: "month", month: "2026-08" });
+    expect(scopedPeriods["spending-impact"]!.selection).toEqual({ kind: "week" });
     expect(requestedBusinessIds).toEqual([profileA.id]);
   });
 
@@ -366,7 +366,7 @@ describe("independent page reporting periods", () => {
     await waitForScopes();
     expect(scopedPeriods.dashboard!.selection).toEqual({ kind: "month", month: "2026-07" });
     expect(scopedPeriods["expense-insight"]!.selection).toEqual({ kind: "all" });
-    expect(scopedPeriods["recovery-target"]!.selection).toEqual({ kind: "month", month: "2026-08" });
+    expect(scopedPeriods["spending-impact"]!.selection).toEqual({ kind: "month", month: "2026-08" });
   });
 
   it("shares one month refresh without replacing independent choices", async () => {

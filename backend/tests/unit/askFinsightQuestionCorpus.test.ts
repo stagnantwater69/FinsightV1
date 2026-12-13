@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  breakdownIntent, HYPOTHETICAL_CUE, isFollowUp, PURCHASE_WORD, recoveryWhatIf, reductionWhatIf,
+  breakdownIntent, HYPOTHETICAL_CUE, isFollowUp, PURCHASE_WORD, reductionWhatIf,
 } from "../../src/lib/chatIntents";
 import { resolveBusinessToday, utcDateKey } from "../../src/lib/dates";
 import { extractComparedMonths } from "../../src/lib/questionPeriod";
@@ -29,7 +29,7 @@ function resolve(question: string, today: Date, priorQuestions?: string | string
   const prior = typeof priorQuestions === "string" ? [priorQuestions] : priorQuestions;
   const extracted = extractScenario(question);
   const whatIf =
-    recoveryWhatIf(question) !== null || reductionWhatIf(question) !== null
+    reductionWhatIf(question) !== null
     || (extracted.amount !== null && HYPOTHETICAL_CUE.test(question) && PURCHASE_WORD.test(question));
   const { period, listedMonths: months, breakdown } = resolveQuestion(question, today, prior, !whatIf);
   const onlyMonths = months.length >= 3

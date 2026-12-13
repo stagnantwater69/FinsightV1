@@ -11,9 +11,8 @@ import * as fixtures from './support/fixtures';
  * Rendered coverage for the cost-behavior classification on the category
  * create form — Expense Reduction Opportunities plan §5.2/§15 Phase 5.
  *
- * On create it stays optional and is omitted entirely when the owner does
- * not choose one, matching the backend's own "omission means UNCLASSIFIED"
- * contract. An existing category is changed from its row in the list.
+ * On create it stays optional: with no choice the request omits it and
+ * FinSight sets the type. An existing category is changed from its row.
  */
 
 const createCategory = vi.fn();
@@ -77,15 +76,15 @@ describe('Category create form — cost-behavior classification', () => {
     expect(screen.getByText('Synthetic category 69')).toBeTruthy();
     expect(screen.queryByText('Synthetic category 00')).toBeNull();
   });
-  it('offers Fixed/Variable/Mixed chips and sends nothing extra when left unset', async () => {
+  it('offers the two cost types in plain words and lets FinSight decide when left unset', async () => {
     const queries = await renderScreen();
 
     await fireEvent.press(queries.getByRole('button', { name: 'New category' }));
 
-    expect(queries.getByText("How this cost behaves (optional)")).toBeTruthy();
-    expect(queries.getByRole('button', { name: 'Fixed cost' })).toBeTruthy();
-    expect(queries.getByRole('button', { name: 'Variable cost' })).toBeTruthy();
-    expect(queries.getByRole('button', { name: 'Mixed cost' })).toBeTruthy();
+    expect(queries.getByText('Cost type (optional)')).toBeTruthy();
+    expect(queries.getByRole('button', { name: 'Cost type: Same every month' })).toBeTruthy();
+    expect(queries.getByRole('button', { name: 'Cost type: Goes up when you sell more' })).toBeTruthy();
+    expect(queries.queryByText(/Mixed/)).toBeNull();
 
     await fireEvent.changeText(queries.getByLabelText('Name'), 'Delivery fees');
     await fireEvent.press(queries.getByRole('button', { name: 'Save category' }));
@@ -103,7 +102,7 @@ describe('Category create form — cost-behavior classification', () => {
 
     await fireEvent.press(queries.getByRole('button', { name: 'New category' }));
     await fireEvent.changeText(queries.getByLabelText('Name'), 'Rent');
-    await fireEvent.press(queries.getByRole('button', { name: 'Fixed cost' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Cost type: Same every month' }));
     await fireEvent.press(queries.getByRole('button', { name: 'Save category' }));
 
     await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1));
@@ -114,11 +113,11 @@ describe('Category create form — cost-behavior classification', () => {
     });
   });
 
-  it('deselects on a second tap of the same chip, back to unclassified', async () => {
+  it('deselects on a second tap of the same chip, back to letting FinSight decide', async () => {
     const queries = await renderScreen();
 
     await fireEvent.press(queries.getByRole('button', { name: 'New category' }));
-    const fixedChip = queries.getByRole('button', { name: 'Fixed cost' });
+    const fixedChip = queries.getByRole('button', { name: 'Cost type: Same every month' });
     await fireEvent.press(fixedChip);
     expect(fixedChip.props.accessibilityState?.selected).toBe(true);
 
@@ -128,26 +127,27 @@ describe('Category create form — cost-behavior classification', () => {
 });
 
 describe('Category row cost-behavior edit', () => {
-  it('changes an existing category and clears it on a second tap', async () => {
-    categories = [{ ...fixtures.categories[0]!, costBehavior: 'VARIABLE' }];
+  it('changes an existing category, says FinSight set it, and never clears it to "not set"', async () => {
+    categories = [{ ...fixtures.categories[0]!, costBehavior: 'VARIABLE', costBehaviorSetBy: 'finsight' }];
     const queries = await renderScreen();
 
-    const variable = queries.getByRole('button', { name: 'Variable cost for Stock' });
+    expect(queries.getByText('Cost type · Set by FinSight')).toBeTruthy();
+    const variable = queries.getByRole('button', { name: 'Stock cost type: Goes up when you sell more' });
     expect(variable.props.accessibilityState?.selected).toBe(true);
 
-    await fireEvent.press(queries.getByRole('button', { name: 'Fixed cost for Stock' }));
-    await waitFor(() => expect(updateCategory).toHaveBeenLastCalledWith(10, { costBehavior: 'FIXED' }));
+    await fireEvent.press(variable);
+    expect(updateCategory).not.toHaveBeenCalled();
 
-    await fireEvent.press(queries.getByRole('button', { name: 'Variable cost for Stock' }));
-    await waitFor(() => expect(updateCategory).toHaveBeenLastCalledWith(10, { costBehavior: 'UNCLASSIFIED' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Stock cost type: Same every month' }));
+    await waitFor(() => expect(updateCategory).toHaveBeenLastCalledWith(10, { costBehavior: 'FIXED' }));
   });
 
   it('shows why a change did not save and still opens the records', async () => {
-    categories = [fixtures.categories[0]!];
+    categories = [{ ...fixtures.categories[0]!, costBehavior: 'VARIABLE' }];
     updateCategory.mockRejectedValue(new Error('Network unavailable.'));
     const queries = await renderScreen();
 
-    await fireEvent.press(queries.getByRole('button', { name: 'Mixed cost for Stock' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Stock cost type: Same every month' }));
     expect(await queries.findByText('Network unavailable.')).toBeTruthy();
 
     await fireEvent.press(queries.getByRole('button', { name: 'Stock, view records' }));

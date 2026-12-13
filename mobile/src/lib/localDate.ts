@@ -6,7 +6,7 @@
  * to UTC first, so at 02:30 on 20 August in Manila (UTC+8) it returns
  * "2026-08-19" — and the record the owner is filing right now is dated
  * yesterday. That date is permanent: it moves the dashboard period, the
- * daily-spend chart, recurring-schedule matching and the recovery target, and
+ * daily-spend chart, recurring-schedule matching and the budget, and
  * nothing on screen ever hints that the day was shifted.
  *
  * The server is scrupulous about UTC day boundaries; this is purely about

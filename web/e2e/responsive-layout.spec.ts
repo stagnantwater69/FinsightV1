@@ -83,6 +83,14 @@ for (const width of WIDTHS) {
     await page.goto("/records");
     await expect(page.getByRole("heading", { name: "Records", exact: true })).toBeVisible();
     expect(await horizontalScroll(page)).toBe(0);
+    await page.getByRole("button", { name: "More filters" }).click();
+    await page.getByLabel("Cost type").selectOption("UNCLASSIFIED");
+    await expect(page).toHaveURL(/costBehavior=UNCLASSIFIED/);
+    const editLink = page.getByRole("link", { name: "Edit category cost types" });
+    await expect(editLink).toBeVisible();
+    expect(await horizontalScroll(page)).toBe(0);
+    await editLink.click();
+    await expect(page).toHaveURL(/\/records\/categories$/);
   });
 }
 
@@ -145,13 +153,6 @@ test("the dashboard period switcher wraps rather than widening the page at 200px
         periodEnd: "2026-08-01",
         overview: { availableFunds: 50000, totalExpenses: 18000, totalSalesReference: 42000 },
         expenseCategoryBreakdown: [],
-        recoveryStatus: {
-          expectedMonthlyExpenses: 20000, operatingDays: 26, dailyNeededTarget: 800,
-          salesThisMonth: 42000, remainingTarget: 0, daysInMonth: 31, calendarDaysLeftInMonth: 10,
-          remainingOperatingDays: 8, remainingOperatingDaysIsApproximated: false, adjustedDailyTarget: 800,
-          todaysTarget: 800, todaysSales: 800, todaysGap: 0, todaysStatus: "at",
-          monthCoveragePercent: 100, onTrack: true,
-        },
         recordsNeedingReview: 0,
         alerts: [],
         lifetime: { recordCount: 42, latestRecordDate: "2026-08-01" },

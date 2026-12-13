@@ -4,10 +4,9 @@ import type { prisma } from "../config/prisma";
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
 /**
- * Second key of the two-int advisory-lock space, so a records lock can never
- * be confused with recoveryNotification.service's per-trigger lock on the same
- * business profile. That one uses small indexes (0, 1, 2, ...); these are
- * hashes deliberately kept away from that range.
+ * Second key of the two-int advisory-lock space. Small indexes (0, 1, 2, ...)
+ * were used by the retired recovery alerts; these hashes stay clear of that
+ * range so any other small-index lock on the same profile cannot collide.
  */
 const LOCK_HASH_FLOOR = 1_000;
 
@@ -15,9 +14,8 @@ const LOCK_HASH_FLOOR = 1_000;
  * A stable 32-bit hash of the duplicate key.
  *
  * Postgres' own `hashtext` would do, but computing it here keeps the lock a
- * plain two-int `pg_advisory_xact_lock(profileId, hash)` — the exact shape
- * recoveryNotification.service already uses — instead of a second, different
- * advisory-lock convention. FNV-1a, folded into the positive int range.
+ * plain two-int `pg_advisory_xact_lock(profileId, hash)`. FNV-1a, folded into
+ * the positive int range.
  */
 function hashKey(key: string): number {
   let hash = 0x811c9dc5;

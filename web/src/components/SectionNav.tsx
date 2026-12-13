@@ -6,16 +6,14 @@ export type SectionNavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Recovery Target's "Save a plan" pill hijacks the click to expand a
-   *  collapsed panel instead of a plain anchor jump — everything else omits
-   *  this and gets ordinary in-page navigation. */
+  /** Replaces the plain anchor jump, e.g. to expand a collapsed panel first.
+   *  Omit it for ordinary in-page navigation. */
   onClick?: (event: MouseEvent) => void;
 };
 
 /**
  * The horizontally-scrolling "Jump to" pill bar shared by every insight page
- * with more sections than fit above the fold (Recovery Target, Expense
- * Insight). One component rather than two near-identical copies, so a change
+ * with more sections than fit above the fold (Expense Insight). One component rather than two near-identical copies, so a change
  * to the bar's own behaviour — like the active-section highlight below —
  * lands on both pages at once instead of drifting between them.
  *

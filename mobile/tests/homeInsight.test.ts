@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pickHeadline } from "../src/lib/homeInsight";
-import type { DashboardSummary, Notification, RecoveryTargets } from "../src/lib/types";
+import type { DashboardSummary, Notification } from "../src/lib/types";
 
 /**
  * This used to be four bullet points shown together ("At a glance"); folded
@@ -13,25 +13,6 @@ import type { DashboardSummary, Notification, RecoveryTargets } from "../src/lib
  * informational — is the whole reason this file exists rather than just
  * reusing the old card's line order.
  */
-
-const RECOVERY: RecoveryTargets = {
-  expectedMonthlyExpenses: 30000,
-  operatingDays: 26,
-  dailyNeededTarget: 1000,
-  salesThisMonth: 10000,
-  remainingTarget: 0,
-  daysInMonth: 30,
-  calendarDaysLeftInMonth: 10,
-  remainingOperatingDays: 0,
-  remainingOperatingDaysIsApproximated: false,
-  adjustedDailyTarget: 0,
-  todaysTarget: 0,
-  todaysSales: 0,
-  todaysGap: 0,
-  todaysStatus: "at",
-  monthCoveragePercent: 100,
-  onTrack: true,
-};
 
 function notification(overrides: Partial<Notification> = {}): Notification {
   return {
@@ -53,7 +34,6 @@ function summary(overrides: Partial<DashboardSummary> = {}): DashboardSummary {
     periodEnd: "2026-08-31",
     overview: { availableFunds: 5000, totalExpenses: 0, totalSalesReference: 0 },
     expenseCategoryBreakdown: [],
-    recoveryStatus: RECOVERY,
     recordsNeedingReview: 0,
     alerts: [],
     unreadAlertCount: 0,
@@ -96,7 +76,7 @@ describe("pickHeadline", () => {
     );
     expect(h?.text).not.toMatch(/alert/i);
     // Falls through to the next branch rather than going quiet.
-    expect(h).toEqual({ text: "This month's expenses are already covered — nice work!", tone: "plain" });
+    expect(h).toEqual({ text: "Nothing's been recorded yet this period — add your first expense or sale.", tone: "plain" });
   });
 
   it("says the same thing whether or not there are unread alerts", () => {
@@ -105,7 +85,6 @@ describe("pickHeadline", () => {
     const withAlerts = pickHeadline(
       summary({
         overview: { availableFunds: 0, totalExpenses: 800, totalSalesReference: 0 },
-        recoveryStatus: null as unknown as RecoveryTargets,
         expenseCategoryBreakdown: [{ categoryId: 1, categoryName: "Rent", total: 800, percent: 100 }],
         alerts: [notification({ readStatus: false }), notification({ readStatus: false })],
       }),
@@ -113,7 +92,6 @@ describe("pickHeadline", () => {
     const withoutAlerts = pickHeadline(
       summary({
         overview: { availableFunds: 0, totalExpenses: 800, totalSalesReference: 0 },
-        recoveryStatus: null as unknown as RecoveryTargets,
         expenseCategoryBreakdown: [{ categoryId: 1, categoryName: "Rent", total: 800, percent: 100 }],
         alerts: [],
       }),
@@ -121,29 +99,9 @@ describe("pickHeadline", () => {
     expect(withAlerts).toEqual(withoutAlerts);
   });
 
-  it("falls to the recovery gap when there is nothing actionable", () => {
-    const h = pickHeadline(
-      summary({
-        recoveryStatus: { ...RECOVERY, remainingTarget: 2000, remainingOperatingDays: 4 },
-      }),
-    );
-    expect(h?.tone).toBe("plain");
-    expect(h?.text).toContain("You still need ₱2,000.00 more this month");
-    expect(h?.text).toContain("₱500.00 a day");
-  });
-
-  it("says the month is covered when the gap is closed", () => {
-    const h = pickHeadline(summary({ recoveryStatus: { ...RECOVERY, remainingTarget: 0 } }));
-    expect(h).toEqual({ text: "This month's expenses are already covered — nice work!", tone: "plain" });
-  });
-
   it("falls to the biggest category once nothing else applies", () => {
     const h = pickHeadline(
       summary({
-        // remainingTarget <= 0 but no recoveryStatus branch fires past it
-        // unless spending exists — set totalExpenses so the category branch
-        // is reached instead of "covered".
-        recoveryStatus: null as unknown as RecoveryTargets,
         overview: { availableFunds: 0, totalExpenses: 1000, totalSalesReference: 0 },
         expenseCategoryBreakdown: [
           { categoryId: 1, categoryName: "Supplies", total: 750, percent: 75 },
@@ -160,7 +118,6 @@ describe("pickHeadline", () => {
   it("says nothing was recorded yet when the period is empty", () => {
     const h = pickHeadline(
       summary({
-        recoveryStatus: null as unknown as RecoveryTargets,
         overview: { availableFunds: 0, totalExpenses: 0, totalSalesReference: 0 },
       }),
     );
@@ -172,12 +129,11 @@ describe("pickHeadline", () => {
 
   it("returns null rather than force a sentence out of no data", () => {
     // Money moved (so "nothing recorded" does not fire) but nothing broke it
-    // down by category, no recovery status, nothing needing review or unread
+    // down by category, nothing needing review or unread
     // — a shape the dashboard should not normally produce, but pickHeadline
     // must not invent a sentence for it either.
     const h = pickHeadline(
       summary({
-        recoveryStatus: null as unknown as RecoveryTargets,
         overview: { availableFunds: 0, totalExpenses: 500, totalSalesReference: 0 },
         expenseCategoryBreakdown: [],
       }),
@@ -188,15 +144,11 @@ describe("pickHeadline", () => {
   it("writes a real sentence, not a bare fragment — one clause, one idea", () => {
     const cases = [
       summary({ recordsNeedingReview: 3 }),
-      summary({ recoveryStatus: { ...RECOVERY, remainingTarget: 500, remainingOperatingDays: 2 } }),
-      summary({ recoveryStatus: { ...RECOVERY, remainingTarget: 0 } }),
       summary({
-        recoveryStatus: null as unknown as RecoveryTargets,
         overview: { availableFunds: 0, totalExpenses: 100, totalSalesReference: 0 },
         expenseCategoryBreakdown: [{ categoryId: 1, categoryName: "Rent", total: 100, percent: 100 }],
       }),
       summary({
-        recoveryStatus: null as unknown as RecoveryTargets,
         overview: { availableFunds: 0, totalExpenses: 0, totalSalesReference: 0 },
       }),
     ];

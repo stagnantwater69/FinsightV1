@@ -446,8 +446,8 @@ function Preview() {
             <div className="mt-2 text-xl font-semibold text-ink-900"><Money value={2450} /></div>
           </div>
           <div className="rounded-2xl bg-control p-3.5 text-on-control">
-            <div className="text-xs font-semibold opacity-80">Recovery target</div>
-            <div className="figure mt-2 text-xl font-semibold">84%</div>
+            <div className="text-xs font-semibold opacity-80">Budget used</div>
+            <div className="figure mt-2 text-xl font-semibold">62%</div>
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5 text-xs font-semibold">

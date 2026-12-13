@@ -201,6 +201,20 @@ describe('Records filters', () => {
     expect(queries.queryByText('Clear all')).toBeNull();
   });
 
+  it('shows the category cost type and clears the expense-only filter when switching to Sales', async () => {
+    const queries = await renderScreen();
+    // The fixture category carries no cost type, as before the conversion ran.
+    expect(await queries.findByText(/Stock · Being set by FinSight/)).toBeTruthy();
+    await fireEvent.press(queries.getByRole('button', { name: 'Filters' }));
+    expect(queries.queryByRole('button', { name: 'Not set' })).toBeNull();
+    await fireEvent.press(queries.getByRole('button', { name: 'Same every month' }));
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toEqual(expect.objectContaining({ costBehavior: 'FIXED' })));
+    expect(queries.getByRole('button', { name: 'Remove filter: Cost type: Same every month' })).toBeTruthy();
+    await fireEvent.press(queries.getByRole('radio', { name: 'Sales' }));
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toEqual(expect.objectContaining({ type: 'sales', costBehavior: undefined })));
+    expect(queries.queryByRole('button', { name: 'Remove filter: Cost type: Same every month' })).toBeNull();
+  });
+
   it('applies a source chosen in the sheet, shows it as a removable chip, and removes it', async () => {
     const queries = await renderScreen();
     await queries.findByText('Shop rent');

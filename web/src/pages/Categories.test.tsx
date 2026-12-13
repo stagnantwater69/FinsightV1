@@ -22,7 +22,8 @@ const categories: ExpenseCategory[] = [
     name: "Rent",
     description: null,
     createdAt: "2026-01-01T00:00:00.000Z",
-    costBehavior: "UNCLASSIFIED",
+    costBehavior: "FIXED",
+    costBehaviorSetBy: "finsight",
   },
 ];
 
@@ -127,10 +128,10 @@ describe("category error recovery", () => {
   it("reports an inline classification failure and restores the last known choice", async () => {
     updateCategory.mockRejectedValueOnce(new Error("Classification could not be saved"));
     renderPage();
-    const select = screen.getAllByLabelText("Cost behavior for Rent")[0];
+    const select = screen.getAllByLabelText("Cost type for Rent")[0];
     await userEvent.selectOptions(select, "VARIABLE");
     expect(await screen.findByText("Classification could not be saved")).toBeVisible();
-    expect(select).toHaveValue("UNCLASSIFIED");
+    expect(select).toHaveValue("FIXED");
     expect(select).toBeEnabled();
   });
 
@@ -138,17 +139,17 @@ describe("category error recovery", () => {
     let finish!: (value: unknown) => void;
     updateCategory.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     renderPage();
-    const select = screen.getAllByLabelText("Cost behavior for Rent")[0];
-    await userEvent.selectOptions(select, "FIXED");
+    const select = screen.getAllByLabelText("Cost type for Rent")[0];
+    await userEvent.selectOptions(select, "VARIABLE");
     expect(select).toBeDisabled();
-    await act(async () => finish({ ...categories[0], costBehavior: "FIXED" }));
+    await act(async () => finish({ ...categories[0], costBehavior: "VARIABLE", costBehaviorSetBy: "owner" }));
     await waitFor(() => expect(select).toBeEnabled());
     expect(screen.getByRole("status")).toHaveTextContent(/saved/i);
   });
 });
 
 describe("Categories — cost-behavior classification", () => {
-  it("does not require a cost-behavior choice to create a category", async () => {
+  it("lets FinSight choose the cost type when the owner creates a category without one", async () => {
     renderPage();
     await userEvent.click(screen.getByRole("button", { name: "+ New category" }));
 
@@ -165,8 +166,8 @@ describe("Categories — cost-behavior classification", () => {
     await userEvent.click(screen.getByRole("button", { name: "+ New category" }));
 
     await userEvent.type(screen.getByLabelText(/^Name/), "Utilities");
-    // Scoped by id rather than label text: the create form's "Cost behavior"
-    // label and each row's "Cost behavior for <name>" select both start with
+    // Scoped by id rather than label text: the create form's "Cost type"
+    // label and each row's "Cost type for <name>" select both start with
     // the same words, so a text query would be ambiguous here.
     const select = container.querySelector<HTMLSelectElement>("#cat-cost-behavior")!;
     await userEvent.selectOptions(select, "FIXED");
@@ -179,7 +180,7 @@ describe("Categories — cost-behavior classification", () => {
 
   it("lets an existing category be reclassified inline, without a separate edit screen", async () => {
     renderPage();
-    const selects = screen.getAllByLabelText("Cost behavior for Rent");
+    const selects = screen.getAllByLabelText("Cost type for Rent");
     // Rendered once for the desktop table cell and once for the mobile row —
     // both wired the same way, so acting on either is a valid user action.
     expect(selects.length).toBeGreaterThanOrEqual(1);
@@ -187,5 +188,12 @@ describe("Categories — cost-behavior classification", () => {
     await userEvent.selectOptions(selects[0]!, "VARIABLE");
 
     expect(updateCategory).toHaveBeenCalledWith(1, { costBehavior: "VARIABLE" });
+  });
+
+  it("offers only the two cost types, in plain words, and says when FinSight set one", () => {
+    renderPage();
+    const select = screen.getAllByLabelText("Cost type for Rent")[0]!;
+    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Same every month", "Goes up when you sell more"]);
+    expect(screen.getAllByText("Set by FinSight").length).toBeGreaterThanOrEqual(1);
   });
 });

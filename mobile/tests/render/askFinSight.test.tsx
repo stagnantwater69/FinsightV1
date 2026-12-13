@@ -159,12 +159,12 @@ describe('Ask FinSight native chat interactions', () => {
 
   it('swaps in the starters picked from the owner data for this screen', async () => {
     apiGet.mockImplementation((path: string) => Promise.resolve(path === '/ai/starters'
-      ? { starters: [{ id: 'recovery-today-gap', text: 'How much more do I need to sell today?' }] }
+      ? { starters: [{ id: 'budget-over', text: 'Which category is over budget?' }] }
       : []));
-    const queries = await render(tree('Recovery Target'));
-    await waitFor(() => expect(queries.getByRole('button', { name: 'Ask: How much more do I need to sell today?' })).toBeTruthy());
-    expect(apiGet).toHaveBeenCalledWith('/ai/starters', { businessProfileId: fixtures.businessProfile.id, module: 'Recovery Target' });
-    expect(queries.queryByRole('button', { name: 'Ask: How much more sales do I need?' })).toBeNull();
+    const queries = await render(tree('Budget Target'));
+    await waitFor(() => expect(queries.getByRole('button', { name: 'Ask: Which category is over budget?' })).toBeTruthy());
+    expect(apiGet).toHaveBeenCalledWith('/ai/starters', { businessProfileId: fixtures.businessProfile.id, module: 'Budget Target' });
+    expect(queries.queryByRole('button', { name: 'Ask: Am I within my budget?' })).toBeNull();
   });
 
   it('settles on the fixed set at the deadline and ignores a late answer', async () => {
@@ -172,11 +172,11 @@ describe('Ask FinSight native chat interactions', () => {
     apiGet.mockImplementation((path: string) => path === '/ai/starters'
       ? new Promise((resolve) => { answer = resolve; })
       : Promise.resolve([]));
-    const queries = await render(tree('Recovery Target'));
-    expect(queries.queryByRole('button', { name: 'Ask: How much more sales do I need?' })).toBeNull();
-    await waitFor(() => expect(queries.getByRole('button', { name: 'Ask: How much more sales do I need?' })).toBeTruthy(), { timeout: 2000 });
-    await act(async () => { answer({ starters: [{ id: 'recovery-today-gap', text: 'How much more do I need to sell today?' }] }); });
-    expect(queries.queryByRole('button', { name: 'Ask: How much more do I need to sell today?' })).toBeNull();
+    const queries = await render(tree('Budget Target'));
+    expect(queries.queryByRole('button', { name: 'Ask: Am I within my budget?' })).toBeNull();
+    await waitFor(() => expect(queries.getByRole('button', { name: 'Ask: Am I within my budget?' })).toBeTruthy(), { timeout: 2000 });
+    await act(async () => { answer({ starters: [{ id: 'budget-over', text: 'Which category is over budget?' }] }); });
+    expect(queries.queryByRole('button', { name: 'Ask: Which category is over budget?' })).toBeNull();
   });
 
   it('keeps the flag when its own question is tapped, and asks for that flag questions', async () => {

@@ -38,7 +38,7 @@ function renderShell(path = "/dashboard") {
 describe("the collapsed Insights flyout", () => {
   it("lists all three Insights pages beside the collapsed icon", () => {
     localStorage.setItem("finsight.sidebarCollapsed", "true");
-    renderShell("/insights/recovery");
+    renderShell("/insights/budget");
 
     const nav = within(document.querySelector("aside")!).getByRole("navigation", { name: "Main" });
     const flyout = within(nav).getByRole("list", { name: "Insights" });
@@ -46,9 +46,9 @@ describe("the collapsed Insights flyout", () => {
     expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
       ["Expense insight", "/insights/expense-behavior"],
       ["Spending impact", "/insights/spending-impact"],
-      ["Recovery target", "/insights/recovery"],
+      ["Budget target", "/insights/budget"],
     ]);
-    expect(within(flyout).getByRole("link", { name: "Recovery target" })).toHaveAttribute("aria-current", "page");
+    expect(within(flyout).getByRole("link", { name: "Budget target" })).toHaveAttribute("aria-current", "page");
   });
 
   it("is not rendered when the sidebar is expanded", () => {

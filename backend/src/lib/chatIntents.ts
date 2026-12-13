@@ -39,22 +39,6 @@ export function recordedTransaction(message: string): RecordedTransaction | null
   return { recordType, amount, description: item || (recordType === "sales" ? "Daily sales" : "") };
 }
 
-export type RecoveryWhatIf = { kind: "daily-sales"; amount: number } | { kind: "monthly-costs"; amount: number };
-
-const DAILY = /\b(?:a|per|each|every|kada|bawat)\s+(?:open\s+)?(?:day|araw)\b|\bdaily\b|\barawan\b/i;
-const SELLING = /\b(?:sell|selling|make|making|benta|magbenta|makabenta|kumita|kikita)\b/i;
-const MONTHLY_COSTS = /\b(?:monthly (?:costs?|expenses?|gastos)|(?:costs?|expenses?|gastos) (?:a|per|each|every|kada|bawat) (?:month|buwan))\b/i;
-
-/** "What if I sell 3,000 a day?" or "what if my monthly costs were 100k?" — Recovery Target's two levers. */
-export function recoveryWhatIf(message: string): RecoveryWhatIf | null {
-  if (!HYPOTHETICAL_CUE.test(message)) return null;
-  const { amount } = extractScenario(message);
-  if (amount === null) return null;
-  if (MONTHLY_COSTS.test(message)) return { kind: "monthly-costs", amount };
-  if (SELLING.test(message) && DAILY.test(message)) return { kind: "daily-sales", amount };
-  return null;
-}
-
 const CUTTING = /\b(?:cut|cutting|reduce|reducing|lower|lowering|lessen|trim|bawasan|babaan|bawas)\b/i;
 const PERCENT = /(\d{1,3}(?:\.\d+)?)\s*(?:%|percent|porsyento)/i;
 

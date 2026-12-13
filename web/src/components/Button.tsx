@@ -39,10 +39,10 @@ const SIZES: Record<Size, string> = {
 // The press scale confirms a click registered before the request returns.
 // `:not(:disabled)` rather than `enabled:` so ButtonLink's <a> gets it too.
 const BASE =
-  "inline-flex items-center justify-center gap-2 rounded-xl transition duration-150 motion-safe:[&:active:not(:disabled)]:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 max-w-full rounded-[10px] text-center leading-5 transition duration-150 motion-safe:[&:active:not(:disabled)]:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
 
 /** Exported so a rare non-`<button>`/non-`<Link>` element (an in-page `<a href="#…">`
- *  scroll anchor, e.g. Recovery Target's state-specific primary action) can still
+ *  scroll anchor) can still
  *  match this exact visual language instead of hand-rolling a near-duplicate class list. */
 export function classesFor(variant: Variant, size: Size, fullWidth: boolean, className: string) {
   return [BASE, VARIANTS[variant], SIZES[size], fullWidth ? "w-full" : "", className].filter(Boolean).join(" ");

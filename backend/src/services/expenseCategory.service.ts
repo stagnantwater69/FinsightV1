@@ -3,15 +3,13 @@ import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { ApiError } from "../middleware/error.middleware";
 import type { ExpenseCategory, ExpenseCostBehavior } from "@prisma/client";
 import { categoryKind } from "../lib/expenseTaxonomy";
+import { defaultCostBehavior, effectiveCostType } from "../lib/expenseCostBehavior";
 
 interface CreateInput {
   businessProfileId: number;
   name: string;
   description?: string;
-  // [ADDED] Owner-controlled cost-behavior classification, per
-  // docs/EXPENSE-REDUCTION-OPPORTUNITIES-PLAN.md §5.2/§15 Phase 5. Never
-  // guessed from the category name — omitted means the column default
-  // (UNCLASSIFIED) applies, exactly as it does for every pre-existing row.
+  /** FIXED or VARIABLE is the owner's choice; omitted, MIXED or UNCLASSIFIED lets FinSight set it. */
   costBehavior?: ExpenseCostBehavior;
 }
 
@@ -21,56 +19,73 @@ interface UpdateInput {
   costBehavior?: ExpenseCostBehavior;
 }
 
-function toDTO(category: ExpenseCategory) {
+/** The owner's explicit choice, or null to let FinSight decide. */
+function ownerChoice(value: ExpenseCostBehavior | undefined): "FIXED" | "VARIABLE" | null {
+  return value === "FIXED" || value === "VARIABLE" ? value : null;
+}
+
+function toDTO(category: ExpenseCategory, businessType: string | null) {
   return {
     id: category.id,
     businessProfileId: category.businessProfileId,
     name: category.name,
     description: category.description,
     createdAt: category.createdAt,
-    costBehavior: category.costBehavior,
+    costBehavior: effectiveCostType(category.costBehavior, category.name, businessType),
+    /** Whether FinSight chose the cost type or the owner did. */
+    costBehaviorSetBy: category.costBehaviorIsManual ? "owner" as const : "finsight" as const,
     /** "business" | "personal", read from the name — see lib/expenseTaxonomy. */
     kind: categoryKind(category.name),
   };
 }
 
 export async function createCategory(userId: number, input: CreateInput) {
-  await requireOwnedBusinessProfile(userId, input.businessProfileId);
+  const profile = await requireOwnedBusinessProfile(userId, input.businessProfileId);
+  const chosen = ownerChoice(input.costBehavior);
   const category = await prisma.expenseCategory.create({
     data: {
       businessProfileId: input.businessProfileId,
       name: input.name,
       description: input.description,
-      costBehavior: input.costBehavior,
+      costBehavior: chosen ?? defaultCostBehavior(input.name, profile.type),
+      costBehaviorIsManual: chosen !== null,
     },
   });
-  return toDTO(category);
+  return toDTO(category, profile.type);
 }
 
 export async function listCategories(userId: number, businessProfileId: number) {
-  await requireOwnedBusinessProfile(userId, businessProfileId);
+  const profile = await requireOwnedBusinessProfile(userId, businessProfileId);
   const categories = await prisma.expenseCategory.findMany({
     where: { businessProfileId },
     orderBy: { name: "asc" },
   });
-  return categories.map(toDTO);
+  return categories.map((category) => toDTO(category, profile.type));
 }
 
 export async function updateCategory(userId: number, id: number, input: UpdateInput) {
   const existing = await prisma.expenseCategory.findFirst({
     where: { id, businessProfile: { userId } },
+    include: { businessProfile: { select: { type: true } } },
   });
   if (!existing) {
     throw new ApiError(404, "Expense category not found");
   }
 
+  const businessType = existing.businessProfile.type;
+  const chosen = ownerChoice(input.costBehavior);
+  // An explicit choice sticks; "let FinSight decide", or a rename of a category
+  // FinSight classified, recomputes from the (new) name.
+  const automatic = input.costBehavior !== undefined ? chosen === null : !existing.costBehaviorIsManual;
+  const name = input.name ?? existing.name;
   const category = await prisma.expenseCategory.update({
     where: { id },
     data: {
       name: input.name,
       description: input.description,
-      costBehavior: input.costBehavior,
+      costBehavior: chosen ?? (automatic ? defaultCostBehavior(name, businessType) : undefined),
+      costBehaviorIsManual: input.costBehavior !== undefined ? chosen !== null : undefined,
     },
   });
-  return toDTO(category);
+  return toDTO(category, businessType);
 }

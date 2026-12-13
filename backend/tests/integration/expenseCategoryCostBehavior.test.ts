@@ -20,14 +20,13 @@ import request from "supertest";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
 import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
+import { convertCostTypes } from "../../scripts/convert-cost-types";
 
 /**
- * HTTP-level coverage for owner-controlled `ExpenseCategory.costBehavior` —
- * docs/EXPENSE-REDUCTION-OPPORTUNITIES-PLAN.md §5.2 / §15 Phase 5.
- *
- * Deliberately plain: no name-based auto-classification anywhere in this
- * layer. A category not given a value stays at the column default
- * (UNCLASSIFIED), on both create and update.
+ * HTTP-level coverage for `ExpenseCategory.costBehavior`. FinSight sets
+ * every category to Fixed or Variable from its name and the business type
+ * (lib/expenseCostBehavior); an owner's explicit choice sticks. Older app
+ * builds may still send MIXED or UNCLASSIFIED, which mean "let FinSight decide".
  */
 
 let ctx: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
@@ -41,108 +40,90 @@ beforeEach(async () => {
 });
 afterAll(disconnectDb);
 
+async function createViaApi(body: Record<string, unknown>) {
+  return request(app).post(CATEGORIES_ENDPOINT).set(...AUTH).send({ businessProfileId: ctx.profile.id, ...body });
+}
+
 describe("POST /records/categories — create", () => {
-  it("defaults to UNCLASSIFIED when costBehavior is omitted", async () => {
-    const response = await request(app)
-      .post(CATEGORIES_ENDPOINT)
-      .set(...AUTH)
-      .send({ businessProfileId: ctx.profile.id, name: "Rent" });
+  it("sets the cost type itself when the owner gives none", async () => {
+    const rent = await createViaApi({ name: "Rent" });
+    expect(rent.status).toBe(201);
+    expect(rent.body).toMatchObject({ costBehavior: "FIXED", costBehaviorSetBy: "finsight" });
+    expect(await prisma.expenseCategory.findUniqueOrThrow({ where: { id: rent.body.id } }))
+      .toMatchObject({ costBehavior: "FIXED", costBehaviorIsManual: false });
 
-    expect(response.status).toBe(201);
-    expect(response.body.costBehavior).toBe("UNCLASSIFIED");
-
-    const row = await prisma.expenseCategory.findUniqueOrThrow({ where: { id: response.body.id } });
-    expect(row.costBehavior).toBe("UNCLASSIFIED");
+    const stock = await createViaApi({ name: "Packaging Materials" });
+    expect(stock.body).toMatchObject({ costBehavior: "VARIABLE", costBehaviorSetBy: "finsight" });
   });
 
-  it("accepts a valid costBehavior and persists it", async () => {
-    const response = await request(app)
-      .post(CATEGORIES_ENDPOINT)
-      .set(...AUTH)
-      .send({ businessProfileId: ctx.profile.id, name: "Rent", costBehavior: "FIXED" });
-
+  it("keeps the owner's choice and marks it as theirs", async () => {
+    const response = await createViaApi({ name: "Rent", costBehavior: "VARIABLE" });
     expect(response.status).toBe(201);
-    expect(response.body.costBehavior).toBe("FIXED");
-
-    const row = await prisma.expenseCategory.findUniqueOrThrow({ where: { id: response.body.id } });
-    expect(row.costBehavior).toBe("FIXED");
+    expect(response.body).toMatchObject({ costBehavior: "VARIABLE", costBehaviorSetBy: "owner" });
+    expect(await prisma.expenseCategory.findUniqueOrThrow({ where: { id: response.body.id } }))
+      .toMatchObject({ costBehavior: "VARIABLE", costBehaviorIsManual: true });
   });
 
-  it.each(["VARIABLE", "MIXED", "UNCLASSIFIED"])("accepts %s", async (value) => {
-    const response = await request(app)
-      .post(CATEGORIES_ENDPOINT)
-      .set(...AUTH)
-      .send({ businessProfileId: ctx.profile.id, name: `Category ${value}`, costBehavior: value });
+  it.each(["MIXED", "UNCLASSIFIED"])("reads %s from an older app as \"let FinSight decide\" and never stores it", async (value) => {
+    const response = await createViaApi({ name: "Rent", costBehavior: value });
     expect(response.status).toBe(201);
-    expect(response.body.costBehavior).toBe(value);
+    expect(response.body).toMatchObject({ costBehavior: "FIXED", costBehaviorSetBy: "finsight" });
+    expect((await prisma.expenseCategory.findUniqueOrThrow({ where: { id: response.body.id } })).costBehavior).toBe("FIXED");
   });
 
   it("rejects an invalid costBehavior value", async () => {
-    const response = await request(app)
-      .post(CATEGORIES_ENDPOINT)
-      .set(...AUTH)
-      .send({ businessProfileId: ctx.profile.id, name: "Rent", costBehavior: "SEMI_FIXED" });
+    const response = await createViaApi({ name: "Rent", costBehavior: "SEMI_FIXED" });
     expect(response.status).toBe(400);
   });
 
   it("rejects a lowercase costBehavior value — casing must match the Prisma enum exactly", async () => {
-    const response = await request(app)
-      .post(CATEGORIES_ENDPOINT)
-      .set(...AUTH)
-      .send({ businessProfileId: ctx.profile.id, name: "Rent", costBehavior: "fixed" });
+    const response = await createViaApi({ name: "Rent", costBehavior: "fixed" });
     expect(response.status).toBe(400);
   });
 });
 
 describe("GET /records/categories — round trip", () => {
-  it("returns the persisted costBehavior on read", async () => {
-    const created = await request(app)
-      .post(CATEGORIES_ENDPOINT)
-      .set(...AUTH)
-      .send({ businessProfileId: ctx.profile.id, name: "Rent", costBehavior: "FIXED" });
+  it("returns the stored type, and reads an unconverted old row as FinSight would set it", async () => {
+    const created = await createViaApi({ name: "Rent", costBehavior: "FIXED" });
+    const legacy = await prisma.expenseCategory.create({
+      data: { businessProfileId: ctx.profile.id, name: "Electricity", costBehavior: "MIXED" },
+    });
 
-    const list = await request(app)
-      .get(CATEGORIES_ENDPOINT)
-      .set(...AUTH)
-      .query({ businessProfileId: ctx.profile.id });
+    const list = await request(app).get(CATEGORIES_ENDPOINT).set(...AUTH).query({ businessProfileId: ctx.profile.id });
 
     expect(list.status).toBe(200);
-    const found = list.body.find((c: { id: number }) => c.id === created.body.id);
-    expect(found.costBehavior).toBe("FIXED");
+    expect(list.body.find((c: { id: number }) => c.id === created.body.id).costBehavior).toBe("FIXED");
+    expect(list.body.find((c: { id: number }) => c.id === legacy.id)).toMatchObject({ costBehavior: "VARIABLE", costBehaviorSetBy: "finsight" });
   });
 });
 
 describe("PATCH /records/categories/:id — update", () => {
-  it("sets costBehavior on a previously UNCLASSIFIED category", async () => {
-    const created = await prisma.expenseCategory.create({
-      data: { businessProfileId: ctx.profile.id, name: "Electricity" },
-    });
-    expect(created.costBehavior).toBe("UNCLASSIFIED");
+  it("saves the owner's choice over FinSight's", async () => {
+    const created = await createViaApi({ name: "Electricity" });
+    expect(created.body.costBehavior).toBe("VARIABLE");
 
-    const response = await request(app)
-      .patch(`${CATEGORIES_ENDPOINT}/${created.id}`)
-      .set(...AUTH)
-      .send({ costBehavior: "VARIABLE" });
+    const response = await request(app).patch(`${CATEGORIES_ENDPOINT}/${created.body.id}`).set(...AUTH).send({ costBehavior: "FIXED" });
 
     expect(response.status).toBe(200);
-    expect(response.body.costBehavior).toBe("VARIABLE");
-
-    const row = await prisma.expenseCategory.findUniqueOrThrow({ where: { id: created.id } });
-    expect(row.costBehavior).toBe("VARIABLE");
+    expect(response.body).toMatchObject({ costBehavior: "FIXED", costBehaviorSetBy: "owner" });
+    expect(await prisma.expenseCategory.findUniqueOrThrow({ where: { id: created.body.id } }))
+      .toMatchObject({ costBehavior: "FIXED", costBehaviorIsManual: true });
   });
 
-  it("leaves costBehavior untouched when omitted from the update body", async () => {
-    const created = await prisma.expenseCategory.create({
-      data: { businessProfileId: ctx.profile.id, name: "Electricity", costBehavior: "MIXED" },
-    });
+  it("re-sets FinSight's type when a category it classified is renamed, but keeps an owner's choice", async () => {
+    const automatic = await createViaApi({ name: "Packaging Materials" });
+    const renamed = await request(app).patch(`${CATEGORIES_ENDPOINT}/${automatic.body.id}`).set(...AUTH).send({ name: "Rent" });
+    expect(renamed.body).toMatchObject({ costBehavior: "FIXED", costBehaviorSetBy: "finsight" });
 
-    const response = await request(app)
-      .patch(`${CATEGORIES_ENDPOINT}/${created.id}`)
-      .set(...AUTH)
-      .send({ name: "Power" });
+    const chosen = await createViaApi({ name: "Electricity", costBehavior: "FIXED" });
+    const kept = await request(app).patch(`${CATEGORIES_ENDPOINT}/${chosen.body.id}`).set(...AUTH).send({ name: "Power" });
+    expect(kept.body).toMatchObject({ name: "Power", costBehavior: "FIXED", costBehaviorSetBy: "owner" });
+  });
 
-    expect(response.status).toBe(200);
-    expect(response.body.costBehavior).toBe("MIXED");
+  it("hands the choice back to FinSight when an older app sends UNCLASSIFIED", async () => {
+    const chosen = await createViaApi({ name: "Rent", costBehavior: "VARIABLE" });
+    const response = await request(app).patch(`${CATEGORIES_ENDPOINT}/${chosen.body.id}`).set(...AUTH).send({ costBehavior: "UNCLASSIFIED" });
+    expect(response.body).toMatchObject({ costBehavior: "FIXED", costBehaviorSetBy: "finsight" });
   });
 
   it("rejects an invalid costBehavior value", async () => {
@@ -172,5 +153,30 @@ describe("PATCH /records/categories/:id — update", () => {
     });
     const response = await request(app).patch(`${CATEGORIES_ENDPOINT}/${created.id}`).send({ costBehavior: "FIXED" });
     expect(response.status).toBe(401);
+  });
+});
+
+describe("convert-cost-types script", () => {
+  it("converts old Mixed and Not set rows once, leaves owner choices alone, and changes nothing on a rerun", async () => {
+    const other = await makeOwnerWithProfile({ name: "Laundry", type: "Laundry shop" }, []);
+    const [mixed, unset, water, chosen] = await Promise.all([
+      prisma.expenseCategory.create({ data: { businessProfileId: ctx.profile.id, name: "Rent", costBehavior: "MIXED" } }),
+      prisma.expenseCategory.create({ data: { businessProfileId: ctx.profile.id, name: "Electricity", costBehavior: "UNCLASSIFIED" } }),
+      prisma.expenseCategory.create({ data: { businessProfileId: other.profile.id, name: "Water", costBehavior: "UNCLASSIFIED" } }),
+      prisma.expenseCategory.create({ data: { businessProfileId: ctx.profile.id, name: "Insurance", costBehavior: "VARIABLE", costBehaviorIsManual: true } }),
+    ]);
+
+    expect(await convertCostTypes(false)).toMatchObject({ found: 3, written: 0 });
+    expect((await prisma.expenseCategory.findUniqueOrThrow({ where: { id: mixed.id } })).costBehavior).toBe("MIXED");
+
+    expect(await convertCostTypes(true)).toMatchObject({ found: 3, fixed: 1, variable: 2, written: 3 });
+    const after = await prisma.expenseCategory.findMany({ where: { id: { in: [mixed.id, unset.id, water.id, chosen.id] } } });
+    const byId = new Map(after.map((c) => [c.id, c.costBehavior]));
+    expect(byId.get(mixed.id)).toBe("FIXED");
+    expect(byId.get(unset.id)).toBe("VARIABLE");
+    expect(byId.get(water.id)).toBe("VARIABLE");
+    expect(byId.get(chosen.id)).toBe("VARIABLE");
+
+    expect(await convertCostTypes(true)).toMatchObject({ found: 0, written: 0 });
   });
 });

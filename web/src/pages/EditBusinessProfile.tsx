@@ -1,6 +1,6 @@
 import { useState, type ComponentType, type SVGProps } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Bell, CalendarDays, ChevronRight, Upload } from "lucide-react";
+import { CalendarDays, ChevronRight, Upload } from "lucide-react";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { BusinessProfileForm } from "../components/BusinessProfileForm";
 import { FinancialPositionPanel } from "../components/FinancialPositionPanel";
@@ -64,6 +64,7 @@ export function BusinessProfileEditor({
       <BusinessProfileForm
         key={profile.id}
         profileId={profile.id}
+        profileTimeZone={profile.timezone}
         submitLabel="Save changes"
         onCancel={handleCancel}
         onDirtyChange={setDirty}
@@ -98,20 +99,13 @@ export function BusinessProfileEditor({
               <h2 className="font-display text-lg font-semibold text-ink-900">
                 Business tools
               </h2>
-              <div className="mt-2 divide-y divide-paper-200 lg:grid lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+              <div className="mt-2">
                 <ManagementLink
                   Icon={CalendarDays}
                   title="Operating schedule"
-                  description="Opening days, holidays, and special openings used by Recovery Target."
+                  description="Opening days, holidays, and special openings."
                   to={`/business-profiles/${profile.id}/operating-schedule`}
                   action="Manage schedule"
-                />
-                <ManagementLink
-                  Icon={Bell}
-                  title="Recovery Target notifications"
-                  description="Alerts, quiet hours, and how often this business can notify you."
-                  to={`/business-profiles/${profile.id}/recovery-notifications`}
-                  action="Manage notifications"
                 />
               </div>
             </Card>

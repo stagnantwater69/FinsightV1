@@ -161,7 +161,6 @@ export function FinancialPositionGuide({ position }: { position: FinancialPositi
         ) : (
           <SumRow sign="=" label={costsFrom} value={basis.amount} strong />
         )}
-        <T variant="caption">Sets your Recovery target.</T>
       </View>
       <T variant="label" style={{ color: t.textPrimary }}>To mark a month complete</T>
       <P>1. Enter every expense for the month.</P>

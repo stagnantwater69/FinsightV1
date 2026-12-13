@@ -87,6 +87,7 @@ export type RecordCardPosition = "only" | "solo" | "first" | "middle" | "last";
 export function RecordCard({
   r,
   categoryName,
+  costType,
   onPress,
   onDelete,
   onResolve,
@@ -96,6 +97,7 @@ export function RecordCard({
 }: {
   r: RecordItem;
   categoryName: string;
+  costType?: string;
   onPress?: () => void;
   onDelete?: () => void;
   onResolve?: () => void;
@@ -136,6 +138,7 @@ export function RecordCard({
     r.description,
     formatMoney(r.amount),
     `${r.date.slice(0, 10)}, ${r.type === "expense" ? `expense, ${categoryName}` : "sales"}`,
+    r.type === "expense" && costType ? `cost type ${costType}` : null,
     r.duplicateStatus === "Flagged" ? "possible repeat" : null,
     r.reviewStatus === "Needs Review" ? "needs your check" : null,
     r.largeExpenseFlag ? "large expense" : null,
@@ -185,19 +188,9 @@ export function RecordCard({
               {r.description}
             </T>
             {stacked ? amount : null}
-            {/*
-              What it is, then how it got here, on one line. The source glyph
-              still carries "was this scanned or typed?" at a glance — three
-              sources look alike as words and quite different as icons — but it
-              no longer costs the card a row of its own. Inside a day group the
-              date is the group's header, so it is not repeated per row (it is
-              still in the spoken label above).
-            */}
-            {/* One line each, so every card is the same height; the full text is in the spoken label and on the edit screen. */}
-            {/* One Text, so the line truncates once at its end instead of squeezing the category out of the middle. */}
-            <T variant="caption" numberOfLines={1} style={{ marginTop: 2 }}>
+            <T variant="caption" numberOfLines={r.type === "expense" && costType ? 2 : 1} style={{ marginTop: 2 }}>
               {grouped ? "" : `${r.date.slice(0, 10)} · `}
-              {r.type === "expense" ? `Expense · ${categoryName}` : "Sales"}
+              {r.type === "expense" ? `Expense · ${categoryName}${costType ? ` · ${costType}` : ""}` : "Sales"}
               {/* Manual entry is the usual case, so only a scanned or imported record names its source; the spoken label always does. */}
               {r.source !== "MANUAL_ENTRY" ? (
                 <>

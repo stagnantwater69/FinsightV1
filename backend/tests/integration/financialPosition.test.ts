@@ -580,15 +580,6 @@ describe("expense-record completeness", () => {
       sourceMonth: "2026-09",
       eligibleRecordCount: 0,
     });
-
-    const recovery = await insights.getRecoveryInsight(ctx.user.id, ctx.profile.id, 14);
-    expect(recovery.monthlyExpenseBasis).toMatchObject({
-      amount: 0,
-      source: "previous_complete_month",
-      sourceMonth: "2026-09",
-    });
-    expect(recovery.needsSetup).toBe(false);
-    expect(recovery.setupIssues).not.toContain("expected_expenses_missing");
   });
 
   it("refuses an empty month without the owner's separate no-expenses acknowledgement", async () => {
@@ -840,45 +831,5 @@ describe("using a confirmed month as the estimate", () => {
       .set(...AUTH)
       .send({ month: "2026-09", includesAllExpenses: true, expectedAmount: 0, noExpensesConfirmed: true });
     expect(response.status).toBe(404);
-  });
-});
-
-describe("Recovery Target basis provenance", () => {
-  it("uses the month before a historical target month and returns that provenance", async () => {
-    await expense({ amount: 7_000, date: new Date("2026-07-12T00:00:00.000Z") });
-    await expense({ amount: 9_000, date: new Date("2026-09-12T00:00:00.000Z") });
-    await businessProfiles.updateExpenseRecordsCompleteness(ctx.user.id, ctx.profile.id, "2026-09");
-
-    const recovery = await insights.getRecoveryInsight(
-      ctx.user.id,
-      ctx.profile.id,
-      31,
-      { kind: "month", month: "2026-08" },
-    );
-
-    expect(recovery.contractVersion).toBe(2);
-    expect(recovery.expectedMonthlyExpenses).toBe(7_000);
-    expect(recovery.monthlyExpenseBasis).toMatchObject({
-      amount: 7_000,
-      source: "previous_complete_month",
-      sourceMonth: "2026-07",
-      ownerEstimate: 5_000,
-      eligibleRecordCount: 1,
-    });
-    expect(recovery.reportingPeriod).toMatchObject({
-      kind: "month",
-      month: "2026-08",
-      target: 7_000,
-      monthlyExpenseBases: [
-        {
-          targetMonth: "2026-08",
-          basis: {
-            amount: 7_000,
-            source: "previous_complete_month",
-            sourceMonth: "2026-07",
-          },
-        },
-      ],
-    });
   });
 });

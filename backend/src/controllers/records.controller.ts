@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { ExpenseCostBehavior } from "@prisma/client";
 import { z } from "zod";
 import * as expenseRecordService from "../services/expenseRecord.service";
 import * as salesRecordService from "../services/salesRecord.service";
@@ -15,10 +16,13 @@ import {
   type RecordSort,
 } from "../lib/recordSort";
 
+const costBehaviorFilter = z.nativeEnum(ExpenseCostBehavior).optional();
+
 const searchQuerySchema = z.object({
   businessProfileId: z.coerce.number().int().positive().max(2147483647),
   type: z.enum(["expense", "sales", "all"]).default("all"),
   categoryId: z.coerce.number().int().positive().max(2147483647).optional(),
+  costBehavior: costBehaviorFilter,
   dateFrom: z.string().date().optional(),
   dateTo: z.string().date().optional(),
   keyword: z.string().max(255).optional(),
@@ -180,6 +184,7 @@ export async function search(req: Request, res: Response) {
   const expenseFilters = {
     businessProfileId: query.businessProfileId,
     categoryId: query.categoryId,
+    costBehavior: query.costBehavior,
     dateFrom: query.dateFrom,
     dateTo: query.dateTo,
     keyword: query.keyword,
@@ -195,7 +200,7 @@ export async function search(req: Request, res: Response) {
     importBatchId: query.importBatchId,
   };
   const includeExpenses = query.type !== "sales";
-  const includeSales = query.type !== "expense" && query.source !== "RECEIPT_SCAN" && query.categoryId === undefined;
+  const includeSales = query.type !== "expense" && query.source !== "RECEIPT_SCAN" && query.categoryId === undefined && query.costBehavior === undefined;
 
   // A jump: the record just before `offset` is exactly what the previous page
   // would have ended on, so its cursor opens the requested page.
@@ -231,13 +236,6 @@ export async function search(req: Request, res: Response) {
           cursor: cursorFor("expense"),
         })
       : Promise.resolve([]),
-    // Two filters that no sales record can ever satisfy, so the sales half is
-    // skipped rather than run and merged in:
-    //  - RECEIPT_SCAN: receipts are expenses only, and the sales source enum
-    //    has no such value to query for.
-    //  - categoryId: the sales table has no category column at all. Running the
-    //    query anyway returned the entire sales ledger alongside the one
-    //    category the owner asked for, which is what FUN-010 reported.
     includeSales
       ? salesRecordService.searchSalesRecords(userId, {
           ...salesFilters,
@@ -439,6 +437,7 @@ const exportQuerySchema = z.object({
   businessProfileId: z.coerce.number().int().positive().max(2147483647),
   type: z.enum(["expense", "sales", "all"]).default("all"),
   categoryId: z.coerce.number().int().positive().max(2147483647).optional(),
+  costBehavior: costBehaviorFilter,
   dateFrom: z.string().date().optional(),
   dateTo: z.string().date().optional(),
   keyword: z.string().max(255).optional(),

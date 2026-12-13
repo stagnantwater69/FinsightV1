@@ -128,7 +128,6 @@ export function PeriodSelector({ showAllTime = true }: { showAllTime?: boolean }
           disabled: options.length === 0,
           chevron: true,
         })}
-        {/* Recovery targets are per week or month; an all-time target means nothing. */}
         {showAllTime ? segment("all", "All time", selection.kind === "all", () => setSelection(ALL_TIME)) : null}
       </View>
       <ConnectionNotice

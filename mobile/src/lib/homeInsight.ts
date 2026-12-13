@@ -1,4 +1,3 @@
-import { formatMoney } from "./money";
 import type { DashboardSummary } from "./types";
 
 /** What Fin says on Home, and how urgent it is. */
@@ -43,10 +42,8 @@ export interface Headline {
  * message rather than forcing a sentence out of no data.
  */
 export function pickHeadline(summary: DashboardSummary): Headline | null {
-  const { overview, recoveryStatus, expenseCategoryBreakdown, recordsNeedingReview } = summary;
+  const { overview, expenseCategoryBreakdown, recordsNeedingReview } = summary;
   const spent = overview.totalExpenses;
-  const remaining = recoveryStatus?.remainingTarget ?? 0;
-  const daysLeft = recoveryStatus?.remainingOperatingDays ?? 0;
 
   if (recordsNeedingReview > 0) {
     // "waiting for a second look" rather than "need(s) a second look" —
@@ -56,17 +53,6 @@ export function pickHeadline(summary: DashboardSummary): Headline | null {
       text: `You have ${recordsNeedingReview} record${recordsNeedingReview === 1 ? "" : "s"} waiting for a second look.`,
       tone: "warn",
     };
-  }
-
-  if (remaining > 0 && daysLeft > 0) {
-    return {
-      text: `You still need ${formatMoney(remaining)} more this month, about ${formatMoney(remaining / daysLeft)} a day.`,
-      tone: "plain",
-    };
-  }
-
-  if (remaining <= 0 && recoveryStatus) {
-    return { text: "This month's expenses are already covered — nice work!", tone: "plain" };
   }
 
   const topCategory = [...expenseCategoryBreakdown].sort((a, b) => b.total - a.total)[0];

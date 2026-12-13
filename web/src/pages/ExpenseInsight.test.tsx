@@ -1185,8 +1185,8 @@ describe("ExpenseInsight reduction opportunities — cost behavior", () => {
     renderPage();
     await screen.findByText("Office Supplies");
 
-    expect(screen.queryByText("Fixed cost")).not.toBeInTheDocument();
-    expect(screen.queryByText("Mixed cost")).not.toBeInTheDocument();
+    expect(screen.queryByText("Same every month")).not.toBeInTheDocument();
+    expect(screen.queryByText("Goes up when you sell more")).not.toBeInTheDocument();
     expect(screen.queryByText(/Classified as a/)).not.toBeInTheDocument();
   });
 
@@ -1198,23 +1198,11 @@ describe("ExpenseInsight reduction opportunities — cost behavior", () => {
     );
     renderPage();
 
-    expect(await screen.findByText("Fixed cost")).toBeInTheDocument();
-    expect(screen.getByText(/Fixed cost: check the contract/)).toBeInTheDocument();
+    expect(await screen.findByText("Same every month")).toBeInTheDocument();
+    expect(screen.getByText(/check the bill or contract/)).toBeInTheDocument();
   });
 
-  it("badges a mixed-cost category and adds its own distinguishing caution note", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [makeOpportunity({ costBehavior: "mixed" })],
-      }),
-    );
-    renderPage();
-
-    expect(await screen.findByText("Mixed cost")).toBeInTheDocument();
-    expect(screen.getByText(/Mixed cost: part stays flat/)).toBeInTheDocument();
-  });
-
-  it("badges a variable-cost category with no extra caution note", async () => {
+  it("badges a variable-cost category with its own note", async () => {
     setOpportunities(
       reductionResponse({
         opportunities: [makeOpportunity({ costBehavior: "variable" })],
@@ -1222,8 +1210,8 @@ describe("ExpenseInsight reduction opportunities — cost behavior", () => {
     );
     renderPage();
 
-    expect(await screen.findByText("Variable cost")).toBeInTheDocument();
-    expect(screen.queryByText(/Classified as a/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Goes up when you sell more")).toBeInTheDocument();
+    expect(screen.getByText(/check supplier prices/)).toBeInTheDocument();
   });
 });
 

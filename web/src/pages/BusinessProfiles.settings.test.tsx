@@ -153,9 +153,7 @@ describe("BusinessProfiles settings", () => {
       "href",
       "/business-profiles/41/operating-schedule",
     );
-    expect(
-      screen.getByRole("link", { name: /manage notifications/i }),
-    ).toHaveAttribute("href", "/business-profiles/41/recovery-notifications");
+    expect(screen.queryByRole("link", { name: /manage notifications/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Edit business identity" })).toBeDisabled();
   });

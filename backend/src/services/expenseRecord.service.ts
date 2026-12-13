@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import type { ExpenseRecord, ExpenseRecordSource, ReceiptScanItem } from "@prisma/client";
+import type { ExpenseCostBehavior, ExpenseRecord, ExpenseRecordSource, ReceiptScanItem } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../middleware/error.middleware";
 import { assertNotFutureDate } from "../lib/transactionDate";
@@ -54,6 +54,7 @@ interface UpdateInput extends AvailableFundsBaselineInput {
 export interface SearchFilters {
   businessProfileId: number;
   categoryId?: number;
+  costBehavior?: ExpenseCostBehavior;
   dateFrom?: string;
   dateTo?: string;
   keyword?: string;
@@ -1305,6 +1306,9 @@ export function searchExpenseWhere(filters: SearchFilters): Prisma.ExpenseRecord
   return {
     businessProfileId: filters.businessProfileId,
     categoryId: filters.categoryId,
+    category: filters.costBehavior === undefined
+      ? undefined
+      : { businessProfileId: filters.businessProfileId, costBehavior: filters.costBehavior },
     source: filters.source,
     importBatchId: filters.importBatchId,
     AND: [

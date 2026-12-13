@@ -58,9 +58,7 @@ const DESTINATIONS: Destination[] = [
   { label: "Expense insight", to: "/insights/expense-behavior", section: "Insights", keywords: "expense behaviour trends categories unusual anomaly spending patterns where money went daily chart" },
   { label: "Payment calendar", to: "/calendar", section: "Insights", keywords: "calendar due dates upcoming payments recurring bills rent salary schedule closed days month" },
   { label: "Spending impact", to: "/insights/spending-impact", section: "Insights", keywords: "simulate what if afford purchase plan impact" },
-  { label: "Recovery target", to: "/insights/recovery", section: "Insights", keywords: "daily target sales goal month coverage break even" },
-  { label: "Month-end review", to: "/insights/recovery/month-end-review", section: "Insights", keywords: "recovery month summary recap last month coverage surplus shortfall suggested questions" },
-  { label: "Recovery target notifications", to: "/business-profiles/:id/recovery-notifications", section: "Insights", keywords: "recovery alerts notify quiet hours frequency reminders coverage" },
+  { label: "Budget target", to: "/insights/budget", section: "Insights", keywords: "budget limit plan spend category overspend next month average recovery target" },
   { label: "Add expense", to: "/records/expenses/new", section: "Actions", keywords: "new create spend cost" },
   { label: "Add sale", to: "/records/sales/new", section: "Actions", keywords: "new create revenue income takings" },
   { label: "Scan receipt", to: "/records/receipts/new", section: "Actions", keywords: "ocr photo camera capture" },
@@ -84,8 +82,8 @@ const GO_TO: { label: string; to: string; meta: string; icon: Icon }[] = [
   { label: "Expense insight", to: "/insights/expense-behavior", meta: "Unusual expenses · Findings · Recurring payments", icon: ChartLine },
   { label: "Payment calendar", to: "/calendar", meta: "Due dates · Recurring payments", icon: CalendarClock },
   { label: "Spending impact", to: "/insights/spending-impact", meta: "What-if purchases", icon: ChartLine },
-  { label: "Recovery target", to: "/insights/recovery", meta: "Daily target · Month-end review", icon: ChartLine },
-  { label: "Business profile", to: "/business-profiles", meta: "Funds · Operating days · All businesses", icon: Store },
+  { label: "Budget target", to: "/insights/budget", meta: "This month · Next month", icon: ChartLine },
+  { label: "Business profile", to: "/business-profiles", meta: "Business details · Operating days", icon: Store },
   { label: "Settings", to: "/settings/appearance", meta: "My profile · Business profile · Account settings · Appearance", icon: Settings },
 ];
 

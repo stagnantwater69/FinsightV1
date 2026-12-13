@@ -11,14 +11,12 @@ import { BusinessOwnedBoundary } from "../components/BusinessOwnedBoundary";
 import { Dashboard } from "./Dashboard";
 import { ExpenseInsight } from "./ExpenseInsight";
 import { FlaggedRecords } from "./FlaggedRecords";
-import { RecoveryInsightPage } from "./RecoveryInsightPage";
 import type {
   BusinessProfile,
   DashboardSummary,
   ExpenseBehavior,
   Notification,
   RecordItem,
-  RecoveryInsight,
   ReductionOpportunityResponse,
 } from "../lib/types";
 import type { DashboardExpenseOverview, DetailExpenseOverview } from "../lib/expenseOverview";
@@ -118,14 +116,6 @@ function summaryWith(availableFunds: number): DashboardSummary {
     periodEnd: "2026-01-31",
     overview: { availableFunds, totalExpenses: 1, totalSalesReference: 1 },
     expenseCategoryBreakdown: [],
-    recoveryStatus: {
-      expectedMonthlyExpenses: 20000, operatingDays: 26, dailyNeededTarget: 770,
-      salesThisMonth: 30000, remainingTarget: 0, daysInMonth: 31,
-      calendarDaysLeftInMonth: 10, remainingOperatingDays: 8,
-      remainingOperatingDaysIsApproximated: false, adjustedDailyTarget: 0,
-      todaysTarget: 0, todaysSales: 0, todaysGap: 0, todaysStatus: "at",
-      monthCoveragePercent: 100, onTrack: true,
-    },
     recordsNeedingReview: 0,
     alerts: [],
     lifetime: { recordCount: 4, latestRecordDate: "2026-01-30T00:00:00.000Z" },
@@ -149,31 +139,6 @@ function behaviorWith(categoryName: string): ExpenseBehavior {
     insufficientHistoryCategories: [],
     latestExpenseDate: new Date().toISOString(),
   } as unknown as ExpenseBehavior;
-}
-
-function recoveryWith(expectedMonthlyExpenses: number): RecoveryInsight {
-  return {
-    expectedMonthlyExpenses,
-    operatingDays: 26,
-    dailyNeededTarget: expectedMonthlyExpenses / 26,
-    salesThisMonth: 1_000,
-    remainingTarget: expectedMonthlyExpenses - 1_000,
-    daysInMonth: 31,
-    calendarDaysLeftInMonth: 10,
-    remainingOperatingDays: 8,
-    remainingOperatingDaysIsApproximated: false,
-    adjustedDailyTarget: (expectedMonthlyExpenses - 1_000) / 8,
-    todaysTarget: expectedMonthlyExpenses / 26,
-    todaysSales: 500,
-    todaysGap: 500 - expectedMonthlyExpenses / 26,
-    todaysStatus: "below",
-    monthCoveragePercent: 10,
-    onTrack: false,
-    monthStart: "2026-09-01T00:00:00.000Z",
-    today: "2026-09-20T00:00:00.000Z",
-    coverageDays: 20,
-    dailyCoverage: [],
-  } as RecoveryInsight;
 }
 
 const emptyReduction = {
@@ -595,22 +560,6 @@ describe("a business-profile switch during a slow read", () => {
     });
     expect(screen.getByText("1:read")).toBeInTheDocument();
     expect(screen.getByText("2:unread")).toBeInTheDocument();
-  });
-
-  it("never lets the previous profile's cached recovery request land under the new name", async () => {
-    const slow = deferred<{ data: unknown }>();
-    getHandlers = {
-      "/insights/recovery": perProfile(slow.promise, recoveryWith(12_345)),
-    };
-    const tree = () => <MemoryRouter><RecoveryInsightPage /></MemoryRouter>;
-    const { rerender } = render(tree());
-
-    selectedProfile = profileB;
-    rerender(tree());
-
-    expect((await screen.findAllByText("₱12,345.00")).length).toBeGreaterThan(0);
-    await settle(slow, { data: recoveryWith(54_321) });
-    expect(screen.queryByText("₱54,321.00")).not.toBeInTheDocument();
   });
 
   it("scopes notification mutations locally and refreshes only for a related business event", async () => {

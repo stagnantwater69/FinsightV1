@@ -195,28 +195,6 @@ export function LargeExpenseThresholdGuide() {
 }
 
 /**
- * Recovery target: loadRecoveryTargets / the recovery period view
- * (insights.service.ts). target = monthly expense basis; remaining =
- * max(0, target - all sales this month), spread over the open days left;
- * provisional sales count but raise a warning.
- */
-export function RecoveryTargetGuide() {
-  return (
-    <>
-      <p>The sales you need this month to cover your monthly expenses.</p>
-      <p>
-        The target is your monthly expenses: last month&rsquo;s confirmed expenses if you marked it complete, otherwise
-        your starting estimate.
-      </p>
-      <p>
-        What&rsquo;s left (target minus sales so far) is spread over the open days remaining in your schedule, so
-        the daily target moves as you record sales. Sales you haven&rsquo;t confirmed yet count here, with a note.
-      </p>
-    </>
-  );
-}
-
-/**
  * Spending impact: simulateSpendingImpact + impactBand (insights.service.ts,
  * analysis.service.ts). High above thresholdPercent, Noticeable from 40% of
  * it, Low below; thresholdPercent is the profile's largeExpenseThresholdPercent.
@@ -289,7 +267,6 @@ export function FinancialPositionGuide({ position }: { position: FinancialPositi
             <SumRow sign="=" label={costsFrom} value={basis.amount} strong />
           )}
         </dl>
-        <p className="mt-2 text-xs text-ink-600">Sets your Recovery target.</p>
       </div>
 
       <div>

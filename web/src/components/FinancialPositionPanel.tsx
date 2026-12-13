@@ -181,9 +181,6 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
               ))}
             </ul>
           ) : null}
-          <p className="mt-2 max-w-[60ch] text-xs leading-relaxed text-ink-500">
-            Used for your Recovery Target.
-          </p>
           {lastMarked ? (
             <div className="mt-5 flex items-center gap-2">
               <Button

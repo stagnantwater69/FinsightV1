@@ -36,7 +36,7 @@ function expenseColors(t: Palette) {
 export function SpendHero({ total, recordCount, categoryCount, changePercent, changeAmount, comparedWith, header }: {
   total: number; recordCount: number | null; categoryCount: number;
   changePercent: number | null; changeAmount: number; comparedWith: string | null;
-  /** The card's first line: the period pill, as on Home and Recovery. */
+  /** The card's first line: the period pill, as on Home. */
   header?: ReactNode;
 }) {
   const HERO = useHero();

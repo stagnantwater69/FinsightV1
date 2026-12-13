@@ -198,10 +198,6 @@ describe("dashboard and insights", () => {
     await expect(insights.getExpenseBehavior(bob.user.id, alice.profile.id, 30)).rejects.toMatchObject(notFound);
   });
 
-  it("cannot read another owner's recovery insight", async () => {
-    await expect(insights.getRecoveryInsight(bob.user.id, alice.profile.id, 14)).rejects.toMatchObject(notFound);
-  });
-
   it("cannot run a spending-impact simulation against another owner's funds", async () => {
     await expect(insights.simulateSpendingImpact(bob.user.id, alice.profile.id, 1000)).rejects.toMatchObject(notFound);
   });

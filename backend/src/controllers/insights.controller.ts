@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import * as insightsService from "../services/insights.service";
 import * as expenseOverviewService from "../services/expenseOverview.service";
+import * as budgetDataService from "../services/budgetData.service";
 import { AnomalyFindingFeedback, AnomalyFindingSeverity, AnomalyFindingStatus, AnomalyFindingType, RecurringPatternStatus } from "@prisma/client";
 import * as findingService from "../services/anomalyDetection/finding.service";
 import * as recurringService from "../services/anomalyDetection/recurring.service";
@@ -71,33 +72,6 @@ function setExpenseOverviewServerTiming(
       .join(", "),
   );
 }
-
-const recoveryQuerySchema = z.object({
-  businessProfileId: z.coerce.number().int().positive().max(2147483647),
-  coverageDays: z.coerce.number().int().positive().max(31).default(14),
-  period: z.enum(["week", "month"]).optional(),
-  month: z.string().regex(MONTH_KEY_PATTERN, "month must be YYYY-MM").optional(),
-}).superRefine((query, ctx) => {
-  if (query.period === "month" && !query.month) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["month"],
-      message: "month is required when period is month",
-    });
-  }
-  if (query.period !== "month" && query.month) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["month"],
-      message: "month is only valid when period is month",
-    });
-  }
-});
-
-const monthEndReviewQuerySchema = z.object({
-  businessProfileId: z.coerce.number().int().positive().max(2147483647),
-  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "month must be YYYY-MM"),
-});
 
 const spendingImpactQuerySchema = z.object({
   businessProfileId: z.coerce.number().int().positive().max(2147483647),
@@ -189,48 +163,6 @@ export async function reductionOpportunityFeedback(req: Request, res: Response) 
     body.opportunityId,
     body.rating,
   );
-  res.status(200).json(result);
-}
-
-// Body, not query — POST /insights/recovery-scenario, matching the same
-// sibling-simulation convention as POST /insights/reduction-simulation
-// (§12.2/§13.2): a hypothetical, non-persisting "what if expected monthly
-// expenses were X" scenario, not a data query, so it takes the single scalar
-// input in a request body rather than as a query-string parameter.
-const recoveryScenarioBodySchema = z.object({
-  businessProfileId: z.number().int().positive().max(2147483647),
-  assumedExpectedMonthlyExpenses: z.number(),
-});
-
-export async function recoveryScenario(req: Request, res: Response) {
-  const body = recoveryScenarioBodySchema.parse(req.body);
-  const result = await insightsService.simulateRecoveryScenario(
-    req.user!.id,
-    body.businessProfileId,
-    body.assumedExpectedMonthlyExpenses,
-  );
-  res.status(200).json(result);
-}
-
-export async function recoveryInsight(req: Request, res: Response) {
-  const query = recoveryQuerySchema.parse(req.query);
-  const period = query.period === "week"
-    ? ({ kind: "week" } as const)
-    : query.period === "month"
-      ? ({ kind: "month", month: query.month! } as const)
-      : undefined;
-  const result = await insightsService.getRecoveryInsight(
-    req.user!.id,
-    query.businessProfileId,
-    query.coverageDays,
-    period,
-  );
-  res.status(200).json(result);
-}
-
-export async function monthEndReview(req: Request, res: Response) {
-  const query = monthEndReviewQuerySchema.parse(req.query);
-  const result = await insightsService.getMonthEndReview(req.user!.id, query.businessProfileId, query.month);
   res.status(200).json(result);
 }
 
@@ -393,4 +325,14 @@ export async function findingsMetrics(req: Request, res: Response) {
 // client can special-case, rather than silently losing the value to null.
 export function capPercentOfFunds<T extends { percentOfFunds: number }>(result: T): T {
   return { ...result, percentOfFunds: Number.isFinite(result.percentOfFunds) ? result.percentOfFunds : 999999 };
+}
+
+const budgetQuerySchema = z.object({
+  businessProfileId: z.coerce.number().int().positive().max(2147483647),
+  month: z.string().regex(MONTH_KEY_PATTERN, "month must be YYYY-MM").optional(),
+});
+
+export async function budget(req: Request, res: Response) {
+  const query = budgetQuerySchema.parse(req.query);
+  res.status(200).json(await budgetDataService.getBudget(req.user!.id, query.businessProfileId, query.month));
 }
