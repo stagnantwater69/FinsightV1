@@ -118,15 +118,15 @@ describe("category history and receipt currency", () => {
 
   it("lets the model overrule a low local guess, and falls back to that guess when the model has nothing", async () => {
     const store = await makeOwnerWithProfile({ type: "Sari-sari store" }, ["Inventory", "Salaries"]);
-    // Locally only the kind of business speaks here, and it says stock.
+    // Locally only the kind of business speaks here, and it says stock. ("Sweldo" alone now reads as wages.)
     const text = JSON.stringify({ kind: "pick", categoryId: store.categories.Salaries });
     const answering = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
     vi.stubGlobal("fetch", answering);
-    expect(await suggestCategoryForDescription(store.user.id, store.profile.id, "Sweldo ni Ate Joy"))
+    expect(await suggestCategoryForDescription(store.user.id, store.profile.id, "Bigay kay Ate Joy"))
       .toEqual({ categoryId: store.categories.Salaries, categoryName: "Salaries", source: "ai", alternatives: [] });
 
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-    expect(await suggestCategoryForDescription(store.user.id, store.profile.id, "Sweldo ni Ate Joy"))
+    expect(await suggestCategoryForDescription(store.user.id, store.profile.id, "Bigay kay Ate Joy"))
       .toEqual({ categoryId: store.categories.Inventory, categoryName: "Inventory", source: "local", alternatives: [] });
   });
 
