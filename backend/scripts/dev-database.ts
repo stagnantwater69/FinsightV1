@@ -7,12 +7,13 @@ const commands: Record<string, string[]> = {
   api: ["watch", "src/server.ts"],
   worker: ["watch", "src/worker.ts"],
   check: ["scripts/check-database.ts"],
+  "labels-export": ["scripts/category-labelling.ts", "export"],
 };
 
 async function main(): Promise<void> {
   const command = process.argv[2] ?? "api";
   const args = commands[command];
-  if (!args) throw new Error("Use dev-database.ts api, worker, or check.");
+  if (!args) throw new Error("Use dev-database.ts api, worker, check, or labels-export.");
 
   const childEnv = { ...process.env };
   childEnv.NODE_ENV ??= "development";

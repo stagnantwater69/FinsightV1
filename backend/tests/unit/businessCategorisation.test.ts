@@ -132,6 +132,12 @@ describe("the business and the shop", () => {
     ["Bakery", "food"],
     ["Agriculture", "agriculture"],
     ["Services", "services"],
+    ["Repair shop", "services"],
+    ["Laundry shop", "services"],
+    ["Barber shop", "services"],
+    ["Printing shop", "services"],
+    ["Coffee shop", "food"],
+    ["Hardware store", "reseller"],
     ["", "unknown"],
   ])("reads the business type %s as %s", (type, context) => {
     expect(businessContextOf(type)).toBe(context);

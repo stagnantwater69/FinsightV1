@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Category labels</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; --ink: #1d2433; --muted: #667085; --line: #d0d5dd; --bg: #fff; --accent: #11843f; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e6e8ec; --muted: #98a2b3; --line: #344054; --bg: #12161f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  progress { width: 100%; height: 6px; margin: 12px 0 24px; accent-color: var(--accent); }
+  .line { font-size: 26px; font-weight: 600; margin: 4px 0 16px; overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 24px; }
+  dt { color: var(--muted); } dd { margin: 0; }
+  .owner { font-weight: 600; }
+  .actions { display: grid; gap: 8px; }
+  button, select { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; text-align: left; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  kbd { font: 12px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; margin-left: 6px; }
+  .current { margin: 0 0 16px; padding: 8px 12px; border-left: 3px solid var(--accent); }
+  nav { display: flex; justify-content: space-between; margin-top: 24px; }
+  .error { color: #b42318; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Is the owner's category right?</h1>
+    <span class="muted" id="count"></span>
+  </header>
+  <progress id="progress" value="0" max="1"></progress>
+  <div id="card" aria-live="polite"></div>
+  <nav>
+    <button id="prev" type="button">← Previous</button>
+    <label class="muted"><input type="checkbox" id="todoOnly" checked> Only unlabelled</label>
+    <button id="next" type="button">Next →</button>
+  </nav>
+  <p class="muted">Judge the category the owner should use for this business, not what the product is in general.
+    "Unsure" keeps the line out of the score. "Not an item" is for lines like VAT, TOTAL or scanner garbage.</p>
+</main>
+<script>
+"use strict";
+let data, index = 0;
+const $ = (id) => document.getElementById(id);
+const text = (tag, value, cls) => { const el = document.createElement(tag); el.textContent = value; if (cls) el.className = cls; return el; };
+const SOURCE = { receipt: "Receipt line", typed: "Typed expense", csv: "CSV import" };
+const VERDICT = { owner: "Owner was right", unsure: "Unsure", skip: "Not an item" };
+
+function profile(line) { return data.profiles.find((p) => p.id === line.profileId); }
+function categoryName(line, id) { return profile(line).categories.find((c) => c.id === id)?.name ?? "(deleted category)"; }
+function queued() { const byKey = new Map(data.lines.map((l) => [l.key, l])); return data.queue.map((k) => byKey.get(k)); }
+function visible() { const q = queued(); return $("todoOnly").checked ? q.filter((l) => !data.labels[l.key]) : q; }
+
+function render() {
+  const list = visible();
+  const done = data.queue.filter((k) => data.labels[k]).length;
+  $("count").textContent = `${done} of ${data.queue.length} labelled (stop whenever; 100–200 is enough)`;
+  $("progress").max = data.queue.length || 1;
+  $("progress").value = done;
+  const card = $("card");
+  card.replaceChildren();
+  if (list.length === 0) { card.append(text("p", "Nothing left to label. Run: npm run labels -- fixture")); return; }
+  index = Math.max(0, Math.min(index, list.length - 1));
+  const line = list[index];
+  const label = data.labels[line.key];
+
+  card.append(text("div", `${index + 1} / ${list.length}`, "muted"), text("div", line.description, "line"));
+  const dl = document.createElement("dl");
+  dl.append(text("dt", "From"), text("dd", SOURCE[line.source]),
+    text("dt", "Business"), text("dd", profile(line).businessType),
+    text("dt", "Owner filed it as"), text("dd", categoryName(line, line.categoryId), "owner"));
+  card.append(dl);
+  if (label) {
+    card.append(text("p", "Current label: " + (label.verdict === "other" ? `Should be ${categoryName(line, label.categoryId)}` : VERDICT[label.verdict]), "current"));
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const button = (labelText, key, cls, onClick) => {
+    const b = text("button", labelText, cls); b.type = "button"; b.append(text("kbd", key)); b.onclick = onClick; return b;
+  };
+  actions.append(button("Owner's category is right", "Enter", "primary", () => save(line, { verdict: "owner" })));
+
+  const select = document.createElement("select");
+  select.id = "other";
+  select.setAttribute("aria-label", "It should be another category");
+  select.append(new Option("It should be… (pick a category)  [C]", ""));
+  for (const c of profile(line).categories) if (c.id !== line.categoryId) select.append(new Option(c.name, String(c.id)));
+  select.onchange = () => { if (select.value) save(line, { verdict: "other", categoryId: Number(select.value) }); };
+  actions.append(select);
+
+  const row = document.createElement("div");
+  row.className = "row";
+  row.append(button("Unsure", "U", "", () => save(line, { verdict: "unsure" })),
+    button("Not an item", "X", "", () => save(line, { verdict: "skip" })));
+  actions.append(row);
+  if (label) actions.append(button("Clear label", "Del", "", () => save(line, null)));
+  card.append(actions);
+}
+
+async function save(line, label) {
+  const res = await fetch("/label", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: line.key, label }) });
+  if (!res.ok) { $("card").prepend(text("p", "Could not save. Is the labelling server still running?", "error")); return; }
+  if (label === null) delete data.labels[line.key]; else data.labels[line.key] = label;
+  // In "only unlabelled" the saved line drops out, so the same index is already the next line.
+  if (!$("todoOnly").checked || label === null) index += label === null ? 0 : 1;
+  render();
+}
+
+document.addEventListener("keydown", (e) => {
+  // A focused control handles its own keys; Enter on "Not an item" must not save "Owner was right".
+  if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) return;
+  const list = visible(); const line = list[index];
+  if (!line) return;
+  if (e.key === "Enter") { e.preventDefault(); save(line, { verdict: "owner" }); }
+  else if (e.key.toLowerCase() === "u") save(line, { verdict: "unsure" });
+  else if (e.key.toLowerCase() === "x") save(line, { verdict: "skip" });
+  else if (e.key.toLowerCase() === "c") $("other")?.focus();
+  else if (e.key === "Delete" && data.labels[line.key]) save(line, null);
+  else if (e.key === "ArrowRight") { index += 1; render(); }
+  else if (e.key === "ArrowLeft") { index -= 1; render(); }
+});
+$("prev").onclick = () => { index -= 1; render(); };
+$("next").onclick = () => { index += 1; render(); };
+$("todoOnly").onchange = () => { index = 0; render(); };
+
+fetch("/data").then((r) => r.json()).then((d) => { data = d; render(); })
+  .catch(() => $("card").replaceChildren(text("p", "Could not load the lines. Run: npm run labels:export", "error")));
+</script>
+</body>
+</html>

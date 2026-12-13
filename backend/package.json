@@ -50,6 +50,8 @@
     "test:browser-api": "vitest --config tests/browser-api/vitest.local-api.config.mts run",
     "evaluate:ask-finsight": "tsx tests/ai-eval/ask-finsight-eval.ts",
     "evaluate:category-suggestions": "vitest --config vitest.config.mts run --project unit tests/unit/categorySuggestionEvaluation.test.ts --silent=false",
+    "labels": "tsx scripts/category-labelling.ts",
+    "labels:export": "tsx scripts/dev-database.ts labels-export",
     "report:ask-finsight-feedback": "tsx scripts/ask-finsight-feedback.ts",
     "evaluate:receipt-scanner": "tsx tests/receipt-scanner-evaluation/run-evaluation.ts",
     "evaluate:receipt-scanner:local": "tsx tests/receipt-scanner-evaluation/run-local-quality-gate.ts",
