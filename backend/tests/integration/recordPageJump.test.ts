@@ -49,6 +49,11 @@ async function seed() {
   const day = (n: number) => new Date(`2026-03-${String(n).padStart(2, "0")}T00:00:00.000Z`);
   const inventory = ctx.categories.Inventory!;
   const utilities = ctx.categories.Utilities!;
+  await prisma.expenseCategory.updateMany({
+    where: { id: { in: [inventory, other.categories.Inventory!] } },
+    data: { costBehavior: "VARIABLE" },
+  });
+  await prisma.expenseCategory.update({ where: { id: utilities }, data: { costBehavior: "FIXED" } });
   const expenses = [
     [1, "Rice sack", 250, inventory, "MANUAL_ENTRY"],
     [2, "Power bill", 1200, utilities, "MANUAL_ENTRY"],
@@ -144,6 +149,22 @@ describe("records search — jumping to a page by offset", () => {
   it("answers an empty last page past the end instead of wrapping around", async () => {
     const body = await runSearch({ businessProfileId: String(ctx.profile.id), limit: "3", offset: "300", includeTotal: "true" });
     expect(body).toEqual({ items: [], nextCursor: null, cursor: null, totalCount: 17 });
+  });
+
+  it.each(SORTS)("filters by the expense category's cost type across cursor pages and jumps for %s", async (sort) => {
+    const query = { businessProfileId: String(ctx.profile.id), costBehavior: "VARIABLE", sort, limit: "3", includeTotal: "true" };
+    const pages = await walk(query);
+    expect(pages[0]!.body.totalCount).toBe(8);
+    expect(pages.flatMap(({ body }) => body.items).map(({ description }) => description).sort()).toEqual([
+      "Cooking oil", "Cooking oil 100%", "Eggs", "Gas", "Rice sack", "Rice sack", "Rice sack", "Rice sack small",
+    ]);
+    for (const offset of [3, 6]) {
+      const page = pages[offset / 3]!;
+      expect(await runSearch({ ...query, offset: String(offset) })).toEqual({ ...page.body, cursor: page.cursor });
+    }
+    const fixed = await runSearch({ ...query, costBehavior: "FIXED" });
+    expect(fixed.items.map(({ description }) => description).sort()).toEqual(["Power bill", "Water bill"]);
+    expect(fixed.totalCount).toBe(2);
   });
 
   it("treats offset 0 as the first page and ignores offset when a cursor is given", async () => {

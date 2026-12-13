@@ -23,7 +23,7 @@ export const FINAL_EXPENSE_SOURCE = {
   ],
 } satisfies Prisma.ExpenseRecordWhereInput;
 
-const FINAL_SALES_SOURCE = {
+export const FINAL_SALES_SOURCE = {
   OR: [
     { source: "MANUAL_ENTRY" },
     {

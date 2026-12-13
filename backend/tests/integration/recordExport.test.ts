@@ -68,6 +68,18 @@ describe("GET /records/export", () => {
     expect(res.text).toContain("800.00");
   });
 
+  it("exports matching expense cost types and excludes sales", async () => {
+    const businessProfileId = owner.profile.id;
+    await prisma.expenseCategory.update({ where: { id: owner.categories.Inventory! }, data: { costBehavior: "VARIABLE" } });
+    const variable = await request(app).get(EXPORT).set(...AUTH).query({ businessProfileId, costBehavior: "VARIABLE" });
+    expect(variable.status).toBe(200);
+    expect(variable.text).toContain("1234.50");
+    expect(variable.text).not.toContain("Daily sales");
+    const fixed = await request(app).get(EXPORT).set(...AUTH).query({ businessProfileId, costBehavior: "FIXED" });
+    expect(fixed.status).toBe(200);
+    expect(fixed.text.trimEnd().split("\r\n")).toHaveLength(1);
+  });
+
   it("answers 404 for another owner's business and never leaks its rows", async () => {
     const res = await request(app).get(EXPORT).set(...AUTH).query({ businessProfileId: other.profile.id });
     expect(res.status).toBe(404);

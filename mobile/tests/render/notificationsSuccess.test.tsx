@@ -667,37 +667,21 @@ describe('Alerts filtering and presentation', () => {
     expect(screen.queryByText('No alerts yet')).toBeNull();
   });
 
-  it('opens Recovery alert settings through the existing nested destination', async () => {
-    apiGet.mockResolvedValue([]);
-    const navigation = { navigate: vi.fn() };
-    const screen = await renderScreen(navigation);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Recovery alert settings' }));
-    expect(navigation.navigate).toHaveBeenCalledWith('More', { screen: 'RecoveryNotificationPreferences', initial: false });
-  });
-
-  it('keeps Recovery settings outside the virtualized feed with 289 read alerts and an empty unread filter', async () => {
+  it('keeps an empty unread filter usable with 289 read alerts', async () => {
     const history = Array.from({ length: 289 }, (_, index) => ({
       ...unreadAlert(index + 1),
       readStatus: true,
       message: `Read alert ${index + 1}. ${'A supplier expense may match another recorded expense. '.repeat(12)}`,
     }));
     apiGet.mockResolvedValue(history);
-    const navigation = { navigate: vi.fn() };
-    const screen = await renderScreen(navigation);
+    const screen = await renderScreen();
     await screen.findByRole('button', { name: 'Filter alerts, All (289)' });
     const list = findFiberByType(screen.root, SectionList);
     expect(list).not.toBeNull();
-    const settings = screen.getByRole('button', { name: 'Recovery alert settings' });
-    expect(findAncestorOfType(settings, SectionList)).toBeNull();
-    expect(settings).not.toBeDisabled();
     expect(screen.queryByRole('button', { name: `${history[288]!.message}. Already read.` })).toBeNull();
-    await fireEvent.press(settings);
-    expect(navigation.navigate).toHaveBeenLastCalledWith('More', { screen: 'RecoveryNotificationPreferences', initial: false });
 
     await fireEvent.press(screen.getByRole('button', { name: 'Filter alerts, Unread (0)' }));
     expect(screen.getByText('All alerts read')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Recovery alert settings' }));
-    expect(navigation.navigate).toHaveBeenCalledTimes(2);
     await fireEvent.press(screen.getByRole('button', { name: 'View all alerts' }));
     expect(screen.getByRole('button', { name: 'Filter alerts, All (289)' }).props.accessibilityState.selected).toBe(true);
     expect(apiGet).toHaveBeenCalledTimes(1);

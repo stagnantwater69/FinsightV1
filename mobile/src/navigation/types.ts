@@ -2,6 +2,8 @@ import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { CompositeScreenProps, NavigationProp, NavigatorScreenParams, ParamListBase } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AnomalyFinding, BusinessProfile, RecordItem, UnusualExpense } from "../lib/types";
+import type { PeriodSelection } from "../lib/reportingPeriod";
+import type { ReceiptHistoryItem } from "../screens/records/scanReceipt/types";
 import { openInTab } from "./openInTab";
 
 /**
@@ -47,8 +49,19 @@ export type RecordsStackParamList = {
   AddSales: { prefill?: { description: string; amount: number } } | undefined;
   EditRecord: { record: RecordItem };
   RecordSourceDetails: { businessProfileId: number; recordType: RecordItem["type"]; recordId: number };
-  ScanReceipt: undefined;
+  /** `resumeScan` comes from History's "Review scan"; cleared once used. */
+  ScanReceipt: { resumeScan?: ReceiptHistoryItem } | undefined;
   ImportCsv: undefined;
+  ImportHistory: undefined;
+  /** Why one History row needs review, and its fixes. `receipt` is the scan row, for opening it. */
+  ImportReview: {
+    businessProfileId: number;
+    kind: "csv" | "receipt";
+    id: number;
+    title: string;
+    summary: string | null;
+    receipt?: ReceiptHistoryItem;
+  };
   /** `from` says where to return; cleared once used. */
   /** One flagged record, opened from a row on Expenses → Review. */
   FlagDetail: { record: RecordItem };
@@ -57,10 +70,13 @@ export type RecordsStackParamList = {
 
 export type InsightsStackParamList = {
   /** `section` opens a tab other than Overview; "alerts" is Review. Cleared once used. */
-  ExpenseBehavior: { section?: "alerts" } | undefined;
+  ExpenseBehavior: {
+    section?: "alerts";
+    opportunities?: { businessProfileId: number; period: Exclude<PeriodSelection, { kind: "all" }> };
+  } | undefined;
   /** Prefilled from an Ask FinSight answer; validated by the screen, so typed loosely. */
   SpendingImpact: { plannedAmount?: unknown } | undefined;
-  RecoveryTarget: undefined;
+  BudgetTarget: undefined;
   RecurringSchedule: { scheduleId?: number } | undefined;
   /** One finding, or an unusual expense with no finding of its own, from the Review tab. */
   FindingDetail: { finding?: AnomalyFinding; expense?: UnusualExpense };
@@ -79,9 +95,7 @@ export type MoreStackParamList = {
   BusinessProfiles: undefined;
   /** No profile: create one. */
   BusinessProfileForm: { profile?: BusinessProfile } | undefined;
-  OperatingSchedule: { businessProfileId?: number; from?: "RecoveryTarget" } | undefined;
-  RecoveryNotificationPreferences: undefined;
-  MonthEndReview: { from?: "RecoveryTarget" } | undefined;
+  OperatingSchedule: { businessProfileId?: number; from?: "BudgetTarget" } | undefined;
   Notifications: undefined;
   Faqs: undefined;
   Tutorials: undefined;

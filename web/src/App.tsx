@@ -47,7 +47,6 @@ const AllBusinessProfiles = lazy(() => route.loadAllBusinessProfilesRoute().then
 const CreateBusinessProfile = lazy(() => route.loadCreateBusinessProfileRoute().then((m) => ({ default: m.CreateBusinessProfile })));
 const EditBusinessProfile = lazy(() => route.loadEditBusinessProfileRoute().then((m) => ({ default: m.EditBusinessProfile })));
 const OperatingSchedule = lazy(() => route.loadOperatingScheduleRoute().then((m) => ({ default: m.OperatingSchedule })));
-const RecoveryNotificationPreferences = lazy(() => route.loadRecoveryNotificationPreferencesRoute().then((m) => ({ default: m.RecoveryNotificationPreferences })));
 const Records = lazy(() => route.loadRecordsRoute().then((m) => ({ default: m.Records })));
 const AddExpense = lazy(() => route.loadAddExpenseRoute().then((m) => ({ default: m.AddExpense })));
 const AddSalesRecord = lazy(() => route.loadAddSalesRecordRoute().then((m) => ({ default: m.AddSalesRecord })));
@@ -58,12 +57,11 @@ const ImportCsv = lazy(() => route.loadImportCsvRoute().then((m) => ({ default: 
 const FlaggedRecords = lazy(() => route.loadFlaggedRecordsRoute().then((m) => ({ default: m.FlaggedRecords })));
 const Dashboard = lazy(() => route.loadDashboardRoute().then((m) => ({ default: m.Dashboard })));
 const ExpenseInsight = lazy(() => route.loadExpenseInsightRoute().then((m) => ({ default: m.ExpenseInsight })));
-const RecoveryInsightPage = lazy(() => route.loadRecoveryInsightRoute().then((m) => ({ default: m.RecoveryInsightPage })));
+const BudgetTargetPage = lazy(() => route.loadBudgetTargetRoute().then((m) => ({ default: m.BudgetTargetPage })));
 const UnusualExpensesPage = lazy(() => route.loadUnusualExpensesRoute().then((m) => ({ default: m.UnusualExpensesPage })));
 const ExpenseFindingsPage = lazy(() => route.loadExpenseFindingsRoute().then((m) => ({ default: m.ExpenseFindingsPage })));
 const RecurringExpensesPage = lazy(() => route.loadRecurringExpensesRoute().then((m) => ({ default: m.RecurringExpensesPage })));
 const PaymentCalendarPage = lazy(() => route.loadPaymentCalendarRoute().then((m) => ({ default: m.PaymentCalendarPage })));
-const RecoveryMonthEndReviewPage = lazy(() => route.loadRecoveryMonthEndReviewRoute().then((m) => ({ default: m.RecoveryMonthEndReviewPage })));
 const SpendingImpact = lazy(() => route.loadSpendingImpactRoute().then((m) => ({ default: m.SpendingImpact })));
 const AddRecurringSchedule = lazy(() => route.loadRecurringScheduleRoute().then((m) => ({ default: m.AddRecurringSchedule })));
 const EditRecurringSchedule = lazy(() => route.loadRecurringScheduleRoute().then((m) => ({ default: m.EditRecurringSchedule })));
@@ -161,7 +159,7 @@ function App() {
                   <Route path="/business-profiles/:id/operating-schedule" element={<OperatingSchedule />} />
                   <Route
                     path="/business-profiles/:id/recovery-notifications"
-                    element={<RecoveryNotificationPreferences />}
+                    element={<Navigate to="/business-profiles" replace />}
                   />
 
                   <Route path="/records" element={<Records />} />
@@ -184,8 +182,10 @@ function App() {
                   <Route path="/insights/expense-behavior/findings" element={<ExpenseFindingsPage />} />
                   <Route path="/insights/expense-behavior/recurring" element={<RecurringExpensesPage />} />
                   <Route path="/calendar" element={<PaymentCalendarPage />} />
-                  <Route path="/insights/recovery" element={<RecoveryInsightPage />} />
-                  <Route path="/insights/recovery/month-end-review" element={<RecoveryMonthEndReviewPage />} />
+                  <Route path="/insights/budget" element={<BudgetTargetPage />} />
+                  {/* Budget Target replaced Recovery Target; old links and bookmarks land on it. */}
+                  <Route path="/insights/recovery" element={<Navigate to="/insights/budget" replace />} />
+                  <Route path="/insights/recovery/month-end-review" element={<Navigate to="/insights/budget" replace />} />
                   <Route path="/insights/spending-impact" element={<SpendingImpact />} />
                   {/* The agenda itself lives on Expense insight; these are the
                       declare/edit forms behind it. */}

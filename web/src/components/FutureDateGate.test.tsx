@@ -166,7 +166,7 @@ describe("FutureDateGate", () => {
 describe("isGatedPath", () => {
   it.each([
     ["/dashboard", true],
-    ["/insights/recovery", true],
+    ["/insights/budget", true],
     ["/records", true],
     ["/records/expenses/new", true],
     ["/records/csv-imports/new", true],

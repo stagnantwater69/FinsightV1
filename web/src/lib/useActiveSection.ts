@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 /**
  * Which of a page's jump-to sections is actually on screen right now.
  *
- * The "Jump to" pill bars (Recovery Target, Expense Insight) only ever told
+ * The "Jump to" pill bar (Expense Insight) only ever told
  * an owner where they COULD go, never where they currently were — scrolling
  * halfway down the page left every pill looking identical. This watches each
  * section with one shared IntersectionObserver and reports the id of

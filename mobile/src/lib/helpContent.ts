@@ -96,8 +96,8 @@ export const FAQS: Faq[] = [
   },
   {
     topic: "Using FinSight",
-    q: "What is the recovery target?",
-    a: "It is the sales you need this month to cover your monthly expenses. The dashboard shows your recorded sales against it and how much is left. It is based on your monthly expense estimate until you mark a past month complete; after that it uses the confirmed expenses from the last complete month.",
+    q: "How does the budget target work?",
+    a: "Each expense category gets a monthly budget: its average over your last 3 finished months. If that total is more than your usual sales, flexible costs are trimmed so spending stays below them. You can change any amount. The page shows what you have left, which categories are heading over, and a suggested budget for next month.",
   },
   {
     topic: "Using FinSight",
@@ -188,7 +188,7 @@ export const TUTORIALS: Tutorial[] = [
   {
     n: 5,
     title: "Reading your dashboard",
-    body: "What the recovery target means, how to read the category breakdown, and what a flagged expense is telling you.",
+    body: "How your budget target is set, how to read the category breakdown, and what a flagged expense is telling you.",
   },
   {
     n: 6,

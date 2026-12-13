@@ -23,7 +23,7 @@ import {
  * Guards the module-scoping contract of the Ask FinSight context.
  *
  * Dashboard is deliberately WIDE (its conversation wanders across expense
- * behaviour, recovery pace and the review queue); every other module is
+ * behaviour, this month's budget and the review queue); every other module is
  * deliberately NARROW, and that narrowness is the reason an expense-behaviour
  * question is not answered with recovery arithmetic. Both halves are asserted
  * here — widening the narrow modules by accident is the silent regression this
@@ -32,7 +32,7 @@ import {
 
 const DASHBOARD_SECTION = "=== DASHBOARD SUMMARY";
 const EXPENSE_SECTION = "=== EXPENSE BEHAVIOR DETAIL ===";
-const RECOVERY_SECTION = "=== RECOVERY TARGET DETAIL ===";
+const BUDGET_SECTION = "=== BUDGET TARGET (this month to date) ===";
 const REVIEW_SECTION = "=== RECORDS NEEDING REVIEW ===";
 const IMPACT_SECTION = "=== SPENDING IMPACT ===";
 
@@ -73,17 +73,17 @@ async function contextFor(module: (typeof INTERACTION_MODULES)[number], question
 }
 
 describe("Dashboard context is the wide one", () => {
-  it("carries the dashboard summary plus expense, recovery and review detail", async () => {
+  it("carries the dashboard summary plus expense, budget and review detail", async () => {
     const context = await contextFor("Dashboard");
     expect(context).toContain(DASHBOARD_SECTION);
     expect(context).toContain(EXPENSE_SECTION);
-    expect(context).toContain(RECOVERY_SECTION);
+    expect(context).toContain(BUDGET_SECTION);
     expect(context).toContain(REVIEW_SECTION);
   });
 
   it("leads with the dashboard summary and reads the rest as supporting detail", async () => {
     const context = await contextFor("Dashboard");
-    const order = [DASHBOARD_SECTION, EXPENSE_SECTION, RECOVERY_SECTION, REVIEW_SECTION].map((s) =>
+    const order = [DASHBOARD_SECTION, EXPENSE_SECTION, BUDGET_SECTION, REVIEW_SECTION].map((s) =>
       context.indexOf(s)
     );
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -127,25 +127,43 @@ describe("the other modules stay narrow", () => {
   it("Expense Insights carries only its own detail block", async () => {
     const context = await contextFor("Expense Insights", "why is inventory so high?");
     expect(context).toContain(EXPENSE_SECTION);
-    expect(context).not.toContain(RECOVERY_SECTION);
+    expect(context).not.toContain(BUDGET_SECTION);
     expect(context).not.toContain(REVIEW_SECTION);
     expect(context).not.toContain(DASHBOARD_SECTION);
     expect(context).not.toContain(IMPACT_SECTION);
   });
 
-  it("Recovery Target carries only its own detail block", async () => {
-    const context = await contextFor("Recovery Target", "am I on pace?");
-    expect(context).toContain(RECOVERY_SECTION);
+  it("Budget Target carries only its own detail block", async () => {
+    const context = await contextFor("Budget Target", "am I within budget?");
+    expect(context).toContain(BUDGET_SECTION);
     expect(context).not.toContain(EXPENSE_SECTION);
     expect(context).not.toContain(REVIEW_SECTION);
     expect(context).not.toContain(DASHBOARD_SECTION);
+  });
+
+  it("gives the budget block one amount per line, each naming what it is", async () => {
+    await prisma.categoryBudget.create({
+      data: {
+        businessProfileId: ctx.profile.id,
+        categoryId: ctx.categories.Inventory!,
+        month: new Date(`${utcDayString(0).slice(0, 7)}-01T00:00:00.000Z`),
+        amount: 2000,
+      },
+    });
+    const context = await contextFor("Budget Target", "am I within budget?");
+    const section = context.slice(context.indexOf(BUDGET_SECTION)).split("\n=== ")[0]!;
+    expect(section).toContain("Budget for this month: PHP 2,000.00");
+    expect(section).toContain("- Inventory budget: PHP 2,000.00");
+    for (const line of section.split("\n")) {
+      expect(line.match(/PHP [\d,]+\.\d{2}/g)?.length ?? 0, line).toBeLessThanOrEqual(1);
+    }
   });
 
   it("Records Review carries only its own detail block", async () => {
     const context = await contextFor("Records Review", "explain this flag");
     expect(context).toContain(REVIEW_SECTION);
     expect(context).not.toContain(EXPENSE_SECTION);
-    expect(context).not.toContain(RECOVERY_SECTION);
+    expect(context).not.toContain(BUDGET_SECTION);
     expect(context).not.toContain(DASHBOARD_SECTION);
   });
 
@@ -159,7 +177,7 @@ describe("the other modules stay narrow", () => {
     );
     expect(context).toContain(IMPACT_SECTION);
     expect(context).not.toContain(EXPENSE_SECTION);
-    expect(context).not.toContain(RECOVERY_SECTION);
+    expect(context).not.toContain(BUDGET_SECTION);
     expect(context).not.toContain(REVIEW_SECTION);
     expect(context).not.toContain(DASHBOARD_SECTION);
     expect(scenario?.amount).toBe(20000);
@@ -222,14 +240,14 @@ describe("steering line", () => {
   it("tells the Dashboard model it may range across the wider context", async () => {
     const context = await contextFor("Dashboard");
     expect(context).toContain("looking at the Dashboard screen");
-    expect(context).toMatch(/expense behaviour, recovery pace and review queue/i);
+    expect(context).toMatch(/expense behaviour, this month's budget and review queue/i);
     // Planned purchases belong to Spending Impact's scenario path, which is
     // not in this context — the model must not invite them here.
     expect(context).toMatch(/Do not invite questions about planned purchases/i);
     expect(context).not.toContain("Stay scoped to that");
   });
 
-  it.each(["Expense Insights", "Recovery Target", "Spending Impact", "Records Review"] as const)(
+  it.each(["Expense Insights", "Budget Target", "Spending Impact", "Records Review"] as const)(
     "keeps the original narrow steering wording for %s",
     async (module) => {
       const context = await contextFor(module, "what if I buy a freezer for 20,000?");

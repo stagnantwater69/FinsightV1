@@ -42,6 +42,7 @@
     "ops:public-images:rekey": "tsx scripts/rekey-public-images.ts",
     "ops:available-funds:check": "tsx scripts/check-available-funds.ts",
     "benchmark:csv": "node tests/load/benchmark-csv.mjs",
+    "convert:cost-types": "tsx scripts/convert-cost-types.ts",
     "test": "vitest --config vitest.config.mts run",
     "test:watch": "vitest --config vitest.config.mts",
     "test:unit": "vitest --config vitest.config.mts run --project unit",

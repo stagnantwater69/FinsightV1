@@ -43,12 +43,6 @@ async function signIn(page: Page) {
     periodDays: 30, periodStart: "2026-09-01", periodEnd: "2026-09-30",
     overview: { availableFunds: 1128300, totalExpenses: 56200, totalSalesReference: 184500 },
     expenseCategoryBreakdown: [{ categoryId: 100, categoryName: "Inventory", total: 56200, percent: 100 }],
-    recoveryStatus: {
-      expectedMonthlyExpenses: 600000, operatingDays: [1, 2, 3, 4, 5, 6], dailyNeededTarget: 24000, salesThisMonth: 420000,
-      remainingTarget: 180000, daysInMonth: 30, calendarDaysLeftInMonth: 10, remainingOperatingDays: 8,
-      remainingOperatingDaysIsApproximated: false, adjustedDailyTarget: 22500, todaysTarget: 22500, todaysSales: 8000,
-      todaysGap: 14500, todaysStatus: "below", monthCoveragePercent: 70, onTrack: false,
-    },
     recordsNeedingReview: 0, alerts: [], lifetime: { recordCount: 2, latestRecordDate: "2026-09-10" },
   } }));
   await loginViaUi(page);

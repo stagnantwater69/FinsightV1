@@ -40,6 +40,7 @@ import {
   type RowRecordType,
 } from "../lib/recordTypeDetection";
 import { categoryFromHistory, loadConfirmedCategoryHistory } from "../lib/categoryHistory";
+import { defaultCostBehavior } from "../lib/expenseCostBehavior";
 import { categoryFromRules, loadCategoryRules } from "../lib/categoryRules";
 import { columnsNeedConfirmation, detectColumns } from "../lib/csvColumnDetection";
 import {
@@ -1790,9 +1791,12 @@ async function resolveCategoriesWithCache(
   }
 
   if (missing.size > 0) {
+    const profile = await prisma.businessProfile.findUnique({ where: { id: businessProfileId }, select: { type: true } });
     try {
       await prisma.expenseCategory.createMany({
-        data: [...missing.values()].map((name) => ({ businessProfileId, name })),
+        data: [...missing.values()].map((name) => ({
+          businessProfileId, name, costBehavior: defaultCostBehavior(name, profile?.type),
+        })),
         skipDuplicates: true,
       });
     } catch (error) {

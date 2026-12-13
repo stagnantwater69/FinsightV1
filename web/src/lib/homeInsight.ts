@@ -1,4 +1,3 @@
-import { formatMoney } from "../components/Money";
 import type { DashboardSummary } from "./types";
 
 /** What Fin says on the dashboard, and how urgent it is. */
@@ -17,7 +16,7 @@ export interface Headline {
  * wording alone. Change them together or not at all.
  *
  * WHY ONE MESSAGE, NOT A LIST: the dashboard already renders every one of these
- * facts somewhere below — the KPI row, the Recovery Meter, the review count.
+ * facts somewhere below — the KPI row, the budget card, the review count.
  * This is not a summary of them, it is the single line worth saying out loud
  * first, and there is only room for one.
  *
@@ -32,10 +31,8 @@ export interface Headline {
  * without a message rather than forcing a sentence out of no data.
  */
 export function pickHeadline(summary: DashboardSummary): Headline | null {
-  const { overview, recoveryStatus, expenseCategoryBreakdown, recordsNeedingReview } = summary;
+  const { overview, expenseCategoryBreakdown, recordsNeedingReview } = summary;
   const spent = overview.totalExpenses;
-  const remaining = recoveryStatus?.remainingTarget ?? 0;
-  const daysLeft = recoveryStatus?.remainingOperatingDays ?? 0;
 
   if (recordsNeedingReview > 0) {
     // "waiting for a second look" rather than "need(s) a second look" —
@@ -45,17 +42,6 @@ export function pickHeadline(summary: DashboardSummary): Headline | null {
       text: `You have ${recordsNeedingReview} record${recordsNeedingReview === 1 ? "" : "s"} waiting for a second look.`,
       tone: "warn",
     };
-  }
-
-  if (remaining > 0 && daysLeft > 0) {
-    return {
-      text: `You still need ${formatMoney(remaining)} more this month, about ${formatMoney(remaining / daysLeft)} a day.`,
-      tone: "plain",
-    };
-  }
-
-  if (remaining <= 0 && recoveryStatus) {
-    return { text: "This month's expenses are already covered — nice work!", tone: "plain" };
   }
 
   const topCategory = [...expenseCategoryBreakdown].sort((a, b) => b.total - a.total)[0];

@@ -35,37 +35,11 @@ vi.mock('../../src/context/AuthContext', () => ({
 }));
 
 const ui = await import('../../src/components/ui');
-const { RecoveryMeter } = await import('../../src/components/RecoveryMeter');
 const { ThemeProvider } = await import('../../src/context/ThemeContext');
 
 const withTheme = (node: React.ReactNode) => (
   <ThemeProvider initialMode="light">{node}</ThemeProvider>
 );
-
-/**
- * A mid-month business that is behind: both bars are partly filled, so neither
- * is at 0 or 100 where a missing value would be indistinguishable from a
- * default. The meter does no arithmetic of its own — it renders the backend's
- * computed object — so these are just consistent numbers.
- */
-const recoveryTargets = {
-  expectedMonthlyExpenses: 40000,
-  operatingDays: 26,
-  dailyNeededTarget: 1538,
-  salesThisMonth: 18000,
-  remainingTarget: 22000,
-  daysInMonth: 30,
-  calendarDaysLeftInMonth: 12,
-  remainingOperatingDays: 10,
-  remainingOperatingDaysIsApproximated: false,
-  adjustedDailyTarget: 2200,
-  todaysTarget: 2200,
-  todaysSales: 900,
-  todaysGap: -1300,
-  todaysStatus: 'below' as const,
-  monthCoveragePercent: 45,
-  onTrack: false,
-};
 
 describe('Accessible names that survive a state change', () => {
   it('keeps the button name while it is loading', async () => {
@@ -121,16 +95,4 @@ describe('Views that state a role are actually reachable', () => {
     expect(queries.getByText('That email is already registered.')).toBeTruthy();
   });
 
-  it('surfaces RecoveryMeter as progressbars with names and values', async () => {
-    const queries = await render(withTheme(<RecoveryMeter data={recoveryTargets} />));
-
-    const bars = queries.getAllByRole('progressbar');
-    expect(bars.length).toBeGreaterThan(0);
-    for (const bar of bars) {
-      // A bar that is an element but has no name is the same problem one step
-      // along: reachable, and still says nothing useful.
-      expect(bar.props.accessibilityLabel).toBeTruthy();
-      expect(bar.props.accessibilityValue).toBeTruthy();
-    }
-  });
 });

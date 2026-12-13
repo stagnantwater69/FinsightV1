@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dateLine, greetingFor, pickHeadline } from "./homeInsight";
-import type { DashboardSummary, RecoveryTargets } from "./types";
+import type { DashboardSummary } from "./types";
 
 /**
  * These guard the branch ORDER as much as the wording. `pickHeadline` is
@@ -11,27 +11,6 @@ import type { DashboardSummary, RecoveryTargets } from "./types";
  * diff and only shows up in front of an owner, so it is pinned here.
  */
 
-function recovery(over: Partial<RecoveryTargets> = {}): RecoveryTargets {
-  return {
-    expectedMonthlyExpenses: 30000,
-    operatingDays: 26,
-    dailyNeededTarget: 1154,
-    salesThisMonth: 10000,
-    remainingTarget: 20000,
-    daysInMonth: 30,
-    calendarDaysLeftInMonth: 10,
-    remainingOperatingDays: 10,
-    remainingOperatingDaysIsApproximated: false,
-    adjustedDailyTarget: 2000,
-    todaysTarget: 2000,
-    todaysSales: 0,
-    todaysGap: 2000,
-    todaysStatus: "below",
-    monthCoveragePercent: 33,
-    ...over,
-  } as RecoveryTargets;
-}
-
 function summary(over: Partial<DashboardSummary> = {}): DashboardSummary {
   return {
     periodDays: 30,
@@ -39,7 +18,6 @@ function summary(over: Partial<DashboardSummary> = {}): DashboardSummary {
     periodEnd: "2026-01-31",
     overview: { availableFunds: 5000, totalExpenses: 10000, totalSalesReference: 8000 },
     expenseCategoryBreakdown: [],
-    recoveryStatus: recovery(),
     recordsNeedingReview: 0,
     alerts: [],
     ...over,
@@ -48,9 +26,8 @@ function summary(over: Partial<DashboardSummary> = {}): DashboardSummary {
 
 describe("pickHeadline", () => {
   it("puts records needing review first, ahead of every informational branch", () => {
-    // Recovery gap AND a top category are both present and both would produce
-    // a sentence; the review count has to win anyway, because it is the only
-    // one with a next step attached.
+    // A top category is present and would produce a sentence; the review count
+    // has to win anyway, because it is the only one with a next step attached.
     const h = pickHeadline(
       summary({
         recordsNeedingReview: 3,
@@ -67,26 +44,9 @@ describe("pickHeadline", () => {
     expect(h?.text).toBe("You have 1 record waiting for a second look.");
   });
 
-  it("reports the remaining target and a per-day figure when the month is short", () => {
-    const h = pickHeadline(
-      summary({ recoveryStatus: recovery({ remainingTarget: 20000, remainingOperatingDays: 10 }) }),
-    );
-    expect(h?.tone).toBe("plain");
-    expect(h?.text).toContain("₱20,000.00");
-    expect(h?.text).toContain("₱2,000.00");
-  });
-
-  it("congratulates once the month is covered", () => {
-    const h = pickHeadline(summary({ recoveryStatus: recovery({ remainingTarget: 0 }) }));
-    expect(h?.text).toBe("This month's expenses are already covered — nice work!");
-  });
-
   it("falls back to the biggest cost category with its share", () => {
-    // remainingTarget > 0 but no operating days left, so the recovery branch
-    // cannot fire and the category branch is what remains.
     const h = pickHeadline(
       summary({
-        recoveryStatus: recovery({ remainingTarget: 5000, remainingOperatingDays: 0 }),
         overview: { availableFunds: 0, totalExpenses: 10000, totalSalesReference: 0 },
         expenseCategoryBreakdown: [
           { categoryId: 1, categoryName: "Supplies", total: 2500, percent: 25 },
@@ -100,7 +60,6 @@ describe("pickHeadline", () => {
   it("prompts for a first record when nothing has been spent", () => {
     const h = pickHeadline(
       summary({
-        recoveryStatus: recovery({ remainingTarget: 5000, remainingOperatingDays: 0 }),
         overview: { availableFunds: 0, totalExpenses: 0, totalSalesReference: 0 },
       }),
     );

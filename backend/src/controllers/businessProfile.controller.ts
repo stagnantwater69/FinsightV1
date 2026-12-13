@@ -5,6 +5,8 @@ import * as financialPositionService from "../services/financialPosition.service
 import { ApiError } from "../middleware/error.middleware";
 import { nonnegativeMoneyAmountSchema } from "../lib/money";
 import { starterCategoriesFor } from "../lib/starterCategories";
+import { MONTH_KEY_PATTERN } from "../lib/reportingPeriod";
+import * as budgetDataService from "../services/budgetData.service";
 
 /*
  * EXPORTED for the contract tests, the same reason auth.controller.ts exports
@@ -171,4 +173,27 @@ export async function uploadLogo(req: Request, res: Response) {
     req.file.originalname,
   );
   res.status(200).json(profile);
+}
+
+export const putBudgetsSchema = z
+  .object({
+    categories: z
+      .array(
+        z.object({
+          categoryId: z.number().int().positive().max(2147483647),
+          amount: nonnegativeMoneyAmountSchema.nullable(),
+        }).strict(),
+      )
+      .min(1)
+      .max(200),
+  })
+  .strict();
+
+export async function putBudgets(req: Request, res: Response) {
+  const id = parseId(req.params.id!);
+  const month = req.params.month!;
+  if (!MONTH_KEY_PATTERN.test(month)) throw new ApiError(400, "month must be YYYY-MM");
+  const body = putBudgetsSchema.parse(req.body);
+  await budgetDataService.saveBudgets(req.user!.id, id, month, body.categories);
+  res.status(200).json(await budgetDataService.getBudget(req.user!.id, id));
 }

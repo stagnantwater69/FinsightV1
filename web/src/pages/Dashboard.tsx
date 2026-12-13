@@ -56,7 +56,7 @@ import {
 import { ArrowLink, IconTile, PanelTitle } from "./dashboard/DashboardBits";
 import { CashflowChart } from "./dashboard/CashflowChart";
 import { FeedNotice } from "./dashboard/FeedNotice";
-import { RecoveryFocus } from "./dashboard/RecoveryFocus";
+import { BudgetFocus } from "./dashboard/BudgetFocus";
 import { UpcomingExpenses } from "./dashboard/UpcomingExpenses";
 import { useDashboardOverview } from "./dashboard/useDashboardOverview";
 import {
@@ -207,13 +207,6 @@ function DashboardPage() {
   const fundsProvenance = fundsCalculation
     ? `Starting ${formatMoney(fundsCalculation.baselineAmount)}; ${fundsCalculation.confirmedSalesRecordCount} confirmed ${fundsCalculation.confirmedSalesRecordCount === 1 ? "sale" : "sales"} and ${fundsCalculation.confirmedExpenseRecordCount} confirmed ${fundsCalculation.confirmedExpenseRecordCount === 1 ? "expense" : "expenses"} since ${formatCalendarDate(fundsCalculation.baselineDate)}.`
     : "From your business profile";
-  const recoveryNeedsSetup =
-    !summary ||
-    summary.recoveryStatus.status === "needs_setup" ||
-    (!summary.recoveryStatus.status &&
-      (summary.recoveryStatus.needsSetup ??
-        summary.recoveryStatus.expectedMonthlyExpenses <= 0));
-
   const periodCaption = periodLabel(selection);
   const recent = useRecentRecords(
     selected?.id ?? null,
@@ -242,16 +235,6 @@ function DashboardPage() {
         ? `Why is ${topCategory.categoryName} my largest expense category ${periodPhrase(selection)}?`
         : undefined
     : undefined;
-
-  const recoveryAction = recoveryNeedsSetup
-    ? selected
-      ? { to: `/business-profiles/${selected.id}/edit`, label: "Set starting estimate" }
-      : { to: "/onboarding", label: "Finish setup" }
-    : summary.recoveryStatus.status === "data_incomplete" || summary.recordsNeedingReview > 0
-      ? { to: "/records/flagged", label: "Review flagged records" }
-      : summary.recoveryStatus.status === "no_current_month_data"
-        ? { to: "/records/sales/new", label: "Add a sales record" }
-        : { to: "/insights/recovery", label: "View recovery plan" };
 
   const comparisonTrends = comparison?.categoryTrends.filter((t) => t.current > 0 || t.previous > 0) ?? [];
   const net = summary ? roundMoneyToCentavos(summary.overview.totalSalesReference - summary.overview.totalExpenses) : 0;
@@ -294,7 +277,7 @@ function DashboardPage() {
       {/* First so it is seen above the fold on a phone; renders nothing unless offered. */}
       <TourInvite />
 
-      {/* The recovery panel shares this tour marker when the greeting is disabled.
+      {/* The budget panel shares this tour marker when the greeting is disabled.
           A business is required because the greeting waits for its summary. */}
       {selected && preferences.showDashboardMascotMessage ? (
         <div data-tour="dashboard-summary">
@@ -339,11 +322,6 @@ function DashboardPage() {
             { label: "Set up your business profile", done: !!selected, href: "/onboarding" },
             { label: "Add an expense category", done: categories.length > 0, href: selected ? "/records/categories" : undefined },
             { label: "Record your first expense or sale", done: hasAnyRecords, onClick: selected ? addRecord.openExpense : undefined },
-            {
-              label: "Set your expected monthly expenses",
-              done: !recoveryNeedsSetup,
-              href: selected ? `/business-profiles/${selected.id}/edit` : undefined,
-            },
           ]}
         />
       ) : null}
@@ -426,10 +404,10 @@ function DashboardPage() {
               Not tied to the period selector, so it sits above it. */}
           <section aria-labelledby="dashboard-today" className="space-y-3">
             <h2 id="dashboard-today" className="eyebrow">Today</h2>
-            {/* The recovery card spans the row; the two cards under it sit side by
+            {/* The budget card spans the row; the two cards under it sit side by
                 side and stretch to the taller of the pair, which differ by little. */}
             <div className="grid gap-5 lg:grid-cols-12">
-              <RecoveryFocus summary={summary} needsSetup={recoveryNeedsSetup} action={recoveryAction} />
+              <div data-tour="dashboard-summary" className="min-w-0 lg:col-span-12"><BudgetFocus businessProfileId={selected.id} /></div>
               <div className="grid min-w-0 gap-5 lg:col-span-12 lg:grid-cols-2">
                 <Panel title={<PanelTitle icon={BellRing}>Needs attention</PanelTitle>} className="min-w-0" bodyClassName="!px-0 !pb-1">
                   {/* Capped so a long finding scrolls inside the card instead of stretching the row. */}

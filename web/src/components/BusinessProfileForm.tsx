@@ -40,6 +40,7 @@ interface Props {
   onDirtyChange?: (dirty: boolean) => void;
   /** The saved business being edited, so its operating schedule can be checked. */
   profileId?: number;
+  profileTimeZone?: string;
 }
 
 /**
@@ -113,6 +114,7 @@ export function BusinessProfileForm({
   settingsAside,
   onDirtyChange,
   profileId,
+  profileTimeZone,
 }: Props) {
   const [draft, setDraft] = useState<BusinessProfileDraft>(() =>
     initialValues ? draftFromProfile(initialValues) : EMPTY_DRAFT,
@@ -307,6 +309,7 @@ export function BusinessProfileForm({
                     setExpensesUnsure={setExpensesUnsure}
                     existingProfile={Boolean(initialValues)}
                     scheduleProfileId={profileId}
+                    scheduleTimeZone={profileTimeZone}
                     settings
                   />
                   {error ? <FormError>{error}</FormError> : null}
@@ -319,6 +322,7 @@ export function BusinessProfileForm({
                     errors={fieldErrors}
                     update={update}
                     scheduleProfileId={profileId}
+                    scheduleTimeZone={profileTimeZone}
                     settings
                     readOnly
                   />
@@ -372,6 +376,7 @@ export function BusinessProfileForm({
           brief={!compact}
           existingProfile={Boolean(initialValues)}
           scheduleProfileId={profileId}
+          scheduleTimeZone={profileTimeZone}
         />
       </Section>
 

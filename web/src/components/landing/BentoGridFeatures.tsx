@@ -38,25 +38,25 @@ function FeatureNote({ children }: { children: ReactNode }) {
   );
 }
 
-function RecoveryPreview() {
+function BudgetPreview() {
   return (
     <div className="mt-auto rounded-xl border border-landing-mint-light/60 p-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs text-landing-muted">Monthly target</p>
-          <p className="mt-1 text-xl font-bold text-landing-charcoal">₱<Money value={100000} bare decimals={false} /></p>
+          <p className="text-xs text-landing-muted">Monthly budget</p>
+          <p className="mt-1 text-xl font-bold text-landing-charcoal">₱<Money value={40000} bare decimals={false} /></p>
         </div>
         <div>
-          <p className="text-xs text-landing-muted">Recorded sales</p>
-          <p className="mt-1 text-xl font-bold text-landing-charcoal">₱<Money value={67000} bare decimals={false} /></p>
+          <p className="text-xs text-landing-muted">Spent so far</p>
+          <p className="mt-1 text-xl font-bold text-landing-charcoal">₱<Money value={26800} bare decimals={false} /></p>
         </div>
       </div>
       <div aria-hidden className="mt-4 h-3 overflow-hidden rounded bg-landing-mint-pale">
         <div className="h-full w-[67%] rounded bg-landing-green" />
       </div>
       <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs">
-        <p className="font-semibold text-landing-charcoal">₱<Money value={33000} bare decimals={false} /> remaining</p>
-        <p className="text-landing-muted">67% completed</p>
+        <p className="font-semibold text-landing-charcoal">₱<Money value={13200} bare decimals={false} /> left to spend</p>
+        <p className="text-landing-muted">67% used</p>
       </div>
     </div>
   );
@@ -98,8 +98,8 @@ export function BentoGridFeatures() {
           lede="From daily records to a clearer view of your business."
         />
         <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-6 lg:gap-4">
-          <FeatureCard title="Monthly target" body="The sales you need this month to cover your expenses." icon={BarChart3} wide>
-            <RecoveryPreview />
+          <FeatureCard title="Monthly budget" body="Set a spending limit per category and see what is left this month." icon={BarChart3} wide>
+            <BudgetPreview />
           </FeatureCard>
           <FeatureCard title="Ask FinSight" body="Get answers from your business records." icon={MessageSquare} wide>
             <AskPreview />

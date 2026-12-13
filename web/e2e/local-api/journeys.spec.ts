@@ -165,9 +165,6 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 test("Ask FinSight works out what-ifs, month comparisons and a completeness check from real records", async ({ page, request }) => {
   await page.goto("/");
   await openChat(page);
-  await ask(page, "what if I sell 3,000 a day?");
-  expect((await state(request)).lastContext).toContain("=== RECOVERY WHAT-IF: selling PHP 3,000.00 on each open day left this month ===");
-
   const now = new Date();
   const month = (back: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 15));
   const [earlier, later] = [month(2), month(1)];

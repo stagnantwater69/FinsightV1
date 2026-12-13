@@ -46,6 +46,7 @@ const TABLES = [
   "ReductionOpportunityFeedback",
   "ExpenseRecord",
   "CategoryRule",
+  "CategoryBudget",
   "ExpenseCategory",
   "RecoveryPlan",
   "RecoveryNotificationTriggerState",

@@ -89,25 +89,6 @@ const summary: DashboardSummary = {
   expenseCategoryBreakdown: [
     { categoryId: 10, categoryName: 'Stock', total: 2000, percent: 100 },
   ],
-  recoveryStatus: {
-    expectedMonthlyExpenses: 30000,
-    operatingDays: 26,
-    dailyNeededTarget: 1000,
-    salesThisMonth: 10000,
-    remainingTarget: 20000,
-    daysInMonth: 31,
-    calendarDaysLeftInMonth: 10,
-    remainingOperatingDays: 8,
-    remainingOperatingDaysIsApproximated: false,
-    adjustedDailyTarget: 2500,
-    todaysTarget: 1000,
-    todaysSales: 1200,
-    todaysGap: 0,
-    todaysStatus: 'above',
-    monthCoveragePercent: 33,
-    onTrack: true,
-    status: 'on_pace',
-  },
   recordsNeedingReview: 0,
   alerts: [],
   unreadAlertCount: 0,
@@ -130,29 +111,6 @@ const recordDerivedZeroSummary: DashboardSummary = {
       confirmedExpenseRecordCount: 1,
       asOfDate: '2026-10-15',
     },
-  },
-  recoveryStatus: {
-    ...summary.recoveryStatus,
-    expectedMonthlyExpenses: 0,
-    monthlyExpenseBasis: {
-      amount: 0,
-      source: 'previous_complete_month',
-      sourceMonth: '2026-09',
-      ownerEstimate: 30000,
-      eligibleRecordCount: 0,
-      recordsCompleteThroughMonth: '2026-09',
-      recordsCompleteThroughConfirmedAt: '2026-10-01T04:00:00.000Z',
-    },
-    dailyNeededTarget: 0,
-    remainingTarget: 0,
-    adjustedDailyTarget: 0,
-    todaysTarget: 0,
-    todaysGap: 1200,
-    monthCoveragePercent: 0,
-    needsSetup: false,
-    onTrack: true,
-    status: 'covered',
-    contractVersion: 2,
   },
 };
 
@@ -308,11 +266,19 @@ describe('Dashboard cached overview refresh', () => {
 });
 
 describe('Dashboard record-derived financial figures', () => {
-  it('keeps a confirmed zero-expense month valid and shows both provenance trails', async () => {
+  it('shows the funds provenance and this month\'s budget card', async () => {
+    const budget = {
+      month: '2026-10', asOf: '2026-10-10', daysElapsed: 10, daysInMonth: 31,
+      basis: { months: ['2026-09'], avgSales: 0, capped: false },
+      total: { budget: 10000, recommended: 10000, spent: 2000, remaining: 8000, projected: 6200, status: 'on_track' },
+      categories: [], nextMonth: { month: '2026-11', estimate: true, basis: { months: [], avgSales: 0, capped: false }, total: 0, categories: [] },
+      advice: [],
+    };
     beginServerStateSession('dashboard-record-derived-zero');
     apiGet.mockImplementation((path: string) => {
       if (path === '/dashboard/summary') return Promise.resolve(recordDerivedZeroSummary);
       if (path === '/insights/expense-overview') return Promise.resolve(overview);
+      if (path === '/insights/budget') return Promise.resolve(budget);
       return Promise.reject(new Error(`unexpected path ${path}`));
     });
 
@@ -322,30 +288,17 @@ describe('Dashboard record-derived financial figures', () => {
       </ThemeProvider>,
     );
 
-    expect(await queries.findByText('Target reached')).toBeTruthy();
-    expect(queries.getByRole('progressbar', { name: 'Monthly expenses covered by sales' })).toBeTruthy();
-    expect(queries.getByText('0%')).toBeTruthy();
-    // Both explanations are one tap away rather than paragraphs on Home.
-    await fireEvent.press(queries.getByRole('button', { name: 'How the monthly target is worked out' }));
-    expect(
-      queries.getByText('Using 0 eligible expense records from September 2026.'),
-    ).toBeTruthy();
-    await fireEvent.press(queries.getByRole('button', { name: 'Close', includeHiddenElements: true }));
+    // This month's budget, whatever period Home shows.
+    expect(await queries.findByText('left to spend')).toBeTruthy();
+    expect(queries.getByText('₱2,000.00 of ₱10,000.00')).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'How available funds are worked out' }));
     expect(
       queries.getByText(
         'Started at ₱5,000.00 on Aug 1, 2026. Added ₱3,000.00 from 2 confirmed sales. Deducted ₱800.00 from 1 confirmed expense.',
       ),
     ).toBeTruthy();
-    expect(
-      queries.queryByText(
-        'Add a starting monthly expense estimate to calculate a daily sales target and recovery pace.',
-      ),
-    ).toBeNull();
-
-    const action = queries.getByRole('button', { name: 'View recovery plan' });
-    await fireEvent.press(action);
-    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'RecoveryTarget' });
+    await fireEvent.press(queries.getByRole('button', { name: 'Open budget' }));
+    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'BudgetTarget' });
   });
 });
 

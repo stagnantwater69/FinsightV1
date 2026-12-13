@@ -10,7 +10,7 @@
  * dismissed" and a failed write is ignored.
  */
 
-export type PageTipId = "receipt-review" | "csv-import" | "recovery-target";
+export type PageTipId = "receipt-review" | "csv-import" | "budget-target";
 
 const KEY_PREFIX = "finsight.tips.";
 

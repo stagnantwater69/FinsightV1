@@ -39,7 +39,7 @@ for (const viewport of [{ width: 320, height: 800 }, { width: 1440, height: 900 
       await page.screenshot({ path: testInfo.outputPath("category-load-error.png"), fullPage: true });
       categoriesAvailable = true;
       await page.getByRole("button", { name: "Retry loading categories" }).click();
-      const classification = page.locator('select[aria-label="Cost behavior for Inventory"]:visible');
+      const classification = page.locator('select[aria-label="Cost type for Inventory"]:visible');
       await expect(classification).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
       await page.route("**/records/categories/100", async (route) => {
@@ -47,7 +47,7 @@ for (const viewport of [{ width: 320, height: 800 }, { width: 1440, height: 900 
       });
       await classification.selectOption("FIXED");
       await expect(page.getByRole("alert").filter({ visible: true })).toContainText("Try again in 11s.");
-      await expect(classification).toHaveValue("UNCLASSIFIED");
+      await expect(classification).toHaveValue("VARIABLE");
       await expect(classification).toBeEnabled();
 
       await page.route("**/notifications**", async (route) => {

@@ -22,7 +22,7 @@ import { disconnectDb, makeOwnerWithProfile, resetDb, utcDayString } from "../se
 
 /**
  * The second round of Ask FinSight additions: month comparison, top vendors,
- * recovery and cost-cut what-ifs, the completeness check, buttons to watch a
+ * cost-cut what-ifs, the completeness check, buttons to watch a
  * repeating expense or record something the owner says they paid, and the
  * Monday summary alert. Each stays inside the asking owner's business.
  */
@@ -118,22 +118,6 @@ describe("Ask FinSight comparisons and lists", () => {
 });
 
 describe("Ask FinSight what-ifs", () => {
-  it("projects a daily sales pace over the open days Recovery Target counts", async () => {
-    const { context, scenario } = await contextFor(alice, "what if I sell 3,000 a day?", "Recovery Target");
-
-    expect(context).toContain("=== RECOVERY WHAT-IF: selling PHP 3,000.00 on each open day left this month ===");
-    expect(context).toMatch(/Open days left this month, as Recovery Target counts them: \d+|There are no open days left this month/);
-    // A sales pace is not a purchase: the spending what-if stays out.
-    expect(scenario).toBeUndefined();
-  });
-
-  it("runs a monthly-costs what-if through the Recovery Target simulator", async () => {
-    const { context } = await contextFor(alice, "what if my monthly costs were 80,000?", "Recovery Target");
-
-    expect(context).toContain("=== RECOVERY WHAT-IF: if monthly expenses were PHP 80,000.00 ===");
-    expect(context).toContain("New daily goal in this what-if:");
-  });
-
   it("works out a cost cut for a category the owner named, and asks when none is named", async () => {
     await expense(alice, 1000);
     const named = await contextFor(alice, "what if I cut Utilities by 10%?");

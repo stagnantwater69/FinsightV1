@@ -89,7 +89,7 @@ interface NavGroup {
 const INSIGHTS_LINKS = [
   { to: "/insights/expense-behavior", label: "Expense insight" },
   { to: "/insights/spending-impact", label: "Spending impact" },
-  { to: "/insights/recovery", label: "Recovery target" },
+  { to: "/insights/budget", label: "Budget target" },
 ];
 
 /**
@@ -152,7 +152,6 @@ const EXTRA_PAGE_TITLES: Record<string, string> = {
   "/records/csv-imports/new": "Import CSV",
   "/records/flagged": "Needs review",
   "/records/source": "Source details",
-  "/insights/recovery/month-end-review": "Month-end review",
   "/business-profiles/new": "New business",
   "/records/categories": "Categories",
   "/business-profiles/all": "All businesses",

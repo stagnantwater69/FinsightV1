@@ -15,6 +15,7 @@ import { largeExpenseThresholdFor } from "./expenseRecord.service";
 import { assertBusinessProfileCapacity } from "./usage.service";
 import { COUNTED_EXPENSE, heldExpenseWhere, monthExpenseFacts, nextMonthStart } from "./financialPosition.service";
 import { starterCategoriesFor } from "../lib/starterCategories";
+import { defaultCostBehavior } from "../lib/expenseCostBehavior";
 
 interface CreateInput {
   name: string;
@@ -108,7 +109,7 @@ export async function createBusinessProfile(userId: number, input: CreateInput) 
   const selectedKeys = new Set(starterCategoryKeys);
   const categories = starterCategoriesFor(input.type)
     .filter(({ key }) => selectedKeys.has(key))
-    .map(({ name, description }) => ({ name, description }));
+    .map(({ name, description }) => ({ name, description, costBehavior: defaultCostBehavior(name, input.type) }));
   if (categories.length !== selectedKeys.size) {
     throw new ApiError(400, "Choose starter categories for this business type");
   }

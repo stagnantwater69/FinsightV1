@@ -5,6 +5,7 @@ import { RecordStatusGuide } from "../lib/figureGuides";
 import { Link, useSearchParams } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useAuth } from "../context/AuthContext";
+import { COST_BEHAVIOR_LABEL, COST_BEHAVIOR_OPTIONS, isExpenseCostBehavior } from "../lib/expenseCostBehavior";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { api } from "../lib/api";
 import { useImportBatchPages } from "../lib/useImportBatchPages";
@@ -227,6 +228,7 @@ function filtersToParams(f: Filters): URLSearchParams {
   const params = new URLSearchParams();
   if (f.type !== "all") params.set("type", f.type);
   if (f.categoryId) params.set("categoryId", f.categoryId);
+  if (f.costBehavior) params.set("costBehavior", f.costBehavior);
   if (f.keyword) params.set("keyword", f.keyword);
   if (f.dateFrom) params.set("dateFrom", f.dateFrom);
   if (f.dateTo) params.set("dateTo", f.dateTo);
@@ -240,9 +242,12 @@ function filtersToParams(f: Filters): URLSearchParams {
 
 function filtersFromParams(params: URLSearchParams): Filters {
   const source = (params.get("source") as Filters["source"]) ?? "";
+  const type = (params.get("type") as Filters["type"]) || "all";
+  const costBehavior = params.get("costBehavior");
   return {
-    type: (params.get("type") as Filters["type"]) || "all",
-    categoryId: params.get("categoryId") ?? "",
+    type,
+    categoryId: type === "sales" ? "" : (params.get("categoryId") ?? ""),
+    costBehavior: type !== "sales" && isExpenseCostBehavior(costBehavior) ? costBehavior : "",
     keyword: params.get("keyword") ?? "",
     dateFrom: params.get("dateFrom") ?? "",
     dateTo: params.get("dateTo") ?? "",
@@ -535,6 +540,7 @@ export function Records() {
     selected?.id,
     appliedFilters.type,
     appliedFilters.categoryId,
+    appliedFilters.costBehavior,
     appliedFilters.dateFrom,
     appliedFilters.dateTo,
     appliedFilters.keyword,
@@ -725,8 +731,8 @@ export function Records() {
     }
   }
 
-  function categoryName(categoryId?: number) {
-    return categories.find((c) => c.id === categoryId)?.name ?? "—";
+  function expenseCategory(record: RecordItem) {
+    return record.type === "expense" ? categories.find((c) => c.id === record.categoryId) : undefined;
   }
 
   /*
@@ -828,16 +834,22 @@ export function Records() {
       key: "category",
       header: "Category",
       width: "content",
-      cell: (r) => (
-        <span className="text-ink-600">{r.type === "expense" ? categoryName(r.categoryId) : "—"}</span>
-      ),
+      cell: (r) => {
+        const category = expenseCategory(r);
+        return category ? (
+          <div className="text-ink-600">
+            <span>{category.name}</span>
+            <span className="block text-xs text-ink-500">{COST_BEHAVIOR_LABEL[category.costBehavior ?? "UNCLASSIFIED"]}</span>
+          </div>
+        ) : <span className="text-ink-600">—</span>;
+      },
     },
     {
       key: "vendor",
       header: "Vendor",
       width: "content",
       cell: (r) => (
-        <span className="block max-w-[10rem] truncate text-ink-500" title={r.vendor || undefined}>
+        <span className="block max-w-[8rem] truncate text-ink-500 2xl:max-w-[10rem]" title={r.vendor || undefined}>
           {r.vendor || "—"}
         </span>
       ),
@@ -968,7 +980,10 @@ export function Records() {
           <SelectInput
             id="rec-type"
             value={filters.type}
-            onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value as Filters["type"] }))}
+            onChange={(e) => {
+              const type = e.target.value as Filters["type"];
+              setFilters((f) => ({ ...f, type, ...(type === "sales" ? { categoryId: "", costBehavior: "" } : {}) }));
+            }}
             className="w-auto px-2"
           >
             <option value="all">All</option>
@@ -1011,6 +1026,24 @@ export function Records() {
               categories={categories}
               disabled={filters.type === "sales"}
             />
+          </div>
+          <div>
+            <label htmlFor="rec-cost-type" className="mb-1 block text-xs font-medium text-ink-500">
+              Cost type
+            </label>
+            <SelectInput
+              id="rec-cost-type"
+              value={filters.costBehavior}
+              onChange={(e) => {
+                const value = e.target.value;
+                setFilters((f) => ({ ...f, costBehavior: isExpenseCostBehavior(value) ? value : "" }));
+              }}
+              disabled={filters.type === "sales"}
+              className="px-2"
+            >
+              <option value="">All cost types</option>
+              {COST_BEHAVIOR_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </SelectInput>
           </div>
           <div>
             <label htmlFor="rec-src" className="mb-1 block text-xs font-medium text-ink-500">
@@ -1330,6 +1363,7 @@ export function Records() {
             )
           }
           mobileRow={(r) => {
+            const category = expenseCategory(r);
             return (
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -1342,9 +1376,10 @@ export function Records() {
                     {/* One truncated line, so a wrap can never start a line with a separator. */}
                     {r.type === "expense" || r.vendor ? (
                       <p className="mt-0.5 truncate text-xs text-ink-500" title={r.vendor || undefined}>
-                        {[r.type === "expense" ? categoryName(r.categoryId) : null, r.vendor].filter(Boolean).join(" · ")}
+                        {[r.type === "expense" ? (category?.name ?? "—") : null, r.vendor].filter(Boolean).join(" · ")}
                       </p>
                     ) : null}
+                    {category ? <p className="mt-0.5 text-xs text-ink-500">{COST_BEHAVIOR_LABEL[category.costBehavior ?? "UNCLASSIFIED"]}</p> : null}
                   </div>
                   {/* Amount and status stacked on the right: they are read
                       together ("how much, and is it settled"), and keeping the

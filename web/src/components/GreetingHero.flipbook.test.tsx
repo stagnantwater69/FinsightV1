@@ -73,7 +73,6 @@ function summary(): DashboardSummary {
     periodEnd: "2026-01-31",
     overview: { availableFunds: 5000, totalExpenses: 0, totalSalesReference: 0 },
     expenseCategoryBreakdown: [],
-    recoveryStatus: { remainingTarget: 500, remainingOperatingDays: 0 },
     recordsNeedingReview: 0,
     alerts: [],
   } as unknown as DashboardSummary;

@@ -53,9 +53,7 @@ insightsRouter.get(
 insightsRouter.get("/reduction-opportunities", asyncHandler(insightsController.reductionOpportunities));
 insightsRouter.post("/reduction-simulation", asyncHandler(insightsController.reductionSimulation));
 insightsRouter.post("/reduction-opportunities/feedback", asyncHandler(insightsController.reductionOpportunityFeedback));
-insightsRouter.post("/recovery-scenario", asyncHandler(insightsController.recoveryScenario));
-insightsRouter.get("/recovery", asyncHandler(insightsController.recoveryInsight));
-insightsRouter.get("/recovery/month-end-review", asyncHandler(insightsController.monthEndReview));
+insightsRouter.get("/budget", asyncHandler(insightsController.budget));
 insightsRouter.get("/spending-impact", asyncHandler(insightsController.spendingImpact));
 insightsRouter.get("/findings", asyncHandler(insightsController.findings));
 insightsRouter.get("/findings/metrics", asyncHandler(insightsController.findingsMetrics));

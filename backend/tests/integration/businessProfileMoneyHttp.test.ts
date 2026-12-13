@@ -9,7 +9,6 @@ import request from "supertest";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
 import { createExpenseRecord } from "../../src/services/expenseRecord.service";
-import { getRecoveryInsight } from "../../src/services/insights.service";
 import { disconnectDb, makeCategory, grantPlus, makeOwnerWithProfile, resetDb } from "../setup/testDb";
 
 const AUTH = ["Authorization", "Bearer synthetic-token"] as const;
@@ -85,7 +84,7 @@ describe("starter expense categories during business setup", () => {
     });
     expect(created.status).toBe(201);
     expect(await prisma.expenseCategory.findMany({ where: { businessProfileId: created.body.id } })).toEqual([
-      expect.objectContaining({ name: "Ingredients", description: "Ingredients used to prepare food for sale.", costBehavior: "UNCLASSIFIED" }),
+      expect.objectContaining({ name: "Ingredients", description: "Ingredients used to prepare food for sale.", costBehavior: "VARIABLE", costBehaviorIsManual: false }),
     ]);
   });
 
@@ -105,10 +104,6 @@ describe("\"I'm not sure yet\" monthly expense estimate", () => {
     expect(created.status).toBe(201);
     expect(created.body.expectedMonthlyExpenses).toBeNull();
     expect((await prisma.businessProfile.findUniqueOrThrow({ where: { id: created.body.id } })).expectedMonthlyExpenses).toBeNull();
-
-    const recovery = await getRecoveryInsight(ctx.user.id, created.body.id, 14);
-    expect(recovery.status).toBe("needs_setup");
-    expect(recovery.setupIssues).toContain("expected_expenses_missing");
 
     const expense = await createExpenseRecord(ctx.user.id, {
       businessProfileId: created.body.id,

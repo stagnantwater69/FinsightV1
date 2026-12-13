@@ -52,7 +52,7 @@ export function parsePendingChatSend(value: unknown, ownerId: string | null, bus
   const validPagePeriod = page === undefined || (typeof page === "object" && page !== null && (
     (page.period === "week" || page.period === "all") && page.month === undefined
     || page.period === "month" && typeof page.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(page.month)));
-  const modules: InteractionModule[] = ["Dashboard", "Expense Insights", "Spending Impact", "Recovery Target", "Records Review"];
+  const modules: InteractionModule[] = ["Dashboard", "Expense Insights", "Spending Impact", "Budget Target", "Records Review"];
   if (!intent || intent.version !== 1 || intent.ownerId !== ownerId || !body || body.businessProfileId !== businessProfileId
     || !validId(businessProfileId) || (intent.conversationId !== null && !validId(intent.conversationId))
     || typeof body.idempotencyKey !== "string" || !/^[A-Za-z0-9_-]{8,100}$/.test(body.idempotencyKey)

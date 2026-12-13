@@ -3,7 +3,7 @@ import type { ChatFocus, InteractionModule, ReductionOpportunity } from "./types
 
 const PREFIX = "finsight.pendingChatSend.";
 const MAX_RECOVERY_CHARACTERS = 32_768;
-const MODULES: readonly InteractionModule[] = ["Dashboard", "Expense Insights", "Records Review", "Recovery Target", "Spending Impact"];
+const MODULES: readonly InteractionModule[] = ["Dashboard", "Expense Insights", "Records Review", "Budget Target", "Spending Impact"];
 export interface PendingChatSend {
   ownerId: string | null;
   conversationId: number | null;

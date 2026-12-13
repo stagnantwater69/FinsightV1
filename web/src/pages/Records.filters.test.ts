@@ -13,6 +13,7 @@ describe("filtersAreActive", () => {
   const cleared = {
     type: "all",
     categoryId: "",
+    costBehavior: "",
     dateFrom: "",
     dateTo: "",
     keyword: "",
@@ -29,6 +30,7 @@ describe("filtersAreActive", () => {
     const fromParams = {
       type: "all",
       categoryId: "",
+      costBehavior: "",
       keyword: "",
       dateFrom: "",
       dateTo: "",
@@ -42,6 +44,7 @@ describe("filtersAreActive", () => {
   it.each([
     ["type", { type: "expense" }],
     ["categoryId", { categoryId: "cat-1" }],
+    ["costBehavior", { costBehavior: "UNCLASSIFIED" }],
     ["dateFrom", { dateFrom: "2026-01-01" }],
     ["dateTo", { dateTo: "2026-01-31" }],
     ["keyword", { keyword: "rent" }],

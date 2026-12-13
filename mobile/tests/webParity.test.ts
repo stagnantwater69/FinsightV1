@@ -92,17 +92,11 @@ const COVERED: Record<string, string> = {
   /*
    * Recovery Target Improvement Plan §11 Phase 2 — the weekly operating
    * schedule and holiday/closure overrides. Reached from BusinessProfileForm
-   * (an existing business only) and from RecoveryTargetScreen's
-   * approximation-mode notice, the same two entry points web offers.
+   * (an existing business only), the same entry point web offers.
    */
   "/business-profiles/:id/operating-schedule": "OperatingSchedule",
-  /*
-   * Recovery Target Improvement Plan §7.5/§10.8/§11 Phase 6 — notification
-   * preferences for Recovery Target alerts. Reached from Settings ("Recovery
-   * target" > "Notification settings"), the mobile equivalent of web's
-   * per-business-profile settings route.
-   */
-  "/business-profiles/:id/recovery-notifications": "RecoveryNotificationPreferences",
+  // Web redirects the retired Recovery alert settings to the business list.
+  "/business-profiles/:id/recovery-notifications": "BusinessProfiles",
   "/records": "RecordsList",
   // Mobile reaches the original upload and its linked records through View source.
   "/records/source/:businessId/:type/:id": "RecordSourceDetails",
@@ -127,13 +121,10 @@ const COVERED: Record<string, string> = {
   "/insights/expense-behavior/unusual": "ExpenseBehavior",
   "/insights/expense-behavior/findings": "ExpenseBehavior",
   "/insights/expense-behavior/recurring": "ExpenseBehavior",
-  "/insights/recovery": "RecoveryTarget",
-  /*
-   * Recovery Target Improvement Plan §10.9/§11 Phase 7 — the month-end
-   * review. Reached from RecoveryTargetScreen's "View last month's summary"
-   * link, the same entry point web offers.
-   */
-  "/insights/recovery/month-end-review": "MonthEndReview",
+  "/insights/budget": "BudgetTarget",
+  // Web redirects the old Recovery Target routes to Budget target.
+  "/insights/recovery": "BudgetTarget",
+  "/insights/recovery/month-end-review": "BudgetTarget",
   "/insights/spending-impact": "SpendingImpact",
   /*
    * Web splits declaring a repeating payment from editing one; mobile serves

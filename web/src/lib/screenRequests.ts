@@ -25,22 +25,14 @@ export function expenseOverviewDetailRequest(businessProfileId: number, selectio
   };
 }
 
-/** The Recovery Target page's insight. */
-export function recoveryInsightRequest(businessProfileId: number, selection: PeriodSelection) {
+/** Budget Target for the business's current month (page and dashboard card). */
+export function budgetRequest(businessProfileId: number) {
   return {
-    url: "/insights/recovery",
-    params: {
-      businessProfileId,
-      // The server bounds this to the selected interval through its as-of
-      // date. Asking for the 31-day ceiling keeps every calendar month
-      // available to the daily table without hiding older rows.
-      coverageDays: 31,
-      ...periodParams(selection),
-    },
+    url: "/insights/budget",
+    params: { businessProfileId },
     scope: {
       businessProfileId,
-      period: selection,
-      tags: ["recovery", "financial"],
+      tags: ["budget", "financial"],
     },
   };
 }

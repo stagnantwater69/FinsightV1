@@ -1,4 +1,4 @@
-import type { ExpenseRecordSource, SalesRecordSource } from "@prisma/client";
+import type { ExpenseCostBehavior, ExpenseRecordSource, SalesRecordSource } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { ApiError } from "../middleware/error.middleware";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
@@ -29,6 +29,7 @@ export interface ExportFilters {
   businessProfileId: number;
   type: "expense" | "sales" | "all";
   categoryId?: number;
+  costBehavior?: ExpenseCostBehavior;
   dateFrom?: string;
   dateTo?: string;
   keyword?: string;
@@ -93,7 +94,7 @@ export async function prepareRecordsExport(userId: number, filters: ExportFilter
 
   const includeExpenses = filters.type !== "sales";
   // Sales have no category and are never receipt scans; see records.controller search.
-  const includeSales = filters.type !== "expense" && filters.source !== "RECEIPT_SCAN" && filters.categoryId === undefined;
+  const includeSales = filters.type !== "expense" && filters.source !== "RECEIPT_SCAN" && filters.categoryId === undefined && filters.costBehavior === undefined;
   // The where-builders use AND for the date window and never OR, so the month
   // list can sit beside it as its own OR without changing what they select.
   const inMonths = filters.months?.length ? { OR: filters.months.map((month) => ({ date: monthRange(month) })) } : {};

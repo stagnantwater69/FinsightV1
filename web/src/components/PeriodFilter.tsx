@@ -35,7 +35,7 @@ export function PeriodFilter({
   showAllTime = true,
 }: {
   className?: string;
-  /** Recovery planning has no meaningful all-time target. */
+  /** Pages whose figures have no meaningful all-time view. */
   showAllTime?: boolean;
 }) {
   const { selection, setSelection, months, monthsState, refreshMonths } =

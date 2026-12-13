@@ -247,11 +247,16 @@ export async function getChatSendStatus(userId: number, businessProfileId: numbe
   return { ...common, status: "PROCESSING", result: null, error: null };
 }
 
+/** Conversations started on the retired Recovery Target page continue as Budget Target ones. */
+function moduleOf(stored: string): InteractionModule {
+  return (stored === "Recovery Target" ? "Budget Target" : stored) as InteractionModule;
+}
+
 function toConversationDTO(conversation: Conversation): ConversationSummaryDTO {
   return {
     id: conversation.id,
     title: conversation.title,
-    originModule: conversation.originModule,
+    originModule: moduleOf(conversation.originModule),
     createdAt: conversation.createdAt,
     lastMessageAt: conversation.lastMessageAt,
   };
@@ -706,7 +711,7 @@ export async function appendMessage(
     const { answer, provider, metadata, detectedAmount } = await askInConversation(
       userId,
       conversation.businessProfileId,
-      conversation.originModule as InteractionModule,
+      moduleOf(conversation.originModule),
       question,
       priorTurns,
       reductionOpportunity,
@@ -800,7 +805,7 @@ export async function regenerateAnswer(
     const { answer, provider, metadata, detectedAmount } = await askInConversation(
       userId,
       conversation.businessProfileId,
-      conversation.originModule as InteractionModule,
+      moduleOf(conversation.originModule),
       question.content,
       toPriorTurns(earlier.reverse()),
       undefined,

@@ -70,17 +70,6 @@ export function SettingsScreen({ navigation }: MoreScreenProps<"Settings">) {
           </View>
         </SubpageCard>
 
-        <SubpageCard title="Notifications" icon="notifications-outline">
-          <Row
-            focusRingColor={brandText}
-            first
-            icon="notifications-outline"
-            label="Notification settings"
-            detail="Targets, quiet hours and frequency"
-            onPress={() => navigation.navigate("RecoveryNotificationPreferences")}
-          />
-        </SubpageCard>
-
         <SubpageCard title="Guidance" icon="compass-outline">
           <Row
             focusRingColor={brandText}

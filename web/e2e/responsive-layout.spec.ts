@@ -145,13 +145,6 @@ test("the dashboard period switcher wraps rather than widening the page at 200px
         periodEnd: "2026-08-01",
         overview: { availableFunds: 50000, totalExpenses: 18000, totalSalesReference: 42000 },
         expenseCategoryBreakdown: [],
-        recoveryStatus: {
-          expectedMonthlyExpenses: 20000, operatingDays: 26, dailyNeededTarget: 800,
-          salesThisMonth: 42000, remainingTarget: 0, daysInMonth: 31, calendarDaysLeftInMonth: 10,
-          remainingOperatingDays: 8, remainingOperatingDaysIsApproximated: false, adjustedDailyTarget: 800,
-          todaysTarget: 800, todaysSales: 800, todaysGap: 0, todaysStatus: "at",
-          monthCoveragePercent: 100, onTrack: true,
-        },
         recordsNeedingReview: 0,
         alerts: [],
         lifetime: { recordCount: 42, latestRecordDate: "2026-08-01" },

@@ -10,7 +10,6 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Screen, T } from "../components/ui";
 import { CONTENT_WIDTH } from "../components/ContentScrollView";
@@ -212,7 +211,6 @@ function AlertsNotice({ title, body, onRetry, retryLabel, busy = false, assertiv
 export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const t = useTheme();
-  const insets = useSafeAreaInsets();
   const { selected } = useBusinessProfiles();
   const selectedBusinessProfileId = selected?.id ?? null;
   const selectedBusinessProfileIdRef = useRef<number | null>(selectedBusinessProfileId);
@@ -585,13 +583,6 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
         )}
         ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
       />
-      <Pressable accessibilityRole="button" accessibilityLabel="Recovery alert settings"
-        onPress={() => { if (navigation) openInTab(navigation, "More", "RecoveryNotificationPreferences"); }}
-        style={({ pressed }) => ({ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center", minHeight: TAP_FLOOR, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.md), borderTopWidth: 1, borderTopColor: t.border, backgroundColor: pressed ? t.surfaceMuted : t.surface })}>
-        <Ionicons name="options-outline" size={24} color={t.textPrimary} accessibilityElementsHidden importantForAccessibility="no" />
-        <T style={{ flex: 1, color: t.textPrimary, fontFamily: font.sansMedium }}>Recovery alert settings</T>
-        <Ionicons name="chevron-forward" size={20} color={t.textPrimary} accessibilityElementsHidden importantForAccessibility="no" />
-      </Pressable>
     </Screen>
   );
 }

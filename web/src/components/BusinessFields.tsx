@@ -13,7 +13,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, Divide, Equal, Target, Wallet } from "lucide-react";
 import { api } from "../lib/api";
-import type { OperatingScheduleEntry, RecoveryInsight } from "../lib/types";
+import { todayIso } from "../lib/dates";
+import { monthBounds } from "../lib/paymentCalendar";
+import type { OperatingDayOverride, OperatingDayOverridePage, OperatingScheduleEntry } from "../lib/types";
 import { monthLabel } from "../lib/reportingPeriod";
 import { Checkbox, Field, MoneyInput, SelectInput, TextInput } from "./Field";
 import { Button } from "./Button";
@@ -50,6 +52,7 @@ interface NumbersGroupProps extends GroupProps {
   /** The saved business being edited. Once it has an operating schedule, the
    * schedule decides the open days and the per-month field no longer applies. */
   scheduleProfileId?: number;
+  scheduleTimeZone?: string;
   /** Settings view mode: the saved values as text, not inputs. */
   readOnly?: boolean;
   /** "I'm not sure yet" for the monthly expense estimate. Omitted in view mode. */
@@ -74,47 +77,42 @@ function money(value: string) {
   return <span className="figure">{value.trim() === "" ? "Not set" : formatMoney(Number(value))}</span>;
 }
 
-/** True once the business has a saved weekly schedule (all seven weekdays exist after setup). */
-function useHasOperatingSchedule(profileId: number | undefined): boolean {
-  const [configured, setConfigured] = useState(false);
+function useOpenDaysThisMonth(profileId: number | undefined, timeZone: string | undefined) {
+  const month = todayIso(timeZone).slice(0, 7);
+  const [result, setResult] = useState<{ profileId: number; month: string; days: number | null } | null>(null);
   useEffect(() => {
-    setConfigured(false);
     if (profileId === undefined) return;
     const controller = new AbortController();
-    api
-      .get<OperatingScheduleEntry[]>(`/business-profiles/${profileId}/operating-schedule`, { signal: controller.signal })
-      .then((res) => setConfigured(Array.isArray(res.data) && res.data.length === 7))
-      // Unknown means the old field stays, which is what an unscheduled business uses.
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [profileId]);
-  return configured;
-}
+    const { signal } = controller;
+    const resource = `/business-profiles/${profileId}`;
+    void (async () => {
+      try {
+        const { data: schedule } = await api.get<OperatingScheduleEntry[]>(`${resource}/operating-schedule`, { signal });
+        if (signal.aborted || !Array.isArray(schedule) || schedule.length !== 7) return;
+        setResult({ profileId, month, days: null });
 
-/**
- * This month's open days as the Recovery target counts them (schedule plus
- * date overrides), so this page and Recovery cannot show different numbers.
- */
-function useOpenDaysThisMonth(profileId: number | undefined, enabled: boolean) {
-  const [result, setResult] = useState<{ days: number; month: string } | null>(null);
-  useEffect(() => {
-    setResult(null);
-    if (profileId === undefined || !enabled) return;
-    const controller = new AbortController();
-    api
-      .get<RecoveryInsight>("/insights/recovery", {
-        params: { businessProfileId: profileId, coverageDays: 1 },
-        signal: controller.signal,
-      })
-      .then(({ data }) => {
-        const days = data.operatingDaysThisMonth;
-        if (typeof days === "number") setResult({ days, month: data.monthStart.slice(0, 7) });
-      })
-      // Without the count the line still says where open days come from.
-      .catch(() => undefined);
+        const { first, last } = monthBounds(month);
+        const { data } = await api.get<OperatingDayOverridePage | OperatingDayOverride[]>(`${resource}/operating-overrides`, {
+          params: { from: first, to: last, pageSize: 31 },
+          signal,
+        });
+        if (signal.aborted) return;
+        const weekdays = new Map(schedule.map(({ weekday, isOpen }) => [weekday, isOpen]));
+        const overrides = new Map((Array.isArray(data) ? data : data.items).map(({ date, type }) => [date, type === "OPEN"]));
+        let days = 0;
+        for (let day = 1; day <= Number(last.slice(-2)); day++) {
+          const date = `${month}-${String(day).padStart(2, "0")}`;
+          const weekday = new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
+          if (overrides.get(date) ?? weekdays.get(weekday)) days++;
+        }
+        setResult({ profileId, month, days });
+      } catch {
+        // Keep the weekly-schedule label when its date overrides are unavailable.
+      }
+    })();
     return () => controller.abort();
-  }, [profileId, enabled]);
-  return result;
+  }, [profileId, month]);
+  return result && result.profileId === profileId && result.month === month ? result : null;
 }
 
 export function BusinessBasicsFields({
@@ -332,13 +330,15 @@ export function BusinessNumbersFields({
   settings = false,
   brief = false,
   scheduleProfileId,
+  scheduleTimeZone,
   readOnly = false,
   setExpensesUnsure,
 }: NumbersGroupProps) {
   // The low-estimate question is asked once per value; keeping it never changes the number.
   const [keptLow, setKeptLow] = useState<string | null>(null);
-  const scheduled = useHasOperatingSchedule(scheduleProfileId);
-  const openDays = useOpenDaysThisMonth(scheduleProfileId, scheduled);
+  const schedule = useOpenDaysThisMonth(scheduleProfileId, scheduleTimeZone);
+  const scheduled = schedule !== null;
+  const openDays = schedule?.days == null ? null : schedule;
   const scheduleHref = `/business-profiles/${scheduleProfileId}/operating-schedule`;
   if (readOnly) {
     return (

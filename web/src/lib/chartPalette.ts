@@ -85,9 +85,8 @@ export const STATUS_COLORS = {
 // ink, so the "is this measured?" question has one answer:
 //
 //   Alert.tsx        the severity bar, the glyph disc, and AlertBadge
-//   RecoveryInsight  the per-day status pill
 //
-// Spending Impact's impact-band chip used to be a fourth. It painted
+// Spending Impact's impact-band chip used to be another. It painted
 // STATUS_TEXT_COLORS through an inline style with white text on it, which was
 // measured, but it was also the only status chip in the app that did not go
 // through the themed tint/tone/edge tokens — so it kept a white-on-saturated

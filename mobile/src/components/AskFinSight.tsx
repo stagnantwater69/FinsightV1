@@ -87,7 +87,7 @@ const STATIC_STARTERS: Record<InteractionModule, string[]> = {
   "Expense Insights": ["Why did my expenses increase?", "Which category is highest?", "How can I reduce my expenses?"],
   "Spending Impact": ["What if I spend ₱11,000.00 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
   "Records Review": ["Why was this flagged?", "What does FinSight compare against?", "How do I stop this being flagged again?"],
-  "Recovery Target": ["How much more sales do I need?", "Did I reach today's target?", "What is my adjusted daily target?"],
+  "Budget Target": ["Am I within my budget?", "Which category should I cut first?", "What should my budget be next month?"],
 };
 
 const MODULE_ICON: Record<InteractionModule, keyof typeof Ionicons.glyphMap> = {
@@ -95,7 +95,7 @@ const MODULE_ICON: Record<InteractionModule, keyof typeof Ionicons.glyphMap> = {
   "Expense Insights": "grid-outline",
   "Spending Impact": "calculator-outline",
   "Records Review": "flag-outline",
-  "Recovery Target": "trending-up-outline",
+  "Budget Target": "pie-chart-outline",
 };
 
 interface SendAttempt {
@@ -642,7 +642,7 @@ export function AskFinSight({
                             <T accessibilityRole="header" style={{ fontFamily: font.displayBold, fontSize: typeScale.subpageTitle, lineHeight: 28, letterSpacing: -0.3, color: HERO.ink }}>
                               Make sense of your numbers.
                             </T>
-                            <T style={{ fontSize: typeScale.bodySm, lineHeight: 20, color: HERO.muted }}>Ask about your records, a planned expense or your recovery target.</T>
+                            <T style={{ fontSize: typeScale.bodySm, lineHeight: 20, color: HERO.muted }}>Ask about your records, a planned expense or your budget.</T>
                           </View>
                         </View>
                       </TealPanel>

@@ -11,10 +11,10 @@ import { ApiError } from "../middleware/error.middleware";
  * rule here rather than against a copy of it, so a widened column cannot leave
  * a form quietly truncating what the API would have accepted.
  */
-// [ADDED] costBehavior mirrors the Prisma enum `ExpenseCostBehavior` casing
-// exactly (FIXED/VARIABLE/MIXED/UNCLASSIFIED) — plain owner-controlled field,
-// optional everywhere, never defaulted/guessed by this layer (the column
-// default of UNCLASSIFIED handles omission on create).
+// costBehavior mirrors the Prisma enum `ExpenseCostBehavior` casing exactly.
+// When it is left out, the service sets FIXED or VARIABLE from the category name.
+// Older app builds still send MIXED or UNCLASSIFIED ("Not set"); the service
+// reads both as "let FinSight decide" and never stores them.
 const costBehaviorSchema = z.enum(["FIXED", "VARIABLE", "MIXED", "UNCLASSIFIED"]);
 
 export const createSchema = z.object({

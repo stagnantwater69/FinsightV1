@@ -116,7 +116,7 @@ describe("Ask FinSight wider data", () => {
 
   it("summarises what was added recently, and unread alerts on a narrow screen", async () => {
     await seed(alice, "ALICE", 4321);
-    const { context } = await contextFor(alice, "what's happening in my business?", "Recovery Target");
+    const { context } = await contextFor(alice, "what's happening in my business?", "Budget Target");
 
     expect(context).toContain("=== RECENT ACTIVITY");
     expect(context).toContain("Expenses added: 1 record(s) totalling PHP 8,642.00");

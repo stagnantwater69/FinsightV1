@@ -23,14 +23,14 @@ import type { DashboardSummary } from "../lib/types";
  * brand triple for the same reason mobile's does.
  *
  * FIN'S NAME IS BRAND, NOT ACCENT, on the plain variant. The accent scale is
- * reserved for the Recovery Meter and primary CTAs (see tailwind.config.js), so
+ * reserved for warnings and primary CTAs (see tailwind.config.js), so
  * a name badge sitting in it every ordinary day would be claiming an urgency it
  * does not have. On the warn variant the whole panel is already the accent
  * triple, and the name inherits it.
  */
 const MESSAGE_TONE = {
   plain: "bg-tint-brand text-tone-brand ring-edge-brand",
-  // Neutral, not amber: amber is kept for the primary action and the recovery target.
+  // Neutral, not amber: amber is kept for the primary action and warnings.
   warn: "bg-tint-neutral text-ink-800 ring-edge-neutral",
 } as const;
 
@@ -236,13 +236,7 @@ export function GreetingHero({
   const now = new Date();
   const greeting = greetingFor(now.getHours());
   const firstName = profile?.firstName?.trim();
-  const headline = summary && summary.recordsNeedingReview === 0 && summary.recoveryStatus.status === "needs_setup"
-    ? { text: "Add a monthly expense estimate, or record a complete month, then choose whether to use its confirmed expenses as your estimate.", tone: "plain" as const }
-    : summary && summary.recordsNeedingReview === 0 && summary.recoveryStatus.status === "data_incomplete"
-      ? { text: "Review your records before relying on this month’s recovery target.", tone: "warn" as const }
-      : summary && summary.recordsNeedingReview === 0 && summary.recoveryStatus.status === "no_current_month_data"
-        ? { text: "No sales recorded this month. Add a sale to start tracking progress.", tone: "plain" as const }
-        : summary ? pickHeadline(summary) : null;
+  const headline = summary ? pickHeadline(summary) : null;
   const toneKey = headline?.tone ?? "plain";
   const tone = MESSAGE_TONE[toneKey];
 

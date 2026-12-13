@@ -90,8 +90,8 @@ describe("page period on typed questions", () => {
     expect(contextOf()).not.toContain("The page they asked from");
   });
 
-  it("leaves Recovery Target and Spending Impact on their own periods", async () => {
-    for (const originModule of ["Recovery Target", "Spending Impact"]) {
+  it("leaves Budget Target and Spending Impact on their own periods", async () => {
+    for (const originModule of ["Budget Target", "Spending Impact"]) {
       await start({ originModule, question: "How am I doing?", pagePeriod: { period: "month", month: "2026-03" } });
       expect(contextOf(), originModule).not.toContain("The page they asked from");
     }

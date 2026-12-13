@@ -4,12 +4,9 @@ import { ApiError } from "../middleware/error.middleware";
 import { dateCursorScope, datePageSize, decodeDateCursor, finishDatePage, invalidDateCursor, type DatePageInput } from "../lib/datePagination";
 import { Prisma, type BusinessOperatingDay, type BusinessOperatingDayOverride, type OperatingDayOverrideType } from "@prisma/client";
 
-// Write/CRUD surface only, per docs/RECOVERY-TARGET-IMPROVEMENT-PLAN.md §7.2-§7.4
-// and §11 Phase 2 "Backend API". The read-side calendar-resolution logic that
-// CONSUMES these two tables (open/closed-for-a-date-range, exact monthly/
-// remaining open-day counts) is owned by a separate agent and lives in its own
-// service — this file never derives calendar semantics, it only persists what
-// the owner entered.
+// Write/CRUD surface only. operatingCalendar.service.ts reads these two tables
+// to tell open days from closed ones; this file never derives calendar
+// semantics, it only persists what the owner entered.
 
 const MAX_OVERRIDE_RANGE_DAYS = 366;
 

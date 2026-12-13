@@ -1,7 +1,6 @@
 import { prisma } from "../config/prisma";
 import { Prisma } from "@prisma/client";
 import { countUnreadNotifications, listNotifications } from "./notification.service";
-import { loadRecoveryTargets } from "./insights.service";
 import { resolveBusinessToday, utcAddDays, utcDateKey, utcEndOfDay, utcMonthKey } from "../lib/dates";
 import {
   describeWindow,
@@ -104,9 +103,6 @@ export async function getDashboardSummary(
    * expense the owner had just entered for today fell outside both the period
    * window and the upper bound. They saw their own morning's spending missing
    * from every figure on the page.
-   *
-   * Recovery Target already resolved it this way (plan §9.1); the rest of the
-   * dashboard now agrees with it instead of disagreeing for eight hours a day.
    */
   const today = resolveBusinessToday(profile.timezone);
   const selection = typeof period === "number" ? selectionFromQuery({ periodDays: period }) : period;
@@ -127,7 +123,7 @@ export async function getDashboardSummary(
     ? { businessProfileId: profile.id, date: windowDateFilter(previousWindow, today) }
     : null;
 
-  const [expenseTotals, salesAgg, reviewCounts, alerts, unreadAlertCount, recoveryStatus, lifetime, availableFundsCalculation, previousTotals] = await Promise.all([
+  const [expenseTotals, salesAgg, reviewCounts, alerts, unreadAlertCount, lifetime, availableFundsCalculation, previousTotals] = await Promise.all([
     /*
      * GROUPED IN POSTGRES, not read into memory and reduced here.
      *
@@ -156,16 +152,6 @@ export async function getDashboardSummary(
     ]),
     listNotifications(userId, businessProfileId, 10),
     countUnreadNotifications(userId, businessProfileId),
-    // Recovery is deliberately NOT scoped to the dashboard's period
-    // selector — it's a month-to-date tracker, so it reads the same
-    // whether the user is looking at Today, This week, or This month.
-    //
-    // Shares the dashboard's `today` above, which is now resolved in the
-    // business's own timezone — see RECOVERY-TARGET-IMPROVEMENT-PLAN.md §9.1
-    // and getRecoveryInsight's matching resolution in insights.service.ts,
-    // which this must agree with so the Dashboard and the Recovery Target
-    // screen never disagree right at a day boundary.
-    loadRecoveryTargets(profile, today),
     /*
      * WHAT THIS BUSINESS HAS EVER RECORDED, deliberately outside the period.
      *
@@ -253,7 +239,6 @@ export async function getDashboardSummary(
       totalSalesReference,
     },
     expenseCategoryBreakdown,
-    recoveryStatus,
     recordsNeedingReview,
     alerts: alerts.slice(0, 10),
     /** Every unread alert for this business, not just the ten in `alerts`. */

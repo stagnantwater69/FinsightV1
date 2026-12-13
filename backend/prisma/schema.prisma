@@ -654,6 +654,7 @@ model BusinessProfile {
   externalProviderDispatches        ExternalProviderDispatch[]
   externalProviderDispatchOutcomes  ExternalProviderDispatchOutcome[]
   receiptPurgeJobs                  ReceiptPurgeJob[]
+  categoryBudgets                   CategoryBudget[]
 
   @@unique([id, userId], map: "BusinessProfile_ID_User_ID_key")
   @@index([userId])
@@ -666,12 +667,12 @@ model ExpenseCategory {
   name              String              @map("Category_Name") @db.VarChar(100)
   description       String?             @map("Category_Description") @db.VarChar(255)
   createdAt         DateTime            @default(now()) @map("Category_CreatedAt")
-  /// [ADDED] Owner-controlled cost-behavior classification, per
-  /// docs/EXPENSE-REDUCTION-OPPORTUNITIES-PLAN.md §5.2. Deliberately NOT
-  /// backfilled from the category name — the plan explicitly forbids
-  /// name-based heuristics, so every category (old and new) starts and stays
-  /// UNCLASSIFIED until an owner sets it via the category create/edit form.
-  costBehavior      ExpenseCostBehavior @default(UNCLASSIFIED) @map("Category_CostBehavior")
+  /// Fixed ("same every month") or Variable ("goes up when you sell more").
+  /// FinSight sets it from the category and business type (lib/expenseCostBehavior),
+  /// since owners are not accountants; MIXED and UNCLASSIFIED are no longer written.
+  costBehavior      ExpenseCostBehavior @default(VARIABLE) @map("Category_CostBehavior")
+  /// True once the owner picked the cost type; FinSight never overwrites it then.
+  costBehaviorIsManual Boolean           @default(false) @map("Category_CostBehaviorIsManual")
 
   businessProfile    BusinessProfile      @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
   expenseRecords     ExpenseRecord[]
@@ -680,6 +681,7 @@ model ExpenseCategory {
   statistics         CategoryStatistics[]
   recurringPatterns  RecurringPattern[]
   recurringSchedules RecurringSchedule[]
+  budgets            CategoryBudget[]
 
   // [ADDED] Closes the CSV-import category race: two concurrent imports that
   // both miss the same new name in findMany used to both insert it, leaving
@@ -2340,4 +2342,24 @@ model AiTokenUsage {
   usedFallbackKey Boolean             @map("AiTokenUsage_UsedFallbackKey")
 
   @@index([createdAt, id])
+}
+
+/// An owner's budget for one category in one month. Only owner overrides are
+/// stored: no row means the month uses the recommended 3-month average.
+model CategoryBudget {
+  id                Int      @id @default(autoincrement()) @map("CategoryBudget_ID")
+  businessProfileId Int      @map("BusinessProfile_ID")
+  categoryId        Int      @map("Category_ID")
+  /// The 1st of the month.
+  month             DateTime @map("CategoryBudget_Month") @db.Date
+  amount            Decimal  @map("CategoryBudget_Amount") @db.Decimal(12, 2)
+  createdAt         DateTime @default(now()) @map("CategoryBudget_CreatedAt")
+  updatedAt         DateTime @updatedAt @map("CategoryBudget_UpdatedAt")
+
+  businessProfile BusinessProfile @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+  category        ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([businessProfileId, categoryId, month], map: "CategoryBudget_profile_category_month_key")
+  @@index([categoryId])
+  @@map("CategoryBudget")
 }

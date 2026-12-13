@@ -875,21 +875,10 @@ describe('Reduction opportunities — populated', () => {
 
     await queries.findByText('Stock');
     await fireEvent.press(queries.getByRole('button', { name: 'Details for Stock' }));
-    expect(queries.getByText('Fixed cost')).toBeTruthy();
+    expect(queries.getByText('Same every month')).toBeTruthy();
   });
 
-  it('shows a cost-behavior badge for a mixed-cost category', async () => {
-    mockApi({
-      reduction: reductionResponse({ opportunities: [opportunity({ costBehavior: 'mixed' })] }),
-    });
-    const queries = await renderScreen();
-
-    await queries.findByText('Stock');
-    await fireEvent.press(queries.getByRole('button', { name: 'Details for Stock' }));
-    expect(queries.getByText('Mixed cost')).toBeTruthy();
-  });
-
-  it('shows no cost-behavior badge for a variable or unclassified category', async () => {
+  it('shows a plain cost-type badge for a variable-cost category', async () => {
     mockApi({
       reduction: reductionResponse({ opportunities: [opportunity({ costBehavior: 'variable' })] }),
     });
@@ -897,8 +886,19 @@ describe('Reduction opportunities — populated', () => {
 
     await queries.findByText('Stock');
     await fireEvent.press(queries.getByRole('button', { name: 'Details for Stock' }));
-    expect(queries.queryByText('Fixed cost')).toBeNull();
-    expect(queries.queryByText('Mixed cost')).toBeNull();
+    expect(queries.getByText('Goes up when you sell more')).toBeTruthy();
+  });
+
+  it('shows no cost-type badge, and never "mixed", for an old unconverted category', async () => {
+    mockApi({
+      reduction: reductionResponse({ opportunities: [opportunity({ costBehavior: 'mixed' })] }),
+    });
+    const queries = await renderScreen();
+
+    await queries.findByText('Stock');
+    await fireEvent.press(queries.getByRole('button', { name: 'Details for Stock' }));
+    expect(queries.queryByText('Same every month')).toBeNull();
+    expect(queries.queryByText(/mixed/i)).toBeNull();
   });
 
   /**
