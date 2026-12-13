@@ -1,6 +1,8 @@
-import { taxonomyEntry, taxonomyKeyForName, type ExpenseKind, type TaxonomyKey } from "./expenseTaxonomy";
+import { findExistingCategory, taxonomyEntry, taxonomyKeyForName, type ExpenseKind, type TaxonomyKey } from "./expenseTaxonomy";
+import type { CategoryAlternative } from "./categoryHistory";
 import { editDistance } from "./historyMatching";
 import { LEXICON } from "./itemLexicon";
+import { neighbourClassOf } from "./itemNeighbours";
 
 /**
  * Local, deterministic categorisation of receipt lines — step 3 of D0-03
@@ -13,8 +15,8 @@ import { LEXICON } from "./itemLexicon";
  *   1. WHAT the line is — a product class ("personal care", "fuel"), from the
  *      item's own words, falling back to the kind of shop it came from.
  *   2. WHOSE expense it is — business first. The same bottle of shampoo is
- *      stock on a sari-sari store's restocking run, a restroom supply for a
- *      food stall, and personal care for a consultant. The business type, the
+ *      stock on a sari-sari store's restocking run, a supply for a salon,
+ *      and personal care for a consultant. The business type, the
  *      quantities and the rest of the receipt decide which.
  *
  * Every decision carries a confidence. "medium" is the ceiling: D0-03 caps
@@ -71,7 +73,11 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
       "repolyo", "vegetable", "gulay", "calamansi", "butter", "margarine", "cheese", "mayonnaise", "peanut butter",
       "liver spread", "yeast", "shortening", "cooking oil", "palm oil", "canola", "coconut oil", "pepper", "paminta",
       "sauce", "atsuete", "achuete", "quezo", "queso", "all purp", "fruit cocktail", "hashbrown", "hash brown",
-      "spare rib", "pork rib", "beef rib"],
+      "spare rib", "pork rib", "beef rib",
+      // Drink and dessert syrups: the longer phrase outweighs medicine's "syrup" ("AMBROXOL SYRUP" stays medicine).
+      "caramel syrup", "vanilla syrup", "hazelnut syrup", "fructose", "fructose syrup", "simple syrup", "sugar syrup", "brown sugar syrup",
+      "maple syrup", "pancake syrup", "chocolate syrup", "strawberry syrup", "flavored syrup", "flavoured syrup",
+      "wintermelon syrup"],
     // "mayo" and "mongo" are whole words: as prefixes they claim "MAYORS PERMIT" and "MONGOL PENCIL".
     exact: ["malagkit", "bugas", "humay", "monay", "saging", "salt", "asin", "egg", "eggs", "itlog", "oil", "tea", "ham", "fish", "isda", "baboy", "manok", "beans", "corn",
       "mayo", "mongo", "sard", "chkn", "htdg", "msg", "spag", "sce", "ribs"],
@@ -464,22 +470,52 @@ const VENDOR_PATTERNS: [VendorType, RegExp][] = [
 
 export function vendorTypeOf(vendor: string | null | undefined): VendorType | null {
   if (!vendor?.trim()) return null;
-  const text = normaliseItemText(vendor);
-  return VENDOR_PATTERNS.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
+  const text = businessText(vendor);
+  const supplier = /\b(supplies|supply|suppliers?|distributors?|wholesale|roasters?|roastery|trading|supermarket|grocery)\b/.test(text);
+  return VENDOR_PATTERNS.find(([type, pattern]) => !(type === "restaurant" && supplier) && pattern.test(text))?.[0] ?? null;
 }
 
 /** How the business uses what it buys, read from the type the owner gave at onboarding. */
 export type BusinessContext = "reseller" | "food" | "agriculture" | "services" | "unknown";
 
+function businessText(value: string): string {
+  return normaliseItemText(value.normalize("NFD").replace(/\p{M}/gu, ""));
+}
+
+interface BusinessUse {
+  context: BusinessContext;
+  specialty?: "laundry" | "salon" | "printing" | "clothing" | "hardware" | "online" | "school_supplies" | "agri_supply"
+    | "tailoring" | "car_wash" | "water_refilling" | "meat_shop";
+}
+
+/** "Shop" and "online" describe how a business trades. Its actual work is more specific. */
+export function businessUseOf(businessType: string | null | undefined): BusinessUse {
+  const text = businessText(businessType ?? "");
+  if (/\b(hardware|construction supplies)\b/.test(text) && !/\b(repair|service)/.test(text)) return { context: "reseller", specialty: "hardware" };
+  if (/\b(agri(?:cultural)?|farm|poultry) suppl(y|ies)\b/.test(text)) return { context: "reseller", specialty: "agri_supply" };
+  if (/\b(school|office) suppl(y|ies)\b|\bbook ?store\b/.test(text)) return { context: "reseller", specialty: "school_supplies" };
+  if (/\b(boutique|ukay|clothing|apparel|garments?|fashion)\b/.test(text) && !/\b(tailor|repair|rental|printing|laundry)/.test(text)) {
+    return { context: "reseller", specialty: "clothing" };
+  }
+  if (/\b(wholesal|distribut|resell|grocer|sari sari|retail|trading|merchandis|dealer|tindahan)/.test(text)) return { context: "reseller" };
+  if (/\b(tailor|dressmak|sastre|modista|alteration)/.test(text)) return { context: "services", specialty: "tailoring" };
+  if (/\b(car ?wash|auto ?detail|carwash)/.test(text)) return { context: "services", specialty: "car_wash" };
+  if (/\b(water refill|refilling station|water station|purified water|mineral water station)/.test(text)) return { context: "food", specialty: "water_refilling" };
+  if (/\b(meat shop|butcher|karnehan|meat ?stall|meat retail)/.test(text)) return { context: "reseller", specialty: "meat_shop" };
+  if (/\b(laundry|laundromat|dry cleaning|wash and fold)\b/.test(text)) return { context: "services", specialty: "laundry" };
+  if (/\b(salon|barber|barbershop|parlor|parlour)\b/.test(text)) return { context: "services", specialty: "salon" };
+  if (/\b(printing|print shop|photocopy|xerox)/.test(text)) return { context: "services", specialty: "printing" };
+  if (/\b(repair|consult|transport|deliver|freelanc|tutor|clinic|studio|agenc|rental)/.test(text)) return { context: "services" };
+  if (/\b(food|restaurant|cafe|carinderia|karinderya|eatery|baker|bake shop|catering|kitchen|canteen|coffee|milk ?tea|snack ?bar|lutong|ulam|kakanin|patisserie|pandesal)/.test(text)) return { context: "food" };
+  if (/\b(agri|farm|poultry|pigger|livestock|fisher|fishpond|crop|garden|nurser)/.test(text)) return { context: "agriculture" };
+  if (/\b(service|spa\b)/.test(text)) return { context: "services" };
+  if (/\b(online|e ?commerce|shopee|lazada)\b/.test(text)) return { context: "reseller", specialty: "online" };
+  if (/\b(sari|sell|store|shop|mart\b|pharmacy|drug ?store|botika)/.test(text)) return { context: "reseller" };
+  return { context: "unknown" };
+}
+
 export function businessContextOf(businessType: string | null | undefined): BusinessContext {
-  const text = normaliseItemText(businessType ?? "");
-  // Word starts, not whole words: "agri" is "Agriculture", "distribut" is "distributor".
-  if (/\b(food|restaurant|cafe|carinderia|eatery|baker|bakeshop|catering|kitchen|canteen|coffee|milk ?tea|snack ?bar|food ?cart|lutong|ulam|kakanin)/.test(text)) return "food";
-  // Services before reseller: "Repair shop" and "Laundry shop" sell a service, not the goods they buy.
-  if (/\b(service|salon|barber|repair|laundr|consult|transport|deliver|printing|freelanc|tutor|clinic|spa\b|studio|agenc|rental)/.test(text)) return "services";
-  if (/\b(sari|retail|online|sell|store|shop|mart\b|grocer|trading|merchandis|distribut|wholesal|reseller|dealer|tindahan|boutique)/.test(text)) return "reseller";
-  if (/\b(agri|farm|poultry|pigger|livestock|fisher|fishpond|crop|garden|nurser)/.test(text)) return "agriculture";
-  return "unknown";
+  return businessUseOf(businessType).context;
 }
 
 // ------------------------------------------------------------
@@ -494,6 +530,8 @@ export interface CategoryDecision {
   confidence: CategoryConfidence;
   /** Whether the item's own words decided it, or only the kind of shop it came from. */
   source: "item" | "shop";
+  /** Set when the class came from the nearest-neighbour guess, not the vocabulary: weaker than any word match. */
+  guessed?: true;
   /** One owner-facing sentence on why, shown when the decision needs a look. */
   reason: string;
 }
@@ -506,23 +544,32 @@ export interface CategorisableLine {
 export interface ReceiptContext {
   businessType: string | null;
   vendor: string | null;
-  /** The owner files shop goods as stock, whatever the profile's type says. See filesGoodsAsStock. */
-  stocksGoods?: boolean;
+  /** Only apply the stock pattern to the kinds of goods the owner sells. */
+  stocksGoods?: boolean | ReadonlySet<ProductClass>;
 }
 
-/**
- * Whether the owner's confirmed choices treat shop goods as stock: at least
- * ten such lines, four in five of them under Inventory. A "Food business"
- * that also runs a store files its groceries this way, and the profile's type
- * alone would call them ingredients every time.
- */
-export function filesGoodsAsStock(history: { description: string; categoryName: string }[]): boolean {
-  const goods = history.filter((choice) => {
+type FiledItem = { description: string; categoryName: string };
+
+/** Selling bottled drinks says nothing about how the same café uses milk or cleaning supplies. */
+export function stockedProductClasses(history: FiledItem[]): ReadonlySet<ProductClass> {
+  const counts = new Map<ProductClass, { stock: number; total: number }>();
+  for (const choice of history) {
     const cls = productClassOf(choice.description);
-    return cls !== null && CONSUMER_GOODS.has(cls);
-  });
-  const stock = goods.filter((choice) => taxonomyKeyForName(choice.categoryName) === "inventory").length;
-  return goods.length >= 10 && stock / goods.length >= 0.8;
+    if (!cls || !CONSUMER_GOODS.has(cls)) continue;
+    const count = counts.get(cls) ?? { stock: 0, total: 0 };
+    count.total++;
+    if (taxonomyKeyForName(choice.categoryName) === "inventory") count.stock++;
+    counts.set(cls, count);
+  }
+  const stocked = new Set<ProductClass>();
+  for (const [cls, { total, stock }] of counts) {
+    if (total >= 10 && stock / total >= 0.8) stocked.add(cls);
+  }
+  return stocked;
+}
+
+export function filesGoodsAsStock(history: FiledItem[]): boolean {
+  return stockedProductClasses(history).size > 0;
 }
 
 /**
@@ -552,6 +599,10 @@ const REASON = {
   stock: "Filed as stock because this receipt looks like a bulk restock.",
   // No note: the owner found it noise on single store-stock lines.
   stockSingle: "",
+  resale: "The description says this is for resale.",
+  merchandise: "This looks like a product your business sells.",
+  staff: "The description mentions food or drinks for staff.",
+  supplies: "This looks like a supply your business uses.",
   load: "Filed as stock. Change it if this load was for the store's own phone.",
   ingredient: "Filed as an ingredient. Change it if it was for home.",
   packaging: "Packaging for what you sell.",
@@ -561,6 +612,7 @@ const REASON = {
   meal: "Filed as a business meal. Change it if it was personal.",
   shop: "Guessed from the kind of shop, not the item name.",
   misread: "Read from a name that looks misprinted. Check it.",
+  similar: "Guessed from similar item names. Check it.",
 } as const;
 
 function decision(key: TaxonomyKey, confidence: CategoryConfidence, reason: string, source: "item" | "shop" = "item"): CategoryDecision {
@@ -599,19 +651,150 @@ const BUSINESS_CLASS_KEY: Partial<Record<ProductClass, TaxonomyKey>> = {
   training: "training",
 };
 
+export function withoutNegatedPurposes(text: string): string {
+  return text.replace(/\b(?:not|never|no|hindi|di|dili) (?:for (?:the )?(?:resale|reselling|staff|employees|team|home|personal use)|to resell|pang ?benta|paninda|ibaligya|baligya|para sa (?:staff|empleyado|bahay|balay))\b/g, " ");
+}
+
+function purchasePurposes(description: string, cls: ProductClass | null): CategoryDecision[] {
+  const text = withoutNegatedPurposes(normaliseItemText(description));
+  const choices: CategoryDecision[] = [];
+  if (!cls) return choices;
+  const food = cls === "staple_food" || cls === "snack_drink" || cls === "restaurant_meal";
+  const resale = /\b(for resale|to resell|for reselling|pang ?benta|para i ?benta|ibenta|i benta|ibebenta|pang ?tinda|pam ?benta|pang ?lako|pang ?baligya|tingi|pang ?resell|paninda|ibaligya|baligya)\b/.test(text);
+  if (resale && (CONSUMER_GOODS.has(cls) || cls === "packaging" || cls === "clothing"
+    || cls === "hardware" || cls === "office_supply" || cls === "agri_input" || cls === "electronics")) {
+    choices.push(decision("inventory", "medium", REASON.resale));
+  }
+  if (food && /\b(for (?:the )?(staff|employees|team)|staff (meal|snack|lunch)|para sa (staff|empleyado))\b/.test(text)) {
+    choices.push(decision("business_meals", "medium", REASON.staff));
+  }
+  if (/\b(for home(?! office| delivery| business)|for personal use|pang ?bahay|para sa bahay|para sa balay)\b/.test(text)) {
+    if (food) choices.push(decision(cls === "restaurant_meal" ? "food_dining" : "groceries", "low", REASON.groceries));
+    if (cls === "cleaning" || cls === "household") choices.push(decision("household", "low", REASON.personal));
+    if (cls === "personal_care" || cls === "clothing") choices.push(decision(cls, "low", REASON.personal));
+  }
+  if (/\b(for (?:the )?(?:store|shop|office|kitchen|business) use|for (?:the )?(?:store|shop|office|kitchen) cleaning)\b/.test(text)) {
+    if (cls === "cleaning") choices.push(decision("cleaning_supplies", "medium", REASON.supplies));
+    if (cls === "household") choices.push(decision("store_supplies", "medium", REASON.supplies));
+  }
+  return choices;
+}
+
+/**
+ * What kind of expense a line names, whatever product or business word it
+ * also mentions: "LAUNDRY DELIVERY RIDER FEE" is delivery, not detergent, and
+ * "paayos dryer" is a repair, not a dryer. Only unmistakable wording.
+ */
+const EXPENSE_EVENTS: [RegExp, TaxonomyKey, string][] = [
+  [/\b(weekly pay|daily pay|monthly pay|sweldo|sahod|suweldo|arawan|wages?|payroll|kinsenas|13th month|thirteenth month)\b/, "salaries", "Wages for the people who work for you."],
+  [/\b(rider fee|delivery fee|delivery charge|shipping fee|courier fee|hauling|panghatid|pahatid|hatid|pamasahe|lalamove|grab express|tricycle|trike fare|jeep fare)\b/, "transport", "Delivery or transport for the business."],
+  [/\b\d+ ?kwh\b|\b(electric(ity)? bill|power bill|bayad (sa )?kuryente)\b/, "electricity", "An electricity bill."],
+  [/\b(shop rent|stall rent|space rent|monthly rent|rent payment|bayad sa upa|upa sa pwesto|renta sa pwesto)\b/, "rent", "Rent for the business space."],
+  [/\b(business permit|mayor s permit|mayors permit|fda lto|sanitary permit|barangay clearance|permit renewal)\b/, "licenses", "A permit or licence for the business."],
+  [/\bboost(ed|ing)?\b.{0,40}\b(post|fb|facebook|page)\b|\b(fb|facebook|tiktok|shopee) ads\b/, "advertising", "Paid promotion for the business."],
+  [/\b(pang ?linis|panlinis|pang ?sanitize|pang ?disinfect)\b/, "cleaning_supplies", "Bought to clean or disinfect."],
+  [/\blpg\b.*\b(refill|karga|pa ?refill)\b|\b(refill|karga)\b.*\blpg\b/, "fuel", "Gas for cooking or running the business."],
+  [/\b(repair|repairs|paayos|ipaayos|pagawa|ipagawa|overhaul|rewind|rewinding|service labor|labor charge|labour charge)\b/, "repairs", "A repair or maintenance job."],
+];
+
+function expenseEventOf(description: string): CategoryDecision | null {
+  const text = normaliseItemText(description);
+  for (const [pattern, key, reason] of EXPENSE_EVENTS) if (pattern.test(text)) return decision(key, "medium", reason);
+  return null;
+}
+
+/** null means no conflict. An empty list means the owner has neither category yet. */
+export function conflictingPurposeChoices(
+  description: string,
+  categories: { id: number; name: string }[],
+): CategoryAlternative[] | null {
+  if (!/\b(for|to|para|pang|pangbenta|pangbahay|staff|paninda|ibaligya|baligya)\b/i.test(description)) return null;
+  const purposes = purchasePurposes(description, productClassOf(description));
+  if (purposes.length < 2) return null;
+  const choices: CategoryAlternative[] = [];
+  for (const { key, reason } of purposes) {
+    const match = findExistingCategory(categories, key);
+    if (match && !choices.some((choice) => choice.categoryId === match.id)) {
+      choices.push({ categoryId: match.id, categoryName: match.name, reason });
+    }
+  }
+  return choices.slice(0, 2);
+}
+
+/** Wording that says a food business bought this to make what it sells. */
+const INGREDIENT_USE = /\b(milk|gatas|syrup|sugar|asukal|muscovado|sweetener|creamer|powder|peanuts?|grass jelly|pearls?|sago|tapioca|for brewing|para sa drinks|pang ?(luto|timpla|syrup|add on))\b/;
+
+const ONLINE_GOODS: ReadonlySet<ProductClass> = new Set([
+  ...CONSUMER_GOODS, "clothing", "electronics", "kitchenware", "appliance", "office_supply", "household", "hardware",
+]);
+/** Pack counts ("12PCS", "36PAIRS", "SET X12"), "assorted", and resale or order wording. */
+const BULK = /\b(\d+ ?(pcs|pc|s|sets?|pairs?|prs|dozens?|doz|dz|packs?|boxes|bundles?)|x ?\d+|assorted|asstd|restock|resell|pang ?resell|pang ?benta|for orders|para sa orders|listings?|live selling|wholesale)\b/;
+
+function specialtyUse(cls: ProductClass, text: string, specialty: BusinessUse["specialty"]): CategoryDecision | null {
+  if (specialty === "laundry" && cls === "cleaning") return decision("cleaning_supplies", "medium", REASON.supplies);
+  // A salon or barbershop uses its personal-care products and disposables on clients.
+  if (specialty === "salon" && !/\b(tooth|deodorant|napkins?|diapers?|pads?|vitamins?)/.test(text)
+    && (cls === "personal_care" || cls === "household" || cls === "store_supply"
+    || (cls === "packaging" && /\b(gloves?|shower caps?|liners?|caps?|towels?|cotton)\b/.test(text))
+    || (cls === "clothing" && /\b(shower caps?|capes?|aprons?|disposable)\b/.test(text)))) {
+    return decision("store_supplies", "medium", REASON.supplies);
+  }
+  // A printing shop's paper, vinyl, cards and tarpaulin go into the jobs it sells.
+  if (specialty === "printing" && (cls === "advertising"
+    || (cls === "office_supply" && /\b(paper|\d*reams?|\d*gsm|vinyl|sticker|cards?|board|chipboard|photo|laminat|tarp)/.test(text)))) {
+    return decision("printing_supplies", "medium", REASON.supplies);
+  }
+  // A tailor's fabric, thread, zippers and buttons go into the garments it sells.
+  if (specialty === "tailoring" && cls === "clothing" && !/\b(uniform|apron)\b/.test(text)) {
+    return decision("raw_materials", "medium", REASON.ingredient);
+  }
+  if (specialty === "car_wash" && (cls === "cleaning" || cls === "personal_care")) {
+    return decision("cleaning_supplies", "medium", REASON.supplies);
+  }
+  if (specialty === "car_wash" && cls === "household") return decision("store_supplies", "medium", REASON.supplies);
+  // A refilling station's source water is what it treats and sells; its water bill is not.
+  if (specialty === "water_refilling" && cls === "water" && !/\b(bill|bayad|maynilad|manila water|district)/.test(text)) {
+    return decision("raw_materials", "medium", REASON.ingredient);
+  }
+  if (specialty === "water_refilling" && (cls === "kitchenware" || cls === "snack_drink") && /\b(gallon|galon|bottles?|btl|caps?|seals?)\b/.test(text)) {
+    return decision("packaging_materials", "medium", REASON.packaging);
+  }
+  // Ice that keeps meat cold on the counter is a shop supply, not stock.
+  if (specialty === "meat_shop" && /\b(ice|yelo)\b/.test(text)) return decision("store_supplies", "medium", REASON.supplies);
+  if ((specialty === "clothing" && cls === "clothing") || (specialty === "hardware" && cls === "hardware")
+    || (specialty === "school_supplies" && (cls === "office_supply" || cls === "school"))
+    || (specialty === "agri_supply" && cls === "agri_input")) {
+    return decision("inventory", "medium", REASON.merchandise);
+  }
+  return null;
+}
+
 function decideForClass(
   cls: ProductClass,
   line: CategorisableLine,
-  business: BusinessContext,
+  profile: BusinessUse,
   restock: boolean,
+  stocked: boolean,
 ): CategoryDecision | null {
+  const text = normaliseItemText(line.name);
+  const special = specialtyUse(cls, text, profile.specialty);
+  if (special && !stocked) return special;
+  // An online seller buying goods by the dozen, or saying they are for orders, is buying stock.
+  if (profile.specialty === "online" && ONLINE_GOODS.has(cls) && BULK.test(text)) {
+    return decision("inventory", "medium", REASON.merchandise);
+  }
+  const business = profile.context;
   if (CONSUMER_GOODS.has(cls)) {
-    if (business === "reseller") {
-      if (NOT_SHELF_GOODS.test(normaliseItemText(line.name))) return null;
+    if (business === "reseller" || stocked) {
+      if (NOT_SHELF_GOODS.test(text)) return null;
       return restock ? decision("inventory", "medium", REASON.stock) : decision("inventory", "low", REASON.stockSingle);
     }
+    // Bin bags keep a shop clean, whatever kind of shop it is.
+    if (cls === "household" && /\b(trash|garbage) bags?\b/.test(text)) {
+      return decision("cleaning_supplies", "medium", REASON.business);
+    }
     if (business === "food") {
-      if (cls === "staple_food") return decision("raw_materials", "medium", REASON.ingredient);
+      if (cls === "staple_food" || (cls === "snack_drink" && INGREDIENT_USE.test(text))) return decision("raw_materials", "medium", REASON.ingredient);
       if (cls === "snack_drink" || cls === "alcohol_tobacco") {
         return decision("inventory", (line.quantity ?? 1) >= 6 || restock ? "medium" : "low", REASON.stockSingle);
       }
@@ -628,22 +811,34 @@ function decideForClass(
   }
 
   if (cls === "packaging") {
-    if (business === "reseller" && restock) return decision("inventory", "medium", REASON.stock);
+    if (business === "reseller" && restock && profile.specialty !== "online"
+      && !/\b(courier pouch|shipping pouch|mailer bag|bubble wrap|packing tape|packaging tape)/.test(text)) {
+      return decision("inventory", "medium", REASON.stock);
+    }
     return decision("packaging_materials", "medium", REASON.packaging);
   }
   if (cls === "agri_input") {
     if (business === "reseller" && restock) return decision("inventory", "medium", REASON.stock);
     return decision("raw_materials", business === "agriculture" ? "medium" : "low", REASON.ingredient);
   }
-  if (cls === "telecom" && business === "reseller" && /\bload\b/i.test(line.name)) {
+  if (cls === "telecom" && business === "reseller" && /\bload\b/i.test(line.name)
+    && !/\b(business phone|pang ?(order|call|text)|sariling)\b/.test(text)) {
     // Load is stock on a sari-sari store's shelf, not its own phone bill.
     return decision("inventory", "low", REASON.load);
+  }
+  // "milk ulit, malakas ang latte": a café restocking what goes into its drinks.
+  if (cls === "restaurant_meal" && business === "food" && INGREDIENT_USE.test(text)) {
+    return decision("raw_materials", "medium", REASON.ingredient);
   }
   if (cls === "restaurant_meal") return decision("business_meals", "low", REASON.meal);
   if (cls === "clothing") return decision("clothing", "low", REASON.personal);
   if (cls === "school") return decision("education", "low", REASON.personal);
   if (cls === "entertainment") return decision("entertainment", "low", REASON.personal);
 
+  // Till rolls run the counter; only a printing shop turns paper into what it sells.
+  if (cls === "printing" && profile.specialty !== "printing" && /\b(thermal|receipt|pos)\b/.test(text)) {
+    return decision("store_supplies", "medium", REASON.supplies);
+  }
   const key = BUSINESS_CLASS_KEY[cls];
   if (!key) return decision("other_operating", "low", REASON.business);
   const reseller = business === "reseller" && restock && (cls === "office_supply" || cls === "hardware");
@@ -681,24 +876,34 @@ function decideFromVendor(
  * owner, which is better than a confident-looking guess.
  */
 export function categoriseReceiptLines(lines: CategorisableLine[], context: ReceiptContext): (CategoryDecision | null)[] {
-  const business = context.stocksGoods ? "reseller" : businessContextOf(context.businessType);
+  const profile = businessUseOf(context.businessType);
   const vendor = vendorTypeOf(context.vendor);
   const read = lines.map((line) => classify(line.name));
   const classes = read.map((line) => line.cls);
+  // Judged on what the vocabulary read: a guess below must not turn the rest of the receipt into stock.
   const restock = isRestock(classes, lines);
   return lines.map((line, index) => {
-    // Food at a restaurant is a meal, whatever it is called ("1PC CHICKEN W/ RICE").
-    const cls = vendor === "restaurant" && (classes[index] === "staple_food" || classes[index] === "snack_drink")
+    const event = expenseEventOf(line.name);
+    if (event) return event;
+    // A meal line at a restaurant rarely names itself ("C1 2PC"); the shop does.
+    const fromShop = classes[index] ? null : decideFromVendor(vendor, profile.context, restock);
+    // Failing both, the class of the most similar known line, if one is close and clear.
+    const guessed = classes[index] || fromShop ? null : neighbourClassOf(line.name);
+    const known = classes[index] ?? guessed;
+    const purposes = purchasePurposes(line.name, known ?? null);
+    if (purposes.length > 1) return null;
+    const cls = vendor === "restaurant" && (known === "staple_food" || known === "snack_drink")
       ? "restaurant_meal"
-      : classes[index];
+      : known;
     if (cls) {
-      const decided = decideForClass(cls, line, business, restock);
+      const stocked = context.stocksGoods === true || (context.stocksGoods && context.stocksGoods.has(cls));
+      const decided = purposes[0] ?? decideForClass(cls, line, profile, restock, !!stocked);
       if (!decided) return null;
+      if (guessed) return { ...decided, confidence: "low" as const, reason: REASON.similar, guessed: true as const };
       return read[index]!.tolerant && decided.confidence === "medium"
         ? { ...decided, confidence: "low" as const, reason: REASON.misread }
         : decided;
     }
-    // A meal line at a restaurant rarely names itself ("C1 2PC"); the shop does.
-    return decideFromVendor(vendor, business, restock);
+    return fromShop;
   });
 }

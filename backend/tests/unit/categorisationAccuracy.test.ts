@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { categoryFromSimilarHistory } from "../../src/lib/categoryHistory";
 import { categoriseReceiptLines, filesGoodsAsStock, productClassOf, vendorTypeOf } from "../../src/lib/itemCategoriser";
 import { CHALLENGE_DEV, CHALLENGE_HOLDOUT } from "../helpers/categorisationChallenge";
+import { CHALLENGE_2_DEV, CHALLENGE_2_HOLDOUT } from "../helpers/categorisationChallenge2";
+import { neighbourClassOf } from "../../src/lib/itemNeighbours";
 import { HELD_OUT, TUNING, type LabelledItem } from "../helpers/categorisationLabels";
 
-function score(items: LabelledItem[]) {
+function score(items: LabelledItem[], read: (name: string) => string | null = productClassOf) {
   const wrong: string[] = [];
   let unclassified = 0;
   for (const [name, expected] of items) {
-    const got = productClassOf(name);
+    const got = read(name);
     if (got === null) {
       if (expected !== null) unclassified += 1;
     } else if (got !== expected) {
@@ -32,12 +34,18 @@ function score(items: LabelledItem[]) {
  * 39 / 26 (holdout) before the GPT-drafted lexicon and the tie-break by match
  * end, and the per-phrase scorer. Dev was then read to add words, so only the
  * holdout drop is honest.
+ *
+ * The 2026-12-13 lexicon round (3,760 more phrases) took them to the figures
+ * below; the second challenge set scored 29 / 21 (dev) and 33 / 15 (holdout)
+ * before it.
  */
 const CEILING = {
   tuning: { unclassified: 0, wrong: 0 },
-  heldOut: { unclassified: 9, wrong: 3 },
-  challengeDev: { unclassified: 7, wrong: 6 },
-  challengeHoldout: { unclassified: 23, wrong: 15 },
+  heldOut: { unclassified: 5, wrong: 3 },
+  challengeDev: { unclassified: 0, wrong: 1 },
+  challengeHoldout: { unclassified: 17, wrong: 13 },
+  challenge2Dev: { unclassified: 1, wrong: 3 },
+  challenge2Holdout: { unclassified: 24, wrong: 9 },
 };
 
 describe("item classification on the labelled sets", () => {
@@ -46,10 +54,37 @@ describe("item classification on the labelled sets", () => {
     ["held-out", HELD_OUT, CEILING.heldOut],
     ["challenge dev", CHALLENGE_DEV, CEILING.challengeDev],
     ["challenge holdout", CHALLENGE_HOLDOUT, CEILING.challengeHoldout],
+    ["second challenge dev", CHALLENGE_2_DEV, CEILING.challenge2Dev],
+    ["second challenge holdout", CHALLENGE_2_HOLDOUT, CEILING.challenge2Holdout],
   ] as const)("%s: no more unclassified or wrongly classified lines than recorded", (label, items, ceiling) => {
     const result = score(items);
     console.log(`${label}: ${result.total} lines, ${result.unclassified} unclassified, ${result.wrong.length} wrong`);
     for (const line of result.wrong) console.log(`  wrong: ${line}`);
+    expect(result.wrong.length).toBeLessThanOrEqual(ceiling.wrong);
+    expect(result.unclassified).toBeLessThanOrEqual(ceiling.unclassified);
+  });
+});
+
+/** The same sets read the way categoriseReceiptLines reads them: the vocabulary, then the nearest-neighbour guess. */
+const WITH_NEIGHBOURS = {
+  tuning: { unclassified: 0, wrong: 0 },
+  heldOut: { unclassified: 5, wrong: 3 },
+  challengeDev: { unclassified: 0, wrong: 2 },
+  challengeHoldout: { unclassified: 6, wrong: 14 },
+  challenge2Dev: { unclassified: 0, wrong: 3 },
+  challenge2Holdout: { unclassified: 5, wrong: 9 },
+};
+
+describe("item classification with the nearest-neighbour fallback", () => {
+  it.each([
+    ["tuning", TUNING, WITH_NEIGHBOURS.tuning],
+    ["held-out", HELD_OUT, WITH_NEIGHBOURS.heldOut],
+    ["challenge dev", CHALLENGE_DEV, WITH_NEIGHBOURS.challengeDev],
+    ["challenge holdout", CHALLENGE_HOLDOUT, WITH_NEIGHBOURS.challengeHoldout],
+    ["second challenge dev", CHALLENGE_2_DEV, WITH_NEIGHBOURS.challenge2Dev],
+    ["second challenge holdout", CHALLENGE_2_HOLDOUT, WITH_NEIGHBOURS.challenge2Holdout],
+  ] as const)("%s: no more unclassified or wrongly classified lines than recorded", (_label, items, ceiling) => {
+    const result = score(items, (name) => productClassOf(name) ?? neighbourClassOf(name));
     expect(result.wrong.length).toBeLessThanOrEqual(ceiling.wrong);
     expect(result.unclassified).toBeLessThanOrEqual(ceiling.unclassified);
   });
@@ -70,7 +105,7 @@ describe("a longer phrase or a later noun decides, not a word inside it", () => 
     ["CUP NOODLES", "staple_food"],
     ["PAPER CUP 50S", "packaging"],
     ["MAYORS PERMIT", "license"],
-    ["STUDENT LABORATORY FEE", null],
+    ["STUDENT LABORATORY FEE", "school"],
     ["PETROLATUM JELLY", "personal_care"],
   ] as const)("reads %s as %s", (name, cls) => {
     expect(productClassOf(name)).toBe(cls);
