@@ -12,7 +12,7 @@ import { Button, Callout } from "./ui";
  * the dashboard comes into view. Nothing is sent by a job. Renders nothing on a failed check.
  */
 export function PlusReminder({ onRenew }: { onRenew: () => void }) {
-  const [endsAt, setEndsAt] = useState<string | null>(null);
+  const [period, setPeriod] = useState<{ endsAt: string; sandbox: boolean } | null>(null);
   // shortcut: dismissal lasts until the app restarts; store it if owners ask for it to stick.
   const [dismissed, setDismissed] = useState<string | null>(null);
 
@@ -20,12 +20,15 @@ export function PlusReminder({ onRenew }: { onRenew: () => void }) {
   useFocusEffect(useCallback(() => {
     let live = true;
     api.get<SubscriptionSummary>("/subscription").then(
-      (summary) => { if (live) setEndsAt(summary.plan === "PLUS" ? summary.endsAt : null); },
+      (summary) => {
+        if (live) setPeriod(summary.endsAt ? { endsAt: summary.endsAt, sandbox: summary.billingMode === "sandbox" } : null);
+      },
       () => undefined,
     );
     return () => { live = false; };
   }, []));
 
+  const endsAt = period?.endsAt ?? null;
   const stage = reminderStage(endsAt);
   if (!stage || dismissed === `${endsAt}:${stage}`) return null;
   const when = new Date(endsAt!).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -35,7 +38,7 @@ export function PlusReminder({ onRenew }: { onRenew: () => void }) {
         {`${stage === "last" ? `Plus ends on ${when}, in less than a day.` : `Plus ends on ${when}.`} After that, Free allowances apply. Your records stay.`}
       </Callout>
       <View style={{ flexDirection: "row", gap: space.sm }}>
-        <Button title="Renew Plus" variant="secondary" onPress={onRenew} />
+        <Button title={period?.sandbox ? "Open Subscription" : "Renew Plus"} variant="secondary" onPress={onRenew} />
         <Button title="Dismiss" variant="ghost" onPress={() => setDismissed(`${endsAt}:${stage}`)} />
       </View>
     </View>

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "../Money";
 import { ChatMarkdown, RevealingAnswer } from "./ChatMarkdown";
 import { Button } from "../Button";
+import { InlineLoading } from "../InlineLoading";
+import { SkeletonLine } from "../Skeleton";
 import { AnswerExtras } from "./AnswerExtras";
 import { FinAvatar } from "./FinAvatar";
 import { ThinkingBubble } from "./ThinkingBubble";
@@ -227,7 +229,20 @@ export function ChatMessages({
             </div>
           ) : null}
 
-          {loading ? <p role="status" className="text-center text-xs text-ink-500">Loading this conversation…</p> : null}
+          {loading && messages.length === 0 ? (
+            <div role="status" className="space-y-3">
+              <span className="sr-only">Loading this conversation…</span>
+              <div aria-hidden className="ml-auto w-2/3 space-y-2 rounded-2xl border border-paper-200 bg-paper-100 p-3">
+                <SkeletonLine className="w-full" />
+                <SkeletonLine className="w-1/2" />
+              </div>
+              <div aria-hidden className="w-4/5 space-y-2 rounded-2xl border border-paper-200 bg-paper p-3">
+                <SkeletonLine className="w-full" />
+                <SkeletonLine className="w-3/4" />
+                <SkeletonLine className="w-2/3" />
+              </div>
+            </div>
+          ) : loading ? <InlineLoading>Loading this conversation…</InlineLoading> : null}
 
           {messages.map((m, index) => {
             if (m.role === "user") {

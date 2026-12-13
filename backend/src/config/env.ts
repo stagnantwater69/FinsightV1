@@ -147,6 +147,7 @@ const envSchema = z.object({
    * Plan pricing and allowances, read only by config/plans.ts. Provisional
    * defaults until the price and limits are decided; unset uses them.
    */
+  PLUS_BILLING_MODE: z.enum(["sandbox", "manual"]).optional(),
   PLUS_PRICE_PESOS: z.coerce.number().int().min(1).max(100_000).default(99),
   PLUS_PERIOD_DAYS: z.coerce.number().int().min(1).max(366).default(30),
   PLAN_FREE_RECEIPT_SCANS: z.coerce.number().int().min(0).default(15),
@@ -206,4 +207,8 @@ if (parsed.data.NODE_ENV === "production" && parsed.data.TRUST_PROXY_HOPS === un
   );
 }
 
-export const env = { ...parsed.data, TRUST_PROXY_HOPS: parsed.data.TRUST_PROXY_HOPS ?? 0 };
+export const env = {
+  ...parsed.data,
+  TRUST_PROXY_HOPS: parsed.data.TRUST_PROXY_HOPS ?? 0,
+  PLUS_BILLING_MODE: parsed.data.PLUS_BILLING_MODE ?? (parsed.data.NODE_ENV === "production" ? "manual" : "sandbox"),
+};

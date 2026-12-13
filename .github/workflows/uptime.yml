@@ -19,4 +19,4 @@ jobs:
       - run: >-
           curl --fail --silent --show-error --max-time 20
           --retry 2 --retry-delay 20 --retry-all-errors
-          "${{ vars.HEALTH_URL || 'https://finsight-jimzwarren.duckdns.org' }}/api/v1/health/ready"
+          "${{ vars.HEALTH_URL || 'https://finsight-ph.duckdns.org' }}/api/v1/health/ready"

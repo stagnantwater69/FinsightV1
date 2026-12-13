@@ -174,6 +174,18 @@ function mutationInvalidation(
   const method = config.method?.toLowerCase() ?? "get";
   if (method === "get" || method === "head" || method === "options") return null;
   const url = (config.url ?? "").split("?", 1)[0]!;
+  if (url === "/subscription/sandbox" || url === "/subscription/cancel") {
+    return { businessProfileId: null, resourcePrefix: "/subscription" };
+  }
+  if (/^\/admin\/support\/tickets\/\d+\/read$/.test(url)) {
+    return { businessProfileId: null, resourcePrefix: "/admin/support/summary" };
+  }
+  if (/^\/admin\/support\/tickets\/\d+\/(messages|status)$/.test(url)) {
+    return { businessProfileId: null, resourcePrefixes: ["/admin/support/summary", "/admin/overview"] };
+  }
+  if (/^\/admin\/(?:users\/\d+\/(status|subscription)|payments\/\d+\/(approve|reject|proof-url)|payment-qr\/(GOTYME|MAYA))$/.test(url)) {
+    return { businessProfileId: null, resourcePrefix: "/admin/overview" };
+  }
   const pathBusinessId = url.match(/^\/business-profiles\/(\d+)(?:\/|$)/)?.[1];
   const businessProfileId = businessProfileIdFrom(
     config.serverStateScope,

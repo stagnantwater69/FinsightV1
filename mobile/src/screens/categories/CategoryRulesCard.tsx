@@ -3,11 +3,12 @@ import { ActivityIndicator, View } from "react-native";
 import { Button, Card, CategorySelect, ErrorNote, Field, SelectChip, T } from "../../components/ui";
 import { deleteCategoryRule, listCategoryRules, saveCategoryRules } from "../../lib/categoryRules";
 import { errorMessage } from "../../lib/api";
+import { FIELD_LIMITS } from "../../lib/fieldLimits";
 import { useTheme } from "../../context/ThemeContext";
 import { font, space, typeScale } from "../../theme/tokens";
 import type { CategoryRule, ExpenseCategory } from "../../lib/types";
 
-const KIND_LABEL: Record<CategoryRule["kind"], string> = { item: "Item", vendor: "Shop" };
+const KIND_LABEL: Record<CategoryRule["kind"], string> = { item: "Item", vendor: "Shop", itemVendor: "Item and shop" };
 
 /**
  * The owner's filing rules, as on web's Categories page: "always file this
@@ -21,6 +22,8 @@ export function CategoryRulesCard({ businessProfileId, categories }: { businessP
   const [reload, setReload] = useState(0);
   const [kind, setKind] = useState<CategoryRule["kind"]>("item");
   const [text, setText] = useState("");
+  const [vendor, setVendor] = useState("");
+  const [alternateText, setAlternateText] = useState("");
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [removingId, setRemovingId] = useState<number | null>(null);
@@ -37,13 +40,25 @@ export function CategoryRulesCard({ businessProfileId, categories }: { businessP
   }, [businessProfileId, reload]);
 
   async function add() {
-    if (!text.trim() || categoryId === null) return;
+    const description = text.trim();
+    const shop = vendor.trim();
+    if (saving || !description || categoryId === null || (kind === "itemVendor" && !shop)) return;
     setSaving(true);
     setError(null);
     try {
-      const [saved] = await saveCategoryRules(businessProfileId, [{ kind, text: text.trim(), categoryId }]);
-      if (saved) setRules((prev) => [saved, ...(prev ?? []).filter((rule) => rule.id !== saved.id)]);
+      const alternate = alternateText.trim();
+      const descriptions = alternate && alternate.toLowerCase() !== description.toLowerCase()
+        ? [description, alternate]
+        : [description];
+      const entries: Parameters<typeof saveCategoryRules>[1] = kind === "itemVendor"
+        ? descriptions.map((text) => ({ kind, text, vendor: shop, categoryId }))
+        : [{ kind, text: description, categoryId }];
+      const saved = await saveCategoryRules(businessProfileId, entries);
+      const savedById = new Map(saved.map((rule) => [rule.id, rule]));
+      setRules((prev) => [...savedById.values(), ...(prev ?? []).filter((rule) => !savedById.has(rule.id))]);
       setText("");
+      setVendor("");
+      setAlternateText("");
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -83,7 +98,7 @@ export function CategoryRulesCard({ businessProfileId, categories }: { businessP
         </View>
       ) : rules.length === 0 ? (
         <T variant="caption">
-          No rules yet. Add one below to always file an item or a shop under the same category.
+          No rules yet. Add one to reuse a category for an item, a shop, or an item from a specific shop.
         </T>
       ) : (
         rules.map((rule) => (
@@ -112,20 +127,38 @@ export function CategoryRulesCard({ businessProfileId, categories }: { businessP
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs, marginBottom: space.md }}>
           <SelectChip label="An item" selected={kind === "item"} onPress={() => setKind("item")} />
           <SelectChip label="A shop" selected={kind === "vendor"} onPress={() => setKind("vendor")} />
+          <SelectChip label="An item from a shop" selected={kind === "itemVendor"} onPress={() => setKind("itemVendor")} />
         </View>
         <Field
-          label={kind === "item" ? "Item name" : "Shop name"}
+          label={kind === "vendor" ? "Shop name" : "Item name"}
           value={text}
           onChangeText={setText}
-          maxLength={255}
-          placeholder={kind === "item" ? "e.g. COKE 1.5L" : "e.g. Meralco"}
+          maxLength={FIELD_LIMITS.recordDescription}
+          placeholder={kind === "vendor" ? "e.g. Meralco" : "e.g. COKE 1.5L"}
         />
+        {kind === "itemVendor" ? (
+          <>
+            <Field label="Shop name" value={vendor} onChangeText={setVendor} maxLength={FIELD_LIMITS.vendor} />
+            <Field
+              label="Alternate item description (optional)"
+              hint="Use the wording from another receipt or entry to file it in the same category for this shop."
+              value={alternateText}
+              onChangeText={setAlternateText}
+              maxLength={FIELD_LIMITS.recordDescription}
+            />
+          </>
+        ) : null}
         <T variant="label" style={{ marginBottom: 6, color: t.textSecondary }}>Category</T>
         <View style={{ marginBottom: space.md }}>
           <CategorySelect options={categories} value={categoryId} onChange={setCategoryId} sheetTitle="File it under" />
         </View>
         {error ? <ErrorNote>{error}</ErrorNote> : null}
-        <Button title={saving ? "Saving…" : "Add rule"} variant="primary" disabled={saving || rules === null || !text.trim() || categoryId === null} onPress={() => void add()} />
+        <Button
+          title={saving ? "Saving…" : "Add rule"}
+          variant="primary"
+          disabled={saving || rules === null || !text.trim() || categoryId === null || (kind === "itemVendor" && !vendor.trim())}
+          onPress={() => void add()}
+        />
       </View>
     </Card>
   );

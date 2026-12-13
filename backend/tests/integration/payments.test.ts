@@ -1,5 +1,5 @@
 import { PaymentStatus, UserRole } from "@prisma/client";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = vi.hoisted(() => ({
   uploaded: [] as string[],
@@ -33,7 +33,7 @@ import { prisma } from "../../src/config/prisma";
 import { env } from "../../src/config/env";
 import { MONTHLY_LIMITS, PLUS_PERIOD_DAYS } from "../../src/config/plans";
 import { resetRateLimits } from "../../src/middleware/rateLimit.middleware";
-import { approvePayment, normalizeReference, sweepPaymentProofs } from "../../src/services/payment.service";
+import { approvePayment, normalizeReference, setSandboxSubscription, sweepPaymentProofs } from "../../src/services/payment.service";
 import { effectivePlan, reserveUsageNow, usageCycle } from "../../src/services/usage.service";
 import { sessionToken } from "../helpers/adminSession";
 import { disconnectDb, makeOwnerWithProfile, makeUser, resetDb } from "../setup/testDb";
@@ -47,6 +47,7 @@ let ownerToken = "";
 let adminId = 0;
 let adminToken = "";
 let staleAdminToken = "";
+const billingMode = env.PLUS_BILLING_MODE;
 
 function today() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
@@ -70,6 +71,7 @@ async function pendingId() {
 }
 
 beforeEach(async () => {
+  env.PLUS_BILLING_MODE = "manual";
   await resetDb();
   resetRateLimits();
   storage.uploaded = [];
@@ -84,7 +86,97 @@ beforeEach(async () => {
   staleAdminToken = sessionToken(adminUser.authId, { aal: "aal2", totpAgoMs: 10 * 60_000 });
 });
 
+afterEach(() => { env.PLUS_BILLING_MODE = billingMode; });
 afterAll(disconnectDb);
+
+describe("subscription Sandbox mode", () => {
+  const url = "/api/v1/subscription/sandbox";
+  const activate = (token = ownerToken) => request(app).put(url).set("Authorization", `Bearer ${token}`);
+  const end = () => request(app).delete(url).set("Authorization", `Bearer ${ownerToken}`);
+
+  it("activates and ends Plus for the signed-in owner without any payment", async () => {
+    env.PLUS_BILLING_MODE = "sandbox";
+    const [before, payment, unauthenticated, admin] = await Promise.all([
+      request(app).get("/api/v1/subscription").set("Authorization", `Bearer ${ownerToken}`),
+      submit(),
+      request(app).put(url),
+      activate(adminToken),
+    ]);
+    expect(before.body).toMatchObject({ plan: "FREE", billingMode: "sandbox", startsAt: null, endsAt: null, paymentAccounts: { GOTYME: null, MAYA: null } });
+    expect(payment.status).toBe(403);
+    expect(unauthenticated.status).toBe(401);
+    expect(admin.status).toBe(403);
+
+    const starts = await Promise.all([activate(), activate()]);
+    const period = await prisma.subscription.findUniqueOrThrow({ where: { userId: owner.user.id } });
+    for (const response of starts) {
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        plan: "PLUS", isSimulated: true, startsAt: period.startsAt.toISOString(), endsAt: period.endsAt.toISOString(),
+      });
+      expect(response.body.features).toContainEqual({ feature: "AI_CREDIT", used: 0, limit: MONTHLY_LIMITS.PLUS.AI_CREDIT });
+    }
+    const remaining = Date.parse(starts[0]!.body.endsAt) - Date.now();
+    expect(remaining).toBeGreaterThan(PLUS_PERIOD_DAYS * DAY - 10_000);
+    expect(remaining).toBeLessThanOrEqual(PLUS_PERIOD_DAYS * DAY);
+    const other = await makeOwnerWithProfile();
+    expect((await effectivePlan(prisma, other.user.id)).plan).toBe("FREE");
+    expect((await effectivePlan(prisma, owner.user.id, new Date(starts[0]!.body.endsAt))).plan).toBe("FREE");
+    const cancelled = await request(app).post("/api/v1/subscription/cancel").set("Authorization", `Bearer ${ownerToken}`)
+      .send({ endsAt: period.endsAt.toISOString(), isSimulated: true });
+    expect(cancelled.body).toMatchObject({ plan: "FREE", isSimulated: false, startsAt: null, endsAt: null });
+    expect(await prisma.paymentSubmission.count()).toBe(0);
+    expect(storage.uploaded).toHaveLength(0);
+  });
+
+  it("keeps simulations out of manual billing and preserves a paid Plus period", async () => {
+    const paymentId = await pendingId();
+    env.PLUS_BILLING_MODE = "sandbox";
+    await setSandboxSubscription(owner.user.id, true);
+    env.PLUS_BILLING_MODE = "manual";
+    const [effective, startBlocked, endBlocked] = await Promise.all([effectivePlan(prisma, owner.user.id), activate(), end()]);
+    expect(effective.plan).toBe("FREE");
+    expect(startBlocked.status).toBe(403);
+    expect(endBlocked.status).toBe(403);
+
+    await approvePayment({ actorId: adminId, paymentId, checks: CHECKS });
+    const paid = await prisma.subscription.findUniqueOrThrow({ where: { userId: owner.user.id } });
+    expect(paid.isSimulated).toBe(false);
+    expect(paid.endsAt.getTime() - paid.startsAt.getTime()).toBe(PLUS_PERIOD_DAYS * DAY);
+    env.PLUS_BILLING_MODE = "sandbox";
+    for (const response of await Promise.all([activate(), end()])) {
+      expect(response.body).toMatchObject({
+        plan: "PLUS", isSimulated: false, startsAt: paid.startsAt.toISOString(), endsAt: paid.endsAt.toISOString(),
+      });
+    }
+  });
+});
+
+describe("owner cancels Plus", () => {
+  it("ends an approved Plus period in Sandbox mode and rejects a stale period", async () => {
+    const paymentId = await pendingId();
+    await approvePayment({ actorId: adminId, paymentId, checks: CHECKS });
+    const paid = await prisma.subscription.findUniqueOrThrow({ where: { userId: owner.user.id } });
+    env.PLUS_BILLING_MODE = "sandbox";
+
+    const cancel = (endsAt: Date, token = ownerToken) => request(app).post("/api/v1/subscription/cancel")
+      .set("Authorization", `Bearer ${token}`).send({ endsAt: endsAt.toISOString(), isSimulated: false });
+
+    expect((await cancel(paid.endsAt, adminToken)).status).toBe(403);
+    expect((await cancel(new Date(paid.endsAt.getTime() - DAY))).status).toBe(409);
+    expect((await effectivePlan(prisma, owner.user.id)).plan).toBe("PLUS");
+
+    for (const response of await Promise.all([cancel(paid.endsAt), cancel(paid.endsAt)])) {
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ plan: "FREE", endsAt: null, isSimulated: false });
+    }
+    const cancelled = await prisma.subscription.findUniqueOrThrow({ where: { userId: owner.user.id } });
+    expect(cancelled.startsAt).toEqual(paid.startsAt);
+    expect(cancelled.endsAt.getTime()).toBeLessThan(paid.endsAt.getTime());
+    expect((await prisma.paymentSubmission.findUniqueOrThrow({ where: { id: paymentId } })).status).toBe("APPROVED");
+    expect(await prisma.adminAuditLog.count({ where: { action: "subscription.cancelled", actorId: owner.user.id } })).toBe(1);
+  });
+});
 
 describe("owner submits a payment", () => {
   it("stores the normalised reference and price snapshot, and shows it as pending", async () => {

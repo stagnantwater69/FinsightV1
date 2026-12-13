@@ -535,6 +535,7 @@ export function Checkbox({
   checked,
   onChange,
   style,
+  disabled = false,
 }: {
   label: string;
   /** Optional line under the label, for saying what the choice actually does. */
@@ -542,14 +543,16 @@ export function Checkbox({
   checked: boolean;
   onChange: (checked: boolean) => void;
   style?: ViewStyle;
+  disabled?: boolean;
 }) {
   const t = useTheme();
   return (
     <Pressable
       onPress={() => onChange(!checked)}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled }}
       accessibilityLabel={hint ? `${label}. ${hint}` : label}
+      disabled={disabled}
       style={({ pressed }) => [[
         {
           flexDirection: "row",

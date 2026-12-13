@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { InlineLoading } from "./InlineLoading";
 
 /**
  * Loads the next page when the end of a list scrolls into view, in place of a
@@ -15,11 +16,13 @@ export function AutoLoadMore({
   loading,
   paused = false,
   label = "Load more",
+  className = "mt-4 flex min-h-6 justify-center",
 }: {
   onLoadMore: () => void;
   loading: boolean;
   paused?: boolean;
   label?: string;
+  className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const supported = typeof IntersectionObserver !== "undefined";
@@ -43,11 +46,9 @@ export function AutoLoadMore({
   }, [supported, loading, paused, onLoadMore]);
 
   return (
-    <div ref={ref} className="mt-4 flex min-h-6 justify-center">
+    <div ref={ref} className={className}>
       {loading ? (
-        <p role="status" className="text-xs text-ink-500">
-          Loading more…
-        </p>
+        <InlineLoading>Loading more…</InlineLoading>
       ) : !supported || paused ? (
         <button
           type="button"

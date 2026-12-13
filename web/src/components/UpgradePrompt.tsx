@@ -52,8 +52,11 @@ export function UpgradePrompt() {
         {limit.plan === "FREE" && plus && plusLimit !== undefined ? (
           <p>
             Plus gives you <span className="figure font-semibold text-ink-900">{plusLimit}</span>
-            {monthly ? " a month" : ""} for <span className="figure font-semibold text-ink-900">{formatMoney(plus.plus.priceCentavos / 100)}</span>{" "}
-            every {plus.plus.periodDays} days. You can pay by GoTyme or Maya on the Plan and usage page.
+            {monthly ? " a month" : ""}.
+            {summary?.billingMode === "sandbox" ? " You can try Plus at no charge in Subscription." : (
+              <> Plus costs <span className="figure font-semibold text-ink-900">{formatMoney(plus.plus.priceCentavos / 100)}</span>{" "}
+                every {plus.plus.periodDays} days. You can pay by GoTyme or Maya in Subscription.</>
+            )}
           </p>
         ) : null}
       </div>
@@ -67,7 +70,7 @@ export function UpgradePrompt() {
             navigate("/settings/plan", { state: { fromSettings: true } });
           }}
         >
-          See plan and usage
+          Open Subscription
         </Button>
       </div>
     </Modal>

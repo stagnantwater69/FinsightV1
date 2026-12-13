@@ -28,7 +28,7 @@ import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPe
 import { PeriodFilter } from "../components/PeriodFilter";
 import { periodLabel, periodParams, periodPhrase } from "../lib/reportingPeriod";
 import type {
-  CategorySuggestion,
+  CategorySuggestionResult,
   ImpactBand,
   PriceComparison,
   PurchaseKind,
@@ -493,11 +493,15 @@ function SpendingImpactPage() {
   // hypothetical, unsaved expense, not a real record, so there is no actual
   // category assignment for it yet; this is a hint at what it MIGHT be filed
   // under, not a computed input.
-  const [categoryId, setCategoryId] = useState<number | "">("");
-  // Once the owner picks a category by hand, a later suggestion must not
-  // silently overwrite their choice — "editable" has to mean it stays edited.
-  const [categoryTouched, setCategoryTouched] = useState(false);
-  const [suggesting, setSuggesting] = useState(false);
+  const businessProfileId = selected?.id;
+  const categoryDescription = description.trim();
+  const suggestionScope = JSON.stringify([businessProfileId, categoryDescription]);
+  const [manualCategory, setManualCategory] = useState<{ businessProfileId: number; id: number | "" } | null>(null);
+  const [categoryLookup, setCategoryLookup] = useState<{ scope: string; id: number | ""; pending: boolean } | null>(null);
+  const manualChoice = manualCategory && manualCategory.businessProfileId === businessProfileId ? manualCategory : null;
+  const lookup = categoryLookup?.scope === suggestionScope ? categoryLookup : null;
+  const categoryId = manualChoice?.id ?? lookup?.id ?? "";
+  const suggesting = !manualChoice && Boolean(lookup?.pending);
   // Opens the Ask FinSight drawer over this page. The plain floating trigger
   // goes with no question; the two "ask about this" entry points below hand one
   // through to be typed into the box for them — it is never sent on their behalf.
@@ -608,24 +612,25 @@ function SpendingImpactPage() {
   // trip, not a local calculation, so firing it on every keystroke would be
   // both slow and wasteful.
   useEffect(() => {
-    if (!selected || categoryTouched || description.trim().length < 3) return;
+    if (businessProfileId === undefined || manualChoice || categoryDescription.length < 3) return;
+    const request = new AbortController();
     const timeout = setTimeout(async () => {
-      setSuggesting(true);
+      setCategoryLookup({ scope: suggestionScope, id: "", pending: true });
+      let id: number | "" = "";
       try {
-        const { data } = await api.post<{ suggestion: CategorySuggestion | null }>("/ai/suggest-category", {
-          businessProfileId: selected.id,
-          description: description.trim(),
-        });
-        setCategoryId(data.suggestion?.categoryId ?? "");
+        const { data } = await api.post<CategorySuggestionResult>("/ai/suggest-category", {
+          businessProfileId,
+          description: categoryDescription,
+        }, { signal: request.signal });
+        id = data.suggestion?.categoryId ?? "";
       } catch {
-        // A missing suggestion just means the owner picks one themselves —
-        // not worth surfacing as a page-level error for a purely optional hint.
+        // The field stays available for manual selection.
       } finally {
-        setSuggesting(false);
+        if (!request.signal.aborted) setCategoryLookup({ scope: suggestionScope, id, pending: false });
       }
     }, 500);
-    return () => clearTimeout(timeout);
-  }, [selected, description, categoryTouched]);
+    return () => { clearTimeout(timeout); request.abort(); };
+  }, [businessProfileId, categoryDescription, manualChoice, suggestionScope]);
 
   /*
    * No `if (!selected) return <NoBusinessProfile />` any more. Nothing on this
@@ -813,8 +818,9 @@ function SpendingImpactPage() {
                 <SelectInput
                   value={categoryId}
                   onChange={(e) => {
-                    setCategoryTouched(true);
-                    setCategoryId(e.target.value === "" ? "" : Number(e.target.value));
+                    if (businessProfileId !== undefined) {
+                      setManualCategory({ businessProfileId, id: e.target.value === "" ? "" : Number(e.target.value) });
+                    }
                   }}
                 >
                   <option value="">No category</option>

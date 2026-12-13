@@ -11,6 +11,7 @@ import { Button, ButtonLink } from "./Button";
 import { useConfirm } from "./ConfirmDialog";
 import { FormError } from "./Field";
 import { Money } from "./Money";
+import { RouteContentFallback } from "./RouteContentFallback";
 import { useToast } from "./Toast";
 import { Card, Tag } from "./ui";
 
@@ -30,8 +31,7 @@ export function FutureDateGate({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { blocked, checking } = useFutureDatedRecords();
   if (!isGatedPath(pathname)) return <>{children}</>;
-  // Nothing until the first answer, so a blocked page never flashes its figures.
-  if (checking) return null;
+  if (checking) return <RouteContentFallback message="Checking record dates…" />;
   return blocked ? <FutureDateRemediation /> : <>{children}</>;
 }
 

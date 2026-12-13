@@ -13,7 +13,7 @@
  * not an integration test against a live backend or Supabase instance.
  */
 import type { Page } from "@playwright/test";
-import type { BusinessProfile, ExpenseCategory, Profile, UserPreferences } from "../src/lib/types";
+import type { BusinessProfile, ExpenseCategory, Profile, SubscriptionSummary, UserPreferences } from "../src/lib/types";
 
 /** Base64url-encode a UTF-8 string, without Node's Buffer (kept browser-agnostic). */
 function base64url(input: string): string {
@@ -239,13 +239,46 @@ export async function mockBackendSession(
     });
   });
 
-  // The Plus renewal banner asks for the plan on every page; a Free owner has none to show.
   await page.route("**/subscription", async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
+    const freeLimits = {
+      RECEIPT_SCAN: 15,
+      AI_CREDIT: 10,
+      CSV_IMPORT: 2,
+      BUSINESS_PROFILES: 1,
+    };
+    const summary = {
+      plan: "FREE",
+      billingMode: "manual",
+      isSimulated: false,
+      unlimited: false,
+      startsAt: null,
+      endsAt: null,
+      lapsedAt: null,
+      cycle: { start: "2026-09-30T16:00:00.000Z", resetsAt: "2026-10-31T16:00:00.000Z" },
+      features: [
+        { feature: "RECEIPT_SCAN", used: 0, limit: freeLimits.RECEIPT_SCAN },
+        { feature: "AI_CREDIT", used: 0, limit: freeLimits.AI_CREDIT },
+        { feature: "CSV_IMPORT", used: 0, limit: freeLimits.CSV_IMPORT },
+      ],
+      businessProfiles: { used: 1, limit: freeLimits.BUSINESS_PROFILES },
+      catalogue: {
+        provisional: true,
+        cycleTimezone: "Asia/Manila",
+        plus: { priceCentavos: 9900, periodDays: 30 },
+        limits: {
+          FREE: freeLimits,
+          PLUS: { RECEIPT_SCAN: 150, AI_CREDIT: 100, CSV_IMPORT: 30, BUSINESS_PROFILES: 3 },
+        },
+      },
+      payments: [],
+      paymentAccounts: { GOTYME: null, MAYA: null },
+      paymentQr: { GOTYME: null, MAYA: null },
+    } satisfies SubscriptionSummary;
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ plan: "FREE", endsAt: null, features: [], payments: [], paymentAccounts: { GOTYME: null, MAYA: null }, paymentQr: { GOTYME: null, MAYA: null } }),
+      body: JSON.stringify(summary),
     });
   });
 

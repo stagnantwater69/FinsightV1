@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { BusinessProfileForm } from "./BusinessProfileForm";
@@ -35,5 +35,30 @@ describe("settings cards", () => {
     fireEvent.keyDown(balance, { key: "Escape" });
     expect(screen.queryByLabelText(/^Opening balance/)).toBeNull();
     expect(screen.getByText("₱1,000.00")).toBeVisible();
+  });
+});
+
+describe("creating a business", () => {
+  it("saves the business type without asking for starter categories", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <MemoryRouter>
+        <BusinessProfileForm submitLabel="Create business" onSubmit={onSubmit} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/^Business name/), { target: { value: "Corner Shop" } });
+    fireEvent.change(screen.getByLabelText(/^Business type/), { target: { value: "Sari-sari store" } });
+    expect(screen.queryByRole("button", { name: "Choose starter categories" })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/^Opening balance/), { target: { value: "1000" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /not sure yet/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create business" }));
+    });
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ name: "Corner Shop", type: "Sari-sari store" });
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("starterCategoryKeys");
   });
 });

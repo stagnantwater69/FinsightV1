@@ -66,6 +66,39 @@ describe("business profile money over HTTP", () => {
   });
 });
 
+describe("starter expense categories during business setup", () => {
+  it("offers categories for the type and creates only the selected categories inside the new profile", async () => {
+    const url = `${BASE}/starter-categories`;
+    const food = await request(app).get(url).set(...AUTH).query({ type: "Food business" });
+    const retail = await request(app).get(url).set(...AUTH).query({ type: "Sari-sari store" });
+    expect(food.status).toBe(200);
+    expect(retail.status).toBe(200);
+    expect(food.body.categories).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: "raw_materials", name: "Ingredients" }),
+      expect.objectContaining({ key: "rent" }),
+    ]));
+    expect(retail.body.categories).toEqual(expect.arrayContaining([expect.objectContaining({ key: "inventory" })]));
+    expect(retail.body.categories).not.toEqual(expect.arrayContaining([expect.objectContaining({ key: "raw_materials" })]));
+
+    const created = await request(app).post(BASE).set(...AUTH).send({
+      ...body, type: "Food business", starterCategoryKeys: ["raw_materials", "raw_materials"],
+    });
+    expect(created.status).toBe(201);
+    expect(await prisma.expenseCategory.findMany({ where: { businessProfileId: created.body.id } })).toEqual([
+      expect.objectContaining({ name: "Ingredients", description: "Ingredients used to prepare food for sale.", costBehavior: "UNCLASSIFIED" }),
+    ]);
+  });
+
+  it("rejects a selection from another type without creating the profile", async () => {
+    const before = await prisma.businessProfile.count({ where: { userId: ctx.user.id } });
+    const created = await request(app).post(BASE).set(...AUTH).send({
+      ...body, type: "Food business", starterCategoryKeys: ["inventory", "salaries"],
+    });
+    expect(created.status).toBe(400);
+    expect(await prisma.businessProfile.count({ where: { userId: ctx.user.id } })).toBe(before);
+  });
+});
+
 describe("\"I'm not sure yet\" monthly expense estimate", () => {
   it("stores an explicit unknown, not 0, and builds no figure on it", async () => {
     const created = await request(app).post(BASE).set(...AUTH).send({ ...body, expectedMonthlyExpenses: null });

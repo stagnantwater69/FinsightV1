@@ -14,6 +14,7 @@ import { lockExpenseDuplicateWriteGate, lockSalesDuplicateWriteGate } from "../l
 import { largeExpenseThresholdFor } from "./expenseRecord.service";
 import { assertBusinessProfileCapacity } from "./usage.service";
 import { COUNTED_EXPENSE, heldExpenseWhere, monthExpenseFacts, nextMonthStart } from "./financialPosition.service";
+import { starterCategoriesFor } from "../lib/starterCategories";
 
 interface CreateInput {
   name: string;
@@ -23,6 +24,7 @@ interface CreateInput {
   operatingDays: number;
   largeExpenseThresholdPercent?: number;
   timezone?: string;
+  starterCategoryKeys?: string[];
 }
 
 interface UpdateInput {
@@ -102,13 +104,22 @@ async function findActiveCsvImport(db: BusinessProfileDb, businessProfileId: num
 export async function createBusinessProfile(userId: number, input: CreateInput) {
   const availableFundsBaselineAt = new Date();
   const timezone = input.timezone ?? "Asia/Manila";
+  const { starterCategoryKeys, ...fields } = input;
+  const selectedKeys = new Set(starterCategoryKeys);
+  const categories = starterCategoriesFor(input.type)
+    .filter(({ key }) => selectedKeys.has(key))
+    .map(({ name, description }) => ({ name, description }));
+  if (categories.length !== selectedKeys.size) {
+    throw new ApiError(400, "Choose starter categories for this business type");
+  }
   const profile = await prisma.$transaction(async (tx) => {
     await assertBusinessProfileCapacity(tx, userId, "create");
     return tx.businessProfile.create({
       data: {
         userId,
-        ...input,
+        ...fields,
         timezone,
+        categories: categories.length > 0 ? { create: categories } : undefined,
         availableFundsBaselineAt,
         availableFundsBaselineDate: resolveBusinessToday(timezone, availableFundsBaselineAt),
       },

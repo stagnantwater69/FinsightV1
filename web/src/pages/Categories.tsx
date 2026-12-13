@@ -382,7 +382,7 @@ export function Categories() {
       />
       ) : null}
 
-      {selected && categories.length > 0 ? <CategoryRules businessProfileId={selected.id} categories={categories} /> : null}
+      {selected && categories.length > 0 ? <CategoryRules key={selected.id} businessProfileId={selected.id} categories={categories} /> : null}
     </div>
   );
 }

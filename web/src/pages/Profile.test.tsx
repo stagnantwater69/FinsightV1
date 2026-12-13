@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { ConfirmProvider } from "../components/ConfirmDialog";
@@ -9,6 +9,8 @@ import { Profile } from "./Profile";
 const mocks = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   uploadAvatar: vi.fn(),
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
   suffix: null as string | null,
   logout: vi.fn(),
   logoutEverywhere: vi.fn(),
@@ -21,6 +23,8 @@ const mocks = vi.hoisted(() => ({
     error: null as string | null,
   },
 }));
+
+vi.mock("../lib/api", () => ({ api: { get: mocks.apiGet, post: mocks.apiPost } }));
 
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({
@@ -74,6 +78,20 @@ beforeEach(() => {
   mocks.businesses.profiles = [{ id: 1, name: "Sari-sari" }];
   mocks.businesses.loading = false;
   mocks.businesses.error = null;
+  mocks.apiPost.mockReset();
+  mocks.apiGet.mockReset().mockImplementation(async (path: string) => ({
+    data: path === "/subscription" ? {
+      plan: "FREE",
+      unlimited: false,
+      cycle: { resetsAt: "2027-01-01T00:00:00+08:00" },
+      features: [
+        { feature: "RECEIPT_SCAN", used: 3, limit: 15 },
+        { feature: "AI_CREDIT", used: 2, limit: 10 },
+        { feature: "CSV_IMPORT", used: 0, limit: 2 },
+      ],
+      businessProfiles: { used: 3, limit: 1 },
+    } : { hasPassword: true },
+  }));
   vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
 });
 
@@ -82,6 +100,50 @@ afterEach(() => {
 });
 
 describe("Profile details", () => {
+  it.each([
+    { isSimulated: true, title: "Cancel simulated Plus?" },
+    { isSimulated: false, title: "Cancel Plus?" },
+  ])("requires confirmation to cancel from My profile ($title)", async ({ isSimulated, title }) => {
+    const endsAt = "2027-01-10T00:00:00.000Z";
+    const usage = {
+      cycle: { resetsAt: "2027-01-01T00:00:00+08:00" },
+      features: [{ feature: "RECEIPT_SCAN", used: 3, limit: 15 }],
+      businessProfiles: { used: 1, limit: 1 },
+    };
+    mocks.apiGet.mockImplementation(async (path: string) => ({
+      data: path === "/subscription"
+        ? { ...usage, plan: "PLUS", billingMode: "sandbox", isSimulated, endsAt }
+        : { hasPassword: true },
+    }));
+    mocks.apiPost.mockResolvedValue({ data: { ...usage, plan: "FREE", billingMode: "sandbox", isSimulated: false } });
+    const user = userEvent.setup();
+    renderPage();
+
+    const cancel = await screen.findByRole("button", { name: "Cancel subscription" });
+    await user.click(cancel);
+    const dialog = screen.getByRole("dialog", { name: title });
+    if (!isSimulated) expect(dialog).toHaveTextContent("You’ll give up any Plus time left in this period.");
+    await user.click(within(dialog).getByRole("button", { name: "Keep Plus" }));
+    expect(mocks.apiPost).not.toHaveBeenCalled();
+    await user.click(cancel);
+    await user.click(within(screen.getByRole("dialog", { name: title })).getByRole("button", { name: "Cancel Plus" }));
+    expect(mocks.apiPost).toHaveBeenCalledExactlyOnceWith("/subscription/cancel", { endsAt, isSimulated });
+    expect(await screen.findByRole("heading", { name: "Free plan" })).toBeVisible();
+  });
+
+  it("shows the current plan, membership date and remaining usage on My profile", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Free plan" })).toBeVisible();
+    expect(screen.getByRole("progressbar", { name: "Receipt scans" })).toHaveAttribute("aria-valuetext", "3 of 15 used");
+    expect(screen.getByRole("progressbar", { name: "AI credits" })).toHaveAttribute("aria-valuetext", "2 of 10 used");
+    expect(screen.getByRole("progressbar", { name: "CSV imports" })).toHaveAttribute("aria-valuetext", "0 of 2 used");
+    expect(screen.getByRole("progressbar", { name: "Business profiles" })).toHaveAttribute("aria-valuetext", "3 of 1 used");
+    expect(screen.getByText("Member since")).toBeVisible();
+    expect(screen.getByText("January 1, 2026")).toBeVisible();
+    expect(screen.getByText("12 remaining")).toBeVisible();
+    expect(screen.getByText("0 remaining")).toBeVisible();
+  });
+
   it("shows the suffix after the surname and lets an owner clear it", async () => {
     mocks.suffix = "III";
     const user = userEvent.setup();

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { SelectInput } from "./Field";
 import { Pagination, isPageSize, type PageSize } from "./Pagination";
+import { LoadingRows } from "./Skeleton";
 import { usePersistentState } from "../lib/hooks";
 
 /**
@@ -264,17 +265,7 @@ export function DataTable<T>({
   if (loading) {
     return (
       <Shell toolbar={toolbar}>
-        <div className="divide-y divide-paper-200" aria-busy="true" aria-live="polite">
-          <span className="sr-only">Loading {itemNoun}…</span>
-          {Array.from({ length: skeletonRows }).map((_, i) => (
-            <div key={i} className="flex items-center gap-4 px-4 py-4">
-              <div className="skeleton h-3 w-20 shrink-0" aria-hidden />
-              <div className="skeleton h-3 flex-1" aria-hidden />
-              <div className="skeleton hidden h-3 w-28 shrink-0 sm:block" aria-hidden />
-              <div className="skeleton h-3 w-16 shrink-0" aria-hidden />
-            </div>
-          ))}
-        </div>
+        <LoadingRows label={`Loading ${itemNoun}…`} rows={skeletonRows} />
       </Shell>
     );
   }

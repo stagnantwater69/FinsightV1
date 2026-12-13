@@ -1,4 +1,5 @@
 import { Button } from "../../components/Button";
+import { InlineLoading } from "../../components/InlineLoading";
 import { recoveryRowActionId, recoveryRowId, recoveryRowNames, recoveryRowTitle, type RecoveryHistoryState } from "./recoveryHistory";
 import type { ReceiptHistoryItem } from "./types";
 
@@ -16,7 +17,7 @@ export function ReceiptRecoveryHistory({ history, loading, loadingOlder, error, 
 }) {
   const rowNames = recoveryRowNames(history.scans);
   return <>
-    {loading ? <p className="mb-4 text-sm text-ink-500" role="status">Checking unfinished scans…</p> : null}
+    {loading ? <InlineLoading align="start" className="mb-4">Checking unfinished scans…</InlineLoading> : null}
     {error?.failed === "refresh" ? <div className="mb-4 flex flex-wrap items-center gap-2">
       <p className="text-sm text-tone-danger" role="alert">{error.message}</p>
       <Button type="button" variant="secondary" size="sm" disabled={loading} onClick={onRefresh}>Reload unfinished scans</Button>
@@ -41,7 +42,7 @@ export function ReceiptRecoveryHistory({ history, loading, loadingOlder, error, 
         })}
       </ul>
       {error?.failed === "older" ? <p className="mt-2 text-sm text-tone-danger" role="alert">{error.message}</p> : null}
-      {loadingOlder ? <p className="mt-2 text-sm text-ink-500" role="status">Loading older scans…</p> : null}
+      {loadingOlder ? <InlineLoading align="start" className="mt-2">Loading older scans…</InlineLoading> : null}
       {history.nextCursor !== null ? <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={loading || loadingOlder} onClick={onLoadOlder}>Show older scans</Button> : history.pagesLoaded > 1 ? <p className="mt-2 text-xs text-ink-500">No more unfinished scans.</p> : null}
     </section> : null}
   </>;

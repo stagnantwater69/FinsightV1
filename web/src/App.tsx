@@ -8,10 +8,12 @@ import { SettingsLayout } from "./components/SettingsTabs";
 import { ToastProvider } from "./components/Toast";
 import { ConfirmProvider } from "./components/ConfirmDialog";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { RouteContentFallback } from "./components/RouteContentFallback";
 import { landingRouteTarget } from "./lib/landingRoute";
 import * as route from "./lib/routeLoaders";
+import { RecordSource } from "./pages/RecordSource";
 /*
- * Eager, unlike every other page below. This one is the fallback for "routing
+ * Eager, since this is the fallback for "routing
  * has already gone wrong", so making it depend on a second network round trip
  * to render is the wrong trade: a chunk that fails to fetch would put the
  * silent blank page straight back, in exactly the situation this exists to
@@ -93,23 +95,9 @@ const AdminApp = lazy(() => import("./pages/admin/AdminApp").then((m) => ({ defa
 function LandingOrDashboard() {
   const { profile, loading } = useAuth();
   const { hash } = useLocation();
-  if (loading) return null;
+  if (loading) return <RouteContentFallback fullPage message="Checking your session…" />;
   const target = landingRouteTarget({ hash, signedIn: !!profile });
   return target === "dashboard" ? <Navigate to="/dashboard" replace /> : <Landing />;
-}
-
-/*
- * Public pages are small and arrive in a moment; a blank page reads better
- * than a text loader flashing first. The words stay for screen readers.
- */
-function RouteFallback() {
-  return (
-    <div className="min-h-screen bg-paper-50" aria-busy="true">
-      <p role="status" aria-live="polite" className="sr-only">
-        Loading page…
-      </p>
-    </div>
-  );
 }
 
 function App() {
@@ -126,7 +114,7 @@ function App() {
           <ToastProvider>
             <ConfirmProvider>
               {/* Public entry pages load on demand so signed-in visits skip their code. */}
-              <Suspense fallback={<RouteFallback />}>
+              <Suspense fallback={<RouteContentFallback fullPage />}>
               <Routes>
                 <Route path="/" element={<LandingOrDashboard />} />
                 <Route path="/login" element={<Login />} />
@@ -177,6 +165,7 @@ function App() {
                   />
 
                   <Route path="/records" element={<Records />} />
+                  <Route path="/records/source/:businessId/:type/:id" element={<RecordSource />} />
                   <Route path="/records/categories" element={<Categories />} />
                   <Route path="/records/expenses/new" element={<AddExpense />} />
                   <Route path="/records/expenses/:id/edit" element={<EditExpense />} />

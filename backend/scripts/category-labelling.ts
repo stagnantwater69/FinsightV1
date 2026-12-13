@@ -7,7 +7,7 @@
  *                               goes through dev-database.ts for the TLS relay)
  *   npm run labels -- serve     label them at http://127.0.0.1:4790
  *   npm run labels -- fixture   write fixture.json, then:
- *   npm run evaluate:category-suggestions -- --fixtures ~/.finsight-labels/fixture.json
+ *   FINSIGHT_CATEGORY_EVAL_FIXTURES=~/.finsight-labels/fixture.json npm run evaluate:category-suggestions
  *
  * A line is a receipt item from a confirmed scan, or a typed or CSV expense,
  * whose owner filed it under a real category (not Uncategorized). The page
@@ -238,7 +238,7 @@ function writeFixture() {
   if (scored === 0) throw new Error("No labelled lines yet. Label some with \"npm run labels -- serve\" first.");
   writeJson(FIXTURE, fixture);
   console.log(`Wrote ${FIXTURE}: ${scored} labelled lines to score across ${fixture.profiles.length} profiles.`);
-  console.log(`Next: npm run evaluate:category-suggestions -- --fixtures "${FIXTURE}"`);
+  console.log(`Next: set FINSIGHT_CATEGORY_EVAL_FIXTURES=${FIXTURE} and run npm run evaluate:category-suggestions`);
 }
 
 function isLabel(value: unknown): value is Label {

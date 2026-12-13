@@ -15,6 +15,7 @@ businessProfileRouter.use(limitAuthenticatedWrites);
 
 businessProfileRouter.post("/", asyncHandler(businessProfileController.create));
 businessProfileRouter.get("/", asyncHandler(businessProfileController.list));
+businessProfileRouter.get("/starter-categories", businessProfileController.listStarterCategories);
 businessProfileRouter.get("/:id/financial-position", asyncHandler(businessProfileController.financialPosition));
 businessProfileRouter.put(
   "/:id/expense-records-completeness",

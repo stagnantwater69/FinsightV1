@@ -29,6 +29,7 @@ const categories: ExpenseCategory[] = [
 const createCategory = vi.fn();
 const updateCategory = vi.fn();
 const refresh = vi.fn();
+const ruleApi = vi.hoisted(() => ({ list: vi.fn(), save: vi.fn() }));
 let loadingError: string | null = null;
 let categoryRows = categories;
 let loading = false;
@@ -46,6 +47,12 @@ vi.mock("../context/ExpenseCategoryContext", () => ({
     updateCategory,
     refresh,
   }),
+}));
+
+vi.mock("../lib/categoryRules", () => ({
+  listCategoryRules: ruleApi.list,
+  saveCategoryRules: ruleApi.save,
+  deleteCategoryRule: vi.fn(),
 }));
 
 function renderPage() {
@@ -66,6 +73,32 @@ beforeEach(() => {
   createCategory.mockResolvedValue({ ...categories[0], id: 2, name: "New" });
   updateCategory.mockReset();
   updateCategory.mockResolvedValue({ ...categories[0], costBehavior: "VARIABLE" });
+  ruleApi.list.mockReset().mockResolvedValue([]);
+  ruleApi.save.mockReset();
+});
+
+describe("item-and-shop filing rules", () => {
+  it("saves both explicitly entered descriptions for the selected shop and category", async () => {
+    const user = userEvent.setup();
+    ruleApi.save.mockResolvedValue([
+      { id: 1, kind: "itemVendor", label: "Rice from Produce Market", categoryName: "Rent" },
+      { id: 2, kind: "itemVendor", label: "Bigas from Produce Market", categoryName: "Rent" },
+    ]);
+    renderPage();
+    await user.selectOptions(screen.getByLabelText("Rule for"), "itemVendor");
+    await user.type(screen.getByLabelText(/^Item description$/), "Rice");
+    await user.type(screen.getByLabelText(/^Shop name$/), "Produce Market");
+    await user.type(screen.getByLabelText(/^Alternate item description/), "Bigas");
+    await user.selectOptions(screen.getByLabelText(/^Category$/), "1");
+    expect(ruleApi.save).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Add rule" }));
+    expect(ruleApi.save).toHaveBeenCalledExactlyOnceWith(1, [
+      { kind: "itemVendor", text: "Rice", vendor: "Produce Market", categoryId: 1 },
+      { kind: "itemVendor", text: "Bigas", vendor: "Produce Market", categoryId: 1 },
+    ]);
+    expect(await screen.findByText("Bigas from Produce Market")).toBeVisible();
+    expect(screen.getByText("Rice from Produce Market")).toBeVisible();
+  });
 });
 
 describe("category error recovery", () => {

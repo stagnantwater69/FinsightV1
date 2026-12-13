@@ -55,7 +55,7 @@ import {
   scenarioQuestion,
 } from "../lib/spendingImpactForm";
 import type {
-  CategorySuggestion,
+  CategorySuggestionResult,
   PurchaseKind,
   PurchasePriceContext,
   PurchaseReview,
@@ -336,26 +336,32 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
   // every refresh of the business list, and depending on it would re-ask for a
   // suggestion each time something unrelated to this screen was refetched.
   const profileId = selected?.id ?? null;
+  const suggestionInput = useRef({ profileId, description: itemDescription.trim() });
+  suggestionInput.current = { profileId, description: itemDescription.trim() };
   useEffect(() => {
-    if (profileId === null || categoryTouched) return;
-    if (!canSuggestCategory(debouncedItem)) return;
     const item = debouncedItem.trim();
+    if (profileId === null || categoryTouched || !canSuggestCategory(item) || suggestionInput.current.description !== item) {
+      setSuggesting(false);
+      return;
+    }
     const seq = (suggestSeq.current += 1);
-    let cancelled = false;
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && suggestSeq.current === seq
+      && suggestionInput.current.profileId === profileId && suggestionInput.current.description === item;
 
     (async () => {
       setSuggesting(true);
       try {
-        const result = await api.post<{ suggestion: CategorySuggestion | null }>("/ai/suggest-category", {
+        const result = await api.post<CategorySuggestionResult>("/ai/suggest-category", {
           businessProfileId: profileId,
           description: item,
-        });
-        if (cancelled || suggestSeq.current !== seq) return; // a later wording won
+        }, controller.signal);
+        if (!current()) return;
         setCategoryId(result.suggestion?.categoryId ?? null);
         setSuggestedFor(item);
         setSuggestFailed(false);
       } catch {
-        if (cancelled || suggestSeq.current !== seq) return;
+        if (!current()) return;
         /*
          * Not an error banner. Nothing on the screen is broken and no figure
          * is affected — the owner picks a category themselves, exactly as
@@ -365,13 +371,11 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
          */
         setSuggestFailed(true);
       } finally {
-        if (!cancelled && suggestSeq.current === seq) setSuggesting(false);
+        if (!controller.signal.aborted && suggestSeq.current === seq) setSuggesting(false);
       }
     })();
 
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [profileId, debouncedItem, categoryTouched]);
 
   if (!selected) return null;
@@ -665,6 +669,8 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
                     value={categoryId ?? NO_CATEGORY_ID}
                     onChange={(id) => {
                       // Touching it ends the guessing for this scenario.
+                      suggestSeq.current += 1;
+                      setSuggesting(false);
                       setCategoryTouched(true);
                       setCategoryId(id === NO_CATEGORY_ID ? null : id);
                     }}

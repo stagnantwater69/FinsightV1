@@ -65,8 +65,11 @@ export const saveRulesSchema = z.object({
   rules: z.array(z.object({
     kind: z.enum(CATEGORY_RULE_KINDS),
     text: z.string().trim().min(1).max(255),
+    vendor: z.string().trim().min(1).max(150).optional(),
     categoryId: z.number().int().positive().max(2147483647),
   // A receipt's ticked lines go in one request; provider reads stop at 100 items.
+  }).refine((rule) => rule.kind !== "itemVendor" || rule.vendor !== undefined, {
+    path: ["vendor"], message: "A vendor is required for an item and vendor rule",
   })).min(1).max(200),
 });
 

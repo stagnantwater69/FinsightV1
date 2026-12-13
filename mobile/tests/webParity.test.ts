@@ -104,6 +104,8 @@ const COVERED: Record<string, string> = {
    */
   "/business-profiles/:id/recovery-notifications": "RecoveryNotificationPreferences",
   "/records": "RecordsList",
+  // Mobile reaches the original upload and its linked records through View source.
+  "/records/source/:businessId/:type/:id": "RecordSourceDetails",
   "/records/categories": "Categories",
   "/records/expenses/new": "AddExpense",
   "/records/expenses/:id/edit": "EditRecord",

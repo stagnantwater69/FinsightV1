@@ -198,6 +198,9 @@ it("replays reviewed expenses without database, network, or future history", asy
     };
     const reportPath = process.env.FINSIGHT_CATEGORY_EVAL_REPORT;
     if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n", "utf8");
+    if (process.env.npm_lifecycle_event === "evaluate:category-suggestions") {
+      console.log(JSON.stringify(report, null, 2));
+    }
   } finally {
     vi.unstubAllGlobals();
   }

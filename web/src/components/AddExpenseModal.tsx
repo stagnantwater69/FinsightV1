@@ -6,7 +6,9 @@ import { useConfirm } from "./ConfirmDialog";
 import { Callout } from "./ui";
 import { Field, FormError, MoneyInput, TextInput } from "./Field";
 import { CategorySelect } from "./CategorySelect";
+import { ExpenseCategorySuggestion } from "./ExpenseCategorySuggestion";
 import { Money } from "./Money";
+import { SkeletonFormFields } from "./Skeleton";
 import { api } from "../lib/api";
 import { getErrorMessage, isFutureDateError } from "../lib/errors";
 import type { RecordDetail } from "../lib/types";
@@ -317,7 +319,7 @@ export function AddExpenseModal({
       {/* noValidate hands validation to the code above; see handleSubmit. */}
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {!editing ? <ManualCreateRecovery recovery={recovery} /> : null}
-        {loading ? <p className="text-sm text-ink-500">Loading…</p> : null}
+        {loading ? <SkeletonFormFields fields={4} label="Loading expense…" /> : null}
         {loadError ? (
           <FormError>
             {loadError}
@@ -359,6 +361,9 @@ export function AddExpenseModal({
             onBlur={() => markTouched("category")}
           />
         </Field>
+        {open && !editing && !recovery.frozen ? (
+          <ExpenseCategorySuggestion key={formScope} businessProfileId={businessProfileId} description={description} vendor={vendor} categoryId={categoryId} onApply={setCategoryId} />
+        ) : null}
         <Field label="Date" htmlFor={dateFieldId} required error={shownErrors.date}>
           <TextInput
             type="date"

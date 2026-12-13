@@ -526,6 +526,8 @@ export const LIMITS = {
   PHOTO_UPLOAD: { name: "photo-upload", limit: 20, windowMs: 60_000 },
   // A manual payment is a few a month at most; this only stops a stuck retry loop.
   PAYMENT_SUBMIT: { name: "payment-submit", limit: 5, windowMs: 60 * 60_000 },
+  SUBSCRIPTION_SANDBOX: { name: "subscription-sandbox", limit: 30, windowMs: 60 * 60_000 },
+  SUBSCRIPTION_CANCEL: { name: "subscription-cancel", limit: 30, windowMs: 60 * 60_000 },
   SUPPORT_TICKET: { name: "support-ticket", limit: 5, windowMs: 60 * 60_000 },
   SUPPORT_MESSAGE: { name: "support-message", limit: 20, windowMs: 60 * 60_000 },
   ASK_BURST: { name: "ai-ask-burst", limit: 20, windowMs: 60_000 },

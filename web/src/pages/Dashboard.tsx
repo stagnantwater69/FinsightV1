@@ -8,7 +8,7 @@ import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPeriodContext";
 import { CategoryComparisonChart } from "../components/CategoryComparisonChart";
 import { AskFinSightButton, useAskFinSight } from "../components/AskFinSightButton";
-import { SkeletonDashboard } from "../components/Skeleton";
+import { LoadingRows, SkeletonChart, SkeletonDashboard } from "../components/Skeleton";
 import { EmptyState, SetupProgress } from "../components/EmptyState";
 import { GreetingHero } from "../components/GreetingHero";
 import { TourInvite } from "../components/tour/TourInvite";
@@ -555,7 +555,7 @@ function DashboardPage() {
               {recent.state.status === "error" && !recent.state.data ? (
                 <div className="px-5"><FeedNotice label="Recent records" onRetry={recent.reload} /></div>
               ) : !recent.state.data ? (
-                <div aria-live="polite" className="px-5 py-10 text-center text-sm text-ink-500">Loading records…</div>
+                <LoadingRows label="Loading records…" rows={5} className="border-t border-paper-200" />
               ) : recent.state.data.items.length === 0 ? (
                 <p className="px-5 py-8 text-center text-sm text-ink-500">No records {periodPhrase(selection)}.</p>
               ) : (
@@ -680,7 +680,7 @@ function DashboardPage() {
                 }
               >
                 {comparisonState === "loading" ? (
-                  <div aria-live="polite" className="py-8 text-center text-sm text-ink-500">Loading comparison…</div>
+                  <SkeletonChart label="Loading comparison…" className="h-48" />
                 ) : comparisonState === "error" ? (
                   <EmptyState
                     compact
@@ -732,7 +732,7 @@ function DashboardPage() {
                 {cashflow.state.status === "error" && !cashflow.state.data ? (
                   <FeedNotice label="Cash flow" onRetry={cashflow.reload} />
                 ) : !cashflow.state.data ? (
-                  <div aria-live="polite" className="py-16 text-center text-sm text-ink-500">Loading cash flow…</div>
+                  <SkeletonChart label="Loading cash flow…" className="h-[17rem]" />
                 ) : cashflow.state.data.points.every((p) => p.sales === 0 && p.expenses === 0) ? (
                   <div className="py-14 text-center">
                     <p className="text-sm text-ink-600">
