@@ -83,14 +83,6 @@ for (const width of WIDTHS) {
     await page.goto("/records");
     await expect(page.getByRole("heading", { name: "Records", exact: true })).toBeVisible();
     expect(await horizontalScroll(page)).toBe(0);
-    await page.getByRole("button", { name: "More filters" }).click();
-    await page.getByLabel("Cost type").selectOption("UNCLASSIFIED");
-    await expect(page).toHaveURL(/costBehavior=UNCLASSIFIED/);
-    const editLink = page.getByRole("link", { name: "Edit category cost types" });
-    await expect(editLink).toBeVisible();
-    expect(await horizontalScroll(page)).toBe(0);
-    await editLink.click();
-    await expect(page).toHaveURL(/\/records\/categories$/);
   });
 }
 

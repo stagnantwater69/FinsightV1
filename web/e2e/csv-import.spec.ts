@@ -27,20 +27,19 @@ async function expectUploadSizedToViewport(page: Page) {
     expect(main).not.toBeNull();
     expect(uploadForm).not.toBeNull();
     expect(pageHeading).not.toBeNull();
-    const mainCenter = main!.x + main!.width / 2;
-    const formCenter = uploadForm!.x + uploadForm!.width / 2;
+    // The workspace lines up with the page heading on the left, like the other pages.
     expect(
-      Math.abs(mainCenter - formCenter),
-      `Upload workspace should be centered at ${viewport.width}px`,
+      Math.abs(uploadForm!.x - pageHeading!.x),
+      `Upload workspace should start at the page heading at ${viewport.width}px`,
     ).toBeLessThanOrEqual(2);
+    expect(
+      uploadForm!.x + uploadForm!.width,
+      `Upload workspace should stay inside the page at ${viewport.width}px`,
+    ).toBeLessThanOrEqual(main!.x + main!.width);
     expect(
       uploadForm!.width,
       `Upload workspace should use the available width at ${viewport.width}px`,
     ).toBeGreaterThanOrEqual(viewport.minimumFormWidth);
-    expect(
-      uploadForm!.x - pageHeading!.x,
-      "Only the upload workflow should be centered, not the page heading",
-    ).toBeGreaterThan(24);
   }
 }
 
