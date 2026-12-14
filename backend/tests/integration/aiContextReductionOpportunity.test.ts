@@ -84,7 +84,7 @@ describe("selected reduction opportunity context", () => {
     expect(context).not.toContain(OPPORTUNITY_SECTION);
   });
 
-  it.each(["Recovery Target", "Spending Impact", "Records Review", "Dashboard"] as const)(
+  it.each(["Budget Target", "Spending Impact", "Records Review", "Dashboard"] as const)(
     "never attaches to %s even when an opportunity is passed",
     async (module) => {
       const opportunity = fixtureOpportunity(ctx.categories.Inventory!);

@@ -51,6 +51,8 @@ function details(recordId: number, recordType: "expense" | "sales" = "expense", 
   profileId?: number;
   accessToken?: string;
   cursor?: string;
+  csvReview?: "true";
+  csvSort?: string;
 } = {}) {
   return request(app).get("/api/v1/records/source")
     .set("Authorization", `Bearer ${options.accessToken ?? token}`)
@@ -58,7 +60,9 @@ function details(recordId: number, recordType: "expense" | "sales" = "expense", 
       businessProfileId: options.profileId ?? context.profile.id,
       recordId,
       recordType,
-      ...(options.cursor ? { cursor: options.cursor } : {}),
+      cursor: options.cursor,
+      csvReview: options.csvReview,
+      csvSort: options.csvSort,
     });
 }
 
@@ -106,8 +110,8 @@ describe("record source details", () => {
       kind: "receipt_scan",
       sourceId: scan.id,
       title: "Hardware shop",
-      selectedRecord: { id: selected.id, type: "expense", date: selected.date.toISOString(), description: "Hammer", amount: 50.5 },
-      records: [{ id: neighbor.id, type: "expense", date: neighbor.date.toISOString(), description: "Hammer", amount: 50.5 }],
+      selectedRecord: { id: selected.id, type: "expense", date: selected.date.toISOString(), description: "Hammer", amount: 50.5, categoryName: "Inventory" },
+      records: [{ id: neighbor.id, type: "expense", date: neighbor.date.toISOString(), description: "Hammer", amount: 50.5, categoryName: "Inventory" }],
       nextCursor: null,
       files: [
         { label: "Receipt page 1", url: `https://storage.example.test/receipt/${context.profile.id}/first-scan.jpg` },
@@ -172,11 +176,14 @@ describe("record source details", () => {
       kind: "csv_import",
       sourceId: first.batchId,
       title: "Hardware.csv",
-      selectedRecord: { id: sale.id, type: "sales", date: sale.date.toISOString(), description: "Hammer sale", amount: 1250.75 },
-      records: [{ id: expense.id, type: "expense", date: expense.date.toISOString(), description: "Hammer", amount: 50.5 }],
+      selectedRecord: { id: sale.id, type: "sales", date: sale.date.toISOString(), description: "Hammer sale", amount: 1250.75, categoryName: null },
+      records: [{ id: expense.id, type: "expense", date: expense.date.toISOString(), description: "Hammer", amount: 50.5, categoryName: "Inventory" }],
       nextCursor: null,
       files: [{ label: "Hardware.csv", url: `https://storage.example.test/csv/${batches[0]!.fileReference}` }],
     });
+    const expenseSource = await details(expense.id).expect(200);
+    expect(expenseSource.body.selectedRecord).toMatchObject({ id: expense.id, categoryName: "Inventory" });
+    expect(expenseSource.body.records).toEqual([expect.objectContaining({ id: sale.id, type: "sales", categoryName: null })]);
 
     const cutoff = new Date(Date.now() - (env.CSV_SOURCE_RETENTION_DAYS + 1) * 86_400_000);
     await prisma.cSVImportBatch.update({ where: { id: first.batchId }, data: { completedAt: cutoff } });
@@ -216,9 +223,52 @@ describe("record source details", () => {
     expect(first.body.records[0]).toMatchObject({ id: selected!.id, type: "expense" });
     const second = await details(selected!.id, "sales", { cursor: first.body.nextCursor }).expect(200);
     expect(second.body.records).toEqual([
-      expect.objectContaining({ id: ids[50]!.id, type: "expense" }),
+      expect.objectContaining({ id: ids[50]!.id, type: "expense", categoryName: "Inventory" }),
       expect.objectContaining({ id: otherSale!.id, type: "sales" }),
     ]);
     expect(second.body.nextCursor).toBeNull();
+  });
+
+  it("summarizes the exact CSV batch and locates a selected row in every Records sort order", async () => {
+    const batchData = { businessProfileId: context.profile.id, title: "Upload", uploadDate: utcDay(-1), processingStatus: "COMPLETE" } as const;
+    const batch = await prisma.cSVImportBatch.create({ data: batchData });
+    const unrelated = await prisma.cSVImportBatch.create({ data: batchData });
+    await makeExpense({ importBatchId: unrelated.id });
+    await prisma.expenseRecord.createMany({ data: Array.from({ length: 51 }, () => ({
+      businessProfileId: context.profile.id, importBatchId: batch.id, source: "CSV_UPLOAD",
+      categoryId: context.categories.Inventory!, date: utcDay(-2), description: "Hardware", amount: 50.5,
+    })) });
+    const selected = await prisma.salesReferenceRecord.create({ data: {
+      businessProfileId: context.profile.id, importBatchId: batch.id, source: "CSV_UPLOAD",
+      date: utcDay(-2), description: "Hammer sale E0064417", amount: 50.5,
+    } });
+    await prisma.salesReferenceRecord.create({ data: {
+      businessProfileId: context.profile.id, importBatchId: batch.id, source: "CSV_UPLOAD",
+      date: utcDay(-1), description: "Other sale", amount: 80,
+    } });
+
+    const search = (params: Record<string, string | number>) => request(app).get("/api/v1/records/search")
+      .set("Authorization", `Bearer ${token}`)
+      .query({ businessProfileId: context.profile.id, importBatchId: batch.id, source: "CSV_UPLOAD", includeTotal: "true", ...params });
+
+    for (const sort of ["date_desc", "date_asc", "amount_desc", "amount_asc"]) {
+      const response = await details(selected.id, "sales", { csvReview: "true", csvSort: sort }).expect(200);
+      expect(response.body.csvSummary).toEqual({
+        totalRows: 53, firstDate: utcDay(-2).toISOString(), lastDate: utcDay(-1).toISOString(),
+        mixedTypes: true, categories: [{ id: context.categories.Inventory, name: "Inventory" }],
+      });
+      expect(response.body.records).toEqual([]);
+      const sorted = await search({ sort, limit: 100 }).expect(200);
+      const index = sorted.body.items.findIndex(({ type, id }: { type: string; id: number }) => type === "sales" && id === selected.id);
+      expect(index).toBeGreaterThanOrEqual(50);
+      expect(response.body.selectedPosition).toBe(index);
+      const page = await search({ sort, offset: 50, limit: 50 }).expect(200);
+      expect(page.body.items[index - 50]).toMatchObject({ type: "sales", id: selected.id });
+    }
+    const found = await search({ keyword: "e0064417", dateFrom: utcDayString(-2), dateTo: utcDayString(-2), type: "sales" }).expect(200);
+    expect(found.body.totalCount).toBe(1);
+    expect(found.body.items).toEqual([expect.objectContaining({ id: selected.id, type: "sales" })]);
+    const filtered = await search({ categoryId: context.categories.Inventory!, limit: 50 }).expect(200);
+    expect(filtered.body.totalCount).toBe(51);
   });
 });

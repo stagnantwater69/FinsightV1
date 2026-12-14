@@ -5,8 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../src/controllers/auth.controller");
 vi.mock("../../src/controllers/businessProfile.controller");
 vi.mock("../../src/controllers/businessOperatingSchedule.controller");
-vi.mock("../../src/controllers/recoveryNotificationPreference.controller");
-vi.mock("../../src/controllers/recoveryPlan.controller");
 vi.mock("../../src/controllers/expenseCategory.controller");
 vi.mock("../../src/controllers/expenseRecord.controller");
 vi.mock("../../src/controllers/salesRecord.controller");
@@ -39,8 +37,6 @@ vi.mock("../../src/middleware/upload.middleware", () => {
 import * as auth from "../../src/controllers/auth.controller";
 import * as business from "../../src/controllers/businessProfile.controller";
 import * as operating from "../../src/controllers/businessOperatingSchedule.controller";
-import * as preference from "../../src/controllers/recoveryNotificationPreference.controller";
-import * as plans from "../../src/controllers/recoveryPlan.controller";
 import * as category from "../../src/controllers/expenseCategory.controller";
 import * as expenses from "../../src/controllers/expenseRecord.controller";
 import * as sales from "../../src/controllers/salesRecord.controller";
@@ -70,7 +66,7 @@ import { LIMITS, limitAuthenticatedWrites, rateLimit, resetRateLimits, type Rate
 import { app as application } from "../../src/app";
 import { env } from "../../src/config/env";
 
-const controllerModules = [auth, business, operating, preference, plans, category, expenses, sales, records, notifications, ai, insights, receipts, consent, captures, csv, dashboard];
+const controllerModules = [auth, business, operating, category, expenses, sales, records, notifications, ai, insights, receipts, consent, captures, csv, dashboard];
 const handled = vi.fn((_req: Request, res: Response) => res.sendStatus(204));
 const app = express();
 app.use(express.json());
@@ -154,14 +150,14 @@ const writes = [
   ["post", "/business"], ["patch", "/business/1"], ["put", "/business/1/expense-records-completeness"], ["put", "/business/1/monthly-estimate"],
   ["post", "/business/1/logo"], ["post", "/business/1/archive"], ["post", "/business/1/restore"],
   ["put", "/business/1/operating-schedule"], ["post", "/business/1/operating-overrides"], ["delete", "/business/1/operating-overrides/2"],
-  ["put", "/business/1/recovery-notification-preferences"], ["put", "/business/1/recovery-plans/2026-10"], ["delete", "/business/1/recovery-plans/2026-10"],
-  ["post", "/categories"], ["patch", "/categories/1"], ["post", "/categories/rules"], ["delete", "/categories/rules/1"],
+  ["post", "/categories"], ["post", "/categories/suggestions/accept"], ["patch", "/categories/1"], ["post", "/categories/rules"], ["delete", "/categories/rules/1"],
   ["post", "/expenses"], ["patch", "/expenses/1"], ["delete", "/expenses/1"],
   ["post", "/sales"], ["patch", "/sales/1"], ["delete", "/sales/1"], ["post", "/records/duplicates/resolve"], ["post", "/records/large-expenses/confirm"],
   ["patch", "/notifications/1/read"], ["patch", "/notifications/read-all"],
   ["post", "/ai/ask"], ["post", "/ai/purchase-review"], ["post", "/ai/suggest-category"], ["post", "/ai/conversations"],
   ["patch", "/ai/conversations/1"], ["delete", "/ai/conversations/1"], ["put", "/ai/conversations/1/messages/2/feedback"], ["post", "/ai/conversations/1/messages"],
-  ["post", "/insights/reduction-simulation"], ["post", "/insights/reduction-opportunities/feedback"], ["post", "/insights/recovery-scenario"],
+  ["post", "/insights/reduction-simulation"], ["post", "/insights/reduction-opportunities/feedback"],
+  ["post", "/insights/spending-impact/payment-plans"],
   ["patch", "/insights/findings/1/review"], ["patch", "/insights/recurring-patterns/1"], ["post", "/insights/recurring-patterns/1/confirm"],
   ["post", "/insights/recurring-schedules"], ["patch", "/insights/recurring-schedules/1"], ["delete", "/insights/recurring-schedules/1"],
   ["put", "/receipts/provider-consent/1"], ["delete", "/receipts/provider-consent/1"], ["post", "/receipts"],

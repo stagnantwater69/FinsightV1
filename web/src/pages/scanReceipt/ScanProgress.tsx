@@ -1,4 +1,5 @@
 import { SkeletonLine } from "../../components/Skeleton";
+import { InlineLoading } from "../../components/InlineLoading";
 import { IconCheck } from "../../components/icons";
 import { SCAN_STAGES, STAGE_LABELS } from "./constants";
 import type { ScanStage } from "./types";
@@ -13,10 +14,8 @@ import type { ScanStage } from "./types";
 export function ScanProgress({ stage }: { stage: ScanStage }) {
   const current = SCAN_STAGES.indexOf(stage);
   return (
-    <div aria-busy="true" className="space-y-3 rounded-xl bg-paper-100 p-4">
-      <p aria-live="polite" className="text-xs font-medium text-ink-600">
-        {STAGE_LABELS[stage]}…
-      </p>
+    <div className="space-y-3 rounded-xl bg-paper-100 p-4">
+      <InlineLoading align="start" className="font-medium">{`${STAGE_LABELS[stage]}…`}</InlineLoading>
       <ol className="space-y-1.5">
         {SCAN_STAGES.map((s, i) => {
           const done = i < current;

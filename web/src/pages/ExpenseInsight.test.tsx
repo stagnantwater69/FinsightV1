@@ -9,10 +9,8 @@ import type {
   BusinessProfile,
   ExpenseBehavior,
   FinancialPosition,
-  RecordItem,
   ReductionOpportunity,
   ReductionOpportunityResponse,
-  ReductionSimulation,
   RecurringPattern,
   RecurringSchedule,
 } from "../lib/types";
@@ -262,17 +260,6 @@ function setOverview(
   );
 }
 
-function setOpportunities(next: ReductionOpportunityResponse) {
-  setOverview(behavior, next);
-}
-
-/**
- * POST payloads captured by URL, for the reduction-simulation tests below —
- * asserting on what the CLIENT sent, not just what it rendered afterwards.
- */
-let postCalls: { url: string; body: unknown }[];
-let postHandlers: Record<string, (body: unknown) => unknown>;
-
 vi.mock("../lib/api", () => ({
   api: {
     get: async (url: string, config?: { params?: Record<string, unknown> }) => {
@@ -281,12 +268,7 @@ vi.mock("../lib/api", () => ({
       if (!handler) throw new Error(`unmocked GET ${url}`);
       return handler(config);
     },
-    post: async (url: string, body: unknown) => {
-      postCalls.push({ url, body });
-      const handler = postHandlers[url];
-      if (handler) return handler(body);
-      return { data: {} };
-    },
+    post: async () => ({ data: {} }),
     patch: async () => ({ data: {} }),
   },
 }));
@@ -317,10 +299,7 @@ vi.mock("../components/AskFinSightButton", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../components/AskFinSightButton")>()),
   AskFinSightButton: () => null,
 }));
-// The page's "expand on this" link and each opportunity card's "Ask FinSight
-// about this" button reach Ask FinSight through the provider in the
-// authenticated layout, which this file does not mount. `openChat` is a spy
-// (not a plain no-op) so tests below can assert what a card actually hands it.
+// The summary opens Ask FinSight through the authenticated layout's provider.
 const openChat = vi.fn();
 vi.mock("../context/AiChatContext", () => ({
   useAiChat: () => ({ openChat }),
@@ -339,13 +318,10 @@ beforeEach(() => {
   getFinancialPosition.mockReset();
   getFinancialPosition.mockResolvedValue(financialPosition());
   openChat.mockClear();
-  postCalls = [];
-  postHandlers = {};
   getCalls = [];
   handlers = {
     "/records/months": ok({ months: ["2026-09", "2026-08"] }),
     "/insights/expense-overview": ok(detailOverview()),
-    "/records/flagged": ok({ items: [], nextCursor: null }),
     "/records/flagged/count": ok({ expenses: 0, sales: 0, total: 0 }),
     "/insights/findings": ok({ items: [], nextCursor: null }),
     "/insights/recurring-patterns": ok([candidate]),
@@ -522,7 +498,6 @@ describe("ExpenseInsight resilience", () => {
     // Not a feature flag and not a 404 — the point of the restructure is that
     // the page does not care which supplement failed or why.
     handlers["/insights/findings"] = failing();
-    handlers["/records/flagged"] = failing();
     handlers["/records/flagged/count"] = failing();
     renderPage();
 
@@ -531,23 +506,9 @@ describe("ExpenseInsight resilience", () => {
   });
 
   it("keeps last-known supplemental data and labels a failed mounted refresh", async () => {
-    const flagged = {
-      id: 41,
-      type: "expense",
-      businessProfileId: profile.id,
-      date: "2026-01-20T00:00:00.000Z",
-      description: "Emergency freezer repair",
-      amount: 8_500,
-      categoryId: 1,
-      categoryName: "Inventory",
-      largeExpenseFlag: true,
-      reviewStatus: "Needs Review",
-      duplicateStatus: "Not Checked",
-      source: "MANUAL_ENTRY",
-    } as unknown as RecordItem;
     const finding = {
       id: 52,
-      expenseRecordId: flagged.id,
+      expenseRecordId: 41,
       type: "AMOUNT_OUTLIER",
       severity: "HIGH",
       score: 3.2,
@@ -556,16 +517,13 @@ describe("ExpenseInsight resilience", () => {
       status: "OPEN",
       detectedAt: "2026-01-20T00:00:00.000Z",
     } as AnomalyFinding;
-    handlers["/records/flagged"] = ok({ items: [flagged], nextCursor: null });
     handlers["/records/flagged/count"] = ok({ expenses: 1, sales: 0, total: 1 });
     handlers["/insights/findings"] = ok({ items: [finding], nextCursor: null });
     renderPage();
 
-    expect(await screen.findByText("Emergency freezer repair")).toBeInTheDocument();
-    expect(await screen.findByText(/1 open finding about spending patterns/)).toBeInTheDocument();
+    expect(await screen.findByText(/large expense flagged/)).toBeInTheDocument();
     expect(await screen.findAllByText("Warehouse rent")).not.toHaveLength(0);
 
-    handlers["/records/flagged"] = failing();
     handlers["/records/flagged/count"] = failing();
     handlers["/insights/findings"] = failing();
     handlers["/insights/recurring-patterns"] = failing();
@@ -574,10 +532,9 @@ describe("ExpenseInsight resilience", () => {
       await Promise.resolve();
     });
 
-    expect(await screen.findByText(/Showing recently loaded flagged record details/)).toBeInTheDocument();
+    expect(await screen.findByText(/Showing recently loaded flagged expense counts/)).toBeInTheDocument();
     expect(screen.getByText(/Showing recently loaded recurring expense suggestions/)).toBeInTheDocument();
-    expect(screen.getByText("Emergency freezer repair")).toBeInTheDocument();
-    expect(screen.getByText(/1 open finding about spending patterns/)).toBeInTheDocument();
+    expect(screen.getByText(/large expense flagged/)).toBeInTheDocument();
     expect(screen.getAllByText("Warehouse rent")).not.toHaveLength(0);
     expect(screen.queryByText("Nothing flagged")).not.toBeInTheDocument();
     expect(screen.queryByText("No findings to review")).not.toBeInTheDocument();
@@ -689,7 +646,7 @@ describe("ExpenseInsight resilience", () => {
 
   it("provides direct navigation through the long insight page", async () => {
     renderPage();
-    await screen.findByText("Total expenses");
+    await screen.findByText("All clear");
 
     const nav = screen.getByRole("navigation", {
       name: "Expense insight sections",
@@ -714,7 +671,7 @@ describe("ExpenseInsight resilience", () => {
 
   it("omits resolved empty passive panels and lets Summary use the full review row", async () => {
     renderPage();
-    await screen.findByText("Total expenses");
+    await screen.findByText("All clear");
 
     await waitFor(() => {
       expect(
@@ -735,24 +692,10 @@ describe("ExpenseInsight resilience", () => {
     );
   });
 
-  it("keeps populated passive panels, with flags and unusual expenses side by side", async () => {
-    const flagged = {
-      id: 61,
-      type: "expense",
-      businessProfileId: profile.id,
-      date: "2026-01-21T00:00:00.000Z",
-      description: "Replacement compressor",
-      amount: 9_000,
-      categoryId: 1,
-      categoryName: "Inventory",
-      largeExpenseFlag: true,
-      reviewStatus: "Needs Review",
-      duplicateStatus: "Not Checked",
-      source: "MANUAL_ENTRY",
-    } as unknown as RecordItem;
+  it("omits review links and cards even when review data exists", async () => {
     const finding = {
       id: 62,
-      expenseRecordId: flagged.id,
+      expenseRecordId: 61,
       type: "AMOUNT_OUTLIER",
       severity: "HIGH",
       score: 3.4,
@@ -776,8 +719,7 @@ describe("ExpenseInsight resilience", () => {
           categoryStdDev: 900,
         },
       ],
-    });
-    handlers["/records/flagged"] = ok({ items: [flagged], nextCursor: null });
+    }, reductionResponse());
     handlers["/records/flagged/count"] = ok({
       expenses: 1,
       sales: 0,
@@ -790,22 +732,23 @@ describe("ExpenseInsight resilience", () => {
 
     renderPage();
 
-    expect(await screen.findByText("Replacement compressor")).toBeInTheDocument();
-    expect(screen.getByText("Rush inventory delivery")).toBeInTheDocument();
-    expect(screen.getByText(/1 open finding about spending patterns/)).toBeInTheDocument();
-    // The summary now leads the page body; inside Review, flags and unusual
-    // expenses share the two-column row.
-    const review = document.getElementById("expense-review")!;
-    expect(review.querySelector(".lg\\:grid-cols-2")).not.toBeNull();
-    expect(
-      within(review).getByRole("heading", { name: "Large expense flags" }),
-    ).toBeInTheDocument();
-    expect(
-      within(review).getByRole("heading", { name: "Unusual expenses" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/large expense flagged/)).toBeInTheDocument();
+    expect(screen.getByText(/unusual for its category/)).toBeInTheDocument();
+    for (const title of ["Reduction opportunities", "Large expense flags", "Unusual expenses"]) {
+      expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole("link", { name: "Opportunities" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/open findings? about spending patterns/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to Needs review" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Review flagged expenses" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View unusual expenses" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Review" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Review below/)).not.toBeInTheDocument();
+    expect(document.getElementById("expense-review")).toBeNull();
+    expect(getCalls.some(({ url }) => url === "/records/flagged")).toBe(false);
   });
 
-  it("points open findings to the Needs review queue instead of listing them here", async () => {
+  it("keeps open findings out of the expense overview", async () => {
     const findingsList = Array.from({ length: 7 }, (_, i) => ({
       id: 100 + i,
       expenseRecordId: 200 + i,
@@ -820,15 +763,14 @@ describe("ExpenseInsight resilience", () => {
     handlers["/insights/findings"] = ok({ items: findingsList, nextCursor: null });
     renderPage();
 
-    expect(await screen.findByText(/7 open findings about spending patterns/)).toBeInTheDocument();
+    expect(await screen.findByText("Total expenses")).toBeInTheDocument();
+    await waitFor(() => expect(getCalls.some(({ url }) => url === "/insights/findings")).toBe(true));
+    expect(screen.queryByText(/7 open findings about spending patterns/)).not.toBeInTheDocument();
     expect(screen.queryByText("Finding number 1")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to Needs review" })).toHaveAttribute(
-      "href",
-      "/records/flagged",
-    );
+    expect(screen.queryByText("All clear")).not.toBeInTheDocument();
   });
 
-  it("restores empty supplemental panels when a refresh fails", async () => {
+  it("shows a stale count without restoring the large expense flags card", async () => {
     renderPage();
     await screen.findByText("Total expenses");
     await waitFor(() => {
@@ -837,7 +779,6 @@ describe("ExpenseInsight resilience", () => {
       ).not.toBeInTheDocument();
     });
 
-    handlers["/records/flagged"] = failing();
     handlers["/records/flagged/count"] = failing();
     handlers["/insights/findings"] = failing();
     await act(async () => {
@@ -849,14 +790,14 @@ describe("ExpenseInsight resilience", () => {
     });
 
     expect(
-      await screen.findByText(/Showing recently loaded flagged record details/),
+      await screen.findByText(/Showing recently loaded flagged expense counts/),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Large expense flags" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("heading", { name: "Large expense flags" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("keeps empty overview supplements visible while their refresh is stale", async () => {
+  it("keeps the overview visible without restoring removed cards after a refresh fails", async () => {
     renderPage();
     await screen.findByText("Total expenses");
     await waitFor(() => {
@@ -881,704 +822,12 @@ describe("ExpenseInsight resilience", () => {
       await screen.findByText("Expense insight couldn’t refresh"),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Reduction opportunities" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Unusual expenses" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/recently loaded opportunity data/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/recently loaded unusual-expense results/),
-    ).toBeInTheDocument();
-  });
-});
-
-/**
- * Reduction opportunities — plan §10.3 required states and §14.3 test list.
- */
-describe("ExpenseInsight reduction opportunities", () => {
-  it("shows a loading skeleton, then keeps extra cards in the same scrolling row when four are returned", async () => {
-    // Controlled rather than timer-delayed: a transient loading node can be
-    // returned by `findByText` and then detached before the following
-    // assertion on a busy full-suite run. Holding the request pending proves
-    // the state deterministically and makes the test independent of CPU load.
-    let resolveOpportunities!: (value: unknown) => void;
-    handlers["/insights/expense-overview"] = () =>
-      new Promise((resolve) => {
-        resolveOpportunities = resolve;
-      });
-    renderPage();
-
-    expect(
-      await screen.findByText("Loading expense insights…"),
-    ).toBeInTheDocument();
-
-    resolveOpportunities({
-      data: detailOverview(
-        { status: "available", data: behavior },
-        {
-          status: "available",
-          data: reductionResponse({
-            opportunities: [
-              makeOpportunity({ id: "opp-1", categoryName: "Office Supplies" }),
-              makeOpportunity({ id: "opp-2", categoryName: "Utilities" }),
-              makeOpportunity({ id: "opp-3", categoryName: "Transport" }),
-              makeOpportunity({ id: "opp-4", categoryName: "Marketing" }),
-            ],
-          }),
-        },
-      ),
-    });
-
-    expect(await screen.findByText("Office Supplies")).toBeInTheDocument();
-    expect(screen.getByText("Utilities")).toBeInTheDocument();
-    expect(screen.getByText("Transport")).toBeInTheDocument();
-    // A fourth card the server should not have sent stays inside the
-    // single horizontal row instead of growing the page.
-    const list = screen.getByRole("list", { name: "Reduction opportunities, 4 in all" });
-    expect(list).toHaveClass("flex", "overflow-x-auto");
-    expect(within(list).getByText("Marketing")).toBeInTheDocument();
-  });
-
-  it("labels priority and confidence with visible text, not colour alone", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [
-          makeOpportunity({ priority: "high", confidence: "limited" }),
-        ],
-      }),
-    );
-    renderPage();
-
-    expect(await screen.findByText("High priority")).toBeInTheDocument();
-    expect(screen.getByText("Not very sure")).toBeInTheDocument();
-  });
-
-  it("renders evidence figures through the shared money formatter", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [
-          makeOpportunity({
-            evidence: {
-              currentAmount: 7654,
-              previousAmount: 5000,
-              changeAmount: 2654,
-              changePercent: 53.1,
-              expenseSharePercent: 22.5,
-              recordCount: 4,
-              unusualRecordCount: 0,
-              possibleDuplicateCount: 0,
-            },
-          }),
-        ],
-      }),
-    );
-    renderPage();
-
-    // "₱7,654.00" is `formatMoney`'s exact output — asserting on it, not a
-    // hand-rolled `toFixed`, is what proves the shared formatter was used.
-    expect(await screen.findByText("₱7,654.00")).toBeInTheDocument();
-  });
-
-  it("links 'View related records' to the records list filtered by the opportunity's category", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [
-          makeOpportunity({ categoryId: 5, categoryName: "Office Supplies" }),
-        ],
-      }),
-    );
-    renderPage();
-
-    const link = await screen.findByRole("link", {
-      name: /View related records/,
-    });
-    expect(link).toHaveAttribute("href", "/records?type=expense&categoryId=5");
-  });
-
-  it("opens Ask FinSight with the plan's worked question and the SELECTED opportunity's structured fields, scoped to Expense Insights", async () => {
-    const opportunity = makeOpportunity({
-      id: "opp-7",
-      categoryId: 9,
-      categoryName: "Office Supplies",
-    });
-    const other = makeOpportunity({
-      id: "opp-8",
-      categoryId: 10,
-      categoryName: "Utilities",
-    });
-    setOpportunities(
-      reductionResponse({ opportunities: [opportunity, other] }),
-    );
-    renderPage();
-
-    const buttons = await screen.findAllByRole("button", {
-      name: /Ask FinSight about this/,
-    });
-    expect(buttons).toHaveLength(2);
-    await userEvent.click(buttons[0]);
-
-    expect(openChat).toHaveBeenCalledTimes(1);
-    expect(openChat).toHaveBeenCalledWith(
-      "Expense Insights",
-      "Why was this reduction opportunity selected, and what should I check first?",
-      opportunity,
-      undefined,
-      expect.objectContaining({ kind: expect.any(String) }),
-    );
-    // Not the other card's opportunity, and not a free-form prose summary.
-    expect(openChat.mock.calls[0][2].id).toBe("opp-7");
-  });
-
-  it("omits the panel when the list is empty and history is sufficient", async () => {
-    setOpportunities(
-      reductionResponse({ opportunities: [] }),
-    );
-    renderPage();
-
-    await screen.findByText("Total expenses");
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("heading", { name: "Reduction opportunities" }),
-      ).not.toBeInTheDocument();
-    });
-  });
-
-  it("omits the panel when dataQuality says history is insufficient", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [],
-        dataQuality: {
-          status: "insufficient",
-          currentRecordCount: 1,
-          previousRecordCount: 0,
-          message:
-            "Record a few more expenses before FinSight can suggest anything here.",
-        },
-      }),
-    );
-    renderPage();
-
-    await screen.findByText("Total expenses");
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("heading", { name: "Reduction opportunities" }),
-      ).not.toBeInTheDocument();
-    });
-    expect(
-      screen.queryByText(
-        "Record a few more expenses before FinSight can suggest anything here.",
-      ),
+      screen.queryByRole("heading", { name: "Reduction opportunities" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("keeps a populated limited-data panel and its limitation message", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [makeOpportunity()],
-        dataQuality: {
-          status: "limited",
-          currentRecordCount: 3,
-          previousRecordCount: 1,
-          message: "Suggestions are based on limited history.",
-        },
-      }),
-    );
-    renderPage();
-
     expect(
-      await screen.findByRole("heading", { name: "Reduction opportunities" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Suggestions are based on limited history."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Opportunities" }),
-    ).toHaveAttribute("href", "#expense-opportunities");
-  });
-
-  it("shows an API error with a retry action, and recovers on retry", async () => {
-    handlers["/insights/expense-overview"] = ok(
-      detailOverview(
-        { status: "available", data: behavior },
-        { status: "unavailable", data: null },
-      ),
-    );
-    renderPage();
-
-    expect(
-      await screen.findByText(/Opportunities couldn’t load/),
-    ).toBeInTheDocument();
-    const retry = screen.getByRole("button", { name: "Retry" });
-
-    setOpportunities(
-      reductionResponse({ opportunities: [makeOpportunity({ categoryName: "Office Supplies" })] }),
-    );
-    await userEvent.click(retry);
-
-    expect(await screen.findByText("Office Supplies")).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Opportunities couldn’t load/),
+      screen.queryByRole("heading", { name: "Unusual expenses" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("clears stale cards from the previous business profile on switch", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [makeOpportunity({ categoryName: "Office Supplies" })],
-      }),
-    );
-    const { rerender } = renderPage();
-    expect(await screen.findByText("Office Supplies")).toBeInTheDocument();
-
-    // Switch profile: the page stays populated (a different category, so the
-    // rest of the page keeps rendering normally), but the new profile's
-    // overview response has no opportunity. The ONLY reason
-    // "Office Supplies" could still be on screen afterwards is a stale card
-    // that was never cleared when the switch happened.
-    selectedProfile = profileB;
-    setOverview({
-      ...behavior,
-      categoryTrends: [
-        {
-          categoryId: 2,
-          categoryName: "Utilities",
-          current: 4000,
-          previous: 3000,
-          direction: "up",
-          change: 1000,
-          percentChange: 33.3,
-          recordCount: 2,
-        },
-      ],
-      totals: { current: 4000, previous: 3000 },
-    }, reductionResponse({ opportunities: [] }));
-
-    rerender(
-      <MemoryRouter>
-        <ExpenseInsight />
-      </MemoryRouter>,
-    );
-
-    // "Utilities" legitimately appears twice on a populated page (the "Highest
-    // category" KPI and the category table), so this just confirms the page
-    // finished re-rendering for the new profile rather than pinning a count.
-    await waitFor(() =>
-      expect(screen.getAllByText("Utilities").length).toBeGreaterThan(0),
-    );
-    expect(screen.queryByText("Office Supplies")).not.toBeInTheDocument();
-  });
-});
-
-/**
- * Cost-behavior badge and caution note — plan §5.2/§10.2/§15 Phase 5.
- */
-describe("ExpenseInsight reduction opportunities — cost behavior", () => {
-  it("shows no cost-behavior badge or note for an unclassified category", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [makeOpportunity({ costBehavior: "unclassified" })],
-      }),
-    );
-    renderPage();
-    await screen.findByText("Office Supplies");
-
-    expect(screen.queryByText("Fixed cost")).not.toBeInTheDocument();
-    expect(screen.queryByText("Mixed cost")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Classified as a/)).not.toBeInTheDocument();
-  });
-
-  it("badges a fixed-cost category and adds a distinguishing caution note", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [makeOpportunity({ costBehavior: "fixed" })],
-      }),
-    );
-    renderPage();
-
-    expect(await screen.findByText("Fixed cost")).toBeInTheDocument();
-    expect(screen.getByText(/Fixed cost: check the contract/)).toBeInTheDocument();
-  });
-
-  it("badges a mixed-cost category and adds its own distinguishing caution note", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [makeOpportunity({ costBehavior: "mixed" })],
-      }),
-    );
-    renderPage();
-
-    expect(await screen.findByText("Mixed cost")).toBeInTheDocument();
-    expect(screen.getByText(/Mixed cost: part stays flat/)).toBeInTheDocument();
-  });
-
-  it("badges a variable-cost category with no extra caution note", async () => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [makeOpportunity({ costBehavior: "variable" })],
-      }),
-    );
-    renderPage();
-
-    expect(await screen.findByText("Variable cost")).toBeInTheDocument();
-    expect(screen.queryByText(/Classified as a/)).not.toBeInTheDocument();
-  });
-});
-
-/**
- * Helpful / Not relevant feedback — plan §15 Phase 5.
- */
-describe("ExpenseInsight reduction opportunities — feedback", () => {
-  beforeEach(() => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [
-          makeOpportunity({ id: "opp-1", categoryName: "Office Supplies" }),
-        ],
-      }),
-    );
-  });
-
-  it("posts 'helpful' feedback with the card's opportunityId and shows a confirmation", async () => {
-    postHandlers["/insights/reduction-opportunities/feedback"] = () => ({
-      data: {
-        opportunityId: "opp-1",
-        rating: "helpful",
-        createdAt: "2026-01-01T00:00:00.000Z",
-      },
-    });
-    renderPage();
-
-    const helpful = await screen.findByRole("button", { name: /Helpful/ });
-    await userEvent.click(helpful);
-
-    expect(
-      await screen.findByText("Saved"),
-    ).toBeInTheDocument();
-    expect(helpful).toHaveAttribute("aria-pressed", "true");
-
-    const call = postCalls.find(
-      (c) => c.url === "/insights/reduction-opportunities/feedback",
-    );
-    expect(call?.body).toEqual({
-      businessProfileId: profile.id,
-      opportunityId: "opp-1",
-      rating: "helpful",
-    });
-  });
-
-  it("lets the owner change their answer from 'helpful' to 'not relevant'", async () => {
-    postHandlers["/insights/reduction-opportunities/feedback"] = (body) => ({
-      data: {
-        opportunityId: "opp-1",
-        rating: (body as { rating: string }).rating,
-        createdAt: "2026-01-01",
-      },
-    });
-    renderPage();
-
-    const helpful = await screen.findByRole("button", { name: /Helpful/ });
-    const notRelevant = screen.getByRole("button", { name: /Not relevant/ });
-
-    await userEvent.click(helpful);
-    await screen.findByText("Saved");
-    expect(helpful).toHaveAttribute("aria-pressed", "true");
-
-    // Changing the answer must not be blocked or treated as an error — the
-    // backend upserts by (businessProfileId, opportunityId, userId).
-    await userEvent.click(notRelevant);
-    await waitFor(() =>
-      expect(notRelevant).toHaveAttribute("aria-pressed", "true"),
-    );
-    expect(helpful).toHaveAttribute("aria-pressed", "false");
-
-    const calls = postCalls.filter(
-      (c) => c.url === "/insights/reduction-opportunities/feedback",
-    );
-    expect(calls).toHaveLength(2);
-    expect(calls[1]?.body).toMatchObject({ rating: "not_relevant" });
-  });
-});
-
-// jsdom does not implement <dialog>'s showModal()/close() (see Modal.tsx),
-// so every test in this file that opens the simulation modal needs it
-// stubbed the same way a real browser would behave — open just toggles the
-// `open` attribute, which is all Modal.tsx's own effect relies on.
-if (!HTMLDialogElement.prototype.showModal) {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.removeAttribute("open");
-  };
-}
-
-function simulationResult(
-  overrides: Partial<ReductionSimulation> = {},
-): ReductionSimulation {
-  return {
-    categoryId: 3,
-    categoryName: "Office Supplies",
-    period: { days: 30, start: "2026-01-01", end: "2026-01-31" },
-    categoryExpenses: { before: 7654, after: 6505.9 },
-    totalExpenses: { before: 12000, after: 10851.9 },
-    hypotheticalReduction: 1148.1,
-    requestedReductionPercent: 15,
-    assumptions: [
-      "This is a hypothetical scenario for planning purposes only — no expense record is created, edited, or deleted.",
-      "Available business funds are not changed by this simulation; recorded spending history is the only thing being recalculated.",
-    ],
-    ...overrides,
-  };
-}
-
-/**
- * Simulate reduction — plan §12, Phase 4.
- */
-/**
- * The page mounts one ReductionSimulationModal per opportunity row, and a
- * native <dialog> stays in the DOM while closed. Field queries therefore have
- * to be scoped to the one dialog that is open: a document-wide label query
- * finds a copy per row. (A fixed element id used to hide that by making every
- * label resolve to the first control — WEB-F01.)
- */
-function openSimulationDialog(): HTMLElement {
-  const open = document.querySelectorAll<HTMLElement>("dialog[open]");
-  expect(open).toHaveLength(1);
-  return open[0]!;
-}
-
-describe("ExpenseInsight simulate reduction", () => {
-  beforeEach(() => {
-    setOpportunities(
-      reductionResponse({
-        opportunities: [
-          makeOpportunity({
-            id: "opp-1",
-            categoryId: 3,
-            categoryName: "Office Supplies",
-          }),
-          makeOpportunity({
-            id: "opp-2",
-            categoryId: 4,
-            categoryName: "Utilities",
-          }),
-        ],
-      }),
-    );
-  });
-
-  it("opens the modal scoped to the card it was launched from", async () => {
-    renderPage();
-    const buttons = await screen.findAllByRole("button", {
-      name: /Simulate reduction/,
-    });
-    expect(buttons).toHaveLength(2);
-
-    await userEvent.click(buttons[1]); // the Utilities card
-
-    expect(
-      await screen.findByRole("heading", {
-        name: "Simulate reduction — Utilities",
-      }),
-    ).toBeInTheDocument();
-    // Not the other card's modal.
-    expect(
-      screen.queryByRole("heading", {
-        name: "Simulate reduction — Office Supplies",
-      }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("submits a valid percent reduction and shows the result, including assumptions", async () => {
-    postHandlers["/insights/reduction-simulation"] = () => ({
-      data: simulationResult(),
-    });
-    renderPage();
-
-    const buttons = await screen.findAllByRole("button", {
-      name: /Simulate reduction/,
-    });
-    await userEvent.click(buttons[0]);
-    await screen.findByRole("heading", {
-      name: "Simulate reduction — Office Supplies",
-    });
-
-    await userEvent.type(within(openSimulationDialog()).getByLabelText(/Reduction percentage/), "15");
-    await userEvent.click(screen.getByRole("button", { name: "Simulate" }));
-
-    expect(
-      await screen.findByText(/Hypothetical reduction/),
-    ).toBeInTheDocument();
-    // Before/after figures from the response, not recomputed client-side.
-    const result = within(openSimulationDialog());
-    expect(result.getByText("₱7,654.00")).toBeInTheDocument();
-    expect(result.getByText("₱6,505.90")).toBeInTheDocument();
-    expect(result.getByText("₱12,000.00")).toBeInTheDocument();
-    expect(result.getByText("₱10,851.90")).toBeInTheDocument();
-    // The assumptions the server sent back, surfaced verbatim.
-    expect(
-      screen.getByText(
-        /This is a hypothetical scenario for planning purposes only/,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /Available business funds are not changed by this simulation/,
-      ),
-    ).toBeInTheDocument();
-
-    const call = postCalls.find(
-      (c) => c.url === "/insights/reduction-simulation",
-    );
-    // The simulation asks about the same period the cards were computed for:
-    // the newest month with records, which the page opens on.
-    expect(call?.body).toMatchObject({
-      businessProfileId: profile.id,
-      categoryId: 3,
-      period: "month",
-      month: "2026-09",
-      reduction: { kind: "percent", value: 15 },
-    });
-    expect(call?.body).not.toHaveProperty("periodDays");
-  });
-
-  it("submits a valid peso-amount reduction", async () => {
-    postHandlers["/insights/reduction-simulation"] = () => ({
-      data: simulationResult({ requestedReductionPercent: 6.5 }),
-    });
-    renderPage();
-
-    const buttons = await screen.findAllByRole("button", {
-      name: /Simulate reduction/,
-    });
-    await userEvent.click(buttons[0]);
-    await screen.findByRole("heading", {
-      name: "Simulate reduction — Office Supplies",
-    });
-
-    await userEvent.click(screen.getByRole("radio", { name: "Peso amount" }));
-    await userEvent.type(within(openSimulationDialog()).getByLabelText(/Reduction amount/), "500");
-    await userEvent.click(screen.getByRole("button", { name: "Simulate" }));
-
-    expect(
-      await screen.findByText(/Hypothetical reduction/),
-    ).toBeInTheDocument();
-    const call = postCalls.find(
-      (c) => c.url === "/insights/reduction-simulation",
-    );
-    expect(call?.body).toMatchObject({
-      reduction: { kind: "amount", value: 500 },
-    });
-  });
-
-  it("rejects an out-of-range percent client-side, without a round trip", async () => {
-    renderPage();
-    const buttons = await screen.findAllByRole("button", {
-      name: /Simulate reduction/,
-    });
-    await userEvent.click(buttons[0]);
-    await screen.findByRole("heading", {
-      name: "Simulate reduction — Office Supplies",
-    });
-
-    await userEvent.type(within(openSimulationDialog()).getByLabelText(/Reduction percentage/), "150");
-    await userEvent.click(screen.getByRole("button", { name: "Simulate" }));
-
-    expect(
-      await screen.findByText(
-        "Enter a percentage greater than 0 and no greater than 100.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      postCalls.find((c) => c.url === "/insights/reduction-simulation"),
-    ).toBeUndefined();
-  });
-
-  it("rejects a peso amount above the category's period baseline client-side", async () => {
-    // The card's own evidence.currentAmount is 7654 (see makeOpportunity).
-    renderPage();
-    const buttons = await screen.findAllByRole("button", {
-      name: /Simulate reduction/,
-    });
-    await userEvent.click(buttons[0]);
-    await screen.findByRole("heading", {
-      name: "Simulate reduction — Office Supplies",
-    });
-
-    await userEvent.click(screen.getByRole("radio", { name: "Peso amount" }));
-    await userEvent.type(within(openSimulationDialog()).getByLabelText(/Reduction amount/), "999999");
-    await userEvent.click(screen.getByRole("button", { name: "Simulate" }));
-
-    expect(
-      await screen.findByText(
-        /Enter an amount up to the category's period total/,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      postCalls.find((c) => c.url === "/insights/reduction-simulation"),
-    ).toBeUndefined();
-  });
-
-  it("shows the server's validation message on a 400, e.g. a zero-baseline category", async () => {
-    postHandlers["/insights/reduction-simulation"] = () => {
-      throw new Error(
-        "Request failed with status code 400: No expenses were recorded for this category in the selected period, so a reduction cannot be simulated.",
-      );
-    };
-    renderPage();
-
-    const buttons = await screen.findAllByRole("button", {
-      name: /Simulate reduction/,
-    });
-    await userEvent.click(buttons[0]);
-    await screen.findByRole("heading", {
-      name: "Simulate reduction — Office Supplies",
-    });
-
-    await userEvent.type(within(openSimulationDialog()).getByLabelText(/Reduction percentage/), "10");
-    await userEvent.click(screen.getByRole("button", { name: "Simulate" }));
-
-    expect(
-      await screen.findByText(
-        /No expenses were recorded for this category in the selected period/,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("never references availableFunds anywhere in the simulation UI or its request payload", async () => {
-    postHandlers["/insights/reduction-simulation"] = () => ({
-      data: simulationResult(),
-    });
-    renderPage();
-
-    const buttons = await screen.findAllByRole("button", {
-      name: /Simulate reduction/,
-    });
-    await userEvent.click(buttons[0]);
-    await screen.findByRole("heading", {
-      name: "Simulate reduction — Office Supplies",
-    });
-
-    await userEvent.type(within(openSimulationDialog()).getByLabelText(/Reduction percentage/), "15");
-    await userEvent.click(screen.getByRole("button", { name: "Simulate" }));
-    await screen.findByText(/Hypothetical reduction/);
-
-    const call = postCalls.find(
-      (c) => c.url === "/insights/reduction-simulation",
-    );
-    expect(JSON.stringify(call?.body)).not.toMatch(/availableFunds/i);
-
-    // Scoped to the modal itself — the REST of this page legitimately shows
-    // a "Share of available funds" KPI tile, so asserting on the whole
-    // document would be a false positive for the thing this test exists to
-    // catch: this simulation UI misrepresenting itself as touching funds.
-    const dialog = screen.getByRole("dialog", {
-      name: "Simulate reduction — Office Supplies",
-    });
-    expect(dialog.textContent).not.toMatch(/available funds/i);
+    expect(screen.getByText("Total expenses")).toBeInTheDocument();
   });
 });
 
@@ -1764,69 +1013,6 @@ describe("ExpenseInsight long-data previews", () => {
     await user.click(summary.getByRole("button", { name: "Show less" }));
     expect(summary.queryByText("Category 7")).not.toBeInTheDocument();
   });
-
-  it("previews three unusual expenses and links to the full list on its own page", async () => {
-    setOverview(highVolumeBehavior());
-    renderPage();
-    await screen.findByRole("heading", { name: "Unusual expenses" });
-    const unusual = within(panel("Unusual expenses"));
-    expect(unusual.getByText("13 flagged")).toBeInTheDocument();
-    expect(unusual.getByText("Unusual purchase 3")).toBeInTheDocument();
-    expect(unusual.queryByText("Unusual purchase 4")).not.toBeInTheDocument();
-    expect(unusual.getByText("Showing 3 of 13 unusual expenses")).toBeInTheDocument();
-    expect(unusual.queryByRole("button", { name: /Show all .* unusual expenses/ })).not.toBeInTheDocument();
-    expect(unusual.getByRole("link", { name: /See all 13\s*unusual expenses/ })).toHaveAttribute(
-      "href",
-      "/insights/expense-behavior/unusual",
-    );
-  });
-
-  it("keeps the unusual-expense preview at three when the reporting period changes", async () => {
-    const user = userEvent.setup();
-    setOverview(highVolumeBehavior());
-    renderPage();
-    await screen.findByRole("heading", { name: "Unusual expenses" });
-    await user.click(screen.getByRole("combobox", { name: "Month" }));
-    await user.click(screen.getByRole("option", { name: "September 2026" }));
-    await waitFor(() => expect(within(panel("Unusual expenses")).getByText("Unusual purchase 3")).toBeInTheDocument());
-    expect(within(panel("Unusual expenses")).queryByText("Unusual purchase 4")).not.toBeInTheDocument();
-  });
-
-  it("lists every reduction opportunity in one horizontal row with their actions available", async () => {
-    const user = userEvent.setup();
-    setOverview(behavior, reductionResponse({
-      opportunities: Array.from({ length: 6 }, (_, index) => makeOpportunity({
-        id: `opp-${index + 1}`,
-        categoryId: index + 1,
-        categoryName: `Opportunity category ${index + 1}`,
-      })),
-    }));
-    renderPage();
-    const list = await screen.findByRole("list", { name: "Reduction opportunities, 6 in all" });
-    expect(list).toHaveAttribute("tabindex", "0");
-    expect(list).toHaveClass("flex", "overflow-x-auto");
-    expect(within(list).getByText("Opportunity category 6")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Show all \d+ opportunities/ })).not.toBeInTheDocument();
-    const simulations = screen.getAllByRole("button", { name: /Simulate reduction/ });
-    expect(simulations).toHaveLength(6);
-    await user.click(simulations[5]);
-    expect(await screen.findByRole("heading", { name: "Simulate reduction — Opportunity category 6" })).toBeInTheDocument();
-  });
-
-  it("opens an opportunity's full details in a popup instead of expanding the card", async () => {
-    const user = userEvent.setup();
-    setOverview(behavior, reductionResponse({
-      opportunities: [makeOpportunity({ id: "opp-1", categoryName: "Office Supplies" })],
-    }));
-    renderPage();
-    await user.click(await screen.findByRole("button", { name: /^Details\s*for Office Supplies$/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Office Supplies — details" });
-    expect(within(dialog).getByText(/crossed the high-share threshold/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Close" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Office Supplies — details" })).not.toBeInTheDocument(),
-    );
-  });
 });
 
 it('binds the expense-insight view to its own reporting period scope', () => {
@@ -1847,7 +1033,7 @@ describe("ExpenseInsight opening on the navigation's warm-up", () => {
     renderPage();
 
     await screen.findByText("Share of recorded available funds", undefined, { timeout: 10_000 });
-    await waitFor(() => expect(getCalls.some((call) => call.url === "/records/flagged")).toBe(true));
+    await waitFor(() => expect(getCalls.some((call) => call.url === "/records/flagged/count")).toBe(true));
     // A key that differed in any field would have sent a second overview here.
     expect(getCalls.filter((call) => call.url === "/insights/expense-overview")).toHaveLength(1);
   }, 20_000);

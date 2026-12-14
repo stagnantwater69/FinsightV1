@@ -15,6 +15,8 @@ import { ApiError } from "../middleware/error.middleware";
 // exactly (FIXED/VARIABLE/MIXED/UNCLASSIFIED) — plain owner-controlled field,
 // optional everywhere, never defaulted/guessed by this layer (the column
 // default of UNCLASSIFIED handles omission on create).
+// Older app builds still send MIXED or UNCLASSIFIED ("Not set"); the service
+// reads both as "let FinSight decide" and never stores them.
 const costBehaviorSchema = z.enum(["FIXED", "VARIABLE", "MIXED", "UNCLASSIFIED"]);
 
 export const createSchema = z.object({
@@ -23,6 +25,11 @@ export const createSchema = z.object({
   description: z.string().max(255).optional(),
   costBehavior: costBehaviorSchema.optional(),
 });
+
+export const acceptSuggestionSchema = z.object({
+  businessProfileId: createSchema.shape.businessProfileId,
+  categoryKey: z.string().min(1).max(100),
+}).strict();
 
 export const updateSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
@@ -42,6 +49,11 @@ export async function create(req: Request, res: Response) {
   const input = createSchema.parse(req.body);
   const category = await categoryService.createCategory(req.user!.id, input);
   res.status(201).json(category);
+}
+
+export async function acceptSuggestion(req: Request, res: Response) {
+  const input = acceptSuggestionSchema.parse(req.body);
+  res.status(200).json(await categoryService.acceptCategorySuggestion(req.user!.id, input));
 }
 
 export async function list(req: Request, res: Response) {
@@ -65,8 +77,11 @@ export const saveRulesSchema = z.object({
   rules: z.array(z.object({
     kind: z.enum(CATEGORY_RULE_KINDS),
     text: z.string().trim().min(1).max(255),
+    vendor: z.string().trim().min(1).max(150).optional(),
     categoryId: z.number().int().positive().max(2147483647),
   // A receipt's ticked lines go in one request; provider reads stop at 100 items.
+  }).refine((rule) => rule.kind !== "itemVendor" || rule.vendor !== undefined, {
+    path: ["vendor"], message: "A vendor is required for an item and vendor rule",
   })).min(1).max(200),
 });
 

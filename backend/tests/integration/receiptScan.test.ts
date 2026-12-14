@@ -928,16 +928,21 @@ describe("confirming an itemised receipt", () => {
     expect(utilities.amount).toBe(1020);
   });
 
-  it("names the record after the items that composed it", async () => {
+  it("saves the confirmed description on each itemised expense record", async () => {
     const scan = await uploadCategorised();
+    const description = "Purchase from DALI Everyday Grocery";
     const records = await confirmReceipt(ctx.user.id, scan.id, {
       date: utcDayString(-1),
-      description: "ignored on the itemised path",
+      description,
       amount: 1400,
       itemAssignments: scan.items.map((i) => ({ itemId: i.id, categoryId: i.categoryId! })),
     });
-    const inventory = records.find((r) => r.categoryId === ctx.categories.Inventory)!;
-    expect(inventory.description).toBe("Rice 25kg");
+    expect(records.map((record) => record.description)).toEqual([description, description]);
+    const savedRecords = await prisma.expenseRecord.findMany({
+      where: { receiptScanId: scan.id, businessProfileId: ctx.profile.id },
+      select: { description: true },
+    });
+    expect(savedRecords.map((record) => record.description)).toEqual([description, description]);
   });
 
   /** Traceability: which items made up this record. */

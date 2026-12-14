@@ -93,10 +93,26 @@ const review: PurchaseReview = {
 
 let postHandler: (url: string, body: unknown) => unknown;
 
+// The "If you pay for it" section asks for these on its own; answer them as the server would.
+const payToday = {
+  asOfDate: "2026-12-12", projectedThrough: "2027-02-28", startingFunds: 13_095, monthlyInflow: null, weeklyInflow: null,
+  minimumReserve: 0, scheduledBillCount: 0, recurringBillsIncluded: true, upcomingBills: [], suggestedLaterDate: null, baseline: [{ date: "2026-12-12", funds: 13_095 }],
+  monthlyRate: 3, recommendation: { kind: "cash", payToday: null, shorterTerm: null, billsAloneShort: null },
+  scenarios: [{
+    kind: "cash", estimated: false, totalCost: 11_000, dueToday: 11_000, fundsAfterDueToday: 2_095, additionalCost: 0,
+    lowestFunds: 2_095, firstShortfall: null, firstBelowReserve: null, payments: [], months: [],
+    timeline: [{ date: "2026-12-12", funds: 13_095 }, { date: "2026-12-12", funds: 2_095 }],
+  }],
+};
+
 vi.mock("../lib/api", () => ({
   api: {
-    get: async () => ({ data: impact }),
-    post: async (url: string, body: unknown) => postHandler(url, body),
+    get: async (url: string) => url === "/insights/spending-impact/inflow-suggestion"
+      ? { data: { from: "", to: "", weeks: 8, available: false, reason: "limited_history", weeksWithRecords: 0 } }
+      : { data: impact },
+    post: async (url: string, body: unknown) => url === "/insights/spending-impact/payment-plans"
+      ? { data: payToday }
+      : postHandler(url, body),
   },
 }));
 

@@ -46,7 +46,12 @@ export interface TaxonomyCategory {
   description: string;
 }
 
-const created = (what: string) => `${what} Added by FinSight from a scanned receipt.`;
+const receiptAttribution = " Added by FinSight from a scanned receipt.";
+const created = (what: string) => what + receiptAttribution;
+
+export function categoryDescription(entry: TaxonomyCategory): string {
+  return entry.description.replace(receiptAttribution, "");
+}
 
 export const EXPENSE_TAXONOMY: readonly TaxonomyCategory[] = [
   // ---- Business: inventory and products

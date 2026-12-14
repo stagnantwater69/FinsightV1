@@ -17,10 +17,10 @@
  * for this app, not an edge case. Without that key, one owner's half-typed
  * figures would appear in the next owner's setup form.
  */
-import type { BusinessProfileDraft } from "./businessProfileDraft";
+import type { BusinessSetupDraft } from "./businessProfileDraft";
 
 interface StoredOnboarding {
-  draft?: Partial<BusinessProfileDraft>;
+  draft?: Partial<BusinessSetupDraft>;
   /** Set when the owner chose "Skip for now" — stops the auto-redirect, keeps the resume banner. */
   dismissed?: boolean;
 }
@@ -56,7 +56,7 @@ function write(userId: number, value: StoredOnboarding) {
   }
 }
 
-export function saveOnboardingDraft(userId: number, draft: BusinessProfileDraft) {
+export function saveOnboardingDraft(userId: number, draft: BusinessSetupDraft) {
   write(userId, { ...readOnboarding(userId), draft });
 }
 

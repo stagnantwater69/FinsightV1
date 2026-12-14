@@ -1,5 +1,5 @@
 import { IconChevronLeft } from "../icons";
-import { SkeletonLine } from "../Skeleton";
+import { LoadingRows } from "../Skeleton";
 import { groupConversations } from "../../lib/conversationGroups";
 import { ConversationItem } from "./ConversationItem";
 import { Button } from "../Button";
@@ -85,12 +85,7 @@ export function ChatHistoryOverlay({
           {onReload ? <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={loading || loadingMore} onClick={onReload}>Retry chat history</Button> : null}
         </div> : null}
         {loading && conversations.length === 0 ? (
-          <div className="space-y-2 px-1 pt-3" aria-busy="true">
-            <SkeletonLine className="h-4 w-20" />
-            <SkeletonLine className="h-4" />
-            <SkeletonLine className="h-4" />
-            <SkeletonLine className="h-4 w-2/3" />
-          </div>
+          <LoadingRows label="Loading chat history…" className="pt-2" />
         ) : conversations.length === 0 && !error ? (
           // No mascot here. The welcome state this is sitting on top of already
           // carries Fin at full size, and a second illustration one keypress

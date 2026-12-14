@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { Modal } from "../../components/Modal";
+import { LoadingRows } from "../../components/Skeleton";
 import { TriangleAlert } from "lucide-react";
 
 export function AdminBrand({ children }: { children?: ReactNode }) {
@@ -48,7 +49,7 @@ export function LoadState({ loading, error, onRetry }: { loading: boolean; error
     );
   }
   if (loading) {
-    return <p role="status" className="admin-panel mb-4 p-4 text-ink-500">Loading…</p>;
+    return <LoadingRows label="Loading…" className="admin-panel mb-4" />;
   }
   return null;
 }

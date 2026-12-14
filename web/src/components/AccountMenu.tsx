@@ -10,6 +10,7 @@ import { THEME_LABELS } from "../lib/appearance";
 import { useDismiss } from "../lib/hooks";
 import { STATUS_TEXT_COLORS } from "../lib/chartPalette";
 import { api } from "../lib/api";
+import { useAccountPlan } from "../lib/useAccountPlan";
 import {
   IconBell,
   IconBusiness,
@@ -45,6 +46,10 @@ export function AccountMenu() {
   const { theme, setTheme } = useTheme();
   const tour = useTourOptional();
   const navigate = useNavigate();
+  const plan = useAccountPlan();
+  const planLabel = plan?.plan === "PLUS"
+    ? plan.isSimulated ? "Simulated Plus" : "Plus plan"
+    : plan?.plan === "FREE" ? "Free plan" : null;
 
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
@@ -96,11 +101,12 @@ export function AccountMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="tap gap-2 rounded-xl px-1.5 py-1 text-left transition hover:bg-paper-100"
+        aria-label={[fullName, planLabel, "Account menu"].filter(Boolean).join(", ")}
+        className="tap gap-2 rounded-xl p-1 text-left sm:px-1.5 transition hover:bg-paper-100"
       >
         <span
           aria-hidden
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-[12.5px] font-bold text-white"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-700 text-[12.5px] font-bold text-white"
         >
           {initials(user?.firstName, user?.lastName)}
         </span>
@@ -108,14 +114,14 @@ export function AccountMenu() {
             account, and the name is the first thing worth spending width on
             when width is short. */}
         <span className="hidden min-w-0 sm:block">
-          <span className="block max-w-[9rem] truncate text-[13px] font-semibold text-ink-900">
+          <span className="block max-w-[9rem] truncate text-[13px] font-semibold leading-tight text-ink-900">
             {fullName}
           </span>
+          {planLabel && <span className="block text-xs leading-tight text-ink-600">{planLabel}</span>}
         </span>
         <IconChevronDown
-          className={`h-4 w-4 shrink-0 text-ink-400 transition-transform max-[359px]:hidden ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 shrink-0 text-ink-400 transition-transform max-sm:hidden ${open ? "rotate-180" : ""}`}
         />
-        <span className="sr-only">Account menu</span>
       </button>
 
       {presence.mounted ? (
@@ -139,11 +145,18 @@ export function AccountMenu() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-[13px] font-semibold text-ink-900">{fullName}</p>
+              {planLabel && <p className="text-xs font-medium text-ink-600">{planLabel}</p>}
               <p className="truncate text-xs text-ink-500">{user?.email}</p>
             </div>
           </div>
 
           <div className="pt-1.5">
+            {plan?.plan === "FREE" && !plan.unlimited && (
+              <Link to="/settings/plan" onClick={() => setOpen(false)} className={item + " lg:hidden"}>
+                <IconSparkle aria-hidden className="h-4 w-4 shrink-0 text-ink-500" />
+                Upgrade to Plus
+              </Link>
+            )}
             <Link to="/profile" onClick={() => setOpen(false)} className={item}>
               <IconProfile aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
               My profile

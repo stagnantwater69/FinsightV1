@@ -6,16 +6,14 @@ export type SectionNavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Recovery Target's "Save a plan" pill hijacks the click to expand a
-   *  collapsed panel instead of a plain anchor jump — everything else omits
-   *  this and gets ordinary in-page navigation. */
+  /** Replaces the plain anchor jump, e.g. to expand a collapsed panel first.
+   *  Omit it for ordinary in-page navigation. */
   onClick?: (event: MouseEvent) => void;
 };
 
 /**
  * The horizontally-scrolling "Jump to" pill bar shared by every insight page
- * with more sections than fit above the fold (Recovery Target, Expense
- * Insight). One component rather than two near-identical copies, so a change
+ * with more sections than fit above the fold (Expense Insight). One component rather than two near-identical copies, so a change
  * to the bar's own behaviour — like the active-section highlight below —
  * lands on both pages at once instead of drifting between them.
  *
@@ -43,12 +41,10 @@ export function SectionNav({
       // scrolled topbar's translucent fill, so the two read as one header.
       className="scroll-slim sticky top-[var(--topbar-h)] z-10 short:top-0 -mx-2 overflow-x-auto bg-paper-50/60 px-2 py-2 backdrop-blur-md"
     >
-      <div className="inline-flex min-w-max items-center rounded-2xl bg-paper p-1 ring-1 ring-paper-200">
-        <span className="flex h-9 shrink-0 items-center gap-2 px-3 text-xs font-semibold text-ink-600">
-          <span aria-hidden className="size-1.5 rounded-full bg-brand-500" />
+      <div className="flex min-w-max items-center border-b border-paper-200">
+        <span className="sr-only">
           Jump to
         </span>
-        <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-paper-200" />
         <ul className="flex items-center gap-1">
           {items.map((item) => {
             const Icon = item.icon;
@@ -59,10 +55,10 @@ export function SectionNav({
                   href={item.href}
                   onClick={item.onClick}
                   aria-current={isCurrent ? "location" : undefined}
-                  className={`tap inline-flex shrink-0 items-center gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+                  className={`tap inline-flex shrink-0 items-center gap-2 border-b-2 px-3 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                     isCurrent
-                      ? "bg-brand-800 text-white shadow-sm"
-                      : "text-ink-600 hover:bg-tint-brand hover:text-tone-brand"
+                      ? "border-control text-ink-900"
+                      : "border-transparent text-ink-600 hover:border-ink-400 hover:text-ink-900"
                   }`}
                 >
                   <Icon aria-hidden className="size-4" />

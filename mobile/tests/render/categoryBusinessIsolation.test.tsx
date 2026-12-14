@@ -124,6 +124,22 @@ describe("business bootstrap after account profile changes", () => {
   });
 });
 
+describe("accepting a category suggestion", () => {
+  it("sends only the active business and category key and reuses a returned ID", async () => {
+    const q = await render(wrap(<Probe />));
+    await waitFor(() => expect(q.getByText("First business stock")).toBeTruthy());
+    const category = { id: 10, name: "First business stock", businessProfileId: 1 };
+    post.mockResolvedValueOnce(category);
+    await act(async () => {
+      expect(await business.createCategory({ categoryKey: "inventory" })).toEqual(category);
+    });
+    expect(post).toHaveBeenCalledExactlyOnceWith("/records/categories/suggestions/accept", {
+      businessProfileId: 1, categoryKey: "inventory",
+    });
+    expect(business.categories.map((item) => item.id)).toEqual([10]);
+  });
+});
+
 describe("category isolation during business switching", () => {
   it("ignores a delayed category fetch from the previous business", async () => {
     let finishFirst!: (value: unknown) => void;

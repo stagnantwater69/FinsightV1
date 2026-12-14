@@ -4,8 +4,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
  * Proves the per-message loader sharing in aiContext.service actually holds.
  *
  * The Dashboard context is the union of four blocks on top of the shared
- * financial snapshot, and two of those figures (expense behaviour, recovery
- * targets) are needed by more than one block. Each block fetching its own copy
+ * financial snapshot, and the expense-behaviour figures are needed by more
+ * than one block. Each block fetching its own copy
  * would double expensive reads on a billed, latency-sensitive path — so the
  * blocks share one in-flight promise per buildModuleContext call.
  *
@@ -16,8 +16,6 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const behaviorCalls = vi.fn();
-const recoveryTargetCalls = vi.fn();
-const recoveryInsightCalls = vi.fn();
 
 vi.mock("../../src/services/insights.service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/services/insights.service")>();
@@ -26,14 +24,6 @@ vi.mock("../../src/services/insights.service", async (importOriginal) => {
     getExpenseBehavior: (...args: Parameters<typeof actual.getExpenseBehavior>) => {
       behaviorCalls(...args);
       return actual.getExpenseBehavior(...args);
-    },
-    loadRecoveryTargets: (...args: Parameters<typeof actual.loadRecoveryTargets>) => {
-      recoveryTargetCalls(...args);
-      return actual.loadRecoveryTargets(...args);
-    },
-    getRecoveryInsight: (...args: Parameters<typeof actual.getRecoveryInsight>) => {
-      recoveryInsightCalls(...args);
-      return actual.getRecoveryInsight(...args);
     },
   };
 });
@@ -69,8 +59,6 @@ beforeEach(async () => {
   });
   // Cleared AFTER setup so the fixtures' own service calls aren't counted.
   behaviorCalls.mockClear();
-  recoveryTargetCalls.mockClear();
-  recoveryInsightCalls.mockClear();
 });
 
 afterAll(disconnectDb);
@@ -99,55 +87,11 @@ describe("expense-behaviour read is shared per message", () => {
   });
 });
 
-describe("recovery read is shared per message", () => {
-  it("does not add a targets-only read when the recovery block is rendered (Recovery Target)", async () => {
-    await contextFor("Recovery Target", "am I on pace?");
-    expect(recoveryInsightCalls).toHaveBeenCalledTimes(1);
-    // The snapshot now reads its targets off the recovery insight instead of
-    // issuing its own loadRecoveryTargets.
-    expect(recoveryTargetCalls).toHaveBeenCalledTimes(0);
-  });
-
-  it("does not add a targets-only read from the snapshot on Dashboard", async () => {
-    await contextFor("Dashboard");
-    expect(recoveryInsightCalls).toHaveBeenCalledTimes(1);
-    // The single remaining call belongs to dashboard.service's own summary
-    // (a different service, outside this file's dedup), NOT to the snapshot.
-    expect(recoveryTargetCalls).toHaveBeenCalledTimes(1);
-  });
-
-  it("reads recovery figures without evaluating recovery alerts", async () => {
-    await contextFor("Dashboard");
-    expect(recoveryInsightCalls).toHaveBeenCalledWith(
-      expect.any(Number), expect.any(Number), expect.any(Number), undefined, { evaluateAlerts: false },
-    );
-    expect(await prisma.recoveryNotificationTriggerState.count()).toBe(0);
-  });
-
-  it("keeps the cheaper targets-only read for modules without a recovery block", async () => {
-    await contextFor("Expense Insights", "why is inventory so high?");
-    expect(recoveryTargetCalls).toHaveBeenCalledTimes(1);
-    expect(recoveryInsightCalls).toHaveBeenCalledTimes(0);
-  });
-});
-
 describe("sharing did not change the rendered context", () => {
-  it("renders the snapshot's recovery block identically on the shared and unshared paths", async () => {
-    // Records Review takes the unshared path (its own loadRecoveryTargets);
-    // Dashboard takes the shared one. The rendered lines must match exactly.
-    const recoverySection = (context: string) =>
-      context.slice(context.indexOf("Recovery status (month to date):")).split("\n=== ")[0];
-
-    const unshared = recoverySection(await contextFor("Records Review", "explain this flag"));
-    const shared = recoverySection(await contextFor("Dashboard"));
-
-    expect(unshared).not.toBe("");
-    expect(shared).toBe(unshared);
-  });
 
   it("renders the snapshot's spending lines identically with a shared behaviour read", async () => {
     const snapshotSection = (context: string) =>
-      context.slice(context.indexOf("=== FINANCIAL SNAPSHOT"), context.indexOf("Recovery status (month to date):"));
+      context.slice(context.indexOf("=== FINANCIAL SNAPSHOT")).split("\n=== ")[0];
 
     const dashboard = snapshotSection(await contextFor("Dashboard"));
     const review = snapshotSection(await contextFor("Records Review", "explain this flag"));

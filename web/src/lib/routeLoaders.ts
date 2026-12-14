@@ -17,8 +17,9 @@ export const loadAllBusinessProfilesRoute = () => import("../pages/AllBusinessPr
 export const loadCreateBusinessProfileRoute = () => import("../pages/CreateBusinessProfile");
 export const loadEditBusinessProfileRoute = () => import("../pages/EditBusinessProfile");
 export const loadOperatingScheduleRoute = () => import("../pages/OperatingSchedule");
-export const loadRecoveryNotificationPreferencesRoute = () => import("../pages/RecoveryNotificationPreferences");
 export const loadRecordsRoute = () => import("../pages/Records");
+export const loadImportHistoryRoute = () => import("../pages/ImportHistory");
+export const loadRecordSourceDetails = () => import("../components/SourceDetails");
 export const loadAddExpenseRoute = () => import("../pages/AddExpense");
 export const loadAddSalesRecordRoute = () => import("../pages/AddSalesRecord");
 export const loadEditExpenseRoute = () => import("../pages/EditExpense");
@@ -32,8 +33,7 @@ export const loadUnusualExpensesRoute = () => import("../pages/UnusualExpenses")
 export const loadExpenseFindingsRoute = () => import("../pages/ExpenseFindings");
 export const loadRecurringExpensesRoute = () => import("../pages/RecurringExpenses");
 export const loadPaymentCalendarRoute = () => import("../pages/PaymentCalendar");
-export const loadRecoveryInsightRoute = () => import("../pages/RecoveryInsightPage");
-export const loadRecoveryMonthEndReviewRoute = () => import("../pages/RecoveryMonthEndReview");
+export const loadBudgetTargetRoute = () => import("../pages/BudgetTargetPage");
 export const loadSpendingImpactRoute = () => import("../pages/SpendingImpact");
 export const loadRecurringScheduleRoute = () => import("../pages/RecurringScheduleForm");
 export const loadCategoriesRoute = () => import("../pages/Categories");
@@ -56,6 +56,8 @@ const protectedRouteLoaders: Array<{
 }> = [
   { matches: (path) => path === "/dashboard", load: loadDashboardRoute },
   { matches: (path) => path === "/records", load: loadRecordsRoute },
+  { matches: (path) => path === "/records/history", load: loadImportHistoryRoute },
+  { matches: (path) => /^\/records\/source\/[^/]+\/(expense|sales)\/[^/]+\/?$/.test(path), load: loadRecordSourceDetails },
   { matches: (path) => path === "/records/categories", load: loadCategoriesRoute },
   { matches: (path) => path === "/records/expenses/new", load: loadAddExpenseRoute },
   { matches: (path) => /^\/records\/expenses\/[^/]+\/edit$/.test(path), load: loadEditExpenseRoute },
@@ -70,8 +72,7 @@ const protectedRouteLoaders: Array<{
   { matches: (path) => path === "/insights/expense-behavior/recurring", load: loadRecurringExpensesRoute },
   { matches: (path) => path === "/calendar", load: loadPaymentCalendarRoute },
   { matches: (path) => path === "/insights/spending-impact", load: loadSpendingImpactRoute },
-  { matches: (path) => path === "/insights/recovery/month-end-review", load: loadRecoveryMonthEndReviewRoute },
-  { matches: (path) => path === "/insights/recovery", load: loadRecoveryInsightRoute },
+  { matches: (path) => path === "/insights/budget", load: loadBudgetTargetRoute },
   { matches: (path) => /^\/insights\/recurring-schedules\/(new|[^/]+\/edit)$/.test(path), load: loadRecurringScheduleRoute },
   { matches: (path) => path === "/profile", load: loadProfileRoute },
   { matches: (path) => path === "/account-settings", load: loadAccountSettingsRoute },
@@ -86,7 +87,7 @@ const protectedRouteLoaders: Array<{
   { matches: (path) => /^\/business-profiles\/[^/]+\/operating-schedule$/.test(path), load: loadOperatingScheduleRoute },
   {
     matches: (path) => /^\/business-profiles\/[^/]+\/recovery-notifications$/.test(path),
-    load: loadRecoveryNotificationPreferencesRoute,
+    load: loadBusinessProfilesRoute,
   },
 ];
 
@@ -138,7 +139,7 @@ const PRIMARY_ROUTES = [
   "/records",
   "/insights/expense-behavior",
   "/insights/spending-impact",
-  "/insights/recovery",
+  "/insights/budget",
   "/business-profiles",
   "/profile",
   "/notifications",

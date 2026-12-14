@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "../Money";
 import { ChatMarkdown, RevealingAnswer } from "./ChatMarkdown";
 import { Button } from "../Button";
+import { InlineLoading } from "../InlineLoading";
+import { SkeletonLine } from "../Skeleton";
 import { AnswerExtras } from "./AnswerExtras";
 import { FinAvatar } from "./FinAvatar";
 import { ThinkingBubble } from "./ThinkingBubble";
@@ -65,11 +67,11 @@ export const MODULE_COPY: Record<InteractionModule, ModuleCopy> = {
     greeting:
       "I can explain why something is in your review queue and what FinSight compared it against. What would you like to know?",
   },
-  "Recovery Target": {
-    title: "Ask FinSight about recovery",
-    starters: ["How much more sales do I need?", "Did I reach today's target?", "What is my adjusted daily target?"],
+  "Budget Target": {
+    title: "Ask FinSight about your budget",
+    starters: ["Am I within my budget?", "Which category should I cut first?", "What should my budget be next month?"],
     greeting:
-      "I can compare your recorded sales against your needed target and show how much is still needed. What would you like to check?",
+      "I can compare this month's spending with your budget, category by category, and point out where to cut. What would you like to check?",
   },
 };
 
@@ -214,7 +216,7 @@ export function ChatMessages({
                     key={s}
                     type="button"
                     onClick={() => onStarter(s)}
-                    className="group flex min-h-tap items-center gap-3 card rounded-2xl bg-paper px-4 py-3 text-left text-sm font-medium text-ink-900 transition hover:border-brand-200 hover:shadow-md"
+                    className="group flex min-h-tap items-center gap-3 rounded-xl border border-paper-200 bg-paper px-4 py-3 text-left text-sm font-medium text-ink-900 transition hover:border-ink-400 hover:bg-paper-50"
                   >
                     <span className="flex-1">{s}</span>
                     {/* An up arrow, the composer's own send mark: pressing this asks it. */}
@@ -227,7 +229,20 @@ export function ChatMessages({
             </div>
           ) : null}
 
-          {loading ? <p role="status" className="text-center text-xs text-ink-500">Loading this conversation…</p> : null}
+          {loading && messages.length === 0 ? (
+            <div role="status" className="space-y-3">
+              <span className="sr-only">Loading this conversation…</span>
+              <div aria-hidden className="ml-auto w-2/3 space-y-2 rounded-2xl border border-paper-200 bg-paper-100 p-3">
+                <SkeletonLine className="w-full" />
+                <SkeletonLine className="w-1/2" />
+              </div>
+              <div aria-hidden className="w-4/5 space-y-2 rounded-2xl border border-paper-200 bg-paper p-3">
+                <SkeletonLine className="w-full" />
+                <SkeletonLine className="w-3/4" />
+                <SkeletonLine className="w-2/3" />
+              </div>
+            </div>
+          ) : loading ? <InlineLoading>Loading this conversation…</InlineLoading> : null}
 
           {messages.map((m, index) => {
             if (m.role === "user") {
@@ -246,7 +261,7 @@ export function ChatMessages({
                       e.preventDefault();
                       submitEdit();
                     }}
-                    className="ml-auto flex w-full max-w-[85%] flex-col gap-2 rounded-[22px] border border-edge-brand bg-paper p-3 shadow-md"
+                    className="ml-auto flex w-full max-w-[85%] flex-col gap-2 rounded-2xl border border-paper-200 bg-paper p-3 shadow-sm"
                   >
                     <textarea
                       autoFocus

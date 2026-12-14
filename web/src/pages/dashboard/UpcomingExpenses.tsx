@@ -2,6 +2,7 @@ import { useState } from "react";
 import { EXPENSE_RECURRING_PATH } from "../expenseInsight/reviewRequests";
 import { AlertCircle, CalendarClock, CalendarDays, CalendarOff, Clock } from "lucide-react";
 import { Panel } from "../../components/ui";
+import { LoadingRows } from "../../components/Skeleton";
 import { ArrowLink, IconTile, PanelTitle } from "./DashboardBits";
 import { formatMoney } from "../../components/Money";
 import { formatDueDate } from "../../components/RecurringAgenda";
@@ -42,7 +43,7 @@ export function UpcomingExpenses({ businessProfileId }: { businessProfileId: num
       ) : state.status === "error" && !state.data ? (
         <FeedNotice label="Recurring payments" onRetry={reload} />
       ) : !schedules ? (
-        <p role="status" className="py-8 text-center text-sm text-ink-500">Loading recurring payments…</p>
+        <LoadingRows label="Loading recurring payments…" />
       ) : (
         // Capped so long names scroll inside the card instead of stretching the row.
         <div className="scroll-none max-h-72 overflow-y-auto overscroll-contain">

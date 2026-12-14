@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { TextInput, View } from "react-native";
 import { AlertBadge, Button, CategorySelect, ErrorNote, FieldError, T } from "../../components/ui";
 import { saveFailureMessage } from "../../lib/connectionState";
@@ -28,14 +28,6 @@ import type { ExpenseCategory, RecordItem } from "../../lib/types";
  */
 export { todayISO } from "../../lib/localDate";
 
-/** A past CSV import, used only to name a group of duplicates. */
-export interface ImportBatchSummary {
-  id: number;
-  title: string;
-  uploadDate: string;
-  status: string;
-}
-
 /** Status badges, shared by the list, Edit and the review queue. Same words as web Records: "Check" and "Repeat?". */
 export function badges(r: RecordItem) {
   // Nothing flagged, nothing rendered: an empty row still carried its top
@@ -51,6 +43,7 @@ export function badges(r: RecordItem) {
 }
 
 export function CategoryPicker({
+  openRef,
   categories,
   value,
   onChange,
@@ -58,6 +51,7 @@ export function CategoryPicker({
   disabled = false,
   error: fieldError = null,
 }: {
+  openRef?: Ref<() => void>;
   categories: ExpenseCategory[];
   value: number | null;
   onChange: (id: number) => void;
@@ -113,7 +107,7 @@ export function CategoryPicker({
           screen is the kind of difference that reads as a bug.
         */
         <View style={{ marginBottom: space.sm }}>
-          <CategorySelect options={categories} value={value} onChange={(id) => { if (!disabledRef.current) onChange(id); }} disabled={disabled} />
+          <CategorySelect openRef={openRef} options={categories} value={value} onChange={(id) => { if (!disabledRef.current) onChange(id); }} disabled={disabled} />
         </View>
       ) : categoriesLoading ? (
         <View accessible accessibilityLabel="Loading categories" accessibilityState={{ busy: true }} style={{ marginBottom: space.sm }}>

@@ -3,6 +3,7 @@ import { logger } from "../../config/logger";
 import { prisma } from "../../config/prisma";
 import { ApiError } from "../../middleware/error.middleware";
 import { createExpenseRecordWithin, type BulkDbClient } from "../expenseRecord.service";
+import { evaluateBudgetAlerts } from "../budgetAlerts.service";
 import { allocateProportionally, type ReconciliationMode } from "../../lib/allocation";
 import { assertNotFutureDate } from "../../lib/transactionDate";
 import { recordConfirmationFeedback, snapshotItemCategories } from "../extractionFeedback.service";
@@ -542,6 +543,7 @@ export async function confirmReceipt(userId: number, receiptScanId: number, inpu
   for (const [index, runSideEffects] of deferredEffects.entries()) {
     await runPostCommitEffect("expense-record-side-effects", scan.id, records[index]?.id, runSideEffects);
   }
+  await evaluateBudgetAlerts(userId, businessProfileId);
 
   /*
    * Last, and only once the confirmation has actually succeeded.
@@ -781,12 +783,11 @@ async function groupItemsIntoSplits(
     throw new ApiError(400, "Every item on the receipt needs a category before saving");
   }
 
-  const groups = new Map<number, { centavos: number; names: string[]; itemIds: number[] }>();
+  const groups = new Map<number, { centavos: number; itemIds: number[] }>();
   for (const item of items) {
     const categoryId = chosen.get(item.id)!;
-    const group = groups.get(categoryId) ?? { centavos: 0, names: [], itemIds: [] };
+    const group = groups.get(categoryId) ?? { centavos: 0, itemIds: [] };
     group.centavos += Math.round(Number(item.amount) * 100);
-    group.names.push(item.name);
     group.itemIds.push(item.id);
     groups.set(categoryId, group);
   }
@@ -794,9 +795,6 @@ async function groupItemsIntoSplits(
   return [...groups.entries()].map(([categoryId, g]) => ({
     categoryId,
     amount: g.centavos / 100,
-    // The item names ARE the description — "Buns, Ground beef patty, Eggs
-    // tray" says far more on the Records table than "Purchase from Puregold".
-    description: g.names.join(", ").slice(0, 255),
     itemIds: g.itemIds,
   }));
 }

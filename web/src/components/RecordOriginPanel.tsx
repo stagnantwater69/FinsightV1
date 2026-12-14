@@ -7,6 +7,7 @@ import { formatCalendarDate } from "../lib/dates";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
 import type { CsvBatchPreview, RecordOrigin } from "../lib/types";
+import { receiptOriginLines } from "../lib/receiptOriginLines";
 import { useHorizontalTabKeys } from "../lib/hooks";
 
 /**
@@ -240,10 +241,7 @@ function ReceiptOrigin({
 
   // The whole receipt in line order, with this record's lines marked, like the record's row in a CSV.
   const otherLines = origin.otherLines ?? [];
-  const lines = [
-    ...origin.items.map((item) => ({ ...item, key: `item-${item.id}`, mine: true })),
-    ...otherLines.map((line) => ({ ...line, key: `line-${line.lineNumber}`, mine: false, addedByOwner: false })),
-  ].sort((a, b) => a.lineNumber - b.lineNumber);
+  const lines = receiptOriginLines(origin);
 
   return (
     <section className={SURFACE}>

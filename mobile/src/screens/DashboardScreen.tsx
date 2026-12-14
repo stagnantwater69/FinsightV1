@@ -1,10 +1,12 @@
 import { ContentScrollView } from "../components/ContentScrollView";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, View } from "react-native";
-import { Button, Callout, Card, EmptyState, ErrorNote, ListCardRow, Screen, SetupProgress, T } from "../components/ui";
+import { Button, Callout, EmptyState, ErrorNote, ListCardRow, Screen, SetupProgress } from "../components/ui";
 import { HomeHeader } from "../components/HomeHeader";
 import { RecentRecords, UpcomingExpenses } from "../components/DashboardFeeds";
-import { MoneyFlowPanel, SpendingSplitCard, TodayGoalSummary } from "../components/HomeVisuals";
+import { MoneyFlowPanel, SpendingSplitCard } from "../components/HomeVisuals";
+import { BudgetSummaryCard } from "../components/BudgetVisuals";
+import { NetImprovementSheet } from "../components/NetImprovementSheet";
 import { SectionTitle } from "../components/CoachKit";
 import { FutureDatedNotice } from "../components/FutureDatedNotice";
 import { PlusReminder } from "../components/PlusReminder";
@@ -27,7 +29,7 @@ import { ALL_TIME, periodParams, periodPhrase } from "../lib/reportingPeriod";
 import { previousRangeShort, summaryDelta } from "../lib/dashboardFigures";
 import { useInsight } from "../lib/useInsight";
 import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPeriodContext";
-import { availableFundsProvenance, monthlyExpenseBasisProvenance } from "../lib/financialPosition";
+import { availableFundsProvenance } from "../lib/financialPosition";
 import { space } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
 import type { DashboardSummary } from "../lib/types";
@@ -83,6 +85,14 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
   const overviewFailure = overviewState.rawError ? toLoadFailure(overviewState.rawError) : null;
   const clock = Date.now();
   const [askOpen, setAskOpen] = useState(false);
+  const [netSheetScope, setNetSheetScope] = useState<string | null>(null);
+  const netDates = selection.kind !== "all" && summary
+    ? [summary.period?.start ?? summary.periodStart, summary.period?.end ?? summary.periodEnd]
+    : null;
+  const netScope = JSON.stringify([selected?.id, periodKeyValue, netDates]);
+  useEffect(() => {
+    setNetSheetScope((scope) => scope === netScope ? scope : null);
+  }, [netScope]);
 
   /*
    * The product tour's start gate.
@@ -136,7 +146,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
             <EmptyState
               title="Finish setting up your business"
               image={mascotSource("emptyDashboard")}
-              body="FinSight needs your business name and a few figures before it can work out your sales target, track your recovery or flag large expenses. Anything you already typed was kept."
+              body="FinSight needs your business name and a few figures before it can set your budget, track your spending or flag large expenses. Anything you already typed was kept."
               action={
                 <Button
                   title="Continue setup"
@@ -186,52 +196,9 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
   const recentRange = summary && !allTime
     ? { dateFrom: summary.periodStart.slice(0, 10), dateTo: summary.periodEnd.slice(0, 10) }
     : null;
-  const recoveryStatus = summary?.recoveryStatus;
-  const recoveryNeedsSetup = recoveryStatus
-    ? recoveryStatus.status
-      ? recoveryStatus.status === "needs_setup"
-      : (recoveryStatus.needsSetup ?? recoveryStatus.expectedMonthlyExpenses <= 0)
-    : false;
-  const recoveryLabel = !recoveryStatus
-    ? "Not available"
-    : recoveryNeedsSetup
-      ? "Not set up"
-      : recoveryStatus.status === "covered"
-        ? "Target reached"
-        : recoveryStatus.status === "ahead"
-          ? "Ahead"
-          : recoveryStatus.status === "on_pace" || recoveryStatus.onTrack
-            ? "On track"
-            : recoveryStatus.status === "no_current_month_data"
-              ? "No sales yet"
-              : recoveryStatus.status === "data_incomplete"
-                ? "Data incomplete"
-                : "Behind";
-  const recoveryIsPositive = ["Target reached", "Ahead", "On track"].includes(recoveryLabel);
-  const recoveryIsCritical = recoveryLabel === "Behind";
   const largestCategory = summary
     ? [...summary.expenseCategoryBreakdown].sort((a, b) => b.total - a.total)[0] ?? null
     : null;
-  const openRecoveryAction = () => {
-    if (!summary) return;
-    if (recoveryNeedsSetup) {
-      openInTab(navigation, "More", "BusinessProfileForm", { profile: selected });
-    } else if (summary.recoveryStatus.status === "data_incomplete" || summary.recordsNeedingReview > 0) {
-      openReviewTab(navigation);
-    } else if (summary.recoveryStatus.status === "no_current_month_data") {
-      openInTab(navigation, "Records", "AddSales");
-    } else {
-      openInTab(navigation, "Insights", "RecoveryTarget");
-    }
-  };
-  const recoveryActionLabel =
-    !summary || recoveryNeedsSetup
-      ? "Set starting estimate"
-      : summary.recoveryStatus.status === "data_incomplete" || summary.recordsNeedingReview > 0
-        ? "Review flagged records"
-        : summary.recoveryStatus.status === "no_current_month_data"
-          ? "Add a sales record"
-          : "View recovery plan";
 
   /*
    * "Couldn't refresh" and "nothing here" are different sentences.
@@ -397,30 +364,11 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                 netDelta={summaryDelta(summary.periodComparison, "net")}
                 against={summary.periodComparison ? previousRangeShort(summary.periodComparison) : null}
                 periodControl={<PeriodPill />}
+                onImproveNet={() => setNetSheetScope(netScope)}
               />
             </View>
 
-            {recoveryNeedsSetup ? (
-              <Card>
-                <SectionTitle question="Monthly target" icon="flag-outline" />
-                <T variant="caption" style={{ marginTop: space.sm }}>Add your monthly expenses to get a daily sales target.</T>
-                <Button title={recoveryActionLabel} variant="primary" onPress={openRecoveryAction} style={{ marginTop: space.md }} />
-              </Card>
-            ) : (
-              <TodayGoalSummary
-                recovery={summary.recoveryStatus}
-                statusLabel={recoveryLabel}
-                tone={recoveryIsPositive ? "good" : recoveryIsCritical ? "critical" : "warning"}
-                basisNote={
-                  summary.recoveryStatus.monthlyExpenseBasis
-                    ? monthlyExpenseBasisProvenance(summary.recoveryStatus.monthlyExpenseBasis)
-                    : null
-                }
-                onOpenRecovery={() => openInTab(navigation, "Insights", "RecoveryTarget")}
-                // "Review flagged records" is left out: the attention list below already has that row.
-                action={recoveryActionLabel === "Review flagged records" ? undefined : <Button title={recoveryActionLabel} variant="primary" onPress={openRecoveryAction} />}
-              />
-            )}
+            <BudgetSummaryCard businessProfileId={selected.id} onOpen={() => openInTab(navigation, "Insights", "BudgetTarget")} />
 
             <PlusReminder onRenew={() => openInTab(navigation, "More", "PlanUsage")} />
 
@@ -525,6 +473,28 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
         on the same axis would read as one control.
       */}
       <AskFinSightFab onPress={() => setAskOpen(true)} />
+
+      {summary && netSheetScope === netScope ? (
+        <NetImprovementSheet
+          key={netScope}
+          businessName={selected.name}
+          selection={selection}
+          summary={summary}
+          overview={overviewState.data}
+          loading={refreshing || overviewState.loading || overviewState.refreshing}
+          failed={overviewFailure !== null}
+          onRetry={() => void onRefresh()}
+          onClose={() => setNetSheetScope(null)}
+          onOpenOpportunities={() => {
+            if (selection.kind !== "all") {
+              openInTab(navigation, "Insights", "ExpenseBehavior", {
+                opportunities: { businessProfileId: selected.id, period: selection },
+              });
+            }
+          }}
+          onOpenChat={() => setAskOpen(true)}
+        />
+      ) : null}
 
       <AskFinSight visible={askOpen} onClose={() => setAskOpen(false)} module="Dashboard" />
     </Screen>

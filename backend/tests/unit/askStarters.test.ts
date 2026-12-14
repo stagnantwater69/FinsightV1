@@ -39,9 +39,9 @@ describe("starter templates", () => {
   });
 
   it("moves the answering block to the front and keeps the rest in order", () => {
-    const blocks = [["", "=== SNAPSHOT ==="], ["", "=== RECOVERY TARGET DETAIL ===", "x"], ["", "=== OTHER ==="]];
-    expect(promoteEvidence(blocks, EVIDENCE_HEADER["recovery-behind"]).map((b) => b[1])).toEqual([
-      "=== RECOVERY TARGET DETAIL ===", "=== SNAPSHOT ===", "=== OTHER ===",
+    const blocks = [["", "=== SNAPSHOT ==="], ["", "=== BUDGET TARGET (this month to date) ===", "x"], ["", "=== OTHER ==="]];
+    expect(promoteEvidence(blocks, EVIDENCE_HEADER["budget-over"]).map((b) => b[1])).toEqual([
+      "=== BUDGET TARGET (this month to date) ===", "=== SNAPSHOT ===", "=== OTHER ===",
     ]);
     expect(promoteEvidence(blocks, null)).toBe(blocks);
     expect(promoteEvidence(blocks, "=== MISSING ===")).toBe(blocks);

@@ -4,7 +4,6 @@ import { statedFigures } from "../../src/services/aiAnswer.service";
 
 const base = {
   totalCurrent: 0, totalPrevious: 0, salesTotal: 0, trends: [], needsReview: 0, flagged: 0,
-  recoveryStatus: "on_pace" as const,
 };
 
 describe("snapshotMeaning", () => {
@@ -25,7 +24,7 @@ describe("snapshotMeaning", () => {
 
   it("never carries a figure the answer check would have to bind", () => {
     const text = snapshotMeaning({
-      ...base, totalCurrent: 100, totalPrevious: 900, salesTotal: 5000, needsReview: 3, flagged: 2, recoveryStatus: "behind",
+      ...base, totalCurrent: 100, totalPrevious: 900, salesTotal: 5000, needsReview: 3, flagged: 2,
       trends: [{ categoryName: "Stock", current: 100, previous: 900 }],
     }).join("\n");
     expect(text).toContain("spending is lower");

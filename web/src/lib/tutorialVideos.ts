@@ -59,8 +59,6 @@ export const WEB_TUTORIAL_VIDEOS: TutorialVideoGroup[] = [
       { code: "W23", title: "Recurring suggestions and schedules", youtubeId: "3fu9y7Uozdk", thumbnailSrc: "/tutorial-thumbnails/W23.webp" },
       { code: "W24", title: "Payment calendar and recording payments", youtubeId: "KE7A72M0AvY", thumbnailSrc: "/tutorial-thumbnails/W24.webp" },
       { code: "W25", title: "Spending impact and AI item review", youtubeId: "xoqiqZOROM4", thumbnailSrc: "/tutorial-thumbnails/W25.webp" },
-      { code: "W26", title: "Recovery target, daily goals and checkpoints", youtubeId: "4ZN-LE4amPE", thumbnailSrc: "/tutorial-thumbnails/W26.webp" },
-      { code: "W28", title: "Month-end review", youtubeId: "hOuA63EXxBw", thumbnailSrc: "/tutorial-thumbnails/W28.webp" },
     ],
   },
   {

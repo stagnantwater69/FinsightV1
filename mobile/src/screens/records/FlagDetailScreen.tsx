@@ -205,7 +205,7 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
             </View>
           ) : null}
           {record.largeExpenseFlag && selected.expectedMonthlyExpenses !== null ? (
-            <T style={line}>{`It is ${formatMoney(record.amount)}, over your ${formatMoney(threshold)} large-expense limit: ${selected.largeExpenseThresholdPercent}% of the ${formatMoney(selected.expectedMonthlyExpenses)} you expect to spend in a month. You can change the limit in your business profile.`}</T>
+            <T style={line}>{`It is ${formatMoney(record.amount)}, over your ${formatMoney(threshold)} large-expense limit: ${selected.largeExpenseThresholdPercent}% of the ${formatMoney(selected.expectedMonthlyExpenses)} you expect to spend in a month.`}</T>
           ) : null}
         </Card>
 

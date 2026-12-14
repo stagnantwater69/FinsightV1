@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { SelectInput, TextInput } from "./Field";
 import { Button } from "./Button";
@@ -8,6 +8,7 @@ import { getErrorMessage } from "../lib/errors";
 
 interface Props {
   value: number | "";
+  children?: ReactNode;
   onChange: (categoryId: number) => void;
   /**
    * The id the <select> carries, so an enclosing <Field>'s label resolves to
@@ -21,7 +22,7 @@ interface Props {
   proposed?: { id: number; name: string }[];
 }
 
-export function CategorySelect({ value, onChange, id, onBlur, proposed = [] }: Props) {
+export function CategorySelect({ value, onChange, id, onBlur, proposed = [], children }: Props) {
   const { categories, createCategory, loading, loadingError, refresh, recentCategoryIds = [], rememberCategory } = useExpenseCategories();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
@@ -189,6 +190,7 @@ export function CategorySelect({ value, onChange, id, onBlur, proposed = [] }: P
         </Button>
       </div>
     ) : null}
+    {children}
     </div>
   );
 }

@@ -405,7 +405,7 @@ export function periodEvidence(
  */
 export function periodEvidenceNote(evidence: PeriodEvidence, selection: PeriodSelection): string | null {
   if (evidence === "normal") return null;
-  const unaffected = "Available funds and the impact band come from your business profile and are unaffected.";
+  const unaffected = "Available funds and the impact band stay the same.";
   if (evidence === "none") {
     return `No expenses recorded ${periodPhrase(selection)}. ${unaffected}`;
   }

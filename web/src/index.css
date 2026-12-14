@@ -97,19 +97,9 @@
    ------------------------------------------------------------------- */
 
 @layer base {
-  /* ---------------------------------------------------------------
-     CLASSIC — the original FinSight surface, unchanged.
-     ---------------------------------------------------------------
-     Warm near-white page, pure white cards, and neutrals cooled very
-     slightly toward teal so text sits with the brand rather than against it.
-     This is the default: an existing user who never touches the switcher
-     sees exactly the app they saw before. */
+  /* Classic pairs a deep teal sidebar with white cards and teal controls. */
   :root,
   [data-theme="classic"] {
-    /* The canvas glow behind the app (see .app-canvas). Light themes get
-       their depth from colour, not from dark surfaces: a soft mint and a
-       paler teal pooled at the top of the page, under white cards. */
-    /* Brand ramp: the original teal. Light and Dark swap in neutrals. */
     --brand-50: 239 252 249;
     --brand-100: 200 247 236;
     --brand-200: 146 238 218;
@@ -132,25 +122,25 @@
     --canvas-glow-a: 186 240 226;
     --canvas-glow-b: 214 238 232;
     --paper: 255 255 255;
-    --paper-50: 246 247 248;
-    --paper-100: 239 241 242;
-    --paper-200: 226 230 232;
+    --paper-50: 245 248 248;
+    --paper-100: 235 242 241;
+    --paper-200: 219 230 228;
 
     --ink-50: 246 248 248;
     --ink-100: 236 239 240;
     --ink-200: 213 219 221;
     --ink-300: 176 187 190;
     --ink-400: 127 143 148;
-    --ink-500: 93 109 114;
-    --ink-600: 74 88 92;
-    --ink-700: 61 71 73;
-    --ink-800: 44 52 54;
-    --ink-900: 26 32 34;
+    --ink-500: 86 106 106;
+    --ink-600: 66 86 86;
+    --ink-700: 51 70 70;
+    --ink-800: 36 52 52;
+    --ink-900: 21 35 34;
     --ink-950: 14 18 19;
 
     --tint-brand: 222 246 240;
     --tone-brand: 15 80 75;
-    --edge-brand: 200 247 236;
+    --edge-brand: 182 231 220;
     --tint-accent: 254 240 210;
     --tone-accent: 148 82 11;
     --edge-accent: 251 216 148;
@@ -186,9 +176,9 @@
        brand-600 is a strong fill on white and a muddy one on a near-black
        card. */
     --chart-emphasis: 13 127 114;
-    --chart-muted: 205 213 215;
+    --chart-muted: 192 219 214;
 
-    /* Deep green-teal, near-black at the foot. */
+    /* Classic sidebar. */
     --sidebar-from: 12 54 51;
     --sidebar-to: 12 54 51;
 
@@ -212,10 +202,8 @@
     --shadow-md-a: 0.08;
     --shadow-lg-a: 0.12;
 
-    /* Dark teal control fills (owner decision 2026-12-05, replacing lime): brand-800
-       with white ink, the same in every theme, matching the selected section tab. */
     --control: 15 80 75;
-    --control-strong: 15 66 63;
+    --control-strong: 12 54 51;
     --on-control: 255 255 255;
     /* Input and outline borders: ink-200 measured 1.1-1.4:1; ink-500 clears
        3:1 on paper, paper-50 and paper-100 here and in Light. */
@@ -225,15 +213,13 @@
     --focus: 13 127 114;
   }
 
-  /* Light: the reference dashboard's warm-grey monochrome (2026-12-05
-     restyle). Warm off-white page, near-white cards, near-black ink and
-     near-black controls; colour is kept for status (good/bad/warn/info). */
+  /* Light pairs warm paper with charcoal navigation and orange actions. */
   [data-theme="light"] {
     --font-ui: "Urbanist";
     --canvas-glow-a: 242 242 240;
     --canvas-glow-b: 242 242 240;
-    --paper: 251 251 250;
-    --paper-50: 242 242 240;
+    --paper: 252 251 250;
+    --paper-50: 241 239 235;
     --paper-100: 236 236 232;
     --paper-200: 224 224 218;
 
@@ -297,12 +283,12 @@
     --chart-emphasis: 22 22 22;
     --chart-muted: 210 210 205;
 
-    --sidebar-from: 251 251 250;
-    --sidebar-to: 251 251 250;
-    --sidebar-ink: 23 23 20;
-    --sidebar-muted: 51 51 46;
-    --sidebar-accent: 96 96 89;
-    --sidebar-fg: 23 23 20;
+    --sidebar-from: 20 18 17;
+    --sidebar-to: 20 18 17;
+    --sidebar-ink: 255 254 252;
+    --sidebar-muted: 203 199 194;
+    --sidebar-accent: 255 113 57;
+    --sidebar-fg: 255 254 252;
 
     --shadow: 22 22 20;
     --card-edge: 22 22 20;
@@ -314,9 +300,9 @@
     --shadow-md-a: 0.06;
     --shadow-lg-a: 0.12;
 
-    --control: 22 22 22;
-    --control-strong: 55 55 55;
-    --on-control: 250 250 248;
+    --control: 255 93 27;
+    --control-strong: 255 118 61;
+    --on-control: 24 16 12;
     --focus: 22 22 22;
   }
 
@@ -763,19 +749,8 @@
     @apply ring-0;
   }
 
-  /* On the dark sidebar (Classic and Dark), brand-500 sits too close to the
-     surface to read as a focus ring, so white is unambiguous there instead.
-     Light's rail is the exception — it goes light along with the rest of
-     that theme (see the sidebar note in tailwind.config.js), and a white
-     ring on a near-white rail is exactly the invisible-ring problem this
-     rule exists to avoid. The base rule's default (ring-brand-500) already
-     reads fine there, so Light overrides back to it. */
   .surface-sidebar :focus-visible {
-    @apply ring-white;
-  }
-
-  [data-theme="light"] .surface-sidebar :focus-visible {
-    @apply ring-brand-600;
+    @apply ring-focus;
   }
 
   /* The active field in a dense form should be obvious from its border too,
@@ -892,11 +867,11 @@
   }
 
   .skeleton::after {
-    @apply absolute inset-0;
+    @apply absolute inset-0 animate-shimmer;
     content: "";
     transform: translateX(-100%);
     background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
-    animation: shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   /* A white sweep over dark grey reads as a flicker; dark gets a faint one. */
@@ -942,46 +917,193 @@
      Two dark green gradients recur often enough to be worth naming rather
      than repeating a long arbitrary-value class at every call site. */
 
-  /* The sidebar. Vertical, deep green-teal, near-black at the foot.
-     Theme-driven so Dark can take it further down than Classic does — see
-     --sidebar-from / --sidebar-to in the theme blocks. */
+  .app-canvas {
+    --workspace-frame: var(--sidebar-from);
+    --card-depth: 0.26;
+    background-color: rgb(var(--workspace-frame));
+  }
+
+  [data-theme="dark"] .app-canvas {
+    --sidebar-ink: var(--ink-900);
+    --sidebar-muted: var(--ink-700);
+    --sidebar-accent: var(--tone-brand);
+    --sidebar-fg: var(--ink-900);
+    --workspace-frame: 12 12 12;
+    --paper-50: 21 21 21;
+    --paper: 34 34 33;
+    --paper-100: 44 44 43;
+    --paper-200: 55 55 53;
+  }
+
+  .workspace-page {
+    background: rgb(var(--paper-50));
+    border-top: 1px solid rgb(var(--ink-900) / 0.06);
+    border-radius: 1rem 1rem 0 0;
+  }
+
+  @media (min-width: 1024px) {
+    .app-canvas { --topbar-h: 4rem; }
+    .workspace-page {
+      border-left: 1px solid rgb(var(--ink-900) / 0.06);
+      border-radius: 1.5rem 0 0;
+    }
+
+    :is([data-theme="classic"], [data-theme="light"]) .workspace-page {
+      margin-right: 1rem;
+      border-top-right-radius: 1.5rem;
+    }
+  }
+
+  .workspace-scrolled {
+    background-color: rgb(var(--workspace-frame) / 0.94);
+  }
+
+  .workspace-history button {
+    position: relative;
+  }
+
+  .workspace-history button::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 9px;
+    border: 1px solid rgb(var(--ink-900) / 0.1);
+    background-color: rgb(var(--ink-900) / 0.05);
+  }
+
+  @media (min-width: 768px) {
+    .workspace-actions .workspace-search {
+      border: 1px solid rgb(var(--ink-900) / 0.16);
+      background-color: rgb(var(--paper) / 0.8);
+    }
+
+    .workspace-actions .workspace-search:hover {
+      border-color: rgb(var(--ink-900) / 0.32);
+      background-color: rgb(var(--paper));
+    }
+  }
+
+  .workspace-actions :is(button, a).tap.border {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .workspace-actions :is(button, a).tap.border:is(:hover, [aria-expanded="true"], [aria-current="page"]) {
+    background: rgb(var(--ink-900) / 0.07);
+    color: rgb(var(--ink-900));
+  }
+
   .surface-sidebar {
-    background-image: linear-gradient(
-      180deg,
-      rgb(var(--sidebar-from)) 0%,
-      rgb(var(--sidebar-to)) 100%
-    );
+    background: rgb(var(--workspace-frame));
   }
 
-  /* Light and Dark rails sit on the page's own plane, so a hairline is the
-     frame. Classic keeps its deep-teal rail, which reads as its own plane. */
-  [data-theme="light"] .surface-sidebar,
-  [data-theme="dark"] .surface-sidebar {
-    border-right: 1px solid rgb(var(--paper-200));
+  /* Keep header triggers on the dark frame. Menus keep their own paper palette. */
+  :is([data-theme="classic"], [data-theme="light"]) :is(
+    .workspace-history, .app-canvas header nav[aria-label="Breadcrumb"],
+    .workspace-actions > .tap, .workspace-actions > div > .tap
+  ) {
+    --ink-400: var(--sidebar-muted);
+    --ink-500: var(--sidebar-muted);
+    --ink-600: var(--sidebar-muted);
+    --ink-700: var(--sidebar-muted);
+    --ink-900: var(--sidebar-ink);
+    --paper: 255 255 255;
+    --paper-100: var(--workspace-frame);
+    --paper-200: var(--workspace-frame);
+    --focus: var(--sidebar-accent);
   }
 
-  /* Light and Dark: the active nav item is a solid control-colour pill that
-     stretches between items (SlidingIndicator in AppShell). Classic keeps
-     its wash, so the pill stays invisible there. */
+  :is([data-theme="classic"], [data-theme="light"]) .workspace-actions .workspace-search {
+    background-color: rgb(var(--sidebar-fg) / 0.07);
+    border-color: rgb(var(--sidebar-fg) / 0.1);
+  }
+
+  :is([data-theme="classic"], [data-theme="light"]) .workspace-actions .workspace-search:is(:hover, [aria-expanded="true"]) {
+    background-color: rgb(var(--sidebar-fg) / 0.13);
+  }
+
+  :is([data-theme="classic"], [data-theme="light"]) .workspace-search kbd {
+    border-color: transparent;
+    background: rgb(var(--sidebar-fg) / 0.09);
+    color: rgb(var(--sidebar-ink));
+  }
+
+  :is([data-theme="classic"], [data-theme="light"]) .surface-sidebar [data-tour="business-profile"] {
+    --ink-600: var(--sidebar-muted);
+  }
+
+  [data-theme="classic"] .sidebar-heading {
+    color: rgb(var(--sidebar-accent));
+  }
+
+  :is([data-theme="classic"], [data-theme="light"]) .sidebar-pill {
+    background: rgb(var(--sidebar-fg) / 0.1);
+    border-color: rgb(var(--sidebar-fg) / 0.07);
+  }
+
+  :is([data-theme="classic"], [data-theme="light"]) .surface-sidebar nav [aria-current="page"]:not(ul[aria-label] *) {
+    color: rgb(var(--sidebar-ink));
+  }
+
+  :is([data-theme="classic"], [data-theme="light"]) .surface-sidebar nav [aria-current="page"] > svg {
+    color: rgb(var(--sidebar-accent));
+  }
+
+  :is([data-theme="classic"], [data-theme="light"]) .surface-sidebar :focus-visible:not([role="menu"] *, ul[aria-label] *) {
+    --tw-ring-color: rgb(var(--sidebar-accent));
+  }
+
+  :is([data-theme="classic"], [data-theme="light"]) .sidebar-upgrade {
+    background: rgb(var(--sidebar-fg) / 0.07);
+    border-color: rgb(var(--sidebar-fg) / 0.1);
+    --ink-900: var(--sidebar-ink);
+    --ink-600: var(--sidebar-muted);
+    --tone-brand: var(--sidebar-accent);
+  }
+
+  [data-theme="classic"] .sidebar-upgrade {
+    --control: var(--sidebar-muted);
+    --on-control: var(--sidebar-from);
+  }
+
+  .surface-sidebar [data-tour="business-profile"] {
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .surface-sidebar [data-tour="business-profile"]:hover {
+    background: rgb(var(--sidebar-fg) / 0.06);
+  }
+
   .sidebar-pill {
-    visibility: hidden;
+    background: rgb(var(--paper) / 0.9);
+    border: 1px solid rgb(var(--sidebar-fg) / 0.08);
+    box-shadow: 0 2px 5px rgb(var(--shadow) / 0.06);
   }
-  [data-theme="light"] .sidebar-pill,
-  [data-theme="dark"] .sidebar-pill {
-    visibility: visible;
-    background-color: rgb(var(--control));
-  }
-  [data-theme="light"] .surface-sidebar nav [aria-current="page"],
-  [data-theme="dark"] .surface-sidebar nav [aria-current="page"] {
-    background-color: transparent;
-    color: rgb(var(--on-control));
-    transition: color 200ms 100ms;
-  }
-  /* The collapsed rail's flyout sits on a paper card, not on the pill. */
-  [data-theme="light"] .surface-sidebar nav [aria-label] [aria-current="page"],
-  [data-theme="dark"] .surface-sidebar nav [aria-label] [aria-current="page"] {
-    background-color: rgb(var(--tint-brand));
+
+  .surface-sidebar nav [aria-current="page"] {
+    background: transparent;
     color: rgb(var(--tone-brand));
+    font-weight: 700;
+  }
+
+  .surface-sidebar nav [aria-label] [aria-current="page"] {
+    background-color: rgb(var(--tint-brand));
+  }
+
+  @media (min-height: 790px) {
+    .sidebar-upgrade { padding: 0.875rem; }
+  }
+
+  @media (max-height: 789px) {
+    .sidebar-upgrade p { display: none; }
+    .sidebar-upgrade { border: 0; }
+    .sidebar-upgrade a { margin-top: 0; }
+  }
+
+  @media (max-height: 680px) {
+    .sidebar-heading { display: none; }
   }
 
   /* Segmented controls: Light and Dark take the reference's solid thumb with
@@ -997,15 +1119,6 @@
     transition: color 200ms 50ms;
   }
 
-  /* Headline-figure tiles: the KPI rows on the dashboard and the insight
-     pages. One calm surface for all of them, so a row of four reads as one
-     set of numbers rather than four differently coloured cards. Tone lives
-     in the IconTile and the text, never in a wash behind the figure.
-
-     The single exception is `data-alert`: a figure that is going the wrong
-     way (behind target, spending up, net negative) gets a short bar in the
-     danger tone across its top edge. Because it is the only colour a tile
-     surface can carry, it is noticed without the rest of the row shouting. */
   /* ---------------------------------------------------------------
      The card surface — every card in the app (Card, stat tiles, and the
      hand-built ones). Mobile's recipe (theme/card.ts), so the two apps
@@ -1040,6 +1153,32 @@
     @apply card relative flex min-w-0 flex-col overflow-hidden rounded-2xl bg-paper p-4 sm:p-5 xl:p-6;
   }
 
+  /* Highlight available funds while leaving the calculation panel on paper. */
+  :is([data-theme="classic"], [data-theme="light"]) [aria-label="Key figures"] > .stat-tile:first-child:not([data-alert]) {
+    background-color: rgb(var(--control));
+    background-image:
+      linear-gradient(45deg, rgb(var(--control)) 43%, transparent 95%),
+      linear-gradient(90deg, rgb(255 255 255 / 0.1) 1px, transparent 1px),
+      linear-gradient(rgb(255 255 255 / 0.1) 1px, transparent 1px);
+    background-size: auto, 24px 24px, 24px 24px;
+  }
+
+  :is([data-theme="classic"], [data-theme="light"]) [aria-label="Key figures"] > .stat-tile:first-child:not([data-alert]) > div:not(:has([role="region"])) {
+    --ink-500: var(--on-control);
+    --ink-600: var(--on-control);
+    --ink-700: var(--on-control);
+    --ink-800: var(--on-control);
+    --ink-900: var(--on-control);
+    --focus: var(--on-control);
+    border-color: rgb(var(--on-control) / 0.2);
+  }
+
+  [aria-label="Key figures"] .stat-tile button[aria-expanded]:focus-visible {
+    box-shadow: none;
+    outline: var(--focus-ring) solid currentColor;
+    outline-offset: -9px;
+  }
+
   .stat-tile[data-alert="true"]::before {
     content: "";
     position: absolute;
@@ -1060,22 +1199,10 @@
       0 8px 20px rgb(var(--shadow) / 0.08);
   }
 
-  /* The soft radial bloom the mockup floats over its AI cards. Purely
-     decorative, so it is always aria-hidden at the call site. */
-  /* The app's canvas: one flat colour in every theme. Cards separate from it
-     by a step in value and a hairline border, not by a glow behind the page,
-     so the figures are the brightest thing on screen. (The mint pools that
-     used to sit here were retired with the 2026-11 flat retune.) */
-  [data-theme="classic"] .app-canvas,
-  [data-theme="light"] .app-canvas,
-  [data-theme="dark"] .app-canvas {
-    background-color: rgb(var(--paper-50));
-  }
-
   /* Settings -> Appearance -> Glow: a wash of the control colour pooled at the
      top of the page. --glow is 0 unless the owner raises it. */
-  [data-theme="light"] .app-canvas,
-  [data-theme="dark"] .app-canvas {
+  [data-theme="light"] .workspace-page,
+  [data-theme="dark"] .workspace-page {
     background-image: radial-gradient(
       ellipse 90% 55% at 50% -10%,
       rgb(var(--chart-emphasis) / calc(var(--glow) * 0.28)),
@@ -1249,7 +1376,8 @@
 
   .confirm-dialog[open]::backdrop,
   .modal-dialog[open]::backdrop {
-    background-color: rgb(var(--shadow) / 0.55);
+    background-color: rgb(var(--shadow) / 0.42);
+    backdrop-filter: blur(3px);
     transition:
       background-color 240ms ease-out,
       overlay 240ms allow-discrete,
@@ -1401,6 +1529,14 @@
 
 /* Spending Impact's amount scrubber is a primary input, so its native track
    and thumb use the same themed surfaces and focus language as text fields. */
+[data-theme="classic"] .spending-range {
+  --range-color: rgb(var(--control));
+}
+
+[data-theme="light"] .spending-range {
+  --range-color: #ca420a;
+}
+
 .spending-range {
   height: 2.75rem;
   cursor: pointer;
@@ -1421,7 +1557,7 @@
   appearance: none;
   border: 4px solid rgb(var(--paper));
   border-radius: 9999px;
-  background: #0d7f72;
+  background: var(--range-color, #0d7f72);
   box-shadow: 0 2px 8px rgb(var(--shadow) / 0.2);
 }
 
@@ -1436,12 +1572,12 @@
   height: 1rem;
   border: 4px solid rgb(var(--paper));
   border-radius: 9999px;
-  background: #0d7f72;
+  background: var(--range-color, #0d7f72);
   box-shadow: 0 2px 8px rgb(var(--shadow) / 0.2);
 }
 
 .spending-range:focus-visible {
-  outline: 2px solid #0d7f72;
+  outline: 2px solid rgb(var(--focus));
   outline-offset: 2px;
   border-radius: 9999px;
 }

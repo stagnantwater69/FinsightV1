@@ -2,6 +2,10 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import * as insightsService from "../services/insights.service";
 import * as expenseOverviewService from "../services/expenseOverview.service";
+import * as budgetDataService from "../services/budgetData.service";
+import { getBudgetHistory } from "../services/budgetHistory.service";
+import { getBudgetAlerts, saveBudgetAlerts } from "../services/budgetAlerts.service";
+import { budgetPlanSchema, buildBudgetPlan } from "../services/budgetPlan.service";
 import { AnomalyFindingFeedback, AnomalyFindingSeverity, AnomalyFindingStatus, AnomalyFindingType, RecurringPatternStatus } from "@prisma/client";
 import * as findingService from "../services/anomalyDetection/finding.service";
 import * as recurringService from "../services/anomalyDetection/recurring.service";
@@ -10,6 +14,8 @@ import { moneyAmountSchema, nonnegativeMoneyAmountSchema } from "../lib/money";
 import { MONTH_KEY_PATTERN, periodQueryFields, selectionFromQuery, type PeriodSelection } from "../lib/reportingPeriod";
 import { anomalyEvaluation } from "../services/anomalyDetection/evaluation.service";
 import { plainFindingReasons } from "../lib/findingReasons";
+import { comparePaymentPlans, suggestWeeklyInflow } from "../services/paymentPlanComparison.service";
+import { INSTALLMENT_TERMS, MAX_MONTHLY_RATE } from "../lib/paymentPlanComparison";
 import {
   getReductionOpportunities,
   simulateReductionOpportunity,
@@ -71,33 +77,6 @@ function setExpenseOverviewServerTiming(
       .join(", "),
   );
 }
-
-const recoveryQuerySchema = z.object({
-  businessProfileId: z.coerce.number().int().positive().max(2147483647),
-  coverageDays: z.coerce.number().int().positive().max(31).default(14),
-  period: z.enum(["week", "month"]).optional(),
-  month: z.string().regex(MONTH_KEY_PATTERN, "month must be YYYY-MM").optional(),
-}).superRefine((query, ctx) => {
-  if (query.period === "month" && !query.month) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["month"],
-      message: "month is required when period is month",
-    });
-  }
-  if (query.period !== "month" && query.month) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["month"],
-      message: "month is only valid when period is month",
-    });
-  }
-});
-
-const monthEndReviewQuerySchema = z.object({
-  businessProfileId: z.coerce.number().int().positive().max(2147483647),
-  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "month must be YYYY-MM"),
-});
 
 const spendingImpactQuerySchema = z.object({
   businessProfileId: z.coerce.number().int().positive().max(2147483647),
@@ -192,48 +171,6 @@ export async function reductionOpportunityFeedback(req: Request, res: Response) 
   res.status(200).json(result);
 }
 
-// Body, not query — POST /insights/recovery-scenario, matching the same
-// sibling-simulation convention as POST /insights/reduction-simulation
-// (§12.2/§13.2): a hypothetical, non-persisting "what if expected monthly
-// expenses were X" scenario, not a data query, so it takes the single scalar
-// input in a request body rather than as a query-string parameter.
-const recoveryScenarioBodySchema = z.object({
-  businessProfileId: z.number().int().positive().max(2147483647),
-  assumedExpectedMonthlyExpenses: z.number(),
-});
-
-export async function recoveryScenario(req: Request, res: Response) {
-  const body = recoveryScenarioBodySchema.parse(req.body);
-  const result = await insightsService.simulateRecoveryScenario(
-    req.user!.id,
-    body.businessProfileId,
-    body.assumedExpectedMonthlyExpenses,
-  );
-  res.status(200).json(result);
-}
-
-export async function recoveryInsight(req: Request, res: Response) {
-  const query = recoveryQuerySchema.parse(req.query);
-  const period = query.period === "week"
-    ? ({ kind: "week" } as const)
-    : query.period === "month"
-      ? ({ kind: "month", month: query.month! } as const)
-      : undefined;
-  const result = await insightsService.getRecoveryInsight(
-    req.user!.id,
-    query.businessProfileId,
-    query.coverageDays,
-    period,
-  );
-  res.status(200).json(result);
-}
-
-export async function monthEndReview(req: Request, res: Response) {
-  const query = monthEndReviewQuerySchema.parse(req.query);
-  const result = await insightsService.getMonthEndReview(req.user!.id, query.businessProfileId, query.month);
-  res.status(200).json(result);
-}
-
 export async function spendingImpact(req: Request, res: Response) {
   const query = spendingImpactQuerySchema.parse(req.query);
   const result = await insightsService.simulateSpendingImpact(
@@ -243,6 +180,51 @@ export async function spendingImpact(req: Request, res: Response) {
     query.period ? selectionFromQuery(query) : query.periodDays
   );
   res.status(200).json(capPercentOfFunds(result));
+}
+
+const paymentPlanComparisonSchema = z.object({
+  businessProfileId: z.number().int().positive().max(2147483647),
+  categoryId: z.number().int().positive().max(2147483647).optional(),
+  purchaseAmount: moneyAmountSchema,
+  installment: z.object({
+    downPayment: nonnegativeMoneyAmountSchema,
+    paymentAmount: moneyAmountSchema,
+    paymentCount: z.number().int().min(1).max(24),
+    firstDueDate: z.iso.date(),
+    upfrontFee: nonnegativeMoneyAmountSchema,
+  }).strict().optional(),
+  installmentTerm: z.union(INSTALLMENT_TERMS.map((term) => z.literal(term))).optional(),
+  // Percent with up to two decimals, e.g. 2.96.
+  monthlyRate: z.number().min(0).max(MAX_MONTHLY_RATE)
+    .refine((rate) => Math.abs(Math.round(rate * 100) - rate * 100) < 1e-9, "Use up to two decimal places").optional(),
+  laterDate: z.iso.date().optional(),
+  monthlyInflow: nonnegativeMoneyAmountSchema.optional(),
+  weeklyInflow: nonnegativeMoneyAmountSchema.optional(),
+  minimumReserve: nonnegativeMoneyAmountSchema.optional(),
+}).strict().refine((input) => !(input.installment && input.installmentTerm), {
+  message: "Send either a lender quote or an installment term, not both",
+  path: ["installmentTerm"],
+}).refine((input) => input.monthlyInflow === undefined || input.weeklyInflow === undefined, {
+  message: "Send either a monthly or a weekly inflow, not both",
+  path: ["weeklyInflow"],
+});
+
+const inflowSuggestionSchema = z.object({
+  businessProfileId: z.coerce.number().int().positive().max(2147483647),
+}).strict();
+
+export async function inflowSuggestion(req: Request, res: Response) {
+  const { businessProfileId } = inflowSuggestionSchema.parse(req.query);
+  const result = await suggestWeeklyInflow(req.user!.id, businessProfileId);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.status(200).json(result);
+}
+
+export async function paymentPlanComparison(req: Request, res: Response) {
+  const input = paymentPlanComparisonSchema.parse(req.body);
+  const result = await comparePaymentPlans(req.user!.id, input);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.status(200).json(result);
 }
 
 const findingQuerySchema = z.object({
@@ -393,4 +375,52 @@ export async function findingsMetrics(req: Request, res: Response) {
 // client can special-case, rather than silently losing the value to null.
 export function capPercentOfFunds<T extends { percentOfFunds: number }>(result: T): T {
   return { ...result, percentOfFunds: Number.isFinite(result.percentOfFunds) ? result.percentOfFunds : 999999 };
+}
+
+const budgetQuerySchema = z.object({
+  businessProfileId: z.coerce.number().int().positive().max(2147483647),
+  month: z.string().regex(MONTH_KEY_PATTERN, "month must be YYYY-MM").optional(),
+});
+
+export async function budget(req: Request, res: Response) {
+  const query = budgetQuerySchema.parse(req.query);
+  res.status(200).json(await budgetDataService.getBudget(req.user!.id, query.businessProfileId, query.month));
+}
+
+const historyQuery = budgetQuerySchema.extend({
+  months: z.coerce.number().int().refine(value => [3, 6, 12].includes(value)).optional(),
+  categoryId: z.coerce.number().int().positive().max(2147483647).optional(),
+}).strict();
+const budgetProfile = z.object({ businessProfileId: z.number().int().positive().max(2147483647) });
+const planPreview = budgetProfile.extend({ plan: budgetPlanSchema }).strict();
+const budgetPreferences = budgetProfile.extend({
+  preferences: z.object({
+    thresholds: z.array(z.number().int().min(1).max(100)).max(3)
+      .refine(values => new Set(values).size === values.length, "Choose different thresholds.")
+      .transform(values => values.sort((a, b) => a - b)),
+    forecast: z.boolean(),
+    bills: z.boolean(),
+    categories: z.boolean(),
+  }).strict(),
+}).strict();
+
+export async function budgetHistory(req: Request, res: Response) {
+  const { businessProfileId, ...options } = historyQuery.parse(req.query);
+  res.json(await getBudgetHistory(req.user!.id, businessProfileId, options));
+}
+
+export async function previewBudget(req: Request, res: Response) {
+  const { businessProfileId, plan } = planPreview.parse(req.body);
+  const current = await budgetDataService.getBudget(req.user!.id, businessProfileId);
+  res.json({ ...buildBudgetPlan(current, plan), revision: current.revision, month: current.month });
+}
+
+export async function budgetAlerts(req: Request, res: Response) {
+  const { businessProfileId } = budgetQuerySchema.pick({ businessProfileId: true }).parse(req.query);
+  res.json(await getBudgetAlerts(req.user!.id, businessProfileId));
+}
+
+export async function putBudgetAlerts(req: Request, res: Response) {
+  const { businessProfileId, preferences } = budgetPreferences.parse(req.body);
+  res.json(await saveBudgetAlerts(req.user!.id, businessProfileId, preferences));
 }

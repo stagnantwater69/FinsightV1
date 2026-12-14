@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import { DEFAULT_RECORD_SORT, emptyFilters, flaggedCountRequest, recordsListRequest } from "../pages/records/filters";
 import { settlePeriodSelection, storedPeriodSelection, type MonthsState } from "./periodSelection";
 import type { cachedApiGet } from "./serverStateApi";
-import { expenseOverviewDetailRequest, recoveryInsightRequest } from "./screenRequests";
+import { expenseOverviewDetailRequest, budgetRequest } from "./screenRequests";
 
 /*
  * Starts a screen's main read when the owner signals they are going there:
@@ -35,7 +35,7 @@ export function routeDataRequests(
 ): CachedRequest[] {
   // A query or hash means filters or state the bare screen would not open with.
   if (/[?#]/.test(destination)) return [];
-  const period = (scope: "expense-insight" | "recovery-target") =>
+  const period = (scope: "expense-insight") =>
     settlePeriodSelection(storedPeriodSelection(businessProfileId, scope), months, monthsState);
   switch (destination) {
     case "/records":
@@ -47,10 +47,8 @@ export function routeDataRequests(
       const { selection, ready } = period("expense-insight");
       return ready ? [expenseOverviewDetailRequest(businessProfileId, selection)] : [];
     }
-    case "/insights/recovery": {
-      const { selection, ready } = period("recovery-target");
-      return ready ? [recoveryInsightRequest(businessProfileId, selection)] : [];
-    }
+    case "/insights/budget":
+      return [budgetRequest(businessProfileId)];
     default:
       return [];
   }

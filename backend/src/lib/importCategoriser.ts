@@ -1,4 +1,4 @@
-import { categoryFromHistory, categoryFromSimilarHistory, type ConfirmedCategoryChoice } from "./categoryHistory";
+import { categoryFromHistory, categoryFromRecurringHistory, categoryFromSemanticHistory, categoryFromSimilarHistory, type ConfirmedCategoryChoice } from "./categoryHistory";
 import { categoryFromRules, type LoadedCategoryRule } from "./categoryRules";
 import {
   findExistingCategory,
@@ -7,7 +7,10 @@ import {
   taxonomyKeyForName,
   type TaxonomyKey,
 } from "./expenseTaxonomy";
-import { categoriseReceiptLines, filesGoodsAsStock, productClassOf, type CategoryConfidence } from "./itemCategoriser";
+import {
+  categoriseReceiptLines, categoryReviewReason, conflictingPurposeChoices, isNonPurchaseLine,
+  stockedProductClasses, withoutNegatedPurposes, type CategoryConfidence,
+} from "./itemCategoriser";
 import { DEFAULT_IMPORT_CATEGORY } from "./recordTypeDetection";
 
 /**
@@ -45,6 +48,7 @@ export interface ImportCategoryDecision {
   isNew: boolean;
   /** "high" only when the file, the owner or the owner's rule named it, per D0-03. */
   confidence: "high" | CategoryConfidence;
+  recurring?: true;
 }
 
 export interface ImportCategoriserInput {
@@ -73,9 +77,7 @@ const BROADER: Partial<Record<TaxonomyKey, TaxonomyKey[]>> = {
   water: ["electricity"],
   cleaning_supplies: ["store_supplies"],
   fuel: ["transport"],
-  employee_benefits: ["salaries"],
-  interest: ["other_financial", "bank_fees"],
-  other_financial: ["bank_fees"],
+  interest: ["other_financial"],
 };
 
 /**
@@ -131,7 +133,7 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
   const uncategorisedName = uncategorisedExisting?.name ?? DEFAULT_IMPORT_CATEGORY;
   const assignable = input.categories.filter((category) => !UNCATEGORISED_PATTERN.test(category.name.trim()));
   const assignableIds = new Set(assignable.map((category) => category.id));
-  const stocksGoods = filesGoodsAsStock(input.history);
+  const stocksGoods = stockedProductClasses(input.history);
 
   const existingByNorm = new Map<string, string>();
   for (const category of assignable) {
@@ -154,7 +156,8 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
     if (direct) return direct.name;
     for (const broader of BROADER[key] ?? []) {
       const match = findExistingCategory(assignable, broader);
-      if (match) return match.name;
+      // "Utilities" can include water. A category explicitly named "Electricity" cannot.
+      if (match && (key !== "water" || /\butilit(?:y|ies)\b/i.test(match.name))) return match.name;
     }
     return null;
   }
@@ -169,7 +172,10 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
 
   function fromTaxonomy(key: TaxonomyKey, confidence: CategoryConfidence): ImportCategoryDecision {
     const existing = existingFor(key);
-    if (existing) return { name: existing, source: "suggested", isNew: false, confidence };
+    if (existing) {
+      const broad = !findExistingCategory(assignable, key) && key !== "water";
+      return { name: existing, source: "suggested", isNew: false, confidence: broad ? "low" : confidence };
+    }
     return { name: propose(taxonomyEntry(key).name), source: "suggested", isNew: true, confidence };
   }
 
@@ -198,31 +204,55 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
       return { name: history.categoryName, source: "history", isNew: false, confidence: "medium" };
     }
 
-    const similar = categoryFromSimilarHistory(input.history, description);
+    if (isNonPurchaseLine(description)) return uncategorised;
+    const similar = categoryFromSimilarHistory(input.history, description, vendor);
     if (similar && assignableIds.has(similar.categoryId)) {
       return { name: similar.categoryName, source: "history", isNew: false, confidence: "low" };
     }
-    return fromWords(description, vendor);
+    const recurring = categoryFromRecurringHistory(input.history, description, vendor)
+      ?? categoryFromSemanticHistory(input.history, description, vendor);
+    if (recurring && assignableIds.has(recurring.categoryId)) {
+      return { name: recurring.categoryName, source: "history", isNew: false, confidence: "low", recurring: true };
+    }
+    const match = matchWords(description, vendor);
+    return match ? fromTaxonomy(match.key, match.confidence) : uncategorised;
   }
 
   /** What the description's own words say, ignoring rules and earlier choices. */
-  function fromWords(description: string, vendor: string | undefined): ImportCategoryDecision {
-    const itemNamed = productClassOf(description) !== null;
+  // Manual entry asks for both the choice and its evidence on the same request.
+  let lastRead: { description: string; vendor?: string; result: ReturnType<typeof readWords> } | undefined;
+  function matchWords(description: string, vendor: string | undefined) {
+    if (lastRead && lastRead.description === description && lastRead.vendor === vendor) return lastRead.result;
+    const result = readWords(description, vendor);
+    lastRead = { description, vendor, result };
+    return result;
+  }
+
+  function readWords(description: string, vendor: string | undefined): { key: TaxonomyKey; confidence: CategoryConfidence; reason?: string; semantic?: true; competingKey?: TaxonomyKey } | null {
+    if (isNonPurchaseLine(description)) return null;
     const decision = categoriseReceiptLines(
       [{ name: description, quantity: null }],
       { businessType: input.businessType, vendor: vendor ?? null, stocksGoods },
     )[0];
-    if (decision && itemNamed) return fromTaxonomy(decision.key, decision.confidence);
+    if (decision?.competingKey) return { key: decision.key, confidence: "low", reason: decision.reason, semantic: true, competingKey: decision.competingKey };
+    if (decision?.source === "item" && !decision.guessed && !decision.semantic) {
+      return { key: decision.key, confidence: decision.confidence, reason: categoryReviewReason(decision) };
+    }
 
-    const text = ledgerText(description);
+    const text = withoutNegatedPurposes(ledgerText(description));
+    if (!decision && conflictingPurposeChoices(description, assignable)) return null;
     const ledger = LEDGER_WORDS.find((entry) => entry.pattern.test(text));
-    if (ledger) return fromTaxonomy(ledger.key, ledger.confidence);
-    const alias = aliasInDescription(description);
-    if (alias) return fromTaxonomy(alias, "medium");
+    if (ledger) return ledger;
+    const alias = aliasInDescription(text);
+    if (alias) {
+      const genericEquipment = alias === "tools" && taxonomyKeyForName(text) !== alias;
+      return { key: alias, confidence: genericEquipment ? "low" : "medium" };
+    }
 
-    // Nothing in the words; the kind of shop is the last, weakest clue.
-    if (decision) return fromTaxonomy(decision.key, "low");
-    return uncategorised;
+    if (decision?.semantic) return { key: decision.key, confidence: decision.confidence, reason: decision.reason, semantic: true };
+
+    // Nothing in the words; the kind of shop or a similar-looking item is the last, weakest clue.
+    return decision ? { key: decision.key, confidence: "low" } : null;
   }
 
   return {
@@ -240,8 +270,11 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
       return decided;
     },
     /** What the words alone say, for offering beside a pick that came from a rule or history. */
-    read(description: string, vendor?: string | null): ImportCategoryDecision {
-      return fromWords(description, vendor?.trim() || undefined);
+    read(description: string, vendor?: string | null): ImportCategoryDecision & { specificKey?: TaxonomyKey; reason?: string; semantic?: true; competingKey?: TaxonomyKey } {
+      const match = matchWords(description, vendor?.trim() || undefined);
+      if (!match) return uncategorised;
+      // Keep the specific key even if a broader category can already hold this expense.
+      return { ...fromTaxonomy(match.key, match.confidence), confidence: match.confidence, specificKey: match.key, reason: match.reason, ...(match.semantic && { semantic: true as const }), ...(match.competingKey && { competingKey: match.competingKey }) };
     },
     uncategorisedName,
   };

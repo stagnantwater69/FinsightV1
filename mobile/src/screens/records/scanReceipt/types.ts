@@ -1,6 +1,6 @@
 import type { CaptureSource, Corners, ReceiptCropOutcome, ReceiptProcessingMode, SectionQuality } from "../../../lib/receiptCapture";
 import type { FieldEvidence, ReceiptWarning } from "../../../lib/receiptWarnings";
-import type { CategoryAlternative } from "../../../lib/types";
+import type { CategoryAlternative, ImportReviewSummary } from "../../../lib/types";
 
 /**
  * What POST /records/receipts returns.
@@ -254,6 +254,7 @@ export interface ReceiptPageImage extends ReceiptPageEvidenceVariant {
 
 export interface ReceiptHistoryItem {
   id: number;
+  recordId?: number | null;
   businessProfileId: number;
   receiptBatchId: number | null;
   receiptOrdinal: number | null;
@@ -269,11 +270,14 @@ export interface ReceiptHistoryItem {
   createdAt: string;
   pageCount: number;
   allowedActions: { retryProcessing: boolean; reviewResult: boolean };
+  /** Present on History pages. */
+  review?: ImportReviewSummary | null;
 }
 
 export interface ReceiptHistoryPage {
   items: ReceiptHistoryItem[];
   nextCursor: string | null;
+  totalCount?: number;
 }
 
 export interface ReceiptPurgeJob {

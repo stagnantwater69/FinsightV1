@@ -9,7 +9,7 @@ import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../lib/errors";
 import { useDebounced, useHorizontalTabKeys } from "../../lib/hooks";
 import { AdminModal, AdminPageHeader, LoadState, StatusChip } from "./AdminPageParts";
-import { AuditList } from "./AdminAuditPage";
+import { AuditList } from "./AdminAuditList";
 import { AdminPlanTab } from "./AdminPlanTab";
 import {
   adminApi,

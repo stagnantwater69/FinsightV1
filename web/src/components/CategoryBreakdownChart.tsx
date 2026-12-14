@@ -108,16 +108,17 @@ export function CategoryBreakdownChart({
               type="category"
               dataKey="name"
               width={narrow ? 82 : 110}
-              tick={{ fontSize: 11, fill: "currentColor" }}
-              axisLine={{ stroke: "currentColor", opacity: 0.35 }}
+              tick={{ fontSize: 12, fill: "currentColor" }}
+              axisLine={false}
               tickLine={false}
             />
             <Tooltip
+              cursor={{ fill: "rgb(var(--ink-900) / 0.04)" }}
               formatter={(_v, _n, item) => [item.payload.label, item.payload.name]}
               contentStyle={{
                 fontSize: 12,
-                borderRadius: 8,
-                fontFamily: "Nunito, system-ui, sans-serif",
+                borderRadius: 12,
+                fontFamily: "inherit",
                 background: "rgb(var(--paper))",
                 border: "1px solid rgb(var(--paper-200))",
                 color: "rgb(var(--ink-900))",
@@ -127,17 +128,17 @@ export function CategoryBreakdownChart({
             />
             <Bar
               dataKey="total"
-              radius={[0, 4, 4, 0]}
-              maxBarSize={26}
+              radius={[0, 6, 6, 0]}
+              maxBarSize={21}
               isAnimationActive={false}
               label={
                 narrow
                   ? false
                   : {
                       position: "right",
-                      fontSize: 11,
+                      fontSize: 12,
                       fill: "currentColor",
-                      fontFamily: "Nunito, system-ui, sans-serif",
+                      fontFamily: "inherit",
                       formatter: (v: unknown) => formatMoney(Number(v)),
                     }
               }

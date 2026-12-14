@@ -130,6 +130,28 @@ beforeEach(() => {
 });
 
 describe("Records sorting", () => {
+  it("restores a cost type filter, displays the type, and drops the filter for sales", async () => {
+    const user = userEvent.setup();
+    renderPage("/records?costBehavior=VARIABLE");
+    const costType = await screen.findByLabelText("Cost type");
+    expect(costType).toHaveValue("VARIABLE");
+    expect([...costType.querySelectorAll("option")].map((o) => o.textContent))
+      .toEqual(["All cost types", "Same every month", "Goes up when you sell more"]);
+    // These fixture categories carry no cost type, as before the conversion ran.
+    expect(within(await screen.findByRole("table")).getAllByText("Being set by FinSight")).toHaveLength(SERVER_ORDER.length);
+    expect(lastSearch()).toMatchObject({ costBehavior: "VARIABLE" });
+
+    await user.selectOptions(costType, "FIXED");
+    await waitFor(() => expect(lastSearch()).toMatchObject({ costBehavior: "FIXED" }));
+    await user.selectOptions(screen.getByLabelText("Type"), "sales");
+    await waitFor(() => expect(lastSearch()).toMatchObject({ type: "sales", costBehavior: undefined }));
+  });
+
+  it("ignores a saved link that filters by the old Not set cost type", async () => {
+    renderPage("/records?costBehavior=UNCLASSIFIED");
+    await waitFor(() => expect(lastSearch()).toMatchObject({ costBehavior: undefined }));
+  });
+
   it("retains an older import deep link even when the first history page does not contain it", async () => {
     importHandler = () => ({ items: [{ id: 1, title: "Newest import", uploadDate: "2026-10-13T00:00:00Z" }], nextCursor: "older" });
     renderPage("/records?source=CSV_UPLOAD&importBatchId=999");

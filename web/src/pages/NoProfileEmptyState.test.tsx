@@ -9,8 +9,6 @@ import { Categories } from "./Categories";
 import { FlaggedRecords } from "./FlaggedRecords";
 import { ExpenseInsight } from "./ExpenseInsight";
 import { SpendingImpact } from "./SpendingImpact";
-import { RecoveryInsightPage } from "./RecoveryInsightPage";
-import { RecoveryMonthEndReviewPage } from "./RecoveryMonthEndReview";
 import { Notifications } from "./Notifications";
 import { ImportCsv } from "./ImportCsv";
 import { AddExpense } from "./AddExpense";
@@ -100,8 +98,6 @@ describe.each([
   ["Needs review", FlaggedRecords, "Needs review"],
   ["Expense insight", ExpenseInsight, "Expense insight"],
   ["Spending impact", SpendingImpact, "Spending impact"],
-  ["Recovery target", RecoveryInsightPage, "Recovery target"],
-  ["Month-end review", RecoveryMonthEndReviewPage, "Month-end review"],
 ])("%s with no business — read-only, so enterable", (_name, Page, heading) => {
   it("renders its own page and its own empty state, not the setup gate", () => {
     mount(Page as () => ReactElement);

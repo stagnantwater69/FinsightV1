@@ -2,7 +2,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { beginServerStateSession, endServerStateSession } from "../../lib/serverStateCache";
-import { useCashflow, useRecentRecords, useUpcomingExpenses, type CashflowGranularity } from "./useDashboardFeeds";
+import { useCashflow, useUpcomingExpenses, type CashflowGranularity } from "./useDashboardFeeds";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("../../lib/api", () => ({ api: { get } }));
@@ -16,7 +16,6 @@ function deferred<T>() {
 
 const firstFlow = { granularity: "monthly", points: [{ date: "2026-09", sales: 25_000, expenses: 5_000 }] };
 const secondFlow = { granularity: "monthly", points: [{ date: "2026-09", sales: 750, expenses: 200 }] };
-const firstRecords = { items: [{ id: 1, description: "First business sale" }], nextCursor: null };
 
 beforeEach(() => {
   get.mockReset();
@@ -77,28 +76,6 @@ describe("dashboard feed scope isolation", () => {
     await act(async () => { first.resolve({ data: firstFlow }); });
 
     expect(result.current.state.data).toEqual(secondFlow);
-  });
-
-  it("clears recent records while a new period is unresolved and after that period's request fails", async () => {
-    const pending = deferred<{ data: typeof firstRecords }>();
-    get.mockResolvedValueOnce({ data: firstRecords }).mockImplementationOnce(() => pending.promise);
-    const september = { dateFrom: "2026-09-01", dateTo: "2026-09-30" };
-    const august = { dateFrom: "2026-08-01", dateTo: "2026-08-31" };
-    const { result, rerender } = renderHook(
-      ({ range, ready }) => useRecentRecords(1, range, ready),
-      { initialProps: { range: september, ready: true } },
-    );
-    await waitFor(() => expect(result.current.state.data).toEqual(firstRecords));
-
-    rerender({ range: august, ready: false });
-    expect(result.current.state.data).toBeNull();
-    expect(get).toHaveBeenCalledTimes(1);
-
-    rerender({ range: august, ready: true });
-    expect(result.current.state.data).toBeNull();
-    await act(async () => { pending.reject(new Error("offline")); });
-    await waitFor(() => expect(result.current.state.status).toBe("error"));
-    expect(result.current.state.data).toBeNull();
   });
 
   it("clears the last business's feed when there is no active business", async () => {

@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ExpenseCostBehavior } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { recordSortDirection, recordSortField, type RecordSort } from "../lib/recordSort";
@@ -26,6 +26,7 @@ import { recordSortDirection, recordSortField, type RecordSort } from "../lib/re
 export interface RecordPositionFilters {
   businessProfileId: number;
   categoryId?: number;
+  costBehavior?: ExpenseCostBehavior;
   dateFrom?: string;
   dateTo?: string;
   keyword?: string;
@@ -55,6 +56,14 @@ function conditions(table: RecordTable, filters: RecordPositionFilters): Prisma.
   const conditions: Prisma.Sql[] = [Prisma.sql`"${Prisma.raw(table)}"."BusinessProfile_ID" = ${filters.businessProfileId}`];
   if (table === "ExpenseRecord" && filters.categoryId !== undefined) {
     conditions.push(Prisma.sql`"ExpenseRecord"."Category_ID" = ${filters.categoryId}`);
+  }
+  if (table === "ExpenseRecord" && filters.costBehavior !== undefined) {
+    conditions.push(Prisma.sql`EXISTS (
+      SELECT 1 FROM "public"."ExpenseCategory" AS category
+      WHERE category."Category_ID" = "ExpenseRecord"."Category_ID"
+        AND category."BusinessProfile_ID" = "ExpenseRecord"."BusinessProfile_ID"
+        AND category."Category_CostBehavior" = ${filters.costBehavior}::"ExpenseCostBehavior"
+    )`);
   }
   if (filters.source !== undefined) {
     const enumType = table === "ExpenseRecord" ? "ExpenseRecordSource" : "SalesRecordSource";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recordedTransaction, recoveryWhatIf, reductionWhatIf, COMPLETENESS_CUE, RECURRING_CUE } from "../../src/lib/chatIntents";
+import { recordedTransaction, reductionWhatIf, COMPLETENESS_CUE, RECURRING_CUE } from "../../src/lib/chatIntents";
 import { extractComparedMonths } from "../../src/lib/questionPeriod";
 
 /**
@@ -27,17 +27,6 @@ describe("recordedTransaction", () => {
     "rice was expensive",
   ])("does not offer to record %j", (message) => {
     expect(recordedTransaction(message)).toBeNull();
-  });
-});
-
-describe("recoveryWhatIf", () => {
-  it("reads a daily sales lever and a monthly costs lever", () => {
-    expect(recoveryWhatIf("what if I sell 3,000 a day?")).toEqual({ kind: "daily-sales", amount: 3000 });
-    expect(recoveryWhatIf("what if my monthly costs were 80,000?")).toEqual({ kind: "monthly-costs", amount: 80000 });
-  });
-
-  it.each(["I sell 3,000 a day", "what if I buy a 3,000 mixer", "what if I sell more?"])("ignores %j", (message) => {
-    expect(recoveryWhatIf(message)).toBeNull();
   });
 });
 

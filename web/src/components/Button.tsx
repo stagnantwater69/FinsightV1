@@ -22,16 +22,16 @@ type Size = "sm" | "md" | "lg";
 const VARIANTS: Record<Variant, string> = {
   primary:
     "bg-control text-on-control font-semibold hover:bg-control-strong active:bg-control-strong shadow-sm disabled:bg-paper-200 disabled:text-ink-500 disabled:shadow-none",
-  brand: "bg-control text-on-control font-medium hover:bg-control-strong active:bg-control-strong",
-  secondary: "border border-control-edge bg-paper text-ink-700 font-medium hover:bg-paper-100 active:bg-paper-200",
-  ghost: "text-ink-500 font-medium hover:text-ink-800 hover:bg-paper-100",
+  brand: "bg-control text-on-control font-semibold hover:bg-control-strong active:bg-control-strong",
+  secondary: "border border-paper-200 bg-paper text-ink-800 font-semibold shadow-sm hover:border-ink-400 hover:bg-paper-50 active:bg-paper-200",
+  ghost: "text-ink-600 font-semibold hover:text-ink-800 hover:bg-paper-100",
   danger: "border border-edge-danger bg-paper text-tone-danger font-medium hover:bg-tint-danger",
 };
 
 // Every size clears 44px of height. `sm` uses padding to get there rather than
 // a smaller box, so a visually compact button is still comfortably tappable.
 const SIZES: Record<Size, string> = {
-  sm: "min-h-tap px-3 py-2 text-sm",
+  sm: "min-h-tap px-3 py-2 text-[13px]",
   md: "min-h-tap px-4 py-2.5 text-sm",
   lg: "min-h-tap px-5 py-3 text-base",
 };
@@ -39,10 +39,10 @@ const SIZES: Record<Size, string> = {
 // The press scale confirms a click registered before the request returns.
 // `:not(:disabled)` rather than `enabled:` so ButtonLink's <a> gets it too.
 const BASE =
-  "inline-flex items-center justify-center gap-2 rounded-xl transition duration-150 motion-safe:[&:active:not(:disabled)]:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 max-w-full rounded-[10px] text-center leading-5 transition duration-150 motion-safe:[&:active:not(:disabled)]:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
 
 /** Exported so a rare non-`<button>`/non-`<Link>` element (an in-page `<a href="#…">`
- *  scroll anchor, e.g. Recovery Target's state-specific primary action) can still
+ *  scroll anchor) can still
  *  match this exact visual language instead of hand-rolling a near-duplicate class list. */
 export function classesFor(variant: Variant, size: Size, fullWidth: boolean, className: string) {
   return [BASE, VARIANTS[variant], SIZES[size], fullWidth ? "w-full" : "", className].filter(Boolean).join(" ");

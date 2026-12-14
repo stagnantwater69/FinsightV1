@@ -176,8 +176,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
   },
   {
     id: "insights",
-    title: "Analytics & recovery insights",
-    body: "Understand your spending patterns, financial performance, and how long it may take your business to recover important expenses.",
+    title: "Analytics & budget",
+    body: "Understand your spending patterns, see your budget for each category, and get a suggested budget for next month.",
     target: "tab-insights",
     mascot: { pose: "pointing", prop: "bar-chart-outline" },
   },

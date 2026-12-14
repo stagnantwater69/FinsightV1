@@ -1,18 +1,16 @@
-import { useState, type ComponentType, type SVGProps } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { Bell, CalendarDays, ChevronRight, Upload } from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Upload } from "lucide-react";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { BusinessProfileForm } from "../components/BusinessProfileForm";
 import { FinancialPositionPanel } from "../components/FinancialPositionPanel";
 import { AvatarUpload } from "../components/Avatar";
-import { ButtonLink, classesFor } from "../components/Button";
+import { ButtonLink } from "../components/Button";
 import { useToast } from "../components/Toast";
-import { Card, PageHead } from "../components/ui";
+import { PageHead } from "../components/ui";
 import { getErrorMessage } from "../lib/errors";
 import { useUnsavedChangesWarning } from "../lib/navigationGuards";
 import type { BusinessProfile, BusinessProfileInput } from "../lib/types";
-
-type LucideIcon = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
 
 export function BusinessProfileEditor({
   profile,
@@ -64,6 +62,7 @@ export function BusinessProfileEditor({
       <BusinessProfileForm
         key={profile.id}
         profileId={profile.id}
+        profileTimeZone={profile.timezone}
         submitLabel="Save changes"
         onCancel={handleCancel}
         onDirtyChange={setDirty}
@@ -90,33 +89,7 @@ export function BusinessProfileEditor({
           largeExpenseThresholdPercent: profile.largeExpenseThresholdPercent,
         }}
         onSubmit={handleSubmit}
-        settingsAside={
-          <>
-            <FinancialPositionPanel profile={profile} />
-
-            <Card className="p-5 shadow-none sm:p-7">
-              <h2 className="font-display text-lg font-semibold text-ink-900">
-                Business tools
-              </h2>
-              <div className="mt-2 divide-y divide-paper-200 lg:grid lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-                <ManagementLink
-                  Icon={CalendarDays}
-                  title="Operating schedule"
-                  description="Opening days, holidays, and special openings used by Recovery Target."
-                  to={`/business-profiles/${profile.id}/operating-schedule`}
-                  action="Manage schedule"
-                />
-                <ManagementLink
-                  Icon={Bell}
-                  title="Recovery Target notifications"
-                  description="Alerts, quiet hours, and how often this business can notify you."
-                  to={`/business-profiles/${profile.id}/recovery-notifications`}
-                  action="Manage notifications"
-                />
-              </div>
-            </Card>
-          </>
-        }
+        settingsAside={<FinancialPositionPanel profile={profile} />}
       />
     </div>
   );
@@ -137,46 +110,5 @@ export function EditBusinessProfile() {
       profile={profile}
       returnToSelectedProfile
     />
-  );
-}
-
-function ManagementLink({
-  Icon,
-  title,
-  description,
-  to,
-  action,
-}: {
-  Icon: LucideIcon;
-  title: string;
-  description: string;
-  to: string;
-  action: string;
-}) {
-  return (
-    <Link
-      to={to}
-      className="group flex min-w-0 items-start gap-3 rounded-lg py-5 transition-colors hover:bg-paper-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus lg:pr-6 lg:last:pl-6 lg:last:pr-0"
-    >
-      <Icon size={20} className="mt-0.5 shrink-0 text-ink-500" aria-hidden />
-      {/* A column with the action pushed to the bottom, so the two tools'
-          buttons line up even when one description wraps further. */}
-      <div className="flex min-w-0 flex-col self-stretch">
-        <h3 className="text-sm font-semibold text-ink-900">{title}</h3>
-        <p className="mb-4 mt-1 max-w-[52ch] text-sm leading-relaxed text-ink-500">
-          {description}
-        </p>
-        {/* The same secondary button as "View all businesses" above, as a
-            span because the whole row is the link. */}
-        <span className={classesFor("secondary", "sm", false, "mt-auto self-start")}>
-          {action}
-          <ChevronRight
-            size={16}
-            aria-hidden
-            className="transition-transform duration-150 motion-safe:group-hover:translate-x-0.5 motion-safe:group-focus-visible:translate-x-0.5"
-          />
-        </span>
-      </div>
-    </Link>
   );
 }

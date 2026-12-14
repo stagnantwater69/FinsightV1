@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { RisingSheet } from "./RisingSheet";
 import { useSegmentHighlight } from "./SegmentHighlight";
 import {
@@ -535,6 +535,7 @@ export function Checkbox({
   checked,
   onChange,
   style,
+  disabled = false,
 }: {
   label: string;
   /** Optional line under the label, for saying what the choice actually does. */
@@ -542,14 +543,16 @@ export function Checkbox({
   checked: boolean;
   onChange: (checked: boolean) => void;
   style?: ViewStyle;
+  disabled?: boolean;
 }) {
   const t = useTheme();
   return (
     <Pressable
       onPress={() => onChange(!checked)}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled }}
       accessibilityLabel={hint ? `${label}. ${hint}` : label}
+      disabled={disabled}
       style={({ pressed }) => [[
         {
           flexDirection: "row",
@@ -615,6 +618,7 @@ export function Checkbox({
 const recentCategoryChoices = new Map<string, number[]>();
 
 export function CategorySelect<Option extends { id: number; name: string; kind?: "business" | "personal" }>({
+  openRef,
   options,
   value,
   onChange,
@@ -624,6 +628,7 @@ export function CategorySelect<Option extends { id: number; name: string; kind?:
   sheetTitle = "Choose a category",
   disabled,
 }: {
+  openRef?: Ref<() => void>;
   options: readonly Option[];
   value: number | null;
   onChange: (id: number) => void;
@@ -637,6 +642,9 @@ export function CategorySelect<Option extends { id: number; name: string; kind?:
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  useImperativeHandle(openRef, () => () => {
+    if (!disabledRef.current) setOpen(true);
+  }, []);
   // Store IDs only, separated by the business's available category set.
   const recentScope = options.map((option) => option.id).sort((a, b) => a - b).join(",");
 

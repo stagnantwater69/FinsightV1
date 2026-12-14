@@ -147,6 +147,7 @@ const envSchema = z.object({
    * Plan pricing and allowances, read only by config/plans.ts. Provisional
    * defaults until the price and limits are decided; unset uses them.
    */
+  PLUS_BILLING_MODE: z.enum(["sandbox", "manual"]).default("sandbox"),
   PLUS_PRICE_PESOS: z.coerce.number().int().min(1).max(100_000).default(99),
   PLUS_PERIOD_DAYS: z.coerce.number().int().min(1).max(366).default(30),
   PLAN_FREE_RECEIPT_SCANS: z.coerce.number().int().min(0).default(15),

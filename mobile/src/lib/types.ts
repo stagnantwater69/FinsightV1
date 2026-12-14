@@ -129,6 +129,7 @@ export interface BusinessProfileInput {
   expectedMonthlyExpenses: number | null;
   operatingDays: number;
   largeExpenseThresholdPercent: number;
+  starterCategoryKeys?: string[];
 }
 
 export interface AvailableFundsCalculation {
@@ -210,6 +211,17 @@ export type MonthlyEstimateRequest =
  */
 export type ExpenseCostBehavior = "FIXED" | "VARIABLE" | "MIXED" | "UNCLASSIFIED";
 
+/** Two cost types in the owner's words; the server no longer returns MIXED or UNCLASSIFIED. */
+export const EXPENSE_COST_TYPE_LABELS: Record<ExpenseCostBehavior, string> = {
+  FIXED: "Same every month",
+  VARIABLE: "Goes up when you sell more",
+  MIXED: "Being set by FinSight",
+  UNCLASSIFIED: "Being set by FinSight",
+};
+
+/** The cost types an owner can pick. */
+export const COST_TYPE_CHOICES = ["FIXED", "VARIABLE"] as const;
+
 export interface ExpenseCategory {
   id: number;
   businessProfileId: number;
@@ -217,11 +229,12 @@ export interface ExpenseCategory {
   description: string | null;
   createdAt: string;
   /**
-   * Always present on the server's response — the column defaults new and
-   * existing rows to `UNCLASSIFIED` — but optional here so any fixture or
-   * test double built before this field existed still type-checks.
+   * Fixed or Variable: FinSight sets it, the owner may change it. Optional so
+   * fixtures built before this field existed still type-check.
    */
   costBehavior?: ExpenseCostBehavior;
+  /** Who chose the cost type. Absent on older servers. */
+  costBehaviorSetBy?: "finsight" | "owner";
   /**
    * Business or personal spending, read by the server from the category's
    * name. Optional for the same reason as costBehavior; absent means business.
@@ -339,6 +352,7 @@ export interface SourceRecord {
   description: string;
   amount: number;
   date: string;
+  categoryName?: string | null;
 }
 
 export interface RecordSourceDetails {
@@ -349,6 +363,14 @@ export interface RecordSourceDetails {
   records: SourceRecord[];
   nextCursor: string | null;
   files: { label: string; url: string }[];
+  csvSummary?: {
+    totalRows: number;
+    mixedTypes: boolean;
+    firstDate: string | null;
+    lastDate: string | null;
+    categories: { id: number; name: string }[];
+  };
+  selectedPosition?: number;
 }
 
 /**
@@ -385,12 +407,107 @@ export const RECORD_SORTS = ["date_desc", "date_asc", "amount_desc", "amount_asc
 
 export type RecordSort = (typeof RECORD_SORTS)[number];
 
-/** A past CSV import, for the "which import" picker on the Records filters. */
+/** A CSV import listed in Records and import history. */
 export interface ImportBatchSummary {
   id: number;
   title: string;
   uploadDate: string;
   status: string;
+  processingStatus?: CsvProcessingStatus;
+  sourceRecord?: { id: number; type: "expense" | "sales" } | null;
+  /** Present on History pages. */
+  review?: ImportReviewSummary | null;
+}
+
+/** Why History marks a CSV import or receipt scan as needing review. `summary` is null when nothing is open. */
+export interface ImportReviewSummary {
+  summary: string | null;
+  possibleDuplicates: number;
+  largeExpenses: number;
+  skippedRows?: number;
+  duplicateImport?: { id: number; title: string; uploadDate: string } | null;
+}
+
+/** A record as History's review shows it. */
+export interface ImportReviewRecord {
+  id: number;
+  type: "expense" | "sales";
+  businessProfileId: number;
+  date: string;
+  description: string;
+  vendor: string | null;
+  amount: number;
+  source: string;
+  reviewStatus: string;
+  duplicateStatus: string;
+  duplicateOfRecordId: number | null;
+  largeExpenseFlag: boolean;
+  createdAt: string;
+}
+
+/** A flagged copy and the record it matched; `match` is null when that record was deleted since. */
+export interface ImportReviewPair {
+  record: ImportReviewRecord;
+  match: ImportReviewRecord | null;
+}
+
+/** A row the import skipped. `cells` is null when the original file is no longer stored. */
+export interface SkippedRowReview {
+  row: number;
+  reason: string;
+  cells: { date: string; description: string; amount: string; vendor: string; category: string } | null;
+}
+
+/** What one CSV import added, for comparing two imports of the same file. */
+export interface ImportFootprint {
+  id: number;
+  title: string;
+  uploadDate: string;
+  expenses: number;
+  sales: number;
+  expenseTotal: number;
+  salesTotal: number;
+  firstDate: string | null;
+  lastDate: string | null;
+}
+
+/** The shape GET /records/csv-imports/batches/:batchId/review returns. */
+export interface CsvImportReview {
+  batch: { id: number; title: string; uploadDate: string; status: string; processingStatus: CsvProcessingStatus };
+  possibleDuplicates: ImportReviewPair[];
+  possibleDuplicateCount: number;
+  largeExpenses: ImportReviewRecord[];
+  largeExpenseCount: number;
+  skippedRows: SkippedRowReview[];
+  skippedRowsTruncated: boolean;
+  sourceAvailable: boolean;
+  duplicateImport: { earlier: ImportFootprint; current: ImportFootprint } | null;
+}
+
+/** A receipt or saved expense an unconfirmed scan looks like. */
+export interface ReceiptReviewCandidate {
+  id: number;
+  target: { kind: "receipt" | "expense"; id: number };
+  vendor: string | null;
+  date: string;
+  total: number;
+}
+
+/** The shape GET /records/receipts/:id/review returns. */
+export interface ReceiptScanReview {
+  scan: {
+    id: number;
+    processingStatus: "Processing" | "Complete" | "Failed";
+    confirmationStatus: string;
+    extractedDate: string | null;
+    extractedVendor: string | null;
+    extractedDescription: string | null;
+    extractedAmount: number | null;
+    createdAt: string;
+  };
+  candidates: ReceiptReviewCandidate[];
+  candidateCount: number;
+  records: ImportReviewPair[];
 }
 
 /** The shape GET /records/csv-imports/batches/:batchId/preview returns. */
@@ -525,7 +642,6 @@ export interface DashboardSummary {
     total: number;
     percent: number;
   }[];
-  recoveryStatus: RecoveryTargets;
   recordsNeedingReview: number;
   alerts: Notification[];
   /** Every unread alert for the business; `alerts` holds only the newest ten. */
@@ -551,109 +667,13 @@ export interface CashflowPoint {
   date: string;
   sales: number;
   expenses: number;
+  /** Cash on hand at the bucket's end, when asked for; null before the opening balance. */
+  balance?: number | null;
 }
 
 export interface DashboardCashflow {
   granularity: CashflowGranularity;
   points: CashflowPoint[];
-}
-
-export type DayStatus = "above" | "at" | "below";
-
-/**
- * A daily-coverage row's status once an operating schedule exists — Recovery
- * Target Improvement Plan §8.3/§10.5. Adds `"closed"` alongside the original
- * three: a configured closed day is neither above, at, nor below a target,
- * because it never had one.
- */
-export type DailyCoverageStatus = DayStatus | "closed";
-
-// Month-to-date recovery tracker. Shared verbatim by the Dashboard summary
-// and the Insights Recovery Target screen — both read the same computed
-// object from the backend, so they can't disagree.
-export interface RecoveryTargets {
-  expectedMonthlyExpenses: number;
-  operatingDays: number;
-  dailyNeededTarget: number;
-  salesThisMonth: number;
-  remainingTarget: number;
-  daysInMonth: number;
-  calendarDaysLeftInMonth: number;
-  remainingOperatingDays: number;
-  remainingOperatingDaysIsApproximated: boolean;
-  adjustedDailyTarget: number;
-  todaysTarget: number;
-  todaysSales: number;
-  todaysGap: number;
-  todaysStatus: DayStatus;
-  monthCoveragePercent: number;
-  onTrack: boolean;
-  /** True when there's no expected-monthly-expenses baseline configured yet —
-   * every other figure is still arithmetically valid but meaningless, since a
-   * zero baseline is missing setup, not a covered target. Optional for older servers. */
-  needsSetup?: boolean;
-
-  // ---- Phase 1 additions (RECOVERY-TARGET-IMPROVEMENT-PLAN.md §8.1/§8.2/§9.4/§9.7) ----
-  // All optional so older servers/clients keep working unchanged; a later task
-  // updates the UI to actually read these.
-  /** Explicit status, authoritative over `onTrack`/`needsSetup` once present. */
-  status?: RecoveryStatus;
-  confidence?: RecoveryConfidence;
-  /** Cumulative target allocated to the open days elapsed so far this month. */
-  expectedSalesToDate?: number;
-  /** Recorded sales minus expected-to-date — positive means ahead of pace. */
-  paceVarianceAmount?: number;
-  /** Stepping-stone toward the plan's eventual v2 contract — this Phase 1 slice is not yet that full shape. */
-  contractVersion?: 1 | 2;
-  /** Present in contract v2; explains the resolved expectedMonthlyExpenses alias. */
-  monthlyExpenseBasis?: MonthlyExpenseBasis;
-  /** IANA timezone identifier the calculation was anchored to. */
-  timezone?: string;
-  /** YYYY-MM-DD, business-local calendar day this calculation was anchored to. */
-  asOfDate?: string;
-
-  // ---- Phase 2 additions (RECOVERY-TARGET-IMPROVEMENT-PLAN.md §7.2/§8.2) ----
-  // Both optional, and both absent/false-shaped on an older server or a
-  // profile that has never set up a schedule — approximation mode continues
-  // exactly as before in that case (`remainingOperatingDaysIsApproximated`
-  // stays true).
-  /** True once the owner has configured a weekly operating schedule for this business. */
-  operatingScheduleConfigured?: boolean;
-  /** Exact count of open days this month, derived from the schedule/overrides — only meaningful when `operatingScheduleConfigured` is true. */
-  operatingDaysThisMonth?: number;
-
-  // ---- Phase 3 additions (RECOVERY-TARGET-IMPROVEMENT-PLAN.md §8.2/§9.6/§10.3/§10.5) ----
-  // All optional; sum of the two below equals the existing, unchanged `salesThisMonth`.
-  /** `salesThisMonth` restricted to reviewStatus "Reviewed" + duplicateStatus "Not a Duplicate". */
-  confirmedSalesThisMonth?: number;
-  /** `salesThisMonth - confirmedSalesThisMonth` — needs-review OR flagged-duplicate amounts. */
-  provisionalSalesThisMonth?: number;
-  /** Present when `provisionalSalesThisMonth > 0`; empty array when nothing to warn about. */
-  dataWarnings?: Array<"records_pending_review" | "possible_duplicates">;
-  /** Direct-action eligibility flags; empty array when nothing missing. */
-  setupIssues?: Array<"expected_expenses_missing" | "operating_schedule_missing">;
-  /**
-   * "Why your target changed" (§10.3) — day-over-day diff of this business's
-   * own previous computed target. `null` on the 1st of the month or when
-   * setup is incomplete (nothing meaningful to compare against).
-   */
-  changeSincePreviousDay?: RecoveryChangeSincePreviousDay | null;
-}
-
-/** §8.2/§10.3 "Why your target changed" delta shape. */
-export interface RecoveryChangeSincePreviousDay {
-  /** Peso change in `adjustedDailyTarget` since yesterday; negative means the target got easier. */
-  adjustedDailyTargetDelta: number;
-  /** Peso change in `salesThisMonth` since yesterday. */
-  salesAdded: number;
-  remainingOpenDaysDelta: number;
-  primaryReason:
-    | "sales_added"
-    | "open_day_elapsed"
-    | "baseline_changed"
-    | "schedule_changed"
-    | "data_changed"
-    | "no_material_change";
 }
 
 /**
@@ -688,17 +708,6 @@ export interface OperatingDayOverrideInput {
   /** Owner-entered context only — never treated as financial evidence. Max 120 chars. */
   reason?: string;
 }
-
-export type RecoveryStatus =
-  | "needs_setup"
-  | "no_current_month_data"
-  | "data_incomplete"
-  | "ahead"
-  | "on_pace"
-  | "behind"
-  | "covered";
-
-export type RecoveryConfidence = "unavailable" | "limited" | "moderate" | "strong";
 
 export interface CategoryTrend {
   categoryId: number;
@@ -1004,176 +1013,6 @@ export interface RecurringSchedule {
   updatedAt: string;
 }
 
-export interface DailyCoverageRow {
-  date: string;
-  /** Null on a closed day — see `DailyCoverageStatus`/§8.3. */
-  neededTarget: number | null;
-  sales: number;
-  /** Null on a closed day, same reasoning as `neededTarget`. */
-  gap: number | null;
-  status: DailyCoverageStatus;
-  /** Whether this date is actually open, once a schedule exists. Defaults true when unconfigured (approximation mode). */
-  isOperatingDay?: boolean;
-}
-
-export interface RecoveryReportingPeriod {
-  kind: "week" | "month";
-  month: string | null;
-  start: string;
-  end: string;
-  asOfDate: string;
-  timezone: string;
-  isCurrent: boolean;
-  isComplete: boolean;
-  targetBasis: "prorated_monthly_expenses" | "monthly_expenses";
-  monthlyExpenseBases?: Array<{ targetMonth: string; basis: MonthlyExpenseBasis }>;
-  target: number;
-  sales: number;
-  confirmedSales: number;
-  provisionalSales: number;
-  remainingTarget: number;
-  coveragePercent: number;
-  dailyTarget: number;
-  adjustedDailyTarget: number | null;
-  operatingDays: number;
-  elapsedOperatingDays: number;
-  remainingOperatingDays: number;
-  operatingScheduleConfigured: boolean;
-  operatingDaysIsApproximated: boolean;
-  expectedSalesToDate: number;
-  paceVarianceAmount: number;
-  status: "needs_setup" | "no_data" | "ahead" | "on_pace" | "behind" | "covered";
-  confidence: RecoveryConfidence;
-  recordCount: number;
-  dataWarnings: Array<"records_pending_review" | "possible_duplicates">;
-}
-
-export interface RecoveryInsight extends RecoveryTargets {
-  monthStart: string;
-  today: string;
-  coverageDays: number;
-  dailyCoverage: DailyCoverageRow[];
-  /**
-   * True when not one sale is recorded in the month this screen reports on.
-   *
-   * Recovery is month-to-date with no period selector, so imported history that
-   * stops months ago shows zero sales against the full monthly target — reading
-   * as "you are catastrophically behind" for a month the owner never traded in.
-   * Optional for older servers.
-   */
-  monthHasNoRecords?: boolean;
-  /** The most recent sale on file, so an empty month can point at where the data is. */
-  latestSaleDate?: string | null;
-  /** When this response was computed — lets a client label a cached/stale result. Optional for older servers. */
-  computedAt?: string;
-  /**
-   * Phase 4 addition (plan §10.4) — bounded, month-scoped weekly checkpoints.
-   * Optional for older servers.
-   */
-  weeklyCheckpoints?: RecoveryCheckpoint[];
-  /** Present on newer servers when Recovery is requested for a week or month. */
-  reportingPeriod?: RecoveryReportingPeriod;
-}
-
-export type RecoveryCheckpointStatus = "ahead" | "on_pace" | "behind" | "pending";
-
-/**
- * Phase 4 addition (plan §10.4/§11 Phase 4) — one weekly checkpoint on
- * `RecoveryInsight.weeklyCheckpoints`. Checkpoints land on calendar
- * day-of-month 7/14/21/28 plus the month's final day when that isn't
- * already a multiple of 7.
- */
-export interface RecoveryCheckpoint {
-  /** YYYY-MM-DD, business-local. */
-  endDate: string;
-  cumulativeTarget: number;
-  /** Null when `endDate` is still in the future (a `"pending"` checkpoint). */
-  recordedAmount: number | null;
-  /** Null exactly when `recordedAmount` is null. */
-  variance: number | null;
-  status: RecoveryCheckpointStatus;
-}
-
-/**
- * Recovery Target notification preferences — plan §7.5/§10.8/§11 Phase 6.
- * `GET`/`PUT /business-profiles/:id/recovery-notification-preferences`.
- *
- * `openDayNoSalesAlertEnabled` and `projectionShortfallAlertEnabled` are
- * settable but currently INERT server-side — their trigger prerequisites
- * (operating-hours data, a shortfall projection) don't exist yet, so a
- * client must never claim they are actively doing anything today.
- */
-export interface RecoveryNotificationPreference {
-  targetIncreaseAlertEnabled: boolean;
-  /** 1-100. */
-  targetIncreaseThresholdPercent: number;
-  behindThreeDaysAlertEnabled: boolean;
-  /** Coming soon — always inert today; see the interface note above. */
-  openDayNoSalesAlertEnabled: boolean;
-  /** Coming soon — always inert today; see the interface note above. */
-  projectionShortfallAlertEnabled: boolean;
-  coverageReachedAlertEnabled: boolean;
-  /** 24-hour "HH:MM", or null. Set together with `quietHoursEnd` or not at all. */
-  quietHoursStart: string | null;
-  quietHoursEnd: string | null;
-  /** 1-168 (one week). */
-  minHoursBetweenNotifications: number;
-}
-
-/**
- * `strongestOpenDay`/`weakestOpenDay` — plan §10.9, Phase 7. See
- * `computeMonthEndReview` in insights.service.ts: in an all-zero-sales month
- * this is still a real day (the earliest one), not `null` — `null` only
- * happens when the month had zero open days at all.
- */
-export interface MonthEndOpenDaySales {
-  /** YYYY-MM-DD, UTC-midnight-encoded like every other date in this app. */
-  date: string;
-  sales: number;
-}
-
-/**
- * Recovery Target month-end review — plan §10.9/§11 Phase 7.
- * `GET /insights/recovery/month-end-review?businessProfileId=<id>&month=YYYY-MM`.
- *
- * `status: "not_yet_reviewable"` covers both the current in-progress month
- * and any future month — the server never computes a partial/misleading
- * summary for either. Everything else is only present once `status` is
- * `"reviewable"`.
- *
- * CRITICAL: `suggestedQuestionsForNextMonth` are informational strings only.
- * There is no apply/accept mechanism anywhere in this feature — a client
- * must never let tapping a suggestion change `expectedMonthlyExpenses`,
- * `operatingDays`, or any other setting. The only acceptable call-to-action
- * is a plain link to the business-profile edit screen.
- */
-export type RecoveryMonthEndReview =
-  | { status: "not_yet_reviewable"; month: string }
-  | {
-      status: "reviewable";
-      /** "YYYY-MM". */
-      month: string;
-      /** The server-owned amount and provenance used for this review's coverage calculation. */
-      monthlyExpenseBasis: MonthlyExpenseBasis;
-      coveragePercent: number;
-      /** Positive = surplus, negative = shortfall. */
-      surplusOrShortfall: number;
-      /** Null only when there were truly zero open days this month. */
-      strongestOpenDay: MonthEndOpenDaySales | null;
-      weakestOpenDay: MonthEndOpenDaySales | null;
-      /** Combined missing + provisional day count, out of `openDayCount`. */
-      missingOrProvisionalDayCount: number;
-      openDayCount: number;
-      originalDailyTarget: number;
-      /** Null for the one edge case with no meaningful per-day rate — see the backend's own doc comment on `computeMonthEndReview`. */
-      finalAdjustedDailyTarget: number | null;
-      /** An honest signal only — never a suggested replacement number. */
-      baselineAppearsOffFromPattern: boolean;
-      /** 2-4 plain, deterministic strings, already fully composed server-side. Read-only — never wire a per-question action that mutates a setting. */
-      suggestedQuestionsForNextMonth: string[];
-      operatingScheduleConfigured: boolean;
-    };
-
 export type ImpactBand = "Low Impact" | "Noticeable Impact" | "High Impact";
 
 export interface SpendingImpact {
@@ -1252,7 +1091,7 @@ export interface PurchasePriceContext {
   windowDays: number;
 }
 
-export type InteractionModule = "Expense Insights" | "Spending Impact" | "Recovery Target" | "Dashboard" | "Records Review";
+export type InteractionModule = "Expense Insights" | "Spending Impact" | "Budget Target" | "Dashboard" | "Records Review";
 
 export interface AIInteraction {
   id: number;
@@ -1332,6 +1171,8 @@ export type ChatPageKey =
   | "records"
   | "review-queue"
   | "expense-insights"
+  | "budget"
+  /** Only in answers saved before Budget Target replaced Recovery Target. */
   | "recovery"
   | "spending-impact"
   | "categories"
@@ -1415,6 +1256,7 @@ export interface ConversationPage {
 export interface ImportBatchPage {
   items: ImportBatchSummary[];
   nextCursor: string | null;
+  totalCount?: number;
 }
 
 export interface OperatingDayOverridePage {
@@ -1468,8 +1310,17 @@ export interface CategorySuggestion {
   categoryId: number;
   categoryName: string;
   source?: "rule" | "history" | "local" | "ai";
+  reason?: string;
   /** Up to two next-best categories, best first. */
   alternatives?: CategoryAlternative[];
+}
+
+export interface CategorySuggestionResult {
+  suggestion: CategorySuggestion | null;
+  proposal?: { categoryKey: string; categoryName: string; reason: string };
+  alternatives?: CategoryAlternative[];
+  clarification?: "purchasePurpose";
+  ruleOffer?: Pick<CategorySuggestion, "categoryId" | "categoryName">;
 }
 
 /** A next-best category and the owner-facing reason it is offered. */
@@ -1482,8 +1333,7 @@ export interface CategoryAlternative {
 /** GET/POST /records/categories/rules: an owner's "always file this here". */
 export interface CategoryRule {
   id: number;
-  /** "item": this exact item name; "vendor": everything from this shop. */
-  kind: "item" | "vendor";
+  kind: "item" | "vendor" | "itemVendor";
   /** The item or shop name as the owner gave it. */
   label: string;
   categoryId: number;
@@ -1532,6 +1382,10 @@ export interface PlanAllowance {
 
 export interface SubscriptionSummary {
   plan: PlanCode;
+  billingMode: "sandbox" | "manual";
+  isSimulated: boolean;
+  unlimited: boolean;
+  startsAt: string | null;
   /** When Plus ends; null on Free. */
   endsAt: string | null;
   /** When a past Plus ended, while the account is back on Free. */
@@ -1600,4 +1454,121 @@ export interface SupportTicketSummary {
 
 export interface SupportTicketDetail extends Omit<SupportTicketSummary, "unread"> {
   messages: SupportMessage[];
+}
+
+// ============================================================
+// Budget Target: GET /insights/budget, PUT /business-profiles/:id/budgets/:month
+// ============================================================
+
+export type BudgetStatus = "over" | "at_risk" | "on_track" | "no_budget";
+
+export interface BudgetBasis {
+  /** The finished months the recommendation averages, newest first (YYYY-MM). */
+  months: string[];
+  avgSales: number;
+  capped: boolean;
+}
+
+export interface BudgetCategoryLine {
+  categoryId: number;
+  name: string;
+  costBehavior: ExpenseCostBehavior;
+  recommended: number;
+  budget: number;
+  overridden: boolean;
+  spent: number;
+  remaining: number;
+  projected: number;
+  status: BudgetStatus;
+}
+
+export interface BudgetNextMonthLine {
+  categoryId: number;
+  name: string;
+  recommended: number;
+  budget: number;
+  overridden: boolean;
+}
+
+export type BudgetAdviceKind = "variable_over" | "variable_at_risk" | "fixed_over" | "spike" | "unbudgeted" | "above_sales" | "on_track";
+
+export interface BudgetAdvice {
+  kind: BudgetAdviceKind;
+  message: string;
+  categoryId: number | null;
+  amount: number;
+}
+
+export interface BudgetAvailability {
+  asOf: string;
+  status: "ready" | "no_budget" | "review" | "unavailable";
+  daysRemaining: number;
+  dayBasis: "operating" | "calendar";
+  billCoverage: "included" | "disabled" | "review" | "unavailable";
+  protectedAmount: number;
+  billsTotal: number;
+  available: number | null;
+  shortfall: number | null;
+  dailyAmount: number | null;
+  bills: { scheduleId: number; categoryId: number; label: string; dueDate: string; amount: number; needsReview: boolean; matchingRecords?: { id: number; date: string }[] }[];
+  protectedByCategory: { categoryId: number; amount: number }[];
+}
+
+export interface BudgetHistory {
+  months: { month: string; original: number | null; revised: number; actual: number; source: "approved" | "captured" | "estimated"; revision: number }[];
+  month: string;
+  days: { date: string; planned: number; actual: number | null; forecast: number | null }[];
+  categories: { categoryId: number; name: string }[];
+}
+
+export type BudgetPlanIntent =
+  | { kind: "maintain" }
+  | { kind: "reduce"; percent: number }
+  | { kind: "cap" | "reserve"; amount: number }
+  | { kind: "transfer"; fromCategoryId: number; toCategoryId: number; amount: number };
+
+export interface BudgetPlanPreview {
+  categories: { categoryId: number; amount: number }[];
+  total: number;
+  minimum: number;
+  feasible: boolean;
+  revision: number;
+  month: string;
+}
+
+export interface BudgetAlertPreferences {
+  thresholds: number[];
+  forecast: boolean;
+  bills: boolean;
+  categories: boolean;
+}
+
+export interface BudgetTarget {
+  suggestedTransfer?: { fromCategoryId: number; toCategoryId: number; amount: number } | null;
+  availability?: BudgetAvailability | null;
+  revision?: number;
+  month: string;
+  asOf: string;
+  daysElapsed: number;
+  daysInMonth: number;
+  basis: BudgetBasis;
+  total: {
+    budget: number;
+    recommended: number;
+    spent: number;
+    remaining: number;
+    projected: number;
+    status: BudgetStatus;
+  };
+  categories: BudgetCategoryLine[];
+  nextMonth: {
+    revision?: number;
+    month: string;
+    /** True while the month is still running: its projected spend stands in for the real figure. */
+    estimate: boolean;
+    basis: BudgetBasis;
+    total: number;
+    categories: BudgetNextMonthLine[];
+  };
+  advice: BudgetAdvice[];
 }

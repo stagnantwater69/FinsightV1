@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   salesReviewCount: vi.fn(),
   payments: vi.fn(),
   behavior: vi.fn(),
-  recovery: vi.fn(),
+  budget: vi.fn(),
   owned: vi.fn(),
   info: vi.fn(),
 }));
@@ -21,7 +21,8 @@ vi.mock("../../src/config/prisma", () => ({
   },
 }));
 vi.mock("../../src/config/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: mocks.info, debug: vi.fn() } }));
-vi.mock("../../src/services/insights.service", () => ({ getExpenseBehavior: mocks.behavior, getRecoveryInsight: mocks.recovery }));
+vi.mock("../../src/services/insights.service", () => ({ getExpenseBehavior: mocks.behavior }));
+vi.mock("../../src/services/budgetData.service", () => ({ getBudget: mocks.budget }));
 vi.mock("../../src/services/ownedBusinessContext.service", () => ({ requireOwnedBusinessContext: mocks.owned }));
 vi.mock("../../src/services/anomalyDetection/config", () => ({ RUNTIME_DETECTION_CONFIG: { featureFlags: { recurring: true } } }));
 vi.mock("../../src/lib/dates", async (importOriginal) => ({
@@ -35,7 +36,10 @@ const day = (d: number) => new Date(Date.UTC(2026, 11, d));
 const trend = (categoryName: string, current: number, previous: number) => ({
   categoryName, current, previous, percentChange: previous > 0 ? ((current - previous) / previous) * 100 : null,
 });
-const quietRecovery = { status: "on_pace", todaysTarget: 1000, todaysStatus: "above", changeSincePreviousDay: null, dailyCoverage: [] };
+const line = (status: string) => ({ status });
+const budgetWith = (...statuses: string[]) => ({ total: { budget: 5000 }, categories: statuses.map(line), nextMonth: { total: 5200 } });
+// Within budget everywhere: the quiet case, which adds no budget starter on the Dashboard.
+const quietBudget = budgetWith("on_track");
 const texts = async (...args: Parameters<typeof buildStarterQuestions>) => (await buildStarterQuestions(...args)).map((s) => s.text);
 
 beforeEach(() => {
@@ -47,7 +51,7 @@ beforeEach(() => {
   mocks.salesReviewCount.mockResolvedValue(0);
   mocks.payments.mockResolvedValue([]);
   mocks.behavior.mockResolvedValue({ categoryTrends: [], unusualExpenses: [] });
-  mocks.recovery.mockResolvedValue(quietRecovery);
+  mocks.budget.mockResolvedValue(quietBudget);
 });
 
 describe("buildStarterQuestions", () => {
@@ -116,27 +120,27 @@ describe("buildStarterQuestions", () => {
     expect((await texts(1, 9, "Expense Insights"))[0]).toBe("Which of my expenses look unusual?");
   });
 
-  it("puts setup first on Recovery Target and never writes alerts", async () => {
-    mocks.recovery.mockResolvedValue({ ...quietRecovery, status: "needs_setup" });
-    expect((await texts(1, 9, "Recovery Target"))[0]).toBe("What do I need to set up my sales target?");
-    expect(mocks.recovery).toHaveBeenCalledWith(1, 9, 7, undefined, { evaluateAlerts: false });
+  it("asks how to set a budget when there is none, on Budget Target and the Dashboard", async () => {
+    mocks.budget.mockResolvedValue({ total: { budget: 0 }, categories: [], nextMonth: { total: 0 } });
+    expect((await texts(1, 9, "Budget Target"))[0]).toBe("How do I set my monthly budget?");
+    expect((await texts(1, 9, "Dashboard"))[0]).toBe("How do I set my monthly budget?");
+    expect(mocks.budget).toHaveBeenCalledWith(1, 9);
   });
 
-  it("asks about recent days with no sales recorded, but not about today", async () => {
-    mocks.recovery.mockResolvedValue({ ...quietRecovery, dailyCoverage: [{ date: "2026-12-08", status: "below", sales: 0 }] });
-    expect(await texts(1, 9, "Recovery Target")).not.toContain("Which recent days have no sales recorded?");
-    mocks.recovery.mockResolvedValue({
-      ...quietRecovery,
-      dailyCoverage: [{ date: "2026-12-06", status: "closed", sales: 0 }, { date: "2026-12-07", status: "below", sales: 0 }],
-    });
-    expect((await texts(1, 9, "Recovery Target"))[0]).toBe("Which recent days have no sales recorded?");
+  it("asks about categories over or heading over budget, then next month", async () => {
+    mocks.budget.mockResolvedValue(budgetWith("on_track", "at_risk", "over"));
+    expect(await texts(1, 9, "Budget Target")).toEqual([
+      "Which category is over budget?",
+      "Which category may go over budget?",
+      "What should my budget be next month?",
+    ]);
   });
 
-  it("asks about today's gap and catching up when behind", async () => {
-    mocks.recovery.mockResolvedValue({ ...quietRecovery, status: "behind", todaysStatus: "below" });
-    expect((await texts(1, 9, "Recovery Target")).slice(0, 2)).toEqual([
-      "How much more do I need to sell today?",
-      "How can I catch up this month?",
+  it("asks what is left to spend when every category is on track", async () => {
+    mocks.budget.mockResolvedValue(budgetWith("on_track", "no_budget"));
+    expect((await texts(1, 9, "Budget Target")).slice(0, 2)).toEqual([
+      "How much can I still spend this month?",
+      "What should my budget be next month?",
     ]);
   });
 
@@ -160,12 +164,12 @@ describe("buildStarterQuestions", () => {
   it("looks across every area on the Dashboard, review first", async () => {
     mocks.expenseReviewCount.mockResolvedValue(1);
     mocks.findingCount.mockResolvedValue(3);
-    mocks.recovery.mockResolvedValue({ ...quietRecovery, status: "behind" });
+    mocks.budget.mockResolvedValue(budgetWith("over"));
     mocks.behavior.mockResolvedValue({ categoryTrends: [trend("Stock", 9000, 6000)], unusualExpenses: [] });
     mocks.payments.mockResolvedValue([{ expectedAmount: 800, nextDueDate: day(1), category: { name: "Water" } }]);
     expect(await texts(1, 9, "Dashboard")).toEqual([
       "Which records need checking first?",
-      "How can I catch up this month?",
+      "Which category is over budget?",
       "Why did my Stock spending go up?",
     ]);
   });
@@ -177,8 +181,8 @@ describe("buildStarterQuestions", () => {
 
   it("keeps healthy signals when one loader fails", async () => {
     mocks.behavior.mockRejectedValue(new Error("boom"));
-    mocks.recovery.mockResolvedValue({ ...quietRecovery, status: "behind" });
-    expect((await texts(1, 9, "Dashboard"))[0]).toBe("How can I catch up this month?");
+    mocks.budget.mockResolvedValue(budgetWith("over"));
+    expect((await texts(1, 9, "Dashboard"))[0]).toBe("Which category is over budget?");
   });
 
   it("logs which signals were shown, without names or amounts", async () => {

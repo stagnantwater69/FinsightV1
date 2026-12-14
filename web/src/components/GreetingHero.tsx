@@ -23,14 +23,14 @@ import type { DashboardSummary } from "../lib/types";
  * brand triple for the same reason mobile's does.
  *
  * FIN'S NAME IS BRAND, NOT ACCENT, on the plain variant. The accent scale is
- * reserved for the Recovery Meter and primary CTAs (see tailwind.config.js), so
+ * reserved for warnings and primary CTAs (see tailwind.config.js), so
  * a name badge sitting in it every ordinary day would be claiming an urgency it
  * does not have. On the warn variant the whole panel is already the accent
  * triple, and the name inherits it.
  */
 const MESSAGE_TONE = {
   plain: "bg-tint-brand text-tone-brand ring-edge-brand",
-  // Neutral, not amber: amber is kept for the primary action and the recovery target.
+  // Neutral, not amber: amber is kept for the primary action and warnings.
   warn: "bg-tint-neutral text-ink-800 ring-edge-neutral",
 } as const;
 
@@ -236,13 +236,7 @@ export function GreetingHero({
   const now = new Date();
   const greeting = greetingFor(now.getHours());
   const firstName = profile?.firstName?.trim();
-  const headline = summary && summary.recordsNeedingReview === 0 && summary.recoveryStatus.status === "needs_setup"
-    ? { text: "Add a monthly expense estimate, or record a complete month, then choose whether to use its confirmed expenses as your estimate.", tone: "plain" as const }
-    : summary && summary.recordsNeedingReview === 0 && summary.recoveryStatus.status === "data_incomplete"
-      ? { text: "Review your records before relying on this month’s recovery target.", tone: "warn" as const }
-      : summary && summary.recordsNeedingReview === 0 && summary.recoveryStatus.status === "no_current_month_data"
-        ? { text: "No sales recorded this month. Add a sale to start tracking progress.", tone: "plain" as const }
-        : summary ? pickHeadline(summary) : null;
+  const headline = summary ? pickHeadline(summary) : null;
   const toneKey = headline?.tone ?? "plain";
   const tone = MESSAGE_TONE[toneKey];
 
@@ -256,7 +250,7 @@ export function GreetingHero({
   return (
     <section
       aria-label="Greeting"
-      className="summary-wash mb-6 overflow-hidden card rounded-2xl bg-paper"
+      className="mb-5 overflow-hidden card rounded-2xl bg-paper"
     >
       <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-5 sm:px-6">
         {/* Fin is left out on phones so the first screen reaches the figures. */}
@@ -274,7 +268,7 @@ export function GreetingHero({
             same three words every day at this hour; the name is the only part
             that is about the person reading it, so it carries the weight.
           */}
-          <h2 className="mt-0.5 font-display text-xl font-semibold text-ink-900 sm:text-2xl">
+          <h2 className="mt-0.5 font-display text-xl font-bold tracking-tight text-ink-900 sm:text-2xl">
             {greeting}
             {firstName ? (
               <>
@@ -284,7 +278,7 @@ export function GreetingHero({
             !
           </h2>
 
-          <div className={`relative mt-3 inline-block w-full max-w-xl rounded-2xl px-4 py-3 text-left ring-1 sm:w-auto ${tone}`}>
+          <div className={`relative mt-3 inline-block w-full max-w-xl rounded-xl px-3.5 py-2.5 text-left ring-1 sm:w-auto ${tone}`}>
             <span
               aria-hidden
               className={`absolute -left-[7px] top-5 hidden h-3 w-3 rotate-45 border-b border-l sm:block ${TAIL_TONE[toneKey]}`}

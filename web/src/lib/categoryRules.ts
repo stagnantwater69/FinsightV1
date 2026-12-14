@@ -11,7 +11,10 @@ export async function listCategoryRules(businessProfileId: number): Promise<Cate
 /** Saves rules; one for the same item or shop replaces the old one. */
 export async function saveCategoryRules(
   businessProfileId: number,
-  rules: { kind: CategoryRule["kind"]; text: string; categoryId: number }[],
+  rules: (
+    { kind: "item" | "vendor"; text: string; categoryId: number } |
+    { kind: "itemVendor"; text: string; vendor: string; categoryId: number }
+  )[],
 ): Promise<CategoryRule[]> {
   const { data } = await api.post<CategoryRule[]>(PATH, { businessProfileId, rules });
   return data;

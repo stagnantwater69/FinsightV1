@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CsvImportProcessingStatus } from "@prisma/client";
+import { CsvImportProcessingStatus, Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { ApiError } from "../../middleware/error.middleware";
 import { requireOwnedBusinessProfile } from "../../lib/ownership";
@@ -10,6 +10,7 @@ export interface ImportBatchSummary {
   title: string;
   uploadDate: Date;
   status: string;
+  processingStatus: CsvImportProcessingStatus;
 }
 
 /**
@@ -25,18 +26,47 @@ export async function listImportBatches(userId: number, businessProfileId: numbe
 export async function listImportBatchesPage(
   userId: number,
   businessProfileId: number,
-  input: DatePageInput & { search?: string },
+  input: DatePageInput & { search?: string; offset?: number },
 ) {
-  await requireOwnedBusinessProfile(userId, businessProfileId);
+  const businessProfile = await requireOwnedBusinessProfile(userId, businessProfileId);
   const pageSize = datePageSize(input);
   const search = z.string().trim().max(150).parse(input.search ?? "");
-  const scope = dateCursorScope(["csv-import-batches", userId, businessProfileId, search]);
-  const cursor = decodeDateCursor(input.cursor, scope);
   const where = {
     businessProfileId,
     processingStatus: { notIn: [CsvImportProcessingStatus.STAGING, CsvImportProcessingStatus.STAGED] },
     ...(search ? { title: { contains: search, mode: "insensitive" as const } } : {}),
   };
+  const select = { id: true, title: true, uploadDate: true, status: true, processingStatus: true } as const;
+  const orderBy: Prisma.CSVImportBatchOrderByWithRelationInput[] = [{ uploadDate: "desc" }, { id: "desc" }];
+
+  if (input.offset !== undefined) {
+    if (businessProfile.archivedAt !== null) throw new ApiError(404, "Business profile not found");
+    const activeWhere = { ...where, businessProfile: { userId, archivedAt: null } };
+    const firstRecord = {
+      where: { businessProfileId, source: "CSV_UPLOAD" },
+      orderBy: { id: "asc" },
+      take: 1,
+      select: { id: true },
+    } as const;
+    const [rows, totalCount] = await prisma.$transaction([
+      prisma.cSVImportBatch.findMany({
+        where: activeWhere,
+        orderBy,
+        skip: input.offset,
+        take: pageSize,
+        select: { ...select, expenseRecords: firstRecord, salesReferenceRecords: firstRecord },
+      }),
+      prisma.cSVImportBatch.count({ where: activeWhere }),
+    ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const items = rows.map(({ expenseRecords: [expense], salesReferenceRecords: [sale], ...batch }) => ({
+      ...batch,
+      sourceRecord: expense ? { id: expense.id, type: "expense" as const } : sale ? { id: sale.id, type: "sales" as const } : null,
+    }));
+    return { items, totalCount, nextCursor: null };
+  }
+
+  const scope = dateCursorScope(["csv-import-batches", userId, businessProfileId, search]);
+  const cursor = decodeDateCursor(input.cursor, scope);
   if (cursor && !await prisma.cSVImportBatch.findFirst({ where: { ...where, id: cursor.id }, select: { id: true } })) {
     invalidDateCursor();
   }
@@ -45,8 +75,8 @@ export async function listImportBatchesPage(
       ...where,
       ...(cursor ? { OR: [{ uploadDate: { lt: cursor.at } }, { uploadDate: cursor.at, id: { lt: cursor.id } }] } : {}),
     },
-    select: { id: true, title: true, uploadDate: true, status: true },
-    orderBy: [{ uploadDate: "desc" }, { id: "desc" }],
+    select,
+    orderBy,
     take: pageSize + 1,
   });
   return finishDatePage(rows, pageSize, scope, (row) => row.uploadDate);

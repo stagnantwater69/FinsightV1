@@ -38,7 +38,7 @@ export const TOOL_SCHEMAS = {
     sort: z.enum(["newest", "largest", "smallest"]).default("newest"),
   }).strict(),
   compare_periods: z.object({ first: period, second: period }).strict(),
-  recovery_status: z.object({}).strict(),
+  get_budget: z.object({}).strict(),
   open_findings: z.object({}).strict(),
 } as const;
 
@@ -108,8 +108,8 @@ export const TOOL_DECLARATIONS = [
     },
   },
   {
-    name: "recovery_status",
-    description: "This month's Recovery target: costs paid by sales so far, daily goal and open days left.",
+    name: "get_budget",
+    description: "This month's Budget target per category: budget, spent, left, projected end, status, tips, and next month's suggested budget.",
     parameters: { type: "object", properties: {} },
   },
   {

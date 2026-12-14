@@ -32,7 +32,8 @@ const AUTH = ["Authorization", "Bearer synthetic-token"] as const;
 // confirm and import read the owner's category rules once (CategoryRule, 2026-12-06).
 // stage and review: one more each since the "you already imported this file" notice (a lookup by file hash within the business).
 // confirm +7 for the monthly CSV import allowance: reserving the unit and settling it (2026-12-09).
-const BUDGET = { stage: 12, review: 9, confirm: 30 } as const;
+// confirm +1 since Budget Target: completion checks the owner's budget alert preference once.
+const BUDGET = { stage: 12, review: 9, confirm: 31 } as const;
 const MAPPING = { date: "Date", description: "Description", amount: "Amount", category: "Category" };
 let ctx: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
 let finished: CompletedRequestTiming[] = [];

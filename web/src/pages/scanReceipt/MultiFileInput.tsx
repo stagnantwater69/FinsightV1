@@ -68,14 +68,14 @@ export function MultiFileInput({
           setDragging(false);
           take(e.dataTransfer.files);
         }}
-        className={`flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed text-center transition-colors ${
+        className={`flex cursor-pointer items-center justify-center rounded-xl border border-dashed text-center transition-colors ${
           files.length > 0
             ? "min-h-tap flex-col gap-2 px-3 py-3 sm:flex-row sm:gap-3"
             : "min-h-[11rem] flex-col gap-2 px-5 py-4 sm:min-h-[12rem] sm:py-5"
         } ${disabled ? "opacity-60" : ""} ${
           dragging
             ? "border-edge-brand bg-tint-brand text-tone-brand"
-            : "border-control-edge bg-paper-100 text-ink-600 hover:border-edge-brand hover:bg-tint-brand"
+            : "border-control-edge bg-paper-50 text-ink-600 hover:border-focus hover:bg-tint-brand"
         }`}
       >
         <span
@@ -98,7 +98,7 @@ export function MultiFileInput({
           )}
         </span>
         <span className={`text-sm text-ink-500 [@media(pointer:coarse)]:hidden ${files.length > 0 ? "hidden" : ""}`}>or</span>
-        <span className={`inline-flex min-h-tap items-center rounded-xl bg-control px-4 py-2.5 text-sm font-semibold text-on-control shadow-sm ${
+        <span className={`inline-flex min-h-tap items-center rounded-[10px] bg-control px-4 py-2.5 text-sm font-semibold text-on-control shadow-sm ${
           files.length > 0 ? "sm:ml-auto" : ""
         }`}>
           {files.length > 0 ? "Choose more photos" : "Choose photos"}

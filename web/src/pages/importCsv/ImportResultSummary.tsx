@@ -7,6 +7,7 @@ import { ResultDetails } from "../../components/ResultDetails";
 import { UndoImportButton } from "../../components/UndoImportButton";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
 import { useState } from "react";
+import { CSV_IMPORT_HISTORY_PATH, csvBatchRecordsPath } from "../../lib/importHistory";
 
 /**
  * The finished-import screen — stage 3 of the flow.
@@ -191,7 +192,7 @@ export function ImportResultSummary({
            * only has to say so.
            */
           <ButtonLink
-            to={`/records?source=CSV_UPLOAD&importBatchId=${result.batchId}`}
+            to={csvBatchRecordsPath(result.batchId)}
             variant={clean ? "primary" : "brand"}
           >
             {failed ? "Review saved records" : `See these ${result.imported} records`}
@@ -204,6 +205,7 @@ export function ImportResultSummary({
         >
           Import another file
         </ButtonLink>
+        <ButtonLink to={CSV_IMPORT_HISTORY_PATH} variant="secondary">View past imports</ButtonLink>
       </div>
       {hasSavedRecords && selected && !undone ? (
         <div className="mt-4">

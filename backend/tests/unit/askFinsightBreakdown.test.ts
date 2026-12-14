@@ -136,7 +136,7 @@ describe("parseToolCalls", () => {
   });
 
   it("caps the plan at three calls and drops duplicates", () => {
-    const call = { name: "recovery_status", args: {} };
+    const call = { name: "get_budget", args: {} };
     const calls = parseToolCalls(
       reply(
         call,
@@ -146,7 +146,7 @@ describe("parseToolCalls", () => {
         { name: "sales_totals", args: { period: "2025", group_by: "month" } },
       ),
     );
-    expect(calls.map((c) => c.name)).toEqual(["recovery_status", "open_findings", "compare_periods"]);
+    expect(calls.map((c) => c.name)).toEqual(["get_budget", "open_findings", "compare_periods"]);
   });
 
   it("returns nothing for a text reply or garbage", () => {

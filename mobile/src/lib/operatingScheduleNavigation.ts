@@ -9,15 +9,15 @@ type ScheduleNavigation = {
 };
 
 export function openOperatingScheduleFromRecovery(navigation: Pick<ScheduleNavigation, "navigate">) {
-  openInTab(navigation, "More", "OperatingSchedule", { from: "RecoveryTarget" });
+  openInTab(navigation, "More", "OperatingSchedule", { from: "BudgetTarget" });
 }
 
 export function returnFromOperatingSchedule(navigation: ScheduleNavigation, from?: string) {
-  if (from === "RecoveryTarget") {
+  if (from === "BudgetTarget") {
     navigation.setParams({ from: undefined });
     if (navigation.getState().index > 0) navigation.popToTop();
     else navigation.reset({ index: 0, routes: [{ name: "MoreHome" }] });
-    openInTab(navigation, "Insights", "RecoveryTarget");
+    openInTab(navigation, "Insights", "BudgetTarget");
   } else if (navigation.getState().index > 0) navigation.goBack();
   else navigation.reset({ index: 0, routes: [{ name: "MoreHome" }] });
 }

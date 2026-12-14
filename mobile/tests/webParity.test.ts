@@ -92,23 +92,19 @@ const COVERED: Record<string, string> = {
   /*
    * Recovery Target Improvement Plan §11 Phase 2 — the weekly operating
    * schedule and holiday/closure overrides. Reached from BusinessProfileForm
-   * (an existing business only) and from RecoveryTargetScreen's
-   * approximation-mode notice, the same two entry points web offers.
+   * (an existing business only), the same entry point web offers.
    */
   "/business-profiles/:id/operating-schedule": "OperatingSchedule",
-  /*
-   * Recovery Target Improvement Plan §7.5/§10.8/§11 Phase 6 — notification
-   * preferences for Recovery Target alerts. Reached from Settings ("Recovery
-   * target" > "Notification settings"), the mobile equivalent of web's
-   * per-business-profile settings route.
-   */
-  "/business-profiles/:id/recovery-notifications": "RecoveryNotificationPreferences",
+  // Web redirects the retired Recovery alert settings to the business list.
+  "/business-profiles/:id/recovery-notifications": "BusinessProfiles",
   "/records": "RecordsList",
+  "/records/history": "ImportHistory",
   "/records/categories": "Categories",
   "/records/expenses/new": "AddExpense",
   "/records/expenses/:id/edit": "EditRecord",
   "/records/sales/new": "AddSales",
   "/records/sales/:id/edit": "EditRecord",
+  "/records/source/:businessId/:type/:id": "RecordSourceDetails",
   "/records/receipts/new": "ScanReceipt",
   "/records/csv-imports/new": "ImportCsv",
   // Mobile reviews flagged records on Expenses → Review (one record per screen, imports in bulk).
@@ -125,13 +121,10 @@ const COVERED: Record<string, string> = {
   "/insights/expense-behavior/unusual": "ExpenseBehavior",
   "/insights/expense-behavior/findings": "ExpenseBehavior",
   "/insights/expense-behavior/recurring": "ExpenseBehavior",
-  "/insights/recovery": "RecoveryTarget",
-  /*
-   * Recovery Target Improvement Plan §10.9/§11 Phase 7 — the month-end
-   * review. Reached from RecoveryTargetScreen's "View last month's summary"
-   * link, the same entry point web offers.
-   */
-  "/insights/recovery/month-end-review": "MonthEndReview",
+  "/insights/budget": "BudgetTarget",
+  // Web redirects the old Recovery Target routes to Budget target.
+  "/insights/recovery": "BudgetTarget",
+  "/insights/recovery/month-end-review": "BudgetTarget",
   "/insights/spending-impact": "SpendingImpact",
   /*
    * Web splits declaring a repeating payment from editing one; mobile serves
@@ -684,11 +677,6 @@ describe.skipIf(!existsSync(WEB_SPENDING_IMPACT))("Spending Impact capability pa
       mobile: /availableFundsCalculation/,
     },
     {
-      capability: "path to edit the opening balance",
-      web: /Edit opening balance/,
-      mobile: /Edit opening balance/,
-    },
-    {
       capability: "thin-data explanation for an empty comparison window",
       web: /No expenses \{periodPhrase\(selection\)\}/,
       mobile: /periodEvidenceNote/,
@@ -721,6 +709,11 @@ describe.skipIf(!existsSync(WEB_SPENDING_IMPACT))("Spending Impact capability pa
       missingOnMobile,
       `Spending Impact capabilities present on the website and absent from the app: ${missingOnMobile.join(", ")}`,
     ).toEqual([]);
+  });
+
+  it("leaves opening balances out of the Spending Impact controls on both clients", () => {
+    expect(readFileSync(WEB_SPENDING_IMPACT, "utf8")).not.toMatch(/Edit opening balance/);
+    expect(readFileSync(MOBILE_SPENDING_IMPACT, "utf8")).not.toMatch(/Edit opening balance/);
   });
 
   /**
@@ -782,5 +775,22 @@ describe.skipIf(!existsSync(WEB_PERIOD))("Period filter parity", () => {
       expect(mobilePeriod.previousLabel(window)).toBe(web.previousLabel(window));
       expect(mobilePeriod.windowKey(window)).toBe(web.windowKey(window));
     }
+  });
+});
+
+const WEB_NET_MARGIN = join(__dirname, "..", "..", "web", "src", "lib", "netMargin.ts");
+
+describe.skipIf(!existsSync(WEB_NET_MARGIN))("Net calculator parity", () => {
+  it("keeps the gross margin, per-item and advice logic identical on both clients", () => {
+    const mine = readFileSync(join(__dirname, "..", "src", "lib", "netMargin.ts"), "utf8");
+    expect(mine, "mobile/src/lib/netMargin.ts must stay a copy of web/src/lib/netMargin.ts").toBe(readFileSync(WEB_NET_MARGIN, "utf8"));
+  });
+});
+
+const WEB_CASH_FLOW = join(__dirname, "..", "..", "web", "src", "lib", "cashFlowSummary.ts");
+describe.skipIf(!existsSync(WEB_CASH_FLOW))("Cash flow summary parity", () => {
+  it("keeps the cash flow sentence figures and days-left maths identical on both clients", () => {
+    const mine = readFileSync(join(__dirname, "..", "src", "lib", "cashFlowSummary.ts"), "utf8");
+    expect(mine, "mobile/src/lib/cashFlowSummary.ts must stay a copy of web/src/lib/cashFlowSummary.ts").toBe(readFileSync(WEB_CASH_FLOW, "utf8"));
   });
 });

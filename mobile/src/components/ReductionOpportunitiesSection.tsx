@@ -50,9 +50,8 @@ const CONFIDENCE_LABEL: Record<ReductionOpportunity["confidence"], string> = {
 };
 
 const COST_BEHAVIOR_BADGE: Partial<Record<ReductionOpportunity["costBehavior"], string>> = {
-  fixed: "Fixed cost",
-  mixed: "Mixed cost",
-  variable: "Variable cost",
+  fixed: "Same every month",
+  variable: "Goes up when you sell more",
 };
 
 /**
@@ -276,7 +275,7 @@ function OpportunityCard({
         <View style={{ gap: space.md }}>
           <T style={{ color: t.textSecondary }}>{opportunity.rationale}</T>
           {COST_BEHAVIOR_BADGE[opportunity.costBehavior] ? <T variant="caption">{COST_BEHAVIOR_BADGE[opportunity.costBehavior]}</T> : null}
-          {opportunity.costBehavior === "fixed" ? <T style={{ color: t.textSecondary }}>Fixed cost: check the contract or whether it is still needed.</T> : opportunity.costBehavior === "mixed" ? <T style={{ color: t.textSecondary }}>Mixed cost: part stays flat, part changes with activity.</T> : null}
+          {opportunity.costBehavior === "fixed" ? <T style={{ color: t.textSecondary }}>This cost stays about the same every month: check the bill or contract, or whether you still need it.</T> : opportunity.costBehavior === "variable" ? <T style={{ color: t.textSecondary }}>This cost goes up when you sell more: check supplier prices and how much you buy.</T> : null}
           {opportunity.suggestedChecks.length > 0 ? (
             <View style={{ gap: space.sm }}>
               <T style={{ fontFamily: font.sansSemibold }}>Suggested checks</T>

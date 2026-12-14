@@ -1046,7 +1046,7 @@ export function ImportCsvScreen({ navigation, route }: RecordsScreenProps<"Impor
                   // false and the role and value below sit on a view the
                   // platform never surfaces — the bar is announced as nothing
                   // at all. Same fix, same reason, as the Spending Impact
-                  // gauge and RecoveryMeter's Bar.
+                  // gauge.
                   accessible
                   accessibilityRole="progressbar"
                   accessibilityLabel="Import progress"

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { UndoImportButton } from "../components/UndoImportButton";
 import { InfoTip } from "../components/InfoTip";
 import { RecordStatusGuide } from "../lib/figureGuides";
 import { Link, useSearchParams } from "react-router-dom";
@@ -8,10 +7,12 @@ import { useAuth } from "../context/AuthContext";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { api } from "../lib/api";
 import { useImportBatchPages } from "../lib/useImportBatchPages";
+import { IMPORT_HISTORY_PATH } from "../lib/importHistory";
 import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
 import { getErrorMessage } from "../lib/errors";
 import { Money } from "../components/Money";
 import { formatCalendarDate } from "../lib/dates";
+import { COST_BEHAVIOR_LABEL, COST_BEHAVIOR_OPTIONS, isExpenseCostBehavior } from "../lib/expenseCostBehavior";
 import { MoreActions } from "../components/MoreActions";
 import { ReviewReason } from "../components/LargeExpenseReason";
 import { useDismiss } from "../lib/hooks";
@@ -28,20 +29,21 @@ import {
   type RecordSource,
 } from "../lib/types";
 import { PageHead, Pill, Tag } from "../components/ui";
-import { Check, CircleAlert, Copy, type LucideIcon } from "lucide-react";
+import { Check, CircleAlert, Copy, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { SelectInput, TextInput } from "../components/Field";
 import { CategoryFilter } from "../components/CategoryFilter";
 import { useConfirm } from "../components/ConfirmDialog";
 import { useDebounced } from "../lib/hooks";
 import { useToast } from "../components/Toast";
 import { ExportCsvButton } from "../components/ExportCsvButton";
+import { InlineLoading } from "../components/InlineLoading";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
 import { AddExpenseModal, type DuplicateExpenseSeed } from "../components/AddExpenseModal";
 import { AddSalesModal, type DuplicateSalesSeed } from "../components/AddSalesModal";
 import { clearPendingManualCreate, performManualRecordCreate, type ManualCreatePayload, type PendingManualCreate } from "../lib/manualRecordCreate";
 import { captureServerStateAccount } from "../lib/serverStateCache";
 import { DuplicateReviewModal } from "../components/DuplicateReviewModal";
-import { RecordSourceModal } from "../components/RecordSourceModal";
+import { RecordSourceLink } from "./records/RecordSourceLink";
 import { hasRecordSource } from "../lib/recordSource";
 import {
   activeAdvancedCount,
@@ -226,6 +228,7 @@ function filtersToParams(f: Filters): URLSearchParams {
   const params = new URLSearchParams();
   if (f.type !== "all") params.set("type", f.type);
   if (f.categoryId) params.set("categoryId", f.categoryId);
+  if (f.costBehavior) params.set("costBehavior", f.costBehavior);
   if (f.keyword) params.set("keyword", f.keyword);
   if (f.dateFrom) params.set("dateFrom", f.dateFrom);
   if (f.dateTo) params.set("dateTo", f.dateTo);
@@ -239,9 +242,12 @@ function filtersToParams(f: Filters): URLSearchParams {
 
 function filtersFromParams(params: URLSearchParams): Filters {
   const source = (params.get("source") as Filters["source"]) ?? "";
+  const type = (params.get("type") as Filters["type"]) || "all";
+  const costBehavior = params.get("costBehavior");
   return {
-    type: (params.get("type") as Filters["type"]) || "all",
-    categoryId: params.get("categoryId") ?? "",
+    type,
+    categoryId: type === "sales" ? "" : (params.get("categoryId") ?? ""),
+    costBehavior: type !== "sales" && isExpenseCostBehavior(costBehavior) ? costBehavior : "",
     keyword: params.get("keyword") ?? "",
     dateFrom: params.get("dateFrom") ?? "",
     dateTo: params.get("dateTo") ?? "",
@@ -385,8 +391,6 @@ export function Records() {
   // for the same "stay on the list" reason as Add above.
   const [editingExpenseId, setEditingExpenseId] = useState<number | null>(null);
   const [editingSalesId, setEditingSalesId] = useState<number | null>(null);
-  const [sourceRecord, setSourceRecord] = useState<RecordItem | null>(null);
-  useEffect(() => setSourceRecord(null), [selected?.id]);
   const [duplicateExpenseSeed, setDuplicateExpenseSeed] = useState<DuplicateExpenseSeed | null>(null);
   const [duplicateSalesSeed, setDuplicateSalesSeed] = useState<DuplicateSalesSeed | null>(null);
   /**
@@ -536,6 +540,7 @@ export function Records() {
     selected?.id,
     appliedFilters.type,
     appliedFilters.categoryId,
+    appliedFilters.costBehavior,
     appliedFilters.dateFrom,
     appliedFilters.dateTo,
     appliedFilters.keyword,
@@ -726,8 +731,8 @@ export function Records() {
     }
   }
 
-  function categoryName(categoryId?: number) {
-    return categories.find((c) => c.id === categoryId)?.name ?? "—";
+  function expenseCategory(record: RecordItem) {
+    return record.type === "expense" ? categories.find((c) => c.id === record.categoryId) : undefined;
   }
 
   /*
@@ -820,7 +825,7 @@ export function Records() {
       header: "Description",
       width: "grow",
       cell: (r) => (
-        <span className="line-clamp-2 min-w-0 font-medium text-ink-900" title={r.description}>
+        <span className="block w-0 min-w-full truncate font-semibold text-ink-900" title={r.description}>
           {r.description}
         </span>
       ),
@@ -829,16 +834,22 @@ export function Records() {
       key: "category",
       header: "Category",
       width: "content",
-      cell: (r) => (
-        <span className="text-ink-600">{r.type === "expense" ? categoryName(r.categoryId) : "—"}</span>
-      ),
+      cell: (r) => {
+        const category = expenseCategory(r);
+        return category ? (
+          <div className="text-ink-600">
+            <span>{category.name}</span>
+            <span className="block text-xs text-ink-500">{COST_BEHAVIOR_LABEL[category.costBehavior ?? "UNCLASSIFIED"]}</span>
+          </div>
+        ) : <span className="text-ink-600">—</span>;
+      },
     },
     {
       key: "vendor",
       header: "Vendor",
       width: "content",
       cell: (r) => (
-        <span className="block max-w-[10rem] truncate text-ink-500" title={r.vendor || undefined}>
+        <span className="block max-w-[8rem] truncate text-ink-500 2xl:max-w-[10rem]" title={r.vendor || undefined}>
           {r.vendor || "—"}
         </span>
       ),
@@ -866,15 +877,7 @@ export function Records() {
       cell: (r) => (
         <div className="text-xs text-ink-500">
           {hasRecordSource(r) ? (
-            <button
-              type="button"
-              className="tap-inline flex-col items-start justify-center text-left link-action"
-              aria-label={`View source for ${r.description}`}
-              onClick={() => setSourceRecord(r)}
-            >
-              <span className="block">View source</span>
-              <span className="block text-ink-500">{RECORD_SOURCE_LABELS[r.source as RecordSource] ?? r.source}</span>
-            </button>
+            <RecordSourceLink record={r} search={queryKey} />
           ) : RECORD_SOURCE_LABELS[r.source as RecordSource] ?? r.source}
         </div>
       ),
@@ -946,41 +949,55 @@ export function Records() {
   // means the search box, the filters, the column headers and the rows all
   // share one border and one left edge, so the eye follows a single column
   // down the page instead of stepping across three stacked boxes.
+  const fileActions = selected ? (
+    <div className="ml-auto flex flex-wrap items-center gap-2">
+      <ButtonLink to={IMPORT_HISTORY_PATH} variant="secondary" size="sm">History</ButtonLink>
+      <ExportCsvButton
+        businessProfileId={selected.id}
+        timeZone={selected.timezone}
+        filteredParams={isPristine ? null : { businessProfileId: selected.id, ...Object.fromEntries(filtersToParams(appliedFilters)) }}
+      />
+    </div>
+  ) : null;
+
   const toolbar = (
     <div>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         {/* Capped rather than free-growing: `flex-1` alone stretched this to
             most of a wide desktop viewport, which reads as the page's main
             input and dwarfs the Type select sitting next to it. A description
             search does not need 1,000px of runway. */}
         <div className="relative min-w-0 flex-1 basis-full sm:max-w-md sm:basis-64">
-          <label htmlFor="rec-search" className="mb-1 block text-xs font-medium text-ink-500">
+          <label htmlFor="rec-search" className="sr-only">
             Search
           </label>
           <IconSearch
             aria-hidden
-            className="pointer-events-none absolute left-3 top-[2.1rem] h-4 w-4 text-ink-400"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-500"
           />
           <TextInput
             id="rec-search"
             value={filters.keyword}
             onChange={(e) => setFilters((f) => ({ ...f, keyword: e.target.value }))}
-            placeholder="Description contains…"
+            placeholder="Search by description"
             className="pl-9 pr-3"
           />
         </div>
 
         <div>
-          <label htmlFor="rec-type" className="mb-1 block text-xs font-medium text-ink-500">
+          <label htmlFor="rec-type" className="sr-only">
             Type
           </label>
           <SelectInput
             id="rec-type"
             value={filters.type}
-            onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value as Filters["type"] }))}
+            onChange={(e) => {
+              const type = e.target.value as Filters["type"];
+              setFilters((f) => ({ ...f, type, ...(type === "sales" ? { categoryId: "", costBehavior: "" } : {}) }));
+            }}
             className="w-auto px-2"
           >
-            <option value="all">All</option>
+            <option value="all">All types</option>
             <option value="expense">Expense</option>
             <option value="sales">Sales</option>
           </SelectInput>
@@ -990,8 +1007,9 @@ export function Records() {
           type="button"
           onClick={() => setShowAdvanced((v) => !v)}
           aria-expanded={showAdvanced}
-          className="tap rounded-lg px-3 text-sm font-medium text-tone-brand transition hover:bg-tint-brand"
+          className="tap gap-2 rounded-[10px] border border-paper-200 px-3 text-[13px] font-semibold text-ink-700 transition hover:bg-paper-50 aria-expanded:bg-paper-100"
         >
+          <SlidersHorizontal size={15} aria-hidden />
           {showAdvanced ? "Fewer filters" : "More filters"}
           {advancedCount > 0 && !showAdvanced ? (
             <span className="ml-1.5 rounded-full bg-brand-600 px-1.5 text-xs text-white">
@@ -1005,6 +1023,7 @@ export function Records() {
             Clear filters
           </Button>
         ) : null}
+        {fileActions}
       </div>
 
       {showAdvanced || advancedCount > 0 ? (
@@ -1020,6 +1039,24 @@ export function Records() {
               categories={categories}
               disabled={filters.type === "sales"}
             />
+          </div>
+          <div>
+            <label htmlFor="rec-cost-type" className="mb-1 block text-xs font-medium text-ink-500">
+              Cost type
+            </label>
+            <SelectInput
+              id="rec-cost-type"
+              value={filters.costBehavior}
+              onChange={(e) => {
+                const value = e.target.value;
+                setFilters((f) => ({ ...f, costBehavior: isExpenseCostBehavior(value) ? value : "" }));
+              }}
+              disabled={filters.type === "sales"}
+              className="px-2"
+            >
+              <option value="">All cost types</option>
+              {COST_BEHAVIOR_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </SelectInput>
           </div>
           <div>
             <label htmlFor="rec-src" className="mb-1 block text-xs font-medium text-ink-500">
@@ -1076,15 +1113,6 @@ export function Records() {
                   </option>
                 ) : null}
               </SelectInput>
-              {filters.importBatchId && selected ? (
-                <div className="mt-2">
-                  <UndoImportButton
-                    batchId={Number(filters.importBatchId)}
-                    businessProfileId={selected.id}
-                    onUndone={() => { void loadRecords(undefined, undefined, true); importHistory.reload(); }}
-                  />
-                </div>
-              ) : null}
               {importHistory.error ? <div className="mt-2"><p role="alert" className="text-xs text-tone-danger">Couldn't load imports. {importHistory.error}</p><Button type="button" variant="secondary" size="sm" onClick={importHistory.reload}>Retry imports</Button></div> : null}
             </div>
           ) : null}
@@ -1128,7 +1156,7 @@ export function Records() {
             {flaggedCount > 0 ? (
               <Link
                 to="/records/flagged"
-                className="tap gap-2 rounded-xl border border-control-edge bg-paper px-3 text-sm font-semibold text-ink-700 transition hover:bg-paper-100"
+                className="tap gap-2 rounded-[10px] border border-paper-200 bg-paper px-3 text-sm font-semibold text-ink-700 transition hover:bg-paper-100"
               >
                 Review flagged
                 <Pill tone="warn">{flaggedCount}</Pill>
@@ -1163,7 +1191,7 @@ export function Records() {
                   <MoreActions
                     trigger={<>More ▾</>}
                     label="More ways to add records"
-                    triggerClassName="tap rounded-xl border border-control-edge bg-paper px-3 text-sm font-medium text-ink-700 transition hover:bg-paper-100"
+                    triggerClassName="tap rounded-[10px] border border-paper-200 bg-paper px-3 text-sm font-medium text-ink-700 transition hover:bg-paper-100"
                     actions={[
                       { label: "Add sales", onSelect: () => setAddSalesOpen(true) },
                       { label: "Scan receipt", to: "/records/receipts/new" },
@@ -1173,13 +1201,7 @@ export function Records() {
                 </div>
               </>
             )}
-            {selected ? (
-              <ExportCsvButton
-                businessProfileId={selected.id}
-                timeZone={selected.timezone}
-                filteredParams={isPristine ? null : { businessProfileId: selected.id, ...Object.fromEntries(filtersToParams(appliedFilters)) }}
-              />
-            ) : null}
+            {isPristine || recordsUnavailable ? fileActions : null}
           </>
         }
       />
@@ -1339,6 +1361,7 @@ export function Records() {
             )
           }
           mobileRow={(r) => {
+            const category = expenseCategory(r);
             return (
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -1351,9 +1374,10 @@ export function Records() {
                     {/* One truncated line, so a wrap can never start a line with a separator. */}
                     {r.type === "expense" || r.vendor ? (
                       <p className="mt-0.5 truncate text-xs text-ink-500" title={r.vendor || undefined}>
-                        {[r.type === "expense" ? categoryName(r.categoryId) : null, r.vendor].filter(Boolean).join(" · ")}
+                        {[r.type === "expense" ? (category?.name ?? "—") : null, r.vendor].filter(Boolean).join(" · ")}
                       </p>
                     ) : null}
+                    {category ? <p className="mt-0.5 text-xs text-ink-500">{COST_BEHAVIOR_LABEL[category.costBehavior ?? "UNCLASSIFIED"]}</p> : null}
                   </div>
                   {/* Amount and status stacked on the right: they are read
                       together ("how much, and is it settled"), and keeping the
@@ -1391,24 +1415,16 @@ export function Records() {
                   </div>
                 </div>
                 {hasRecordSource(r) ? (
-                  <button
-                    type="button"
-                    className="tap-inline text-xs link-action"
-                    aria-label={`View source for ${r.description}`}
-                    onClick={() => setSourceRecord(r)}
-                  >
-                    View source
-                  </button>
+                  <RecordSourceLink record={r} search={queryKey} />
                 ) : null}
               </div>
-            );          }}
+            );
+          }}
         />
       )}
 
       {loadingMore ? (
-        <p role="status" className="mt-4 text-center text-xs text-ink-500">
-          Loading more records…
-        </p>
+        <InlineLoading className="mt-4">Loading more records…</InlineLoading>
       ) : null}
 
       {/* Both add modals need a business for the record to belong to, so with
@@ -1457,10 +1473,6 @@ export function Records() {
           loadRecords();
           loadFlaggedCount();
         }}
-      />
-      <RecordSourceModal
-        record={sourceRecord?.businessProfileId === selected?.id ? sourceRecord : null}
-        onClose={() => setSourceRecord(null)}
       />
     </div>
   );

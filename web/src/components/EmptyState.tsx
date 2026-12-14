@@ -53,7 +53,7 @@ export function EmptyState({
   }
 
   return (
-    <div className="rounded-2xl bg-paper p-8 text-center border border-paper-200 shadow-sm">
+    <div className="card rounded-2xl bg-paper px-5 py-8 text-center sm:py-10">
       {image ? (
         <img
           src={image}
@@ -61,7 +61,7 @@ export function EmptyState({
           width={96}
           height={96}
           aria-hidden={imageAlt === "" ? true : undefined}
-          className="mx-auto mb-4 h-24 w-24 select-none"
+          className="mx-auto mb-4 h-20 w-20 select-none"
           draggable={false}
         />
       ) : (
@@ -72,8 +72,8 @@ export function EmptyState({
           {icon}
         </span>
       )}
-      <h2 className="font-display text-lg font-semibold text-ink-900">{title}</h2>
-      {children ? <p className="mx-auto mt-2 max-w-md text-sm text-ink-500">{children}</p> : null}
+      <h2 className="font-display text-lg font-bold tracking-tight text-ink-900">{title}</h2>
+      {children ? <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-600">{children}</p> : null}
       {action ? <div className="mt-6 flex flex-wrap justify-center gap-3">{action}</div> : null}
     </div>
   );

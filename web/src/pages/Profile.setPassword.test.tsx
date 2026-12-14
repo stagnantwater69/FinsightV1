@@ -8,7 +8,13 @@ import { Profile } from "./Profile";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("../lib/api", () => ({ api: { get: mocks.get, post: mocks.post, delete: vi.fn() } }));
+vi.mock("../lib/api", () => ({
+  api: {
+    get: (path: string) => path === "/subscription" ? Promise.reject(new Error("Plan temporarily unavailable.")) : mocks.get(path),
+    post: mocks.post,
+    delete: vi.fn(),
+  },
+}));
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({
     profile: {

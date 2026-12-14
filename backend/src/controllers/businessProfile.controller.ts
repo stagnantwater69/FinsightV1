@@ -4,6 +4,10 @@ import * as businessProfileService from "../services/businessProfile.service";
 import * as financialPositionService from "../services/financialPosition.service";
 import { ApiError } from "../middleware/error.middleware";
 import { nonnegativeMoneyAmountSchema } from "../lib/money";
+import { starterCategoriesFor } from "../lib/starterCategories";
+import { MONTH_KEY_PATTERN } from "../lib/reportingPeriod";
+import * as budgetDataService from "../services/budgetData.service";
+import { budgetPlanSchema } from "../services/budgetPlan.service";
 
 /*
  * EXPORTED for the contract tests, the same reason auth.controller.ts exports
@@ -21,9 +25,11 @@ const timezoneSchema = z
   .string()
   .refine((tz) => IANA_TIME_ZONES.has(tz), { message: "Invalid IANA timezone identifier" });
 
-export const createSchema = z.object({
+const businessTypeSchema = z.string().trim().min(1).max(100);
+
+const businessProfileFields = z.object({
   name: z.string().trim().min(1).max(150),
-  type: z.string().trim().min(1).max(100),
+  type: businessTypeSchema,
   availableFunds: nonnegativeMoneyAmountSchema,
   // Null is "I'm not sure yet": an explicit unknown, never stored as 0.
   expectedMonthlyExpenses: nonnegativeMoneyAmountSchema.nullable(),
@@ -35,7 +41,11 @@ export const createSchema = z.object({
   timezone: timezoneSchema.optional(),
 });
 
-export const updateSchema = createSchema.partial();
+export const createSchema = businessProfileFields.extend({
+  starterCategoryKeys: z.array(z.string().min(1).max(50)).max(20).optional(),
+});
+
+export const updateSchema = businessProfileFields.partial();
 
 function parseId(raw: string): number {
   const id = Number(raw);
@@ -49,6 +59,11 @@ export async function create(req: Request, res: Response) {
   const input = createSchema.parse(req.body);
   const profile = await businessProfileService.createBusinessProfile(req.user!.id, input);
   res.status(201).json(profile);
+}
+
+export function listStarterCategories(req: Request, res: Response) {
+  const type = businessTypeSchema.parse(req.query.type);
+  res.status(200).json({ categories: starterCategoriesFor(type) });
 }
 
 // Archived profiles are hidden by default so the switcher stays clean; the
@@ -159,4 +174,37 @@ export async function uploadLogo(req: Request, res: Response) {
     req.file.originalname,
   );
   res.status(200).json(profile);
+}
+
+export const putBudgetsSchema = z
+  .object({
+    plan: budgetPlanSchema.optional(),
+    expectedRevision: z.number().int().min(0).max(2147483647).optional(),
+    requestId: z.string().trim().min(8).max(100).optional(),
+    categories: z
+      .array(
+        z.object({
+          categoryId: z.number().int().positive().max(2147483647),
+          amount: nonnegativeMoneyAmountSchema.nullable(),
+        }).strict(),
+      )
+      .min(1)
+      .max(200),
+  })
+  .strict();
+
+export async function putBudgets(req: Request, res: Response) {
+  const id = parseId(req.params.id!);
+  const month = req.params.month!;
+  if (!MONTH_KEY_PATTERN.test(month)) throw new ApiError(400, "month must be YYYY-MM");
+  const body = putBudgetsSchema.parse(req.body);
+  const { plan, expectedRevision, requestId } = body;
+  if (plan && (expectedRevision === undefined || !requestId)) {
+    throw new ApiError(400, "Preview your changes before saving the budget.");
+  }
+  await budgetDataService.saveBudgets(req.user!.id, id, month, body.categories, {
+    operation: plan?.kind === "transfer" ? "transfer" : plan ? "goal" : "edit",
+    expectedRevision, requestId, plan,
+  });
+  res.status(200).json(await budgetDataService.getBudget(req.user!.id, id));
 }

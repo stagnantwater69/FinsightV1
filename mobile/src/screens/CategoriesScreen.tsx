@@ -11,22 +11,15 @@ import { Button, Card, EmptyState, ErrorNote, Field, Screen, SelectChip, T } fro
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { TAP_FLOOR } from "../components/touchTarget";
 import { useTheme } from "../context/ThemeContext";
-import type { ExpenseCategory, ExpenseCostBehavior } from "../lib/types";
+import { COST_TYPE_CHOICES, EXPENSE_COST_TYPE_LABELS, type ExpenseCategory, type ExpenseCostBehavior } from "../lib/types";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { CategoryRulesCard } from "./categories/CategoryRulesCard";
 
-/**
- * Cost-behavior classification — Expense Reduction Opportunities plan
- * §5.2/§15 Phase 5. Owner-controlled, optional, and never guessed from the
- * category name (see the plan's explicit warning against name heuristics).
- * `null` is a real, distinct choice here — it means "leave unclassified",
- * which is also what omitting the field from the create request does.
- */
-const COST_BEHAVIOR_OPTIONS: { value: ExpenseCostBehavior; label: string }[] = [
-  { value: "FIXED", label: "Fixed" },
-  { value: "VARIABLE", label: "Variable" },
-  { value: "MIXED", label: "Mixed" },
-];
+/** FinSight sets every category's cost type; the owner only changes it if it is wrong. */
+const COST_BEHAVIOR_OPTIONS = COST_TYPE_CHOICES.map((value) => ({
+  value,
+  label: EXPENSE_COST_TYPE_LABELS[value],
+}));
 
 /**
  * Expense categories, on a phone.
@@ -179,15 +172,10 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
               onSubmitEditing={() => { if (!saving) void handleCreate(); }}
             />
 
-            {/*
-              Low-friction and skippable — the plan is explicit that this
-              stays optional and never guessed from the name. Tapping the
-              already-selected chip clears it back to "leave unclassified",
-              same toggle-to-clear behavior the filter chips elsewhere use.
-            */}
+            {/* Optional: with no choice, FinSight sets the cost type. Tapping the selected chip clears it. */}
             <View style={{ marginBottom: space.md }}>
               <T variant="label" style={{ marginBottom: 6, color: t.textSecondary }}>
-                How this cost behaves (optional)
+                Cost type (optional)
               </T>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
                 {COST_BEHAVIOR_OPTIONS.map((option) => (
@@ -196,13 +184,12 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
                     label={option.label}
                     selected={costBehavior === option.value}
                     onPress={() => setCostBehavior((v) => (v === option.value ? null : option.value))}
-                    accessibilityLabel={`${option.label} cost`}
+                    accessibilityLabel={`Cost type: ${option.label}`}
                   />
                 ))}
               </View>
               <T variant="caption" style={{ marginTop: 4 }}>
-                Helps FinSight tailor its review checks — rent or a lease is usually fixed, ingredients or supplies
-                usually vary. Leave this unset if you're not sure.
+                Not sure? Leave it to FinSight. You can change it later.
               </T>
             </View>
 
@@ -308,7 +295,9 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
           </>
         ) : null}
         </>}
-        ListFooterComponent={categoryListReady && categories.length > 0 ? <CategoryRulesCard businessProfileId={selected.id} categories={categories} /> : undefined}
+        ListFooterComponent={categoryListReady && categories.length > 0 ? (
+          <CategoryRulesCard key={selected.id} businessProfileId={selected.id} categories={categories} />
+        ) : undefined}
         ListEmptyComponent={categoryListReady ? (
           keyword.trim() ? (
             <EmptyState title="No categories match that search" body="Try a shorter word, or clear the search box." action={<Button title="Clear search" variant="ghost" onPress={() => setKeyword("")} />} />
@@ -387,7 +376,9 @@ function CategoryRow({
         <Ionicons name="chevron-forward" size={18} color={ink[400]} />
       </Pressable>
       <View style={{ paddingHorizontal: space.md, paddingBottom: space.md }}>
-        <T variant="caption" style={{ marginBottom: 6 }}>How this cost behaves</T>
+        <T variant="caption" style={{ marginBottom: 6 }}>
+          {category.costBehaviorSetBy === "finsight" ? "Cost type · Set by FinSight" : "Cost type"}
+        </T>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
           {COST_BEHAVIOR_OPTIONS.map((option) => {
             const selected = category.costBehavior === option.value;
@@ -397,9 +388,8 @@ function CategoryRow({
                 label={option.label}
                 selected={selected}
                 disabled={saving}
-                // Same toggle-to-clear as the create form: a second tap means "not set".
-                onPress={() => void changeCostBehavior(selected ? "UNCLASSIFIED" : option.value)}
-                accessibilityLabel={`${option.label} cost for ${category.name}`}
+                onPress={() => { if (!selected) void changeCostBehavior(option.value); }}
+                accessibilityLabel={`${category.name} cost type: ${option.label}`}
               />
             );
           })}

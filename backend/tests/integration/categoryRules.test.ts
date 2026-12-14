@@ -3,6 +3,7 @@ import { prisma } from "../../src/config/prisma";
 import { deleteCategoryRule, listCategoryRules, saveCategoryRules } from "../../src/services/categoryRule.service";
 import { suggestCategoryForDescription } from "../../src/services/ai.service";
 import { previewCsvForProfile } from "../../src/services/csvImport.service";
+import { persistCategorisedItems } from "../../src/services/receiptScan/categorisation";
 import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
 
 let owner: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
@@ -57,6 +58,41 @@ describe("owner category rules", () => {
     });
 
     expect(result.categorySuggestions).toEqual([{ row: 2, categoryId: owner.categories.Utilities, categoryName: "Utilities", source: "rule" }]);
+  });
+
+  it("matches an item and vendor rule only when both inputs match", async () => {
+    const fetchMock = vi.fn(async () => { throw new Error("must not call out"); });
+    vi.stubGlobal("fetch", fetchMock);
+    const [scoped] = await saveCategoryRules(owner.user.id, owner.profile.id, [
+      { kind: "itemVendor", text: "Coke 1.5L", vendor: "Puregold", categoryId: owner.categories.Inventory! },
+      { kind: "item", text: "Coke 1.5L", categoryId: owner.categories.Utilities! },
+    ]);
+    expect(scoped).toMatchObject({ kind: "itemVendor", label: "Coke 1.5L from Puregold" });
+    expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "COKE 1.50 l", " puregold "))
+      .toMatchObject({ categoryId: owner.categories.Inventory, source: "rule" });
+    expect(await suggestCategoryForDescription(owner.user.id, owner.profile.id, "COKE 1.50 l", "Other store"))
+      .toMatchObject({ categoryId: owner.categories.Utilities, source: "rule" });
+    const preview = await previewCsvForProfile(owner.user.id, owner.profile.id, Buffer.from(
+      "Date,Description,Amount,Vendor\n2026-09-01,Coke 1.5L,100,Puregold\n2026-09-02,Coke 1.5L,100,Other store",
+    ), { recordType: "expense", columnMapping: { date: "Date", description: "Description", amount: "Amount", vendor: "Vendor" } });
+    expect(preview.categorySuggestions).toEqual([
+      { row: 2, categoryId: owner.categories.Inventory, categoryName: "Inventory", source: "rule" },
+      { row: 3, categoryId: owner.categories.Utilities, categoryName: "Utilities", source: "rule" },
+    ]);
+
+    const scan = await prisma.receiptScan.create({ data: {
+      businessProfileId: owner.profile.id, imageFile: "private/category-rule-receipt.jpg",
+    } });
+    const receiptItem = { name: "Coke 1.5L", quantity: 1, unitPrice: 100, amount: 100 };
+    const sameVendor = await persistCategorisedItems(owner.profile.id, scan.id, [receiptItem], "Puregold");
+    expect(sameVendor).toEqual([expect.objectContaining({
+      categoryId: owner.categories.Inventory,
+      evidence: expect.objectContaining({ categorisation: expect.objectContaining({ source: "rule" }) }),
+    })]);
+    const differentVendor = await persistCategorisedItems(owner.profile.id, scan.id, [receiptItem], "Other store");
+    expect(differentVendor[0]?.categoryId).toBe(owner.categories.Utilities);
+    expect(await prisma.expenseRecord.count({ where: { businessProfileId: owner.profile.id } })).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("offers the owner's other choice for the item as an alternative to Suggest's pick", async () => {

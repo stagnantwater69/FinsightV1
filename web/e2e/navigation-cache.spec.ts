@@ -13,7 +13,7 @@ test("mocked browser: warm Dashboard return reuses the scoped overview cache", a
   let dashboardOverviewRequests = 0;
   let detailOverviewRequests = 0;
   let dashboardSummaryRequests = 0;
-  let dashboardFeedRequests = 0;
+  let recentRecordsRequests = 0;
   let recordListRequests = 0;
   let legacyCoreRequests = 0;
 
@@ -29,14 +29,6 @@ test("mocked browser: warm Dashboard return reuses the scoped overview cache", a
       periodEnd: "2026-09-30",
       overview: { availableFunds: 50_000, totalExpenses: 12_000, totalSalesReference: 25_000 },
       expenseCategoryBreakdown: [{ categoryId: 100, categoryName: "Inventory", total: 12_000, percent: 100 }],
-      recoveryStatus: {
-        expectedMonthlyExpenses: 20_000, operatingDays: 26, dailyNeededTarget: 770,
-        salesThisMonth: 25_000, remainingTarget: 0, daysInMonth: 30,
-        calendarDaysLeftInMonth: 10, remainingOperatingDays: 8,
-        remainingOperatingDaysIsApproximated: false, adjustedDailyTarget: 0,
-        todaysTarget: 0, todaysSales: 0, todaysGap: 0, todaysStatus: "at",
-        monthCoveragePercent: 100, onTrack: true,
-      },
       recordsNeedingReview: 0,
       alerts: [],
       lifetime: { recordCount: 1, latestRecordDate: "2026-09-15" },
@@ -83,7 +75,7 @@ test("mocked browser: warm Dashboard return reuses the scoped overview cache", a
   });
   await page.route("**/records/search**", (route) => {
     const params = new URL(route.request().url()).searchParams;
-    if (params.get("limit") === "6") dashboardFeedRequests += 1;
+    if (params.get("limit") === "6") recentRecordsRequests += 1;
     else recordListRequests += 1;
     return route.fulfill({ json: { items: [], nextCursor: null } });
   });
@@ -99,7 +91,8 @@ test("mocked browser: warm Dashboard return reuses the scoped overview cache", a
   await page.getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
   await expect.poll(() => dashboardOverviewRequests).toBe(1);
-  await expect.poll(() => dashboardFeedRequests).toBe(1);
+  await expect(page.getByRole("region", { name: "Key figures" })).toBeVisible();
+  await expect(page.getByText("Recent records", { exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Records", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Records", exact: true })).toBeVisible();
@@ -136,7 +129,7 @@ test("mocked browser: warm Dashboard return reuses the scoped overview cache", a
   expect(dashboardOverviewRequests).toBe(1);
   expect(detailOverviewRequests).toBe(1);
   expect(dashboardSummaryRequests).toBe(1);
-  expect(dashboardFeedRequests).toBe(1);
+  expect(recentRecordsRequests).toBe(0);
   expect(recordListRequests).toBe(1);
   expect(legacyCoreRequests).toBe(0);
 });

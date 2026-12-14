@@ -9,7 +9,7 @@ import { THIS_WEEK, type PeriodSelection } from "./reportingPeriod";
 
 const STORAGE_KEY = "finsight.reportingPeriod";
 
-export type ReportingPeriodScopeName = "dashboard" | "expense-insight" | "recovery-target" | "spending-impact";
+export type ReportingPeriodScopeName = "dashboard" | "expense-insight" | "spending-impact";
 
 export type MonthsState = "loading" | "ready" | "error";
 

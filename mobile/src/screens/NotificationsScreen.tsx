@@ -37,7 +37,10 @@ import { openInTab } from "../navigation/openInTab";
 /** GET /notifications returns at most this many rows (NOTIFICATION_LIST_LIMIT on the server). */
 const NOTIFICATION_LIST_CAP = 500;
 
+const isBudgetAlert = (type: string) => type.trim().toLowerCase() === "budget target";
+
 function presentationFor(type: string): { title: string; icon: keyof typeof Ionicons.glyphMap } {
+  if (isBudgetAlert(type)) return { title: "Budget target", icon: "pie-chart-outline" };
   const kind = alertKindFromType(type);
   if (kind === "duplicate") return { title: "Possible duplicate", icon: "copy-outline" };
   if (kind === "large-expense") return { title: "Large expense", icon: "warning-outline" };
@@ -89,10 +92,10 @@ function AlertRow({ notification, clock, opening, disabled, onPress }: {
   const presentation = presentationFor(notification.type);
   const time = relativeTime(notification.dateCreated, clock);
   const hasRecord = notification.expenseRecordId !== null && notification.expenseRecordId !== undefined;
-  const action = hasRecord
+  const action = isBudgetAlert(notification.type) ? "Open budget" : hasRecord
     ? alertKindFromType(notification.type) === "duplicate" ? "Review duplicate" : "Review record"
     : notification.readStatus ? null : "Mark as read";
-  const actionLabel = hasRecord
+  const actionLabel = isBudgetAlert(notification.type) ? `${notification.message}. Open budget.` : hasRecord
     ? `${notification.message}. ${opening ? "Opening record." : `${action}.`}${notification.readStatus ? " Already read." : ""}`
     : notification.readStatus ? `${notification.message}. Already read.` : `${notification.message}. Tap to mark as read.`;
 
@@ -447,6 +450,10 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
     if (businessProfileId === null || notification.businessProfileId !== businessProfileId || openingRequest.current) return;
 
     if (!notification.readStatus) void markRead(notification.id);
+    if (isBudgetAlert(notification.type)) {
+      if (navigation) openInTab(navigation, "Insights", "BudgetTarget");
+      return;
+    }
     if (notification.expenseRecordId === null || notification.expenseRecordId === undefined) return;
 
     const recordId = notification.expenseRecordId;
@@ -519,7 +526,7 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
       {header}
       <SectionList
         style={{ flex: 1, width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center" }}
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}
+        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: Math.max(insets.bottom, space.lg) }}
         sections={initialLoading ? [] : groups.map((group) => ({ title: group.label, data: group.items }))}
         keyExtractor={(notification) => `${notification.businessProfileId}:${notification.id}`}
         initialNumToRender={12}
@@ -580,18 +587,11 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
         )}
         renderItem={({ item: notification }) => (
           <AlertRow notification={notification} clock={clock} opening={openingNotificationId === notification.id}
-            disabled={openingNotificationId !== null || (notification.expenseRecordId == null && notification.readStatus)}
+            disabled={openingNotificationId !== null || (notification.expenseRecordId == null && notification.readStatus && !isBudgetAlert(notification.type))}
             onPress={() => void openNotification(notification)} />
         )}
         ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
       />
-      <Pressable accessibilityRole="button" accessibilityLabel="Recovery alert settings"
-        onPress={() => { if (navigation) openInTab(navigation, "More", "RecoveryNotificationPreferences"); }}
-        style={({ pressed }) => ({ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center", minHeight: TAP_FLOOR, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.md), borderTopWidth: 1, borderTopColor: t.border, backgroundColor: pressed ? t.surfaceMuted : t.surface })}>
-        <Ionicons name="options-outline" size={24} color={t.textPrimary} accessibilityElementsHidden importantForAccessibility="no" />
-        <T style={{ flex: 1, color: t.textPrimary, fontFamily: font.sansMedium }}>Recovery alert settings</T>
-        <Ionicons name="chevron-forward" size={20} color={t.textPrimary} accessibilityElementsHidden importantForAccessibility="no" />
-      </Pressable>
     </Screen>
   );
 }

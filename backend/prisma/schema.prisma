@@ -654,6 +654,10 @@ model BusinessProfile {
   externalProviderDispatches        ExternalProviderDispatch[]
   externalProviderDispatchOutcomes  ExternalProviderDispatchOutcome[]
   receiptPurgeJobs                  ReceiptPurgeJob[]
+  categoryBudgets                   CategoryBudget[]
+  budgetRevisions                   BudgetRevision[]
+  budgetAlertPreference             BudgetAlertPreference?
+  budgetAlertEvents                 BudgetAlertEvent[]
 
   @@unique([id, userId], map: "BusinessProfile_ID_User_ID_key")
   @@index([userId])
@@ -661,17 +665,17 @@ model BusinessProfile {
 }
 
 model ExpenseCategory {
-  id                Int                 @id @default(autoincrement()) @map("Category_ID")
-  businessProfileId Int                 @map("BusinessProfile_ID")
-  name              String              @map("Category_Name") @db.VarChar(100)
-  description       String?             @map("Category_Description") @db.VarChar(255)
-  createdAt         DateTime            @default(now()) @map("Category_CreatedAt")
-  /// [ADDED] Owner-controlled cost-behavior classification, per
-  /// docs/EXPENSE-REDUCTION-OPPORTUNITIES-PLAN.md §5.2. Deliberately NOT
-  /// backfilled from the category name — the plan explicitly forbids
-  /// name-based heuristics, so every category (old and new) starts and stays
-  /// UNCLASSIFIED until an owner sets it via the category create/edit form.
-  costBehavior      ExpenseCostBehavior @default(UNCLASSIFIED) @map("Category_CostBehavior")
+  id                   Int                 @id @default(autoincrement()) @map("Category_ID")
+  businessProfileId    Int                 @map("BusinessProfile_ID")
+  name                 String              @map("Category_Name") @db.VarChar(100)
+  description          String?             @map("Category_Description") @db.VarChar(255)
+  createdAt            DateTime            @default(now()) @map("Category_CreatedAt")
+  /// Fixed ("same every month") or Variable ("goes up when you sell more").
+  /// FinSight sets it from the category and business type (lib/expenseCostBehavior),
+  /// since owners are not accountants; MIXED and UNCLASSIFIED are no longer written.
+  costBehavior         ExpenseCostBehavior @default(VARIABLE) @map("Category_CostBehavior")
+  /// True once the owner picked the cost type; FinSight never overwrites it then.
+  costBehaviorIsManual Boolean             @default(false) @map("Category_CostBehaviorIsManual")
 
   businessProfile    BusinessProfile      @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
   expenseRecords     ExpenseRecord[]
@@ -680,6 +684,7 @@ model ExpenseCategory {
   statistics         CategoryStatistics[]
   recurringPatterns  RecurringPattern[]
   recurringSchedules RecurringSchedule[]
+  budgets            CategoryBudget[]
 
   // [ADDED] Closes the CSV-import category race: two concurrent imports that
   // both miss the same new name in findMany used to both insert it, leaving
@@ -1356,13 +1361,14 @@ enum UsageReservationStatus {
 /// An owner's paid plan. No row, or endsAt in the past, means Free; expiry is
 /// computed from endsAt on every request, so no job can extend it.
 model Subscription {
-  id        Int      @id @default(autoincrement()) @map("Subscription_ID")
-  userId    Int      @unique @map("User_ID")
-  plan      PlanCode @default(PLUS) @map("Subscription_Plan")
-  startsAt  DateTime @map("Subscription_StartsAt")
-  endsAt    DateTime @map("Subscription_EndsAt")
-  createdAt DateTime @default(now()) @map("Subscription_CreatedAt")
-  updatedAt DateTime @updatedAt @map("Subscription_UpdatedAt")
+  id          Int      @id @default(autoincrement()) @map("Subscription_ID")
+  userId      Int      @unique @map("User_ID")
+  plan        PlanCode @default(PLUS) @map("Subscription_Plan")
+  startsAt    DateTime @map("Subscription_StartsAt")
+  endsAt      DateTime @map("Subscription_EndsAt")
+  isSimulated Boolean  @default(false) @map("Subscription_IsSimulated")
+  createdAt   DateTime @default(now()) @map("Subscription_CreatedAt")
+  updatedAt   DateTime @updatedAt @map("Subscription_UpdatedAt")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2339,4 +2345,86 @@ model AiTokenUsage {
   usedFallbackKey Boolean             @map("AiTokenUsage_UsedFallbackKey")
 
   @@index([createdAt, id])
+}
+
+/// An owner's budget for one category in one month. Only owner overrides are
+/// stored: no row means the month uses the recommended 3-month average.
+model CategoryBudget {
+  id                Int      @id @default(autoincrement()) @map("CategoryBudget_ID")
+  businessProfileId Int      @map("BusinessProfile_ID")
+  categoryId        Int      @map("Category_ID")
+  /// The 1st of the month.
+  month             DateTime @map("CategoryBudget_Month") @db.Date
+  amount            Decimal  @map("CategoryBudget_Amount") @db.Decimal(12, 2)
+  createdAt         DateTime @default(now()) @map("CategoryBudget_CreatedAt")
+  updatedAt         DateTime @updatedAt @map("CategoryBudget_UpdatedAt")
+
+  businessProfile BusinessProfile @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+  category        ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([businessProfileId, categoryId, month], map: "CategoryBudget_profile_category_month_key")
+  @@index([categoryId])
+  @@map("CategoryBudget")
+}
+
+model BudgetRevision {
+  id                Int      @id @default(autoincrement()) @map("BudgetRevision_ID")
+  businessProfileId Int      @map("BusinessProfile_ID")
+  month             DateTime @map("BudgetRevision_Month") @db.Date
+  revision          Int      @map("BudgetRevision_Number")
+  operation         String   @map("BudgetRevision_Operation") @db.VarChar(16)
+  requestId         String?  @map("BudgetRevision_RequestID") @db.VarChar(128)
+  requestHash       String?  @map("BudgetRevision_RequestHash") @db.Char(64)
+  createdAt         DateTime @default(now()) @map("BudgetRevision_CreatedAt")
+
+  businessProfile BusinessProfile      @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+  lines           BudgetRevisionLine[]
+
+  @@unique([businessProfileId, month, revision], map: "BudgetRevision_profile_month_revision_key")
+  @@unique([businessProfileId, month, requestId], map: "BudgetRevision_profile_month_request_key")
+}
+
+/// Category identity and label survive category renames and deletions.
+model BudgetRevisionLine {
+  revisionId   Int                 @map("BudgetRevision_ID")
+  categoryId   Int                 @map("Category_ID")
+  name         String              @map("BudgetRevisionLine_Name") @db.VarChar(100)
+  costBehavior ExpenseCostBehavior @map("BudgetRevisionLine_CostBehavior")
+  amount       Decimal             @map("BudgetRevisionLine_Amount") @db.Decimal(18, 2)
+  /// False when the amount was the recommendation, so a past month keeps "no budget" for it.
+  overridden   Boolean             @default(true) @map("BudgetRevisionLine_Overridden")
+
+  revision BudgetRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+
+  @@id([revisionId, categoryId])
+}
+
+model BudgetAlertPreference {
+  businessProfileId Int       @id @map("BusinessProfile_ID")
+  userId            Int       @map("User_ID")
+  thresholds        Int[]     @default([]) @map("BudgetAlertPreference_Thresholds")
+  forecast          Boolean   @default(false) @map("BudgetAlertPreference_Forecast")
+  bills             Boolean   @default(false) @map("BudgetAlertPreference_Bills")
+  categories        Boolean   @default(false) @map("BudgetAlertPreference_Categories")
+  lastCheckedDate   DateTime? @map("BudgetAlertPreference_LastCheckedDate") @db.Date
+  updatedAt         DateTime  @updatedAt @map("BudgetAlertPreference_UpdatedAt")
+
+  businessProfile BusinessProfile @relation(fields: [businessProfileId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@unique([businessProfileId, userId], map: "BudgetAlertPreference_profile_owner_key")
+  @@index([lastCheckedDate, businessProfileId], map: "BudgetAlertPreference_checked_profile_idx")
+}
+
+model BudgetAlertEvent {
+  id                Int      @id @default(autoincrement()) @map("BudgetAlertEvent_ID")
+  businessProfileId Int      @map("BusinessProfile_ID")
+  userId            Int      @map("User_ID")
+  month             String   @map("BudgetAlertEvent_Month") @db.VarChar(7)
+  scope             String   @map("BudgetAlertEvent_Scope") @db.VarChar(32)
+  rule              String   @map("BudgetAlertEvent_Rule") @db.VarChar(24)
+  createdAt         DateTime @default(now()) @map("BudgetAlertEvent_CreatedAt")
+
+  businessProfile BusinessProfile @relation(fields: [businessProfileId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@unique([businessProfileId, userId, month, scope, rule], map: "BudgetAlertEvent_profile_owner_month_scope_rule_key")
 }

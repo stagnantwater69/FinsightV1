@@ -7,7 +7,6 @@ import { resolveReportingWindow } from "../../src/lib/reportingPeriod";
 import { parseCsvDate } from "../../src/lib/csvDates";
 import { decodeDateCursor, finishDatePage } from "../../src/lib/datePagination";
 import { assertNotFutureDate, businessTodayKey } from "../../src/lib/transactionDate";
-import { AMOUNT_EPSILON, computeRecoveryTarget } from "../../src/services/analysis.service";
 import { reconcileSplits } from "../../src/services/receiptScan/reconciliation";
 import { ApiError } from "../../src/middleware/error.middleware";
 
@@ -194,126 +193,6 @@ describe("reconciling a receipt's items with its total", () => {
         const run = () => reconcileSplits(input, totalCentavos, { mode: "none" });
         if (gap === 0) expect(run()).toEqual(input);
         else expect(rejectsWith400(run)).toBe(true);
-      }),
-      settings,
-    );
-  });
-});
-
-describe("the recovery target", () => {
-  const amount = centavos(0).map((c) => c / 100);
-  const approximateInput = fc.record({
-    expectedMonthlyExpenses: amount,
-    operatingDays: fc.integer({ min: 0, max: 31 }),
-    salesThisMonth: amount,
-    salesToday: amount,
-    today: calendarDay,
-  });
-
-  it("produces finite numbers for every input, even with no open days or no baseline", () => {
-    fc.assert(
-      fc.property(approximateInput, (input) => {
-        const result = computeRecoveryTarget(input);
-        for (const [key, value] of Object.entries(result)) {
-          if (typeof value === "number") expect(Number.isFinite(value), key).toBe(true);
-        }
-      }),
-      settings,
-    );
-  });
-
-  it("never asks for a negative amount, and asks for exactly what is still uncovered", () => {
-    fc.assert(
-      fc.property(approximateInput, (input) => {
-        const result = computeRecoveryTarget(input);
-        expect(result.remainingTarget).toBeGreaterThanOrEqual(0);
-        expect(result.adjustedDailyTarget).toBeGreaterThanOrEqual(0);
-        expect(result.remainingTarget).toBeCloseTo(Math.max(0, input.expectedMonthlyExpenses - input.salesThisMonth), 6);
-      }),
-      settings,
-    );
-  });
-
-  it("splits the month's open days into elapsed and remaining without losing one", () => {
-    fc.assert(
-      fc.property(approximateInput, (input) => {
-        fc.pre(input.operatingDays >= 1);
-        const result = computeRecoveryTarget(input);
-        expect(result.remainingOperatingDays).toBeGreaterThanOrEqual(1);
-        expect(result.remainingOperatingDays).toBeLessThanOrEqual(input.operatingDays);
-        expect(result.calendarDaysLeftInMonth).toBeGreaterThanOrEqual(1);
-        expect(result.calendarDaysLeftInMonth).toBeLessThanOrEqual(result.daysInMonth);
-        expect([28, 29, 30, 31]).toContain(result.daysInMonth);
-      }),
-      settings,
-    );
-  });
-
-  it("never makes the target harder because more sales were recorded", () => {
-    fc.assert(
-      fc.property(approximateInput, amount, (input, extra) => {
-        const before = computeRecoveryTarget(input);
-        const after = computeRecoveryTarget({ ...input, salesThisMonth: input.salesThisMonth + extra });
-        expect(after.remainingTarget).toBeLessThanOrEqual(before.remainingTarget + 1e-9);
-        expect(after.adjustedDailyTarget).toBeLessThanOrEqual(before.adjustedDailyTarget + 1e-9);
-        expect(after.paceVarianceAmount).toBeGreaterThanOrEqual(before.paceVarianceAmount - 1e-9);
-      }),
-      settings,
-    );
-  });
-
-  it("calls the month covered exactly when nothing is left to earn, and never without a baseline", () => {
-    fc.assert(
-      fc.property(approximateInput, (input) => {
-        const result = computeRecoveryTarget(input);
-        if (input.expectedMonthlyExpenses <= 0) {
-          expect(result.status).toBe("needs_setup");
-          expect(result.onTrack).toBe(false);
-          return;
-        }
-        expect(result.status === "covered").toBe(result.remainingTarget < AMOUNT_EPSILON);
-      }),
-      settings,
-    );
-  });
-
-  it("reads a month with no open days left and money still owed as behind", () => {
-    fc.assert(
-      fc.property(
-        approximateInput,
-        fc.integer({ min: 1, max: 31 }),
-        fc.integer({ min: 0, max: 31 }),
-        (input, openDays, elapsed) => {
-          fc.pre(input.expectedMonthlyExpenses - input.salesThisMonth >= AMOUNT_EPSILON);
-          const result = computeRecoveryTarget({
-            ...input,
-            exactOperatingCalendar: {
-              operatingDaysThisMonth: openDays,
-              elapsedOperatingDays: Math.min(elapsed, openDays),
-              remainingOperatingDays: 0,
-            },
-          });
-          expect(result.status).toBe("behind");
-        },
-      ),
-      settings,
-    );
-  });
-
-  it("keeps provisional sales visible: a warning appears whenever some sales are unconfirmed", () => {
-    fc.assert(
-      fc.property(approximateInput, centavos(0), (input, confirmedCents) => {
-        const confirmed = Math.min(confirmedCents / 100, input.salesThisMonth);
-        const result = computeRecoveryTarget({
-          ...input,
-          recordEligibility: {
-            confirmedSalesThisMonth: confirmed,
-            pendingReviewSalesThisMonth: 0,
-            possibleDuplicateSalesThisMonth: 0,
-          },
-        });
-        expect(result.provisionalSalesThisMonth).toBeCloseTo(input.salesThisMonth - confirmed, 6);
-        expect(result.dataWarnings.length > 0).toBe(result.provisionalSalesThisMonth > AMOUNT_EPSILON);
       }),
       settings,
     );

@@ -7,10 +7,12 @@ export function listCategoryRules(businessProfileId: number, signal?: AbortSigna
   return api.get<CategoryRule[]>(PATH, { businessProfileId }, signal);
 }
 
-/** Saves rules; one for the same item or shop replaces the old one. */
 export function saveCategoryRules(
   businessProfileId: number,
-  rules: { kind: CategoryRule["kind"]; text: string; categoryId: number }[],
+  rules: (
+    | { kind: "item" | "vendor"; text: string; categoryId: number }
+    | { kind: "itemVendor"; text: string; vendor: string; categoryId: number }
+  )[],
 ): Promise<CategoryRule[]> {
   return api.post<CategoryRule[]>(PATH, { businessProfileId, rules });
 }

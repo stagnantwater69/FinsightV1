@@ -8,10 +8,12 @@ import { SettingsLayout } from "./components/SettingsTabs";
 import { ToastProvider } from "./components/Toast";
 import { ConfirmProvider } from "./components/ConfirmDialog";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { RouteContentFallback } from "./components/RouteContentFallback";
 import { landingRouteTarget } from "./lib/landingRoute";
 import * as route from "./lib/routeLoaders";
+import { RecordSource } from "./pages/RecordSource";
 /*
- * Eager, unlike every other page below. This one is the fallback for "routing
+ * Eager, since this is the fallback for "routing
  * has already gone wrong", so making it depend on a second network round trip
  * to render is the wrong trade: a chunk that fails to fetch would put the
  * silent blank page straight back, in exactly the situation this exists to
@@ -45,8 +47,8 @@ const AllBusinessProfiles = lazy(() => route.loadAllBusinessProfilesRoute().then
 const CreateBusinessProfile = lazy(() => route.loadCreateBusinessProfileRoute().then((m) => ({ default: m.CreateBusinessProfile })));
 const EditBusinessProfile = lazy(() => route.loadEditBusinessProfileRoute().then((m) => ({ default: m.EditBusinessProfile })));
 const OperatingSchedule = lazy(() => route.loadOperatingScheduleRoute().then((m) => ({ default: m.OperatingSchedule })));
-const RecoveryNotificationPreferences = lazy(() => route.loadRecoveryNotificationPreferencesRoute().then((m) => ({ default: m.RecoveryNotificationPreferences })));
 const Records = lazy(() => route.loadRecordsRoute().then((m) => ({ default: m.Records })));
+const ImportHistory = lazy(() => route.loadImportHistoryRoute().then((m) => ({ default: m.ImportHistory })));
 const AddExpense = lazy(() => route.loadAddExpenseRoute().then((m) => ({ default: m.AddExpense })));
 const AddSalesRecord = lazy(() => route.loadAddSalesRecordRoute().then((m) => ({ default: m.AddSalesRecord })));
 const EditExpense = lazy(() => route.loadEditExpenseRoute().then((m) => ({ default: m.EditExpense })));
@@ -56,12 +58,11 @@ const ImportCsv = lazy(() => route.loadImportCsvRoute().then((m) => ({ default: 
 const FlaggedRecords = lazy(() => route.loadFlaggedRecordsRoute().then((m) => ({ default: m.FlaggedRecords })));
 const Dashboard = lazy(() => route.loadDashboardRoute().then((m) => ({ default: m.Dashboard })));
 const ExpenseInsight = lazy(() => route.loadExpenseInsightRoute().then((m) => ({ default: m.ExpenseInsight })));
-const RecoveryInsightPage = lazy(() => route.loadRecoveryInsightRoute().then((m) => ({ default: m.RecoveryInsightPage })));
+const BudgetTargetPage = lazy(() => route.loadBudgetTargetRoute().then((m) => ({ default: m.BudgetTargetPage })));
 const UnusualExpensesPage = lazy(() => route.loadUnusualExpensesRoute().then((m) => ({ default: m.UnusualExpensesPage })));
 const ExpenseFindingsPage = lazy(() => route.loadExpenseFindingsRoute().then((m) => ({ default: m.ExpenseFindingsPage })));
 const RecurringExpensesPage = lazy(() => route.loadRecurringExpensesRoute().then((m) => ({ default: m.RecurringExpensesPage })));
 const PaymentCalendarPage = lazy(() => route.loadPaymentCalendarRoute().then((m) => ({ default: m.PaymentCalendarPage })));
-const RecoveryMonthEndReviewPage = lazy(() => route.loadRecoveryMonthEndReviewRoute().then((m) => ({ default: m.RecoveryMonthEndReviewPage })));
 const SpendingImpact = lazy(() => route.loadSpendingImpactRoute().then((m) => ({ default: m.SpendingImpact })));
 const AddRecurringSchedule = lazy(() => route.loadRecurringScheduleRoute().then((m) => ({ default: m.AddRecurringSchedule })));
 const EditRecurringSchedule = lazy(() => route.loadRecurringScheduleRoute().then((m) => ({ default: m.EditRecurringSchedule })));
@@ -93,23 +94,9 @@ const AdminApp = lazy(() => import("./pages/admin/AdminApp").then((m) => ({ defa
 function LandingOrDashboard() {
   const { profile, loading } = useAuth();
   const { hash } = useLocation();
-  if (loading) return null;
+  if (loading) return <RouteContentFallback fullPage message="Checking your session…" />;
   const target = landingRouteTarget({ hash, signedIn: !!profile });
   return target === "dashboard" ? <Navigate to="/dashboard" replace /> : <Landing />;
-}
-
-/*
- * Public pages are small and arrive in a moment; a blank page reads better
- * than a text loader flashing first. The words stay for screen readers.
- */
-function RouteFallback() {
-  return (
-    <div className="min-h-screen bg-paper-50" aria-busy="true">
-      <p role="status" aria-live="polite" className="sr-only">
-        Loading page…
-      </p>
-    </div>
-  );
 }
 
 function App() {
@@ -126,7 +113,7 @@ function App() {
           <ToastProvider>
             <ConfirmProvider>
               {/* Public entry pages load on demand so signed-in visits skip their code. */}
-              <Suspense fallback={<RouteFallback />}>
+              <Suspense fallback={<RouteContentFallback fullPage />}>
               <Routes>
                 <Route path="/" element={<LandingOrDashboard />} />
                 <Route path="/login" element={<Login />} />
@@ -173,10 +160,12 @@ function App() {
                   <Route path="/business-profiles/:id/operating-schedule" element={<OperatingSchedule />} />
                   <Route
                     path="/business-profiles/:id/recovery-notifications"
-                    element={<RecoveryNotificationPreferences />}
+                    element={<Navigate to="/business-profiles" replace />}
                   />
 
                   <Route path="/records" element={<Records />} />
+                  <Route path="/records/source/:businessId/:type/:id" element={<RecordSource />} />
+                  <Route path="/records/history" element={<ImportHistory />} />
                   <Route path="/records/categories" element={<Categories />} />
                   <Route path="/records/expenses/new" element={<AddExpense />} />
                   <Route path="/records/expenses/:id/edit" element={<EditExpense />} />
@@ -195,8 +184,10 @@ function App() {
                   <Route path="/insights/expense-behavior/findings" element={<ExpenseFindingsPage />} />
                   <Route path="/insights/expense-behavior/recurring" element={<RecurringExpensesPage />} />
                   <Route path="/calendar" element={<PaymentCalendarPage />} />
-                  <Route path="/insights/recovery" element={<RecoveryInsightPage />} />
-                  <Route path="/insights/recovery/month-end-review" element={<RecoveryMonthEndReviewPage />} />
+                  <Route path="/insights/budget" element={<BudgetTargetPage />} />
+                  {/* Budget Target replaced Recovery Target; old links and bookmarks land on it. */}
+                  <Route path="/insights/recovery" element={<Navigate to="/insights/budget" replace />} />
+                  <Route path="/insights/recovery/month-end-review" element={<Navigate to="/insights/budget" replace />} />
                   <Route path="/insights/spending-impact" element={<SpendingImpact />} />
                   {/* The agenda itself lives on Expense insight; these are the
                       declare/edit forms behind it. */}

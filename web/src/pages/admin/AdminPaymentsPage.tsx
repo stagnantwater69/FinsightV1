@@ -9,7 +9,7 @@ import { getErrorMessage } from "../../lib/errors";
 import { pesos } from "../../lib/planLimit";
 import type { PaymentStatus } from "../../lib/types";
 import { AdminModal, AdminPageHeader, LoadState, StatusChip } from "./AdminPageParts";
-import { AuditList } from "./AdminAuditPage";
+import { AuditList } from "./AdminAuditList";
 import {
   adminApi,
   CHANNEL_LABEL,

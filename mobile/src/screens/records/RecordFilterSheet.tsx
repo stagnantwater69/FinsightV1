@@ -10,12 +10,12 @@ import { DateField, DateRangeChips } from "../../components/DateField";
 import { useTheme } from "../../context/ThemeContext";
 import { TAP_FLOOR } from "../../components/touchTarget";
 import { font, radius, space, typeScale } from "../../theme/tokens";
-import type { RecordSource } from "../../lib/types";
-import type { ImportBatchSummary } from "./shared";
+import { COST_TYPE_CHOICES, EXPENSE_COST_TYPE_LABELS, type ExpenseCostBehavior, type ImportBatchSummary, type RecordSource } from "../../lib/types";
 import { SOURCE_TILES } from "./recordSources";
 
 export interface RecordFilterValues {
   categoryId: number | null;
+  costBehavior: ExpenseCostBehavior | null;
   source: RecordSource | null;
   importBatchId: number | null;
   dateFrom: string;
@@ -47,6 +47,7 @@ export function RecordFilterSheet({
   onMoreImports,
   onRetryImports,
   onCategory,
+  onCostBehavior,
   onSource,
   onImportBatch,
   onDates,
@@ -66,6 +67,8 @@ export function RecordFilterSheet({
   onMoreImports?: () => void;
   onRetryImports?: () => void;
   onCategory: (id: number | null) => void;
+  onCostBehavior?: (costBehavior: ExpenseCostBehavior | null) => void;
+  onEditCategories: () => void;
   onSource: (source: RecordSource | null) => void;
   onImportBatch: (id: number | null) => void;
   onDates: (from: string, to: string, label: string | null) => void;
@@ -314,6 +317,23 @@ export function RecordFilterSheet({
                       <Ionicons name="chevron-forward" size={16} color={t.textMuted} />
                     </Pressable>
                   </View>
+
+                  {onCostBehavior ? (
+                    <View>
+                      {sectionLabel("Cost type")}
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
+                        <SelectChip label="Any cost type" selected={values.costBehavior === null} onPress={() => onCostBehavior(null)} />
+                        {COST_TYPE_CHOICES.map((value) => (
+                          <SelectChip
+                            key={value}
+                            label={EXPENSE_COST_TYPE_LABELS[value]}
+                            selected={values.costBehavior === value}
+                            onPress={() => onCostBehavior(value)}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                  ) : null}
                 </ScrollView>
 
                 <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.sm }}>

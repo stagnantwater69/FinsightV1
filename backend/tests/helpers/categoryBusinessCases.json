@@ -1,0 +1,552 @@
+[
+  {
+    "businessType": "Café",
+    "vendor": "Tindig Food Depot",
+    "lines": [
+      {
+        "name": "UHT FRESH MILK 1L",
+        "quantity": 12,
+        "expected": "raw_materials"
+      },
+      {
+        "name": "ARABICA ESPRESSO BEANS 1KG",
+        "quantity": 3,
+        "expected": "raw_materials"
+      },
+      {
+        "name": "VANILLA SYRUP 750ML",
+        "quantity": 2,
+        "expected": "raw_materials"
+      },
+      {
+        "name": "PET CUP 16OZ 50S",
+        "quantity": 4,
+        "expected": "packaging_materials"
+      },
+      {
+        "name": "FLAT LID 98MM X50",
+        "quantity": 4,
+        "expected": "packaging_materials"
+      },
+      {
+        "name": "DISHWASH LIQ KALAMANSI 1L",
+        "quantity": 1,
+        "expected": "cleaning_supplies"
+      }
+    ]
+  },
+  {
+    "businessType": "Grocery store",
+    "vendor": "Tindig Food Depot",
+    "lines": [
+      {
+        "name": "UHT FRESH MILK 1L",
+        "quantity": 12,
+        "expected": "inventory"
+      },
+      {
+        "name": "SARDINES TOM SCE 155G",
+        "quantity": 48,
+        "expected": "inventory"
+      },
+      {
+        "name": "INSTANT MAMI BEEF 55G",
+        "quantity": 72,
+        "expected": "inventory"
+      },
+      {
+        "name": "3IN1 WHITE COFFEE 10X28G",
+        "quantity": 8,
+        "expected": "inventory"
+      },
+      {
+        "name": "POS THERMAL ROLL 80X70",
+        "quantity": 3,
+        "expected": "store_supplies"
+      }
+    ]
+  },
+  {
+    "businessType": "Laundry shop",
+    "vendor": "Puhunan Cash & Carry",
+    "lines": [
+      {
+        "name": "DETERGENT POWDER 1KG",
+        "quantity": 10,
+        "expected": "cleaning_supplies"
+      },
+      {
+        "name": "FABRIC CONDITIONER 3.8L",
+        "quantity": 2,
+        "expected": "cleaning_supplies"
+      },
+      {
+        "name": "BLEACH REG 1 GAL",
+        "quantity": 1,
+        "expected": "cleaning_supplies"
+      },
+      {
+        "name": "PE LAUNDRY BAG 24X36 100S",
+        "quantity": 2,
+        "expected": "packaging_materials"
+      }
+    ]
+  },
+  {
+    "businessType": "Sari-sari store",
+    "vendor": "Puhunan Cash & Carry",
+    "lines": [
+      {
+        "name": "DETERGENT POWDER 1KG",
+        "quantity": 10,
+        "expected": "inventory"
+      },
+      {
+        "name": "SHAMPOO ANTI DANDRUFF 12S",
+        "quantity": 8,
+        "expected": "inventory"
+      },
+      {
+        "name": "MINERAL WATER 500ML X24",
+        "quantity": 3,
+        "expected": "inventory"
+      },
+      {
+        "name": "CHICHIRYA BBQ 24X12G",
+        "quantity": 2,
+        "expected": "inventory"
+      },
+      {
+        "name": "BATTERY AA 2S",
+        "quantity": 18,
+        "expected": "inventory"
+      },
+      {
+        "name": "TOTAL ITEMS",
+        "quantity": 1,
+        "expected": null
+      },
+      {
+        "name": "VATABLE SALES",
+        "quantity": 1,
+        "expected": null
+      },
+      {
+        "name": "CHANGE DUE",
+        "quantity": 1,
+        "expected": null
+      }
+    ]
+  },
+  {
+    "businessType": "Carinderia",
+    "vendor": null,
+    "lines": [
+      {
+        "name": "KASIM BABOY KG",
+        "quantity": 3.25,
+        "expected": "raw_materials"
+      },
+      {
+        "name": "SIBUYAS PULA KG",
+        "quantity": 1.5,
+        "expected": "raw_materials"
+      },
+      {
+        "name": "BIGAS DINORADO 25KG",
+        "quantity": 1,
+        "expected": "raw_materials"
+      },
+      {
+        "name": "TOYO 1GAL",
+        "quantity": 1,
+        "expected": "raw_materials"
+      },
+      {
+        "name": "SANDO BAG MED 100PCS",
+        "quantity": 2,
+        "expected": "packaging_materials"
+      }
+    ]
+  },
+  {
+    "businessType": "Restaurant",
+    "vendor": "Hapag Kitchen Traders",
+    "lines": [
+      {
+        "name": "S/S RICE COOKER 10L",
+        "quantity": 1,
+        "expected": "equipment"
+      },
+      {
+        "name": "2 BURNER GAS RANGE",
+        "quantity": 1,
+        "expected": "equipment"
+      },
+      {
+        "name": "DINING CHAIR WOOD",
+        "quantity": 8,
+        "expected": "furniture"
+      },
+      {
+        "name": "KRAFT TAKEOUT BOX #2 50S",
+        "quantity": 3,
+        "expected": "packaging_materials"
+      }
+    ]
+  },
+  {
+    "businessType": "Salon",
+    "vendor": "Gunting at Suklay Depot",
+    "lines": [
+      {
+        "name": "BARBER SHEARS 6 IN",
+        "quantity": 2,
+        "expected": "tools"
+      },
+      {
+        "name": "HAIR STEAMER W/STAND",
+        "quantity": 1,
+        "expected": "equipment"
+      },
+      {
+        "name": "WAITING BENCH 3 SEATER",
+        "quantity": 1,
+        "expected": "furniture"
+      }
+    ]
+  },
+  {
+    "businessType": "Printing shop",
+    "vendor": "Marikit Print Center",
+    "lines": [
+      {
+        "name": "SUBLIMATION INK CYAN 100ML",
+        "quantity": 3,
+        "expected": "printing_supplies"
+      },
+      {
+        "name": "PHOTO PAPER GLOSS A4 20S",
+        "quantity": 15,
+        "expected": "printing_supplies"
+      },
+      {
+        "name": "TONER CART 85A BLK",
+        "quantity": 2,
+        "expected": "printing_supplies"
+      },
+      {
+        "name": "PRINTER REPAIR LABOR",
+        "quantity": 1,
+        "expected": "repairs"
+      }
+    ]
+  },
+  {
+    "businessType": "Online seller",
+    "vendor": "Kahon Express Trading",
+    "lines": [
+      {
+        "name": "COURIER POUCH L 100S",
+        "quantity": 5,
+        "expected": "packaging_materials"
+      },
+      {
+        "name": "BUBBLE WRAP 20IN X100M",
+        "quantity": 1,
+        "expected": "packaging_materials"
+      },
+      {
+        "name": "CORRUGATED BOX 8X6X4",
+        "quantity": 100,
+        "expected": "packaging_materials"
+      },
+      {
+        "name": "DUAL BAND WIFI ROUTER",
+        "quantity": 1,
+        "expected": "electronics"
+      }
+    ]
+  },
+  {
+    "businessType": "Farm",
+    "vendor": "Luntiang Bukid Agri Mart",
+    "lines": [
+      {
+        "name": "BINHI PALAY CERTIFIED 20KG",
+        "quantity": 4,
+        "expected": "raw_materials"
+      },
+      {
+        "name": "UREA FERTILIZER 46-0-0 50KG",
+        "quantity": 2,
+        "expected": "raw_materials"
+      },
+      {
+        "name": "ASAROL W/HANDLE",
+        "quantity": 2,
+        "expected": "tools"
+      },
+      {
+        "name": "IRRIGATION PUMP 2HP",
+        "quantity": 1,
+        "expected": "equipment"
+      }
+    ]
+  },
+  {
+    "businessType": "Accounting office",
+    "vendor": "Tala Office Mart",
+    "lines": [
+      {
+        "name": "BALLPEN BLK 0.5MM",
+        "quantity": 12,
+        "expected": "office_supplies"
+      },
+      {
+        "name": "EXPANDING FILE LEGAL",
+        "quantity": 6,
+        "expected": "office_supplies"
+      },
+      {
+        "name": "STAPLE WIRE #35",
+        "quantity": 4,
+        "expected": "office_supplies"
+      },
+      {
+        "name": "PAPER SHREDDER CROSS CUT",
+        "quantity": 1,
+        "expected": "office_equipment"
+      },
+      {
+        "name": "OFFICE DESK 120CM",
+        "quantity": 2,
+        "expected": "furniture"
+      },
+      {
+        "name": "FLOOR CLEANER PINE 900ML",
+        "quantity": 1,
+        "expected": "cleaning_supplies"
+      }
+    ]
+  },
+  {
+    "businessType": "Restaurant",
+    "vendor": "Silangan Electric Cooperative",
+    "lines": [
+      {
+        "name": "KWH CONSUMPTION NOV",
+        "quantity": 1,
+        "expected": "electricity"
+      }
+    ]
+  },
+  {
+    "businessType": "Laundry shop",
+    "vendor": "San Isidro Water District",
+    "lines": [
+      {
+        "name": "WATER BILL COMMERCIAL",
+        "quantity": 1,
+        "expected": "water"
+      }
+    ]
+  },
+  {
+    "businessType": "Accounting office",
+    "vendor": "Habi Fiber",
+    "lines": [
+      {
+        "name": "FIBER INTERNET PLAN 1699",
+        "quantity": 1,
+        "expected": "telecom"
+      }
+    ]
+  },
+  {
+    "businessType": "Online seller",
+    "vendor": null,
+    "lines": [
+      {
+        "name": "WAREHOUSE RENT DEC 2026",
+        "quantity": 1,
+        "expected": "rent"
+      }
+    ]
+  },
+  {
+    "businessType": "Farm",
+    "vendor": "Sagana Service Station",
+    "lines": [
+      {
+        "name": "DIESEL B3 LTR",
+        "quantity": 18.46,
+        "expected": "fuel"
+      }
+    ]
+  },
+  {
+    "businessType": "Grocery store",
+    "vendor": "Hatid Cargo",
+    "lines": [
+      {
+        "name": "TRUCKING FEE MANILA-LIPA",
+        "quantity": 1,
+        "expected": "transport"
+      }
+    ]
+  },
+  {
+    "businessType": "Printing shop",
+    "vendor": "Bayan Motor Works",
+    "lines": [
+      {
+        "name": "DELIVERY VAN CHANGE OIL LABOR",
+        "quantity": 1,
+        "expected": "repairs"
+      }
+    ]
+  },
+  {
+    "businessType": "Restaurant",
+    "vendor": "Salu-Salo Meals",
+    "lines": [
+      {
+        "name": "STAFF LUNCH PACK",
+        "quantity": 16,
+        "expected": "business_meals"
+      }
+    ]
+  },
+  {
+    "businessType": "Salon",
+    "vendor": "Banda Print Hub",
+    "lines": [
+      {
+        "name": "PROMO TARPAULIN 3X6 FT",
+        "quantity": 2,
+        "expected": "advertising"
+      }
+    ]
+  },
+  {
+    "businessType": "Online seller",
+    "vendor": null,
+    "lines": [
+      {
+        "name": "SPONSORED PRODUCT ADS",
+        "quantity": 1,
+        "expected": "advertising"
+      }
+    ]
+  },
+  {
+    "businessType": "Accounting office",
+    "vendor": "Kuwenta Cloud",
+    "lines": [
+      {
+        "name": "PAYROLL SOFTWARE SUBSCRIPTION",
+        "quantity": 1,
+        "expected": "software"
+      }
+    ]
+  },
+  {
+    "businessType": "Café",
+    "vendor": "Abakada Accounting Services",
+    "lines": [
+      {
+        "name": "MONTHLY BOOKKEEPING FEE",
+        "quantity": 1,
+        "expected": "professional_services"
+      }
+    ]
+  },
+  {
+    "businessType": "Carinderia",
+    "vendor": "Municipal Treasurer",
+    "lines": [
+      {
+        "name": "BUSINESS PERMIT RENEWAL",
+        "quantity": 1,
+        "expected": "licenses"
+      }
+    ]
+  },
+  {
+    "businessType": "Farm",
+    "vendor": "Buklod Rural Bank",
+    "lines": [
+      {
+        "name": "INSTAPAY TRANSFER FEE",
+        "quantity": 1,
+        "expected": "bank_fees"
+      },
+      {
+        "name": "LOAN INTEREST",
+        "quantity": 1,
+        "expected": "interest"
+      }
+    ]
+  },
+  {
+    "businessType": "Printing shop",
+    "vendor": "Alalay Assurance",
+    "lines": [
+      {
+        "name": "FIRE INSURANCE PREMIUM",
+        "quantity": 1,
+        "expected": "insurance"
+      }
+    ]
+  },
+  {
+    "businessType": "Café",
+    "vendor": "Timpla Academy",
+    "lines": [
+      {
+        "name": "BARISTA TRAINING FEE",
+        "quantity": 2,
+        "expected": "training"
+      }
+    ]
+  },
+  {
+    "businessType": "Salon",
+    "vendor": null,
+    "lines": [
+      {
+        "name": "REF NO 000451",
+        "quantity": 1,
+        "expected": null
+      }
+    ]
+  },
+  {
+    "businessType": "Accounting office",
+    "vendor": null,
+    "lines": [
+      {
+        "name": "SKU 04927",
+        "quantity": 1,
+        "expected": null
+      }
+    ]
+  },
+  {
+    "businessType": "Café",
+    "vendor": "Bantay Cash Register Services",
+    "lines": [
+      {
+        "name": "POS TERMINAL REPAIR",
+        "quantity": 1,
+        "expected": "repairs"
+      },
+      {
+        "name": "OR NO 00000023",
+        "quantity": 1,
+        "expected": null
+      }
+    ]
+  }
+]

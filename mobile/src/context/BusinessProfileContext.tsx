@@ -51,7 +51,7 @@ interface Value {
     description?: string;
     /** Optional, owner-controlled — Expense Reduction Opportunities plan §5.2/§15 Phase 5. Omitted means UNCLASSIFIED. */
     costBehavior?: ExpenseCostBehavior;
-  }) => Promise<ExpenseCategory>;
+  } | { categoryKey: string }) => Promise<ExpenseCategory>;
   /** Changes a category's cost behavior after creation, as web's categories table does. */
   updateCategory: (id: number, input: { costBehavior: ExpenseCostBehavior }) => Promise<ExpenseCategory>;
   createProfile: (input: BusinessProfileInput) => Promise<BusinessProfile>;
@@ -231,15 +231,23 @@ export function BusinessProfileProvider({ children }: { children: ReactNode }) {
             // with a validation error that names a field the owner never saw.
             throw new Error("Choose a business before adding a category.");
           }
-          const created = await api.post<ExpenseCategory>("/records/categories", {
-            businessProfileId: selectedId,
-            name: input.name,
-            ...(input.description ? { description: input.description } : {}),
-            ...(input.costBehavior ? { costBehavior: input.costBehavior } : {}),
-          });
+          const created = "categoryKey" in input
+            ? await api.post<ExpenseCategory>("/records/categories/suggestions/accept", {
+              businessProfileId: selectedId,
+              categoryKey: input.categoryKey,
+            })
+            : await api.post<ExpenseCategory>("/records/categories", {
+              businessProfileId: selectedId,
+              name: input.name,
+              ...(input.description ? { description: input.description } : {}),
+              ...(input.costBehavior ? { costBehavior: input.costBehavior } : {}),
+            });
           if (latestCategoryScope.current !== categoryScope || !categoryScope) {
             throw new Error("Business changed. Choose a category for the current business.");
           }
+          if ("categoryKey" in input && (
+            created.businessProfileId !== selectedId || !Number.isSafeInteger(created.id) || created.id <= 0 || !created.name?.trim()
+          )) throw new Error("Couldn't confirm this category for the selected business.");
           const mutationVersion = ++categoryMutationVersion.current;
           const createdForScope = createdCategoryVersions.current.get(categoryScope) ?? new Map<number, number>();
           createdForScope.set(created.id, mutationVersion);

@@ -411,7 +411,7 @@ export function AskFinSightDrawer() {
                   key={question}
                   type="button"
                   onClick={() => send(question)}
-                  className="min-h-tap shrink-0 animate-fade-up whitespace-nowrap rounded-full border border-edge-brand bg-paper px-4 text-xs font-medium text-tone-brand shadow-sm transition hover:border-brand-300 hover:bg-tint-brand"
+                  className="min-h-tap shrink-0 animate-fade-up whitespace-nowrap rounded-[10px] border border-paper-200 bg-paper px-3 text-[13px] font-semibold text-ink-700 transition hover:border-brand-300 hover:bg-tint-brand"
                 >
                   {question}
                 </button>
@@ -433,7 +433,7 @@ export function AskFinSightDrawer() {
             used here fires on click as well as on Tab: it has to be something
             that looks deliberate at every focus, not only at a keyboard one.
           */}
-          <div className="flex items-end gap-2 rounded-[26px] border border-control-edge bg-paper p-1.5 pl-4 shadow-md transition-colors focus-within:border-focus focus-within:ring-1 focus-within:ring-focus focus-within:ring-offset-0">
+          <div className="flex items-end gap-2 rounded-2xl border border-control-edge bg-paper p-1.5 pl-4 shadow-sm transition-colors focus-within:border-focus focus-within:ring-1 focus-within:ring-focus focus-within:ring-offset-0">
             <label className="sr-only" htmlFor="ai-chat-question">
               Ask about your numbers
             </label>
@@ -476,7 +476,7 @@ export function AskFinSightDrawer() {
             <button
               type="submit"
               disabled={busy || pendingQuestion !== null || !input.trim()}
-              className="tap shrink-0 rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700 active:bg-brand-800 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-400 disabled:hover:bg-ink-200"
+              className="tap shrink-0 rounded-[10px] bg-control text-on-control transition-colors hover:bg-control-strong active:bg-control-strong disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-400 disabled:hover:bg-ink-200"
               aria-label="Send"
             >
               {/* Up, not right: the question travels up into the thread above it. */}

@@ -55,14 +55,14 @@ import {
   scenarioQuestion,
 } from "../lib/spendingImpactForm";
 import type {
-  CategorySuggestion,
+  CategorySuggestionResult,
   PurchaseKind,
   PurchasePriceContext,
   PurchaseReview,
   SpendingImpact,
 } from "../lib/types";
 import type { InsightsScreenProps } from "../navigation/types";
-import { openInTab } from "../navigation/openInTab";
+import { SpendingPaymentPlans } from "./spendingImpact/SpendingPaymentPlans";
 
 // ---------------------------------------------------------------- Spending impact
 
@@ -82,6 +82,7 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
 
   // ---- the base calculation ----
   const [amount, setAmount] = useState("");
+  const [paymentPlanRevision, resetPaymentPlans] = useState(0);
 
   /*
    * Ask FinSight's "Open this in Spending Impact" arrives with the amount it
@@ -336,26 +337,32 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
   // every refresh of the business list, and depending on it would re-ask for a
   // suggestion each time something unrelated to this screen was refetched.
   const profileId = selected?.id ?? null;
+  const suggestionInput = useRef({ profileId, description: itemDescription.trim() });
+  suggestionInput.current = { profileId, description: itemDescription.trim() };
   useEffect(() => {
-    if (profileId === null || categoryTouched) return;
-    if (!canSuggestCategory(debouncedItem)) return;
     const item = debouncedItem.trim();
+    if (profileId === null || categoryTouched || !canSuggestCategory(item) || suggestionInput.current.description !== item) {
+      setSuggesting(false);
+      return;
+    }
     const seq = (suggestSeq.current += 1);
-    let cancelled = false;
+    const controller = new AbortController();
+    const current = () => !controller.signal.aborted && suggestSeq.current === seq
+      && suggestionInput.current.profileId === profileId && suggestionInput.current.description === item;
 
     (async () => {
       setSuggesting(true);
       try {
-        const result = await api.post<{ suggestion: CategorySuggestion | null }>("/ai/suggest-category", {
+        const result = await api.post<CategorySuggestionResult>("/ai/suggest-category", {
           businessProfileId: profileId,
           description: item,
-        });
-        if (cancelled || suggestSeq.current !== seq) return; // a later wording won
+        }, controller.signal);
+        if (!current()) return;
         setCategoryId(result.suggestion?.categoryId ?? null);
         setSuggestedFor(item);
         setSuggestFailed(false);
       } catch {
-        if (cancelled || suggestSeq.current !== seq) return;
+        if (!current()) return;
         /*
          * Not an error banner. Nothing on the screen is broken and no figure
          * is affected — the owner picks a category themselves, exactly as
@@ -365,13 +372,11 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
          */
         setSuggestFailed(true);
       } finally {
-        if (!cancelled && suggestSeq.current === seq) setSuggesting(false);
+        if (!controller.signal.aborted && suggestSeq.current === seq) setSuggesting(false);
       }
     })();
 
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [profileId, debouncedItem, categoryTouched]);
 
   if (!selected) return null;
@@ -420,7 +425,7 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
     { amount: currentAmount, period: currentPeriodKey },
   );
 
-  const suggestionStale = isCategorySuggestionStale(suggestedFor, itemDescription);
+  const suggestionStale = !categoryTouched && isCategorySuggestionStale(suggestedFor, itemDescription);
   const categoryName = categories.find((c) => c.id === categoryId)?.name ?? null;
   /*
    * "No category" as a real option rather than an absent one. The picker is
@@ -454,6 +459,7 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
     reviewSeq.current += 1;
     suggestSeq.current += 1;
     const fresh = resetScenario();
+    resetPaymentPlans((revision) => revision + 1);
     setAmount(fresh.amount);
     setItemDescription(fresh.itemDescription);
     setCategoryId(fresh.categoryId);
@@ -665,6 +671,8 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
                     value={categoryId ?? NO_CATEGORY_ID}
                     onChange={(id) => {
                       // Touching it ends the guessing for this scenario.
+                      suggestSeq.current += 1;
+                      setSuggesting(false);
                       setCategoryTouched(true);
                       setCategoryId(id === NO_CATEGORY_ID ? null : id);
                     }}
@@ -674,8 +682,7 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
                   />
                   {/* Says what it does not do: a picker beside the owner's figures looks like filing. */}
                   <T variant="caption" style={{ lineHeight: 17 }}>
-                    Only used to choose which of your own past records this purchase is compared against. It does not
-                    file anything and does not change any record you have saved.
+                    Compare past purchases and preview this category's budget. Your saved records stay unchanged.
                   </T>
                   {suggesting ? (
                     <T variant="caption" accessibilityLiveRegion="polite" style={{ color: t.brandText }}>Suggesting a category…</T>
@@ -707,17 +714,6 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
                   </T>
                 </Disclosure>
               ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Edit opening balance"
-                onPress={() => {
-                  haptics.tapped();
-                  openInTab(navigation, "More", "BusinessProfileForm", { profile: selected });
-                }}
-                style={({ pressed }) => ({ minHeight: TAP_FLOOR, justifyContent: "center", alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}
-              >
-                <T style={{ fontSize: typeScale.caption, fontFamily: font.sansSemibold, color: t.brandText }}>Edit opening balance</T>
-              </Pressable>
             </View>
           </Card>
 
@@ -846,6 +842,14 @@ function SpendingImpactContent({ navigation, route }: InsightsScreenProps<"Spend
               )}
             </View>
           </View>
+
+          <SpendingPaymentPlans
+            key={`${selected.id}:${paymentPlanRevision}`}
+            businessProfileId={selected.id}
+            categoryId={categoryName && !suggestionStale ? categoryId ?? undefined : undefined}
+            timezone={selected.timezone}
+            purchase={amount}
+          />
 
           {reviewing && !review ? (
             <Card style={{ marginBottom: space.lg }}>

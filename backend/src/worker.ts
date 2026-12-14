@@ -36,6 +36,7 @@ import { sweepPaymentProofs } from "./services/payment.service";
 import { sweepResolvedTickets } from "./services/support.service";
 import { WORKER_HEARTBEAT_INTERVAL_MS, beatWorker, sweepMonitoring } from "./services/monitoring.service";
 import { sendWeeklySummaries } from "./services/weeklySummary.service";
+import { checkDailyBudgetAlerts } from "./services/budgetAlerts.service";
 
 const SELECTED_LANES = env.WORKER_LANES;
 
@@ -207,10 +208,15 @@ function startCsvSchedules(): void {
 }
 
 function startAnalysisSchedules(): void {
+  const checkBudgets = () => {
+    void checkDailyBudgetAlerts().catch(() => logger.error("daily budget check failed"));
+  };
   dailyAnalysisTimer = setInterval(() => {
     if (shuttingDown) return;
+    checkBudgets();
     void enqueueDailyProfileAnalyses().catch((error) => logger.error({ err: error }, "daily analysis enqueue failed"));
   }, 60 * 60_000);
+  checkBudgets();
   void enqueueDailyProfileAnalyses().catch((error) => logger.error({ err: error }, "initial daily analysis enqueue failed"));
 }
 

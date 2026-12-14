@@ -60,6 +60,8 @@ import {
   RecordSourceDetailsScreen,
   FlagDetailScreen,
   ImportCsvScreen,
+  ImportHistoryScreen,
+  ImportReviewScreen,
   RecordsScreen,
   ScanReceiptScreen,
 } from "./src/screens/records";
@@ -74,7 +76,7 @@ import {
 import {
   ExpenseBehaviorScreen,
   PaymentCalendarScreen,
-  RecoveryTargetScreen,
+  BudgetTargetScreen,
   SpendingImpactScreen,
 } from "./src/screens/InsightsScreens";
 import { RecurringScheduleScreen } from "./src/screens/RecurringScheduleScreen";
@@ -84,8 +86,6 @@ import {
   ProfileScreen,
 } from "./src/screens/BusinessScreens";
 import { OperatingScheduleScreen } from "./src/screens/OperatingScheduleScreen";
-import { RecoveryNotificationPreferencesScreen } from "./src/screens/RecoveryNotificationPreferencesScreen";
-import { MonthEndReviewScreen } from "./src/screens/MonthEndReviewScreen";
 import { font } from "./src/theme/tokens";
 import { shadowStyle } from "./src/theme/shadow";
 import type { Palette } from "./src/theme/palette";
@@ -94,7 +94,6 @@ import { recordsTabPressAction, RECORDS_LIST_SCREEN } from "./src/lib/tabSelecti
 import { useReducedMotion } from "./src/lib/useReducedMotion";
 import { isFullscreenSubpage } from "./src/lib/subpageNavigation";
 import { returnFromOperatingSchedule } from "./src/lib/operatingScheduleNavigation";
-import { returnFromMonthEndReview } from "./src/lib/monthEndReviewNavigation";
 import { FindingDetailScreen } from "./src/screens/FindingDetailScreen";
 import { ImportDuplicatesScreen } from "./src/screens/ImportDuplicatesScreen";
 import { returnFromFlagDetail } from "./src/lib/flaggedRecordsNavigation";
@@ -238,6 +237,8 @@ function RecordsStack() {
         keeps its header, because those do have somewhere to go back to.
       */}
       <RecordsNav.Screen name="RecordsList" component={RecordsScreen} options={{ headerShown: false }} />
+      <RecordsNav.Screen name="ImportHistory" component={ImportHistoryScreen} options={{ title: "Import history" }} />
+      <RecordsNav.Screen name="ImportReview" component={ImportReviewScreen} options={{ title: "Review" }} />
       <RecordsNav.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: "Add expense" }} />
       <RecordsNav.Screen name="AddSales" component={AddSalesScreen} options={{ title: "Add sale" }} />
       {/*
@@ -310,7 +311,7 @@ function InsightsStack() {
     <InsightsNav.Navigator screenOptions={{ ...screenOptions, headerShown: false }}>
       <InsightsNav.Screen name="ExpenseBehavior" component={ExpenseBehaviorScreen} />
       <InsightsNav.Screen name="SpendingImpact" component={SpendingImpactScreen} />
-      <InsightsNav.Screen name="RecoveryTarget" component={RecoveryTargetScreen} />
+      <InsightsNav.Screen name="BudgetTarget" component={BudgetTargetScreen} />
       {/*
         The one screen in this stack that IS pushed onto something, so it is
         the one that keeps a header: it has a parent to go back to (the
@@ -364,31 +365,6 @@ function MoreStack() {
             <HeaderBackButton
               tintColor={tintColor}
               onPress={() => returnFromOperatingSchedule(navigation, route.params?.from)}
-            />
-          ),
-        })}
-      />
-      <MoreNav.Screen
-        name="RecoveryNotificationPreferences"
-        component={RecoveryNotificationPreferencesScreen}
-        options={({ navigation }) => ({
-          title: "Notification settings",
-          headerBackVisible: false,
-          headerLeft: ({ tintColor }) => (
-            <HeaderBackButton tintColor={tintColor} onPress={() => goBackOr(navigation, "MoreHome")} />
-          ),
-        })}
-      />
-      <MoreNav.Screen
-        name="MonthEndReview"
-        component={MonthEndReviewScreen}
-        options={({ navigation, route }: any) => ({
-          title: "Month-end review",
-          headerBackVisible: false,
-          headerLeft: ({ tintColor }) => (
-            <HeaderBackButton
-              tintColor={tintColor}
-              onPress={() => returnFromMonthEndReview(navigation, route.params?.from)}
             />
           ),
         })}

@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { usePresence } from "../lib/usePresence";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useDismiss, useMenuKeys } from "../lib/hooks";
 import { BEFORE_BUSINESS_PROFILE_SWITCH } from "../lib/navigationGuards";
+import { RECORD_SOURCE_PATH } from "../lib/recordSource";
 import {
   IconBusiness,
   IconCheck,
@@ -14,21 +15,13 @@ import {
 
 function BusinessLogo({
   logoUrl,
-  variant = "sidebar",
   children,
 }: {
   logoUrl: string | null | undefined;
-  variant?: "sidebar" | "menu";
   children?: ReactNode;
 }) {
   return (
-    <span
-      className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-        variant === "menu"
-          ? "bg-tint-brand text-tone-brand"
-          : "bg-brand-600 text-white"
-      }`}
-    >
+    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center text-ink-600">
       {logoUrl ? (
         <img
           src={logoUrl}
@@ -96,7 +89,7 @@ export function BusinessSwitcher({
         <Link
           to="/business-profiles/new"
           title="Add a business profile"
-          className="tap mx-auto mb-3 h-11 w-11 rounded-xl bg-sidebar-fg/10 text-sidebar-ink transition hover:bg-sidebar-fg/20"
+          className="tap mx-auto mb-3 h-11 w-11 rounded-xl text-sidebar-muted transition hover:bg-sidebar-fg/20"
           aria-label="Add a business profile"
         >
           <IconPlus className="h-4 w-4" />
@@ -108,7 +101,7 @@ export function BusinessSwitcher({
         to="/business-profiles/new"
         className="mb-3 flex min-h-tap items-center gap-2.5 rounded-xl border border-dashed border-sidebar-fg/25 px-2.5 text-left transition hover:border-sidebar-fg/50 hover:bg-sidebar-fg/10"
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-fg/10 text-sidebar-ink">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center text-sidebar-muted">
           <IconPlus className="h-4 w-4" />
         </span>
         <span className="min-w-0">
@@ -210,9 +203,11 @@ export function BusinessSwitcher({
                   selectProfile(p.id);
                   setOpen(false);
                   const scopedRoute = location.pathname.match(
-                    /^\/business-profiles\/\d+\/(edit|operating-schedule|recovery-notifications)$/,
+                    /^\/business-profiles\/\d+\/(edit|operating-schedule)$/,
                   );
-                  if (scopedRoute?.[1] === "edit") {
+                  if (matchPath(RECORD_SOURCE_PATH, location.pathname)) {
+                    navigate("/records");
+                  } else if (scopedRoute?.[1] === "edit") {
                     navigate("/business-profiles");
                   } else if (scopedRoute?.[1]) {
                     navigate(`/business-profiles/${p.id}/${scopedRoute[1]}`);
@@ -222,7 +217,7 @@ export function BusinessSwitcher({
                   p.id === selected.id ? "bg-tint-brand" : "hover:bg-paper-100"
                 }`}
               >
-                <BusinessLogo logoUrl={p.logoUrl} variant="menu" />
+                <BusinessLogo logoUrl={p.logoUrl} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13.5px] font-semibold text-ink-900">
                     {p.name}

@@ -71,12 +71,6 @@ describe('SettingsScreen', () => {
     expect(setPreference).toHaveBeenCalledWith('dark');
   });
 
-  it('opens the notification preferences destination', async () => {
-    const screen = await renderScreen();
-    await fireEvent.press(screen.getByRole('button', { name: /^Notification settings/ }));
-    expect(screen.navigate).toHaveBeenCalledWith('RecoveryNotificationPreferences');
-  });
-
   it('shows a failed mascot update and permits retry', async () => {
     updatePreferences.mockRejectedValueOnce(new Error('Unable to save your preference.'));
     const screen = await renderScreen();
@@ -111,7 +105,7 @@ describe('SettingsScreen', () => {
     hasTour = false;
     const screen = await renderScreen();
     expect(screen.queryByRole('button', { name: /^Restart/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Notification settings/ })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: /^Keep Fin still/ })).toBeTruthy();
     // Fin's daily message, and keeping Fin still: both are not part of the tour.
     expect(screen.getAllByRole('switch')).toHaveLength(2);
   });

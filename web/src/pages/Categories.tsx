@@ -10,28 +10,9 @@ import { Card, PageHead } from "../components/ui";
 import { Field, FormError, SelectInput, TextInput } from "../components/Field";
 import { IconArrowRight, IconSearch } from "../components/icons";
 import type { ExpenseCategory, ExpenseCostBehavior } from "../lib/types";
+import { COST_BEHAVIOR_LABEL, COST_BEHAVIOR_OPTIONS } from "../lib/expenseCostBehavior";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { CategoryRules } from "./categories/CategoryRules";
-
-/**
- * Cost-behavior classification — plan §5.2/§15 Phase 5. Owner-controlled,
- * optional, never guessed from the category name. `UNCLASSIFIED` is the
- * column default and reads as "not set" here rather than as a fourth
- * meaningful choice — see the blank option in `COST_BEHAVIOR_OPTIONS`.
- */
-const COST_BEHAVIOR_OPTIONS: { value: ExpenseCostBehavior; label: string }[] = [
-  { value: "UNCLASSIFIED", label: "Not set" },
-  { value: "FIXED", label: "Fixed" },
-  { value: "VARIABLE", label: "Variable" },
-  { value: "MIXED", label: "Mixed" },
-];
-
-const COST_BEHAVIOR_LABEL: Record<ExpenseCostBehavior, string> = {
-  FIXED: "Fixed",
-  VARIABLE: "Variable",
-  MIXED: "Mixed",
-  UNCLASSIFIED: "Not set",
-};
 
 /**
  * One row's inline cost-behavior selector — used in both the table column
@@ -49,8 +30,8 @@ function CostBehaviorSelect({ category }: { category: ExpenseCategory }) {
   return (
     <div className="space-y-1">
       <SelectInput
-        aria-label={`Cost behavior for ${category.name}`}
-        value={category.costBehavior ?? "UNCLASSIFIED"}
+        aria-label={`Cost type for ${category.name}`}
+        value={category.costBehavior === "FIXED" ? "FIXED" : "VARIABLE"}
         disabled={saving}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
@@ -68,7 +49,7 @@ function CostBehaviorSelect({ category }: { category: ExpenseCategory }) {
             setSaving(false);
           }
         }}
-        className="min-h-0 py-1.5 text-xs"
+        className="min-h-0 w-56 py-1.5 text-xs"
       >
         {COST_BEHAVIOR_OPTIONS.map((opt) => (
           <option key={opt.value} value={opt.value}>
@@ -76,8 +57,9 @@ function CostBehaviorSelect({ category }: { category: ExpenseCategory }) {
           </option>
         ))}
       </SelectInput>
+      {category.costBehaviorSetBy === "finsight" && !saved ? <p className="text-xs text-ink-500">Set by FinSight</p> : null}
       {error ? <p id={errorId} role="alert" className="text-xs text-tone-danger">{error}</p> : null}
-      {saved ? <p role="status" className="text-xs text-tone-brand">Cost behavior saved.</p> : null}
+      {saved ? <p role="status" className="text-xs text-tone-brand">Cost type saved.</p> : null}
     </div>
   );
 }
@@ -102,7 +84,8 @@ export function Categories() {
   const [keyword, setKeyword] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [costBehavior, setCostBehavior] = useState<ExpenseCostBehavior>("UNCLASSIFIED");
+  // "" lets FinSight choose, which is what most owners should do.
+  const [costBehavior, setCostBehavior] = useState<"" | ExpenseCostBehavior>("");
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,14 +109,11 @@ export function Categories() {
       await createCategory({
         name: trimmed,
         description: description.trim() || undefined,
-        // Omitted rather than sent as "UNCLASSIFIED": the column default
-        // already covers that case, and the omission form matches the other
-        // optional field (`description`) above.
-        costBehavior: costBehavior === "UNCLASSIFIED" ? undefined : costBehavior,
+        costBehavior: costBehavior || undefined,
       });
       setName("");
       setDescription("");
-      setCostBehavior("UNCLASSIFIED");
+      setCostBehavior("");
       setAdding(false);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -172,9 +152,9 @@ export function Categories() {
     },
     {
       key: "costBehavior",
-      header: "Cost behavior",
+      header: "Cost type",
       width: "content",
-      sortValue: (c) => COST_BEHAVIOR_LABEL[c.costBehavior ?? "UNCLASSIFIED"],
+      sortValue: (c) => COST_BEHAVIOR_LABEL[c.costBehavior ?? "VARIABLE"],
       cell: (c) => <CostBehaviorSelect category={c} />,
     },
     {
@@ -269,17 +249,18 @@ export function Categories() {
               />
             </Field>
             <Field
-              label="Cost behavior"
+              label="Cost type"
               htmlFor="cat-cost-behavior"
               optional
-              hint="Fixed stays flat, variable follows activity, mixed is both."
+              hint="Not sure? Leave it to FinSight. You can change it later."
               className="sm:col-span-2"
             >
               <SelectInput
                 id="cat-cost-behavior"
                 value={costBehavior}
-                onChange={(e) => setCostBehavior(e.target.value as ExpenseCostBehavior)}
+                onChange={(e) => setCostBehavior(e.target.value as "" | ExpenseCostBehavior)}
               >
+                <option value="">Let FinSight decide</option>
                 {COST_BEHAVIOR_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
@@ -382,7 +363,7 @@ export function Categories() {
       />
       ) : null}
 
-      {selected && categories.length > 0 ? <CategoryRules businessProfileId={selected.id} categories={categories} /> : null}
+      {selected && categories.length > 0 ? <CategoryRules key={selected.id} businessProfileId={selected.id} categories={categories} /> : null}
     </div>
   );
 }

@@ -15,22 +15,22 @@ export function ChartTooltip({
   footer?: ReactNode;
 }) {
   return (
-    <div className="min-w-[11rem] rounded-xl bg-ink-900 px-3.5 py-2.5 text-paper shadow-lg ring-1 ring-black/5">
-      <p className="text-xs font-semibold text-paper/80">{title}</p>
-      <dl className="mt-1.5 space-y-1 text-[12.5px]">
+    <div className="min-w-[11rem] max-w-[min(19rem,80vw)] rounded-xl border border-paper-200 bg-paper px-3.5 py-3 text-ink-900 shadow-md">
+      <p className="text-[13px] font-bold text-ink-900">{title}</p>
+      <dl className="mt-2 space-y-1.5 text-[13px]">
         {rows.map((row, i) => (
           <div key={i} className="flex items-center justify-between gap-5">
-            <dt className="flex items-center gap-1.5 text-paper/75">
+            <dt className="flex items-center gap-1.5 text-ink-600">
               {row.color ? (
                 <span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: row.color }} />
               ) : null}
               {row.label}
             </dt>
-            <dd className={`figure ${row.strong ? "font-bold" : "font-semibold"} text-paper`}>{row.value}</dd>
+            <dd className={`figure ${row.strong ? "font-bold" : "font-semibold"} text-ink-900`}>{row.value}</dd>
           </div>
         ))}
       </dl>
-      {footer ? <div className="mt-1.5 border-t border-paper/15 pt-1.5 text-xs text-paper/75">{footer}</div> : null}
+      {footer ? <div className="mt-1.5 border-t border-paper-200 pt-1.5 text-xs text-ink-600">{footer}</div> : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,11 +8,14 @@ import { AccountMenu } from "./AccountMenu";
 
 const mocks = vi.hoisted(() => ({
   logout: vi.fn(),
+  get: vi.fn(),
 }));
+
+vi.mock("../lib/api", () => ({ api: { get: mocks.get } }));
 
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({
-    profile: { firstName: "Ken", lastName: "Dela Paz", email: "ken@example.com" },
+    profile: { id: 1, firstName: "Ken", lastName: "Dela Paz", email: "ken@example.com" },
     logout: (...args: unknown[]) => mocks.logout(...args),
   }),
 }));
@@ -45,6 +48,22 @@ function renderMenu() {
 
 beforeEach(() => {
   mocks.logout.mockReset();
+  mocks.get.mockReset().mockImplementation(async (path: string) => ({
+    data: path === "/subscription" ? { plan: "FREE", isSimulated: false } : { unread: 0 },
+  }));
+});
+
+describe("AccountMenu current plan", () => {
+  it.each([
+    ["FREE", false, "Free plan"],
+    ["PLUS", false, "Plus plan"],
+    ["PLUS", true, "Simulated Plus"],
+  ])("shows the %s plan under the account name", async (plan, isSimulated, label) => {
+    mocks.get.mockResolvedValue({ data: { plan, isSimulated } });
+    renderMenu();
+    const trigger = await screen.findByRole("button", { name: `Ken Dela Paz, ${label}, Account menu` });
+    expect(within(trigger).getByText(label).previousElementSibling).toHaveTextContent("Ken Dela Paz");
+  });
 });
 
 describe("AccountMenu logout", () => {

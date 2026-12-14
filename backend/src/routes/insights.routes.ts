@@ -53,10 +53,14 @@ insightsRouter.get(
 insightsRouter.get("/reduction-opportunities", asyncHandler(insightsController.reductionOpportunities));
 insightsRouter.post("/reduction-simulation", asyncHandler(insightsController.reductionSimulation));
 insightsRouter.post("/reduction-opportunities/feedback", asyncHandler(insightsController.reductionOpportunityFeedback));
-insightsRouter.post("/recovery-scenario", asyncHandler(insightsController.recoveryScenario));
-insightsRouter.get("/recovery", asyncHandler(insightsController.recoveryInsight));
-insightsRouter.get("/recovery/month-end-review", asyncHandler(insightsController.monthEndReview));
+insightsRouter.get("/budget", asyncHandler(insightsController.budget));
+insightsRouter.get("/budget/history", expenseAnalyticsReadLimit, asyncHandler(insightsController.budgetHistory));
+insightsRouter.post("/budget/preview", asyncHandler(insightsController.previewBudget));
+insightsRouter.get("/budget/alerts", asyncHandler(insightsController.budgetAlerts));
+insightsRouter.put("/budget/alerts", asyncHandler(insightsController.putBudgetAlerts));
 insightsRouter.get("/spending-impact", asyncHandler(insightsController.spendingImpact));
+insightsRouter.post("/spending-impact/payment-plans", asyncHandler(insightsController.paymentPlanComparison));
+insightsRouter.get("/spending-impact/inflow-suggestion", asyncHandler(insightsController.inflowSuggestion));
 insightsRouter.get("/findings", asyncHandler(insightsController.findings));
 insightsRouter.get("/findings/metrics", asyncHandler(insightsController.findingsMetrics));
 insightsRouter.patch("/findings/:id/review", asyncHandler(insightsController.reviewFinding));

@@ -27,11 +27,11 @@ export function AccountSettings() {
         subtitle="Personalize how FinSight guides you and how your workspace looks."
       />
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,0.75fr)] xl:gap-8">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(320px,0.75fr)]">
         {/* Both columns are grid items, which default to min-width:auto and
             so hold the page wider than a 200px viewport (400px at 200% zoom). */}
         <GuidancePanel />
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-5">
           <AppearancePanel />
           <PreferenceDetailsPanel />
         </div>
@@ -45,15 +45,15 @@ function GuidancePanel() {
     <Card className="min-w-0 overflow-hidden">
       {/* Wraps so Fin drops below the copy instead of holding the panel wider
           than a 200px viewport (400px at 200% zoom). */}
-      <div className="flex flex-wrap items-start justify-between gap-5 summary-head px-5 py-5 sm:px-6 sm:py-6">
-        <div className="min-w-0">
-          <span className="summary-head-muted summary-head-icon mb-4 flex size-10 items-center justify-center">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-paper-200 bg-paper-50 p-4 sm:p-5">
+        <div className="min-w-0 flex-1 basis-64">
+          <span className="mb-2 flex items-center text-ink-500">
             <Sparkles size={20} aria-hidden />
           </span>
-          <h2 className="summary-head-title font-display text-lg font-semibold">
+          <h2 className="font-display text-lg font-bold tracking-tight text-ink-900">
             Guidance and learning
           </h2>
-          <p className="summary-head-muted mt-1 max-w-2xl text-sm leading-relaxed">
+          <p className="text-ink-600 mt-1 max-w-2xl text-sm leading-relaxed">
             Decide when Fin appears and whether the product walkthrough should
             return when you sign in.
           </p>

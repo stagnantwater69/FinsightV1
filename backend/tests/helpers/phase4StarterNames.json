@@ -1,0 +1,116 @@
+{
+  "Café": [
+    "Ingredients",
+    "Packaging Materials",
+    "Fuel",
+    "Cleaning Supplies",
+    "Business Meals",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Grocery store": [
+    "Inventory / Stock",
+    "Packaging Materials",
+    "Store Supplies",
+    "Advertising and Marketing",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Laundry shop": [
+    "Cleaning Supplies",
+    "Tools and Machinery",
+    "Professional Services",
+    "Software and Subscriptions",
+    "Internet and Telecommunications",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Sari-sari store": [
+    "Inventory / Stock",
+    "Packaging Materials",
+    "Store Supplies",
+    "Advertising and Marketing",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Carinderia": [
+    "Ingredients",
+    "Packaging Materials",
+    "Fuel",
+    "Cleaning Supplies",
+    "Business Meals",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Restaurant": [
+    "Ingredients",
+    "Packaging Materials",
+    "Fuel",
+    "Cleaning Supplies",
+    "Business Meals",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Salon": [
+    "Store Supplies",
+    "Tools and Machinery",
+    "Professional Services",
+    "Software and Subscriptions",
+    "Internet and Telecommunications",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Printing shop": [
+    "Printing Supplies",
+    "Tools and Machinery",
+    "Professional Services",
+    "Software and Subscriptions",
+    "Internet and Telecommunications",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Online seller": [
+    "Inventory / Stock",
+    "Packaging Materials",
+    "Store Supplies",
+    "Advertising and Marketing",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Farm": [
+    "Raw Materials",
+    "Tools and Machinery",
+    "Fuel",
+    "Maintenance and Repairs",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ],
+  "Accounting office": [
+    "Bank and Transaction Fees",
+    "Internet and Telecommunications",
+    "Rent and Lease",
+    "Electricity and Utilities",
+    "Transportation and Delivery",
+    "Office Supplies"
+  ]
+}

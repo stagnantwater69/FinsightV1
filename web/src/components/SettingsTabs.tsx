@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { SlidingIndicator } from "./SlidingIndicator";
 import { InSettings, SETTINGS_TABS } from "../lib/settingsNav";
@@ -28,8 +29,27 @@ export function SettingsLayout() {
 
 export function SettingsTabs() {
   const { pathname } = useLocation();
+  const strip = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = strip.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !active) return;
+    const reveal = () => {
+      const item = active.getBoundingClientRect();
+      const viewport = nav.getBoundingClientRect();
+      if (item.left < viewport.left || item.right > viewport.right) {
+        nav.scrollLeft += item.left - viewport.left - (viewport.width - item.width) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(nav);
+    observer.observe(active);
+    return () => observer.disconnect();
+  }, [pathname]);
   return (
-    <nav aria-label="Settings" className="scroll-slim -mx-1 mt-4 overflow-x-auto px-1">
+    <nav ref={strip} aria-label="Settings" className="scroll-slim -mx-1 mt-4 overflow-x-auto px-1">
       <div className="relative flex min-w-max gap-1 border-b border-paper-200">
         <SlidingIndicator activeKey={pathname} className="border-b-2 border-ink-900" />
         {SETTINGS_TABS.map((tab) => (

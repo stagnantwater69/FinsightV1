@@ -146,7 +146,7 @@ export function ExpenseSummaryCard({
           ) : (
             parts[0]
           )}
-          . Review below.
+          .
         </>
       ),
     });

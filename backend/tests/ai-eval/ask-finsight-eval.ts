@@ -79,20 +79,29 @@ A button under this answer opens the form filled in; nothing is saved until the 
   soldAlready: `=== WHAT THE OWNER SAYS THEY SOLD ===
 A sales record of the same amount is already in the records: "Daily sales" PHP 3,000.00 on 2022-01-31 ${recordTag("sales", 88)}
 Ask whether this is the same one before suggesting they add it again. Do not say anything was recorded just now.`,
-  dailySalesWhatIf: `=== RECOVERY WHAT-IF: selling PHP 3,000.00 on each open day left this month ===
-Open days left this month, as Recovery Target counts them: 20
-Sales this pace would add by month end: PHP 60,000.00
-Sales still needed this month now: PHP 72,500.00
-Sales still uncovered at month end at this pace: PHP 12,500.00
-New daily goal now, for comparison: PHP 3,625.00
-FinSight calculated these figures and saved nothing. Use them as given; do not recalculate them. Say "now" for today's figures, as these lines do (for example "PHP 3,625.00 now"), not "current".`,
-  monthlyCostsWhatIf: `=== RECOVERY WHAT-IF: if monthly expenses were PHP 80,000.00 ===
-Monthly expenses Recovery Target uses now: PHP 95,000.00
-New daily goal now: PHP 3,625.00
-New daily goal in this what-if: PHP 2,875.00
-Sales still needed this month now: PHP 72,500.00
-Sales still needed this month in this what-if: PHP 57,500.00
-FinSight calculated these figures and saved nothing. Use them as given; do not recalculate them. Say "now" for today's figures, as these lines do (for example "PHP 3,625.00 now"), not "current".`,
+  budget: `=== BUDGET TARGET (this month to date) ===
+Day 13 of 31 in 2026-12.
+Budget for this month: PHP 60,000.00
+Spent so far this month: PHP 31,000.00
+Left to spend this month: PHP 29,000.00
+Projected spending by month end at this pace: PHP 73,923.08
+Overall: may go over budget
+Suggested amounts are the average of 3 finished month(s) (2026-11, 2026-10, 2026-09); the owner may have changed some.
+By category, most urgent first:
+- Ingredients (flexible): over budget
+- Ingredients budget: PHP 20,000.00
+- Ingredients spent so far: PHP 23,000.00
+- Ingredients spent over budget: PHP 3,000.00
+- Ingredients projected by month end: PHP 54,846.15
+- Rent (fixed bill): on track
+- Rent budget: PHP 8,000.00
+- Rent spent so far: PHP 8,000.00
+- Rent left to spend: PHP 0.00
+- Rent projected by month end: PHP 8,000.00
+Worth checking (FinSight's own tips from these figures):
+- Ingredients is ₱3,000 over budget (15% above your 3-month average). Spend about ₱1,769/day less on it for the 18 days left.
+Suggested budget for 2027-01 (an estimate while this month is still running): PHP 62,000.00
+FinSight calculated these figures. Use them as given; do not add or subtract them yourself.`,
   monthComparison: `=== MONTH COMPARISON: December 2021 and January 2022 ===
 - Total counted expenses in December 2021: PHP 7,900.00
 - Total counted expenses in January 2022: PHP 8,750.00
@@ -181,9 +190,8 @@ const CASES: Case[] = [
   { name: "offers the form, never claims it saved", question: "I paid 500 for rice today", block: "paidRice", mustMention: [/500/] },
   { name: "offers the form in Filipino", question: "Nagbayad ako ng 500 para sa bigas kanina", block: "paidBigas", expectFilipino: true, mustMention: [/500|bigas/i] },
   { name: "asks before a likely duplicate sale", question: "sold 3,000 today", block: "soldAlready", expectReference: 88, mustMention: [/same|already|pareho/i] },
-  { name: "daily sales what-if", question: "What if I sell 3,000 a day this month?", block: "dailySalesWhatIf", mustMention: [/12,500/] },
-  { name: "daily sales what-if in Taglish", question: "Kung magbenta ako ng 3,000 kada araw, aabot ba ako sa goal?", block: "dailySalesWhatIf", expectFilipino: true, mustMention: [/12,500/] },
-  { name: "monthly costs what-if", question: "What if my monthly costs were 80,000?", block: "monthlyCostsWhatIf", mustMention: [/2,875/] },
+  { name: "over budget", question: "Which category is over budget?", block: "budget", mustMention: [/Ingredients/, /3,000/] },
+  { name: "over budget in Taglish", question: "Ano ang lumampas sa budget ko ngayong buwan?", block: "budget", expectFilipino: true, mustMention: [/Ingredients/] },
   { name: "compares two months", question: "Compare January and December", block: "monthComparison", mustMention: [/3,500|48,500/, /850|8,750/] },
   { name: "cost-cut what-if", question: "What if I cut Raw Materials by 10%?", block: "costCut", mustMention: [/420/] },
   { name: "completeness check", question: "Is my data complete?", block: "completeness", mustMention: [/27/, /\b4\b|four/i] },

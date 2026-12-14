@@ -14,6 +14,28 @@ import { formatMoney } from "./Money";
 import { useToast } from "./Toast";
 import { Card } from "./ui";
 
+export function FinancialPositionDisclosure({ profile, initiallyOpen }: { profile: BusinessProfile; initiallyOpen: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const ref = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (initiallyOpen) ref.current?.scrollIntoView?.({ block: "start" });
+  }, [initiallyOpen]);
+
+  return (
+    <details
+      ref={ref}
+      id="financial-position"
+      open={open}
+      className="mt-6 scroll-mt-6 border-y border-paper-200"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="disclosure">Review recorded financial position</summary>
+      {open ? <FinancialPositionPanel profile={profile} /> : null}
+    </details>
+  );
+}
+
 function dateLabel(dateKey: string): string {
   return new Date(`${dateKey}T00:00:00.000Z`).toLocaleDateString(undefined, {
     year: "numeric",
@@ -181,9 +203,6 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
               ))}
             </ul>
           ) : null}
-          <p className="mt-2 max-w-[60ch] text-xs leading-relaxed text-ink-500">
-            Used for your Recovery Target.
-          </p>
           {lastMarked ? (
             <div className="mt-5 flex items-center gap-2">
               <Button

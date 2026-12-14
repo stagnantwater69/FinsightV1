@@ -19,25 +19,6 @@ const summary = {
   periodEnd: "2026-01-31",
   overview: { availableFunds: 50000, totalExpenses: 12000, totalSalesReference: 30000 },
   expenseCategoryBreakdown: [{ categoryId: 1, categoryName: "Inventory", total: 12000, percent: 100 }],
-  recoveryStatus: {
-    expectedMonthlyExpenses: 20000,
-    operatingDays: 26,
-    dailyNeededTarget: 770,
-    salesThisMonth: 10000,
-    remainingTarget: 10000,
-    daysInMonth: 31,
-    calendarDaysLeftInMonth: 10,
-    remainingOperatingDays: 8,
-    remainingOperatingDaysIsApproximated: false,
-    adjustedDailyTarget: 1250,
-    todaysTarget: 1250,
-    todaysSales: 0,
-    todaysGap: -1250,
-    todaysStatus: "behind",
-    monthCoveragePercent: 50,
-    onTrack: false,
-    status: "behind",
-  },
   recordsNeedingReview: 0,
   alerts: [],
   lifetime: { recordCount: 4, latestRecordDate: "2026-01-30T00:00:00.000Z" },
@@ -51,18 +32,7 @@ const overview: DashboardExpenseOverview = {
 
 type GetConfig = { signal?: AbortSignal; params?: Record<string, unknown> };
 let selectedBusiness = { id: 1, name: "Store" };
-// The two supplementary dashboard feeds. They reject by default, the way an
-// unmocked endpoint does, so every older test also covers "optional panel
-// failed without taking the page down".
-const feedHandlers: {
-  cashflow: () => Promise<unknown>;
-  records: () => Promise<unknown>;
-  source: (config?: GetConfig) => Promise<unknown>;
-} = {
-  cashflow: async () => { throw new Error("unmocked cashflow"); },
-  records: async () => { throw new Error("unmocked records"); },
-  source: async () => { throw new Error("unmocked source"); },
-};
+let loadCashflow: () => Promise<unknown>;
 let summaryHandler: (config?: GetConfig) => Promise<{ data: DashboardSummary }>;
 let overviewHandler: (config?: GetConfig) => Promise<{ data: DashboardExpenseOverview }>;
 
@@ -82,11 +52,11 @@ vi.mock("../context/ExpenseCategoryContext", () => ({
 }));
 
 const openChat = vi.fn();
-vi.mock("../context/AiChatContext", () => ({ useAiChat: () => ({ openChat }) }));
+const newChat = vi.fn();
+vi.mock("../context/AiChatContext", () => ({ useAiChat: () => ({ openChat, newChat }) }));
 
-const openEdit = vi.fn();
 vi.mock("../components/useAddRecordPopups", () => ({
-  useAddRecordPopups: () => ({ openEdit, openExpense: vi.fn(), openSales: vi.fn(), popups: null }),
+  useAddRecordPopups: () => ({ openExpense: vi.fn(), openSales: vi.fn(), popups: null }),
 }));
 
 vi.mock("../lib/api", () => ({
@@ -94,9 +64,7 @@ vi.mock("../lib/api", () => ({
     get: async (url: string, config?: GetConfig) => {
       if (url === "/dashboard/summary") return summaryHandler(config);
       if (url === "/insights/expense-overview") return overviewHandler(config);
-      if (url === "/dashboard/cashflow") return feedHandlers.cashflow();
-      if (url === "/records/search") return feedHandlers.records();
-      if (url === "/records/source") return feedHandlers.source(config);
+      if (url === "/dashboard/cashflow") return loadCashflow();
       throw new Error(`unmocked GET ${url}`);
     },
   },
@@ -127,10 +95,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   selectedBusiness = { id: 1, name: "Store" };
-  feedHandlers.cashflow = async () => { throw new Error("unmocked cashflow"); };
-  feedHandlers.records = async () => { throw new Error("unmocked records"); };
-  feedHandlers.source = async () => { throw new Error("unmocked source"); };
-  openEdit.mockClear();
+  loadCashflow = async () => { throw new Error("unmocked cashflow"); };
   summaryHandler = async () => ({ data: summary });
   overviewHandler = async () => ({ data: overview });
 });
@@ -185,21 +150,14 @@ describe("Dashboard decision-first improvements", () => {
     expect(screen.queryByText(/Last 0 days/i)).not.toBeInTheDocument();
   });
 
-  /*
-   * The period label is lower-cased into the question that seeds Ask FinSight,
-   * so "Last 0 days" would not just look wrong on a tile — it would be sent to
-   * the AI as the owner's own words (QA register FUN-008).
-   */
-  it("seeds Ask FinSight with a question that reads naturally on All time", async () => {
+  it("opens Ask FinSight with the selected reporting period", async () => {
     const user = userEvent.setup();
     openChat.mockClear();
     renderDashboard();
     await user.click(await screen.findByRole("button", { name: "All time" }));
-    await user.click(await screen.findByRole("button", { name: "Ask FinSight about these figures" }));
+    await user.click(await screen.findByRole("button", { name: "Ask FinSight" }));
 
-    const question = openChat.mock.calls[0][1] as string;
-    expect(question).toBe("Why is Inventory my largest expense category across all records?");
-    expect(question).not.toMatch(/\b0 days?\b/);
+    expect(openChat).toHaveBeenCalledWith("Dashboard", undefined, undefined, undefined, { kind: "all" });
   });
 
   it("distinguishes a comparison request failure from insufficient history", async () => {
@@ -239,6 +197,75 @@ describe("Dashboard decision-first improvements", () => {
     expect(within(figures).getByText("−₱2,000.00")).toBeVisible();
     expect(within(figures).getByText("Expenses exceeded sales")).toBeVisible();
     expect(within(figures).queryByText("0% of sales kept")).not.toBeInTheDocument();
+  });
+
+  it("explains negative Net from the selected period and opens an editable Ask FinSight question", async () => {
+    const user = userEvent.setup();
+    openChat.mockClear();
+    newChat.mockClear();
+    summaryHandler = async () => ({ data: {
+      ...summary,
+      periodDays: 7,
+      periodStart: "2026-01-05",
+      periodEnd: "2026-01-11",
+      overview: { ...summary.overview, totalSalesReference: 30_000, totalExpenses: 33_000 },
+      periodComparison: {
+        previousStart: "2025-12-29",
+        previousEnd: "2026-01-04",
+        sales: { previous: 32_000, changeAmount: -2_000, changePercent: -6.25 },
+        expenses: { previous: 32_000, changeAmount: 1_000, changePercent: 3.125 },
+        net: { previous: 0, changeAmount: -3_000, changePercent: null },
+      },
+    } });
+    overviewHandler = async () => ({ data: {
+      ...overview,
+      comparison: {
+        status: "available",
+        data: {
+          totals: { current: 33_000, previous: 32_000 },
+          period: {
+            kind: "week", month: null, start: "2026-01-05", end: "2026-01-11", days: 7, elapsedDays: 7,
+            previous: { start: "2025-12-29", end: "2026-01-04" },
+          },
+          categoryTrends: [
+            { categoryId: 1, categoryName: "Inventory", current: 12000, previous: 9000 },
+            { categoryId: 2, categoryName: "Rent", current: 6000, previous: 5000 },
+            { categoryId: 3, categoryName: "Utilities", current: 2000, previous: 1500 },
+            { categoryId: 4, categoryName: "Packaging", current: 1000, previous: 900 },
+            { categoryId: 5, categoryName: "Delivery", current: 12000, previous: 15600 },
+          ].map((category) => ({
+            ...category,
+            direction: category.current > category.previous ? "up" : "down",
+            change: category.current - category.previous,
+            percentChange: null,
+            recordCount: 2,
+          })),
+        },
+      },
+    } });
+    renderDashboard();
+
+    await user.click(await screen.findByRole("button", { name: "How can I improve this?" }));
+    const dialog = await screen.findByRole("dialog", { name: "Improve your Net" });
+    expect(within(dialog).getByText(/expenses exceeded sales by/i)).toHaveTextContent("₱3,000.00");
+    expect(within(dialog).getByText(/₱2,000\.00/)).toBeVisible();
+    expect(within(dialog).getByText("Expense change").parentElement).toHaveTextContent("+₱1,000.00");
+    expect(within(dialog).getByRole("heading", { name: "Biggest expense increases" })).toBeVisible();
+    expect(within(dialog).getAllByRole("listitem").map((item) => item.firstChild?.textContent))
+      .toEqual(["Inventory", "Rent", "Utilities"]);
+
+    await user.click(within(dialog).getByRole("button", { name: "Calculate gross margin" }));
+    await user.click(within(dialog).getByRole("button", { name: "Per item" }));
+    await user.type(within(dialog).getByRole("textbox", { name: /^Items sold/ }), "300");
+    await user.type(within(dialog).getByRole("spinbutton", { name: /^Cost per item/ }), "60");
+    expect(within(dialog).getByText("Average selling price").parentElement).toHaveTextContent("₱100.00");
+    expect(within(dialog).getByText("Items to break even").parentElement).toHaveTextContent("375");
+    expect(within(dialog).getByText("Your other costs are the gap")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: "Ask FinSight" }));
+    expect(newChat).toHaveBeenCalledOnce();
+    expect(openChat).toHaveBeenCalledWith("Dashboard", expect.stringMatching(/\bnet\b.*I entered 300 items sold.*375 items to break even/i), undefined, undefined, { kind: "week" });
+    expect(screen.queryByRole("dialog", { name: "Improve your Net" })).not.toBeInTheDocument();
   });
 
   it("does not invent a percentage when the previous amount is zero and labels unchanged net neutrally", async () => {
@@ -284,18 +311,22 @@ describe("Dashboard decision-first improvements", () => {
   });
 
   it("hides the previous business's totals and freshness data while a new business loads and fails", async () => {
+    const user = userEvent.setup();
     let rejectNewBusiness!: (reason: Error) => void;
     summaryHandler = async (config) => config?.params?.businessProfileId === 2
       ? new Promise((_resolve, reject) => { rejectNewBusiness = reject; })
       : { data: summary };
     const { rerender } = renderDashboard();
     await screen.findByText("₱50,000.00");
+    await user.click(screen.getByRole("button", { name: "How can I improve this?" }));
+    expect(screen.getByRole("dialog", { name: "Improve your Net" })).toBeVisible();
 
     selectedBusiness = { id: 2, name: "Second store" };
     rerender(<MemoryRouter><ThemeProvider><Dashboard /></ThemeProvider></MemoryRouter>);
 
     expect(screen.queryByText("₱50,000.00")).not.toBeInTheDocument();
     expect(screen.queryByText(/Latest transaction recorded:/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Improve your Net" })).not.toBeInTheDocument();
     await waitFor(() => expect(rejectNewBusiness).toBeTypeOf("function"));
     await act(async () => { rejectNewBusiness(new Error("offline")); });
     expect(await screen.findByText("Dashboard couldn’t load.")).toBeVisible();
@@ -396,34 +427,9 @@ describe("Dashboard decision-first improvements", () => {
   });
 });
 
-describe("Dashboard cash flow and recent records", () => {
-  it("opens a recent record's source without opening its edit form", async () => {
-    const user = userEvent.setup();
-    const record = {
-      id: 3, type: "expense", businessProfileId: 1, date: "2026-01-29T00:00:00.000Z",
-      description: "Canned goods", amount: 50.5, receiptScanId: 21,
-    };
-    feedHandlers.records = async () => ({ data: { items: [record], nextCursor: null } });
-    feedHandlers.source = vi.fn(async () => ({
-      data: {
-        kind: "receipt_scan", sourceId: 21, selectedRecord: record, title: "Original shop receipt",
-        records: [], nextCursor: null, files: [],
-      },
-    }));
-    renderDashboard();
-
-    await user.click(await screen.findByRole("button", { name: "View source for Canned goods" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Source details" }));
-    expect(await dialog.findByText("Original shop receipt")).toBeVisible();
-    expect(feedHandlers.source).toHaveBeenCalledWith(expect.objectContaining({
-      params: expect.objectContaining({ businessProfileId: 1, recordType: "expense", recordId: 3 }),
-    }));
-    expect(openEdit).not.toHaveBeenCalled();
-  });
-
-  it("shows money in vs out for the chart's window, and the newest records signed by type", async () => {
-    const user = userEvent.setup();
-    feedHandlers.cashflow = async () => ({
+describe("Dashboard cash flow", () => {
+  it("shows totals across the cash flow window without a recent records panel", async () => {
+    loadCashflow = async () => ({
       data: {
         granularity: "monthly",
         points: [
@@ -432,47 +438,18 @@ describe("Dashboard cash flow and recent records", () => {
         ],
       },
     });
-    feedHandlers.records = async () => ({
-      data: {
-        items: [
-          { id: 1, type: "sales", businessProfileId: 1, date: "2026-01-30T00:00:00.000Z", description: "Market day takings", amount: 2500, source: "Manual Entry", reviewStatus: "Confirmed", duplicateStatus: "Flagged", duplicateOfRecordId: null, createdAt: "2026-01-30T00:00:00.000Z" },
-          { id: 2, type: "expense", businessProfileId: 1, categoryId: 1, date: "2026-01-29T00:00:00.000Z", description: "Rice sacks", amount: 1800, source: "Manual Entry", reviewStatus: "Needs Review", duplicateStatus: "NONE", duplicateOfRecordId: null, createdAt: "2026-01-29T00:00:00.000Z" },
-        ],
-        nextCursor: null,
-      },
-    });
     renderDashboard();
 
-    // Totals across the chart's own window, not the period's.
     expect(await screen.findByText("₱39,000.00")).toBeInTheDocument();
     expect(screen.getByText("₱16,000.00")).toBeInTheDocument();
     expect(screen.getByText("+₱23,000.00")).toBeInTheDocument();
-
-    expect(await screen.findByText("Market day takings")).toBeInTheDocument();
-    expect(screen.getByText("Rice sacks")).toBeInTheDocument();
-    // A sale reads as money in, an expense as money out, with its category.
-    expect(screen.getByRole("link", { name: "View all records" })).toHaveAttribute("href", "/records?dateFrom=2026-01-01&dateTo=2026-01-31");
-    const table = screen.getByRole("table", { name: /Most recent records/ });
-    expect(within(table).getByText("Inventory")).toBeInTheDocument();
-    expect(within(table).getByText("Sales")).toBeInTheDocument();
-    // Each record opens in the edit popup on the dashboard rather than leaving for another page.
-    expect(within(table).getByRole("button", { name: "Market day takings, edit" })).toBeInTheDocument();
-    expect(within(table).getByRole("button", { name: "Rice sacks, edit" })).toBeInTheDocument();
-    expect(within(table).getByText("Needs review")).toBeVisible();
-    const flaggedSale = within(table).getByRole("row", { name: /Market day takings/ });
-    expect(within(flaggedSale).getByText("Possible duplicate")).toBeVisible();
-    expect(within(flaggedSale).queryByText("Needs review")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "All time" }));
-    await waitFor(() => expect(screen.getByRole("link", { name: "View all records" })).toHaveAttribute("href", "/records"));
+    expect(screen.queryByText("Recent records", { exact: true })).not.toBeInTheDocument();
   });
 
-  it("keeps the page up when the optional feeds fail, with a retry inside each panel", async () => {
+  it("keeps the page up and offers a retry when cash flow fails", async () => {
     renderDashboard();
     expect(await screen.findByText("Cash flow couldn’t load.")).toBeInTheDocument();
-    expect(await screen.findByText("Recent records couldn’t load.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload cash flow" })).toBeInTheDocument();
-    // The page's own figures are untouched.
     expect(screen.getByText("Available funds")).toBeInTheDocument();
   });
 });

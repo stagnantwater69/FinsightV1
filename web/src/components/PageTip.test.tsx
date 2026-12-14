@@ -12,7 +12,7 @@ vi.mock("../context/authContextCore", () => ({
 
 function mount() {
   return render(
-    <PageTip id="recovery-target" title="What the recovery target is">
+    <PageTip id="budget-target" title="What the budget target is">
       Explanation.
     </PageTip>,
   );
@@ -26,20 +26,20 @@ beforeEach(() => {
 describe("PageTip", () => {
   it("shows to a new account and stays gone once dismissed", () => {
     const first = mount();
-    expect(screen.getByRole("heading", { name: "What the recovery target is" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What the budget target is" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
-    expect(screen.queryByRole("heading", { name: "What the recovery target is" })).not.toBeInTheDocument();
-    expect(readDismissedTips(7)).toEqual(["recovery-target"]);
+    expect(screen.queryByRole("heading", { name: "What the budget target is" })).not.toBeInTheDocument();
+    expect(readDismissedTips(7)).toEqual(["budget-target"]);
 
     first.unmount();
     mount();
-    expect(screen.queryByRole("heading", { name: "What the recovery target is" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "What the budget target is" })).not.toBeInTheDocument();
   });
 
   it("stays out of the way of an established account", () => {
     createdAt = "2025-01-01T00:00:00.000Z";
     mount();
-    expect(screen.queryByRole("heading", { name: "What the recovery target is" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "What the budget target is" })).not.toBeInTheDocument();
   });
 });

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Flag } from "lucide-react";
 import { formatMoney } from "../../components/Money";
 import { Panel, Pill } from "../../components/ui";
+import { LoadingRows } from "../../components/Skeleton";
 import { SeeAllFooter } from "../../components/SeeAllFooter";
 import type { ExpenseBehavior as ExpenseInsightData, RecordItem } from "../../lib/types";
 import { UnusualExpenseRow } from "./ExpenseVisuals";
@@ -111,12 +112,7 @@ export function FlaggedExpensesPanel({
         label="flagged record details"
       />
       {flaggedState === "loading" ? (
-        <p
-          aria-live="polite"
-          className="py-6 text-center text-sm text-ink-500"
-        >
-          Loading flagged records…
-        </p>
+        <LoadingRows label="Loading flagged records…" />
       ) : flaggedState === "unavailable" ||
         (flaggedState === "stale" && flaggedTotal === 0) ||
         flaggedTotal === 0 ? null : (

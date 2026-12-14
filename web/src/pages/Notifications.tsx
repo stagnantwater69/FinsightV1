@@ -1,14 +1,13 @@
 import { useMemo, useState } from "react";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useNotifications } from "../context/NotificationContext";
-import { Button, ButtonLink } from "../components/Button";
+import { Button } from "../components/Button";
 import {
   NotificationEmpty,
   NotificationItem,
 } from "../components/NotificationItem";
 import { PageHead } from "../components/ui";
 import { dayLabel } from "../lib/notificationPresentation";
-import { IconSettings } from "../components/icons";
 
 type FilterKey = "all" | "unread";
 
@@ -57,25 +56,13 @@ export function Notifications() {
             "Updates and record alerts from FinSight."
           )
         }
-        actions={
-          selected ? (
-            <ButtonLink
-              to={`/business-profiles/${selected.id}/recovery-notifications`}
-              variant="secondary"
-              size="sm"
-            >
-              <IconSettings className="h-4 w-4" />
-              Recovery alerts
-            </ButtonLink>
-          ) : null
-        }
       />
-      <div className="overflow-hidden rounded-2xl border border-paper-200 bg-paper">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-paper-200 px-4 py-3 sm:px-6">
+      <div className="card overflow-hidden rounded-2xl bg-paper">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-paper-200 px-3 sm:px-5">
           <div
             role="group"
             aria-label="Filter notifications"
-            className="flex gap-1 rounded-xl bg-paper-100 p-1"
+            className="flex flex-wrap gap-1"
           >
             {(
               [
@@ -94,7 +81,7 @@ export function Notifications() {
                 type="button"
                 aria-pressed={filter === option.key}
                 onClick={() => setFilter(option.key)}
-                className={`flex min-h-tap items-center whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition ${filter === option.key ? "bg-paper text-tone-brand" : "text-ink-600 hover:text-tone-brand"}`}
+                className={`flex min-h-tap items-center whitespace-nowrap border-b-2 px-3 py-1 text-sm font-semibold transition ${filter === option.key ? "border-control text-ink-900" : "border-transparent text-ink-600 hover:text-tone-brand"}`}
               >
                 {option.label}
               </button>

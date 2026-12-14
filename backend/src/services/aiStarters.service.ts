@@ -1,11 +1,12 @@
 import { prisma } from "../config/prisma";
 import { logger } from "../config/logger";
-import { resolveBusinessToday, utcAddDays, utcDateKey } from "../lib/dates";
+import { resolveBusinessToday, utcAddDays } from "../lib/dates";
 import { MAX_STARTER_NAME_LENGTH, periodPhrase, STARTER_TEXT, type StarterSignal } from "../lib/askStarters";
 import { formatPhpAmount } from "../lib/money";
 import type { PeriodSelection } from "../lib/reportingPeriod";
 import { RUNTIME_DETECTION_CONFIG } from "./anomalyDetection/config";
-import { getExpenseBehavior, getRecoveryInsight } from "./insights.service";
+import { getExpenseBehavior } from "./insights.service";
+import { getBudget } from "./budgetData.service";
 import { requireOwnedBusinessContext } from "./ownedBusinessContext.service";
 import type { InteractionModule } from "./aiContext.service";
 
@@ -35,7 +36,6 @@ const TOP_CATEGORIES_IN_CONTEXT = 5;
 const DEFAULT_EXPENSE_DAYS = 30;
 /** Matches the chat's analysed-category cap (MAX_AI_ANALYSIS_CATEGORIES). */
 const ANALYSIS_CATEGORIES = 25;
-const RECOVERY_COVERAGE_DAYS = 7;
 const UPCOMING_PAYMENT_DAYS = 30;
 const MIN_RISE_PERCENT = 20;
 const MIN_RISE_PESOS = 500;
@@ -45,7 +45,7 @@ export const STATIC_STARTERS: Record<InteractionModule, string[]> = {
   "Expense Insights": ["Why did my expenses increase?", "Which category is highest?", "How can I reduce my expenses?"],
   "Spending Impact": ["What if I spend ₱11,000.00 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
   "Records Review": ["Why was this flagged?", "What does FinSight compare against?", "How do I stop this being flagged again?"],
-  "Recovery Target": ["How much more sales do I need?", "Did I reach today's target?", "What is my adjusted daily target?"],
+  "Budget Target": ["Am I within my budget?", "Which category should I cut first?", "What should my budget be next month?"],
 };
 
 /** Owner-typed names go into a button label: one line, no control characters, short. */
@@ -96,26 +96,19 @@ async function expenseSignals(
   return [...findings, ...analysis];
 }
 
-async function recoverySignals(userId: number, businessProfileId: number, today: Date): Promise<Starter[]> {
-  // evaluateAlerts: false — showing a starter must never write a notification.
-  const r = await getRecoveryInsight(userId, businessProfileId, RECOVERY_COVERAGE_DAYS, undefined, { evaluateAlerts: false });
-  const s = (id: Exclude<StarterSignal, "category-rise" | "unusual-expenses" | "overdue-payment" | "upcoming-payment">): Starter => ({
+/** Mirrors the budget block aiContext sends: status first, next month last. */
+async function budgetSignals(userId: number, businessProfileId: number): Promise<Starter[]> {
+  const b = await getBudget(userId, businessProfileId);
+  const s = (id: "budget-setup" | "budget-over" | "budget-at-risk" | "budget-on-track" | "budget-next-month"): Starter => ({
     id,
     text: STARTER_TEXT[id],
   });
-  if (r.status === "needs_setup") return [s("recovery-setup")];
+  if (b.total.budget <= 0 && !b.categories.some(c => c.overridden)) return [s("budget-setup")];
   const out: Starter[] = [];
-  if (r.status === "no_current_month_data" || r.status === "data_incomplete") out.push(s("recovery-incomplete"));
-  // Mirrors completenessLines: an open day before today with nothing recorded. Unrecorded, not "zero sales".
-  const todayKey = utcDateKey(today);
-  if (r.dailyCoverage.some((d) => d.status !== "closed" && d.sales === 0 && d.date !== todayKey)) out.push(s("missing-sales-days"));
-  if (r.todaysTarget > 0 && r.todaysStatus === "below") out.push(s("recovery-today-gap"));
-  if (r.status === "behind") out.push(s("recovery-behind"));
-  if (r.status === "ahead" || r.status === "covered") out.push(s("recovery-ahead"));
-  const change = r.changeSincePreviousDay;
-  if (change && change.primaryReason !== "no_material_change" && change.adjustedDailyTargetDelta !== 0) {
-    out.push(s("recovery-target-change"));
-  }
+  if (b.categories.some((c) => c.status === "over")) out.push(s("budget-over"));
+  if (b.availability?.shortfall || b.categories.some((c) => c.status === "at_risk")) out.push(s("budget-at-risk"));
+  if (out.length === 0 && (!b.availability || b.availability.status === "ready")) out.push(s("budget-on-track"));
+  if (b.nextMonth.total > 0) out.push(s("budget-next-month"));
   return out;
 }
 
@@ -190,8 +183,8 @@ export async function buildStarterQuestions(
     case "Expense Insights":
       picked = await expenseSignals(userId, businessProfileId, options.period, today);
       break;
-    case "Recovery Target":
-      picked = await safely("recovery", () => recoverySignals(userId, businessProfileId, today));
+    case "Budget Target":
+      picked = await safely("budget", () => budgetSignals(userId, businessProfileId));
       break;
     case "Spending Impact":
       picked = (await safely("payments", () => paymentSignals(businessProfileId, today))).filter((s) => s.id === "upcoming-payment");
@@ -200,16 +193,18 @@ export async function buildStarterQuestions(
       picked = options.findingId ? await safely("finding", () => findingSignals(businessProfileId, options.findingId!)) : [];
       break;
     case "Dashboard": {
-      const [review, recovery, expense, payments] = await Promise.all([
+      const [review, budget, expense, payments] = await Promise.all([
         safely("review", () => reviewSignals(businessProfileId)),
-        safely("recovery", () => recoverySignals(userId, businessProfileId, today)),
+        safely("budget", () => budgetSignals(userId, businessProfileId)),
         expenseSignals(userId, businessProfileId, options.period, today),
         safely("payments", () => paymentSignals(businessProfileId, today)),
       ]);
       // Review already covers flagged records, so expenses contribute their next signal instead.
       const expenseTop = review.length > 0 ? expense.find((s) => s.id !== "open-findings") : expense[0];
       // The top item from each area, in this order, so review work is never the one cut.
-      picked = [review[0], recovery[0], expenseTop, payments[0]].filter((s): s is Starter => Boolean(s));
+      // Only a budget that needs action competes for a Dashboard slot; on track is not news.
+      const budgetTop = budget.find((s) => s.id === "budget-setup" || s.id === "budget-over" || s.id === "budget-at-risk");
+      picked = [review[0], budgetTop, expenseTop, payments[0]].filter((s): s is Starter => Boolean(s));
       break;
     }
     default:
