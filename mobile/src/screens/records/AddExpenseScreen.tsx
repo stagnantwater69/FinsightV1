@@ -28,9 +28,11 @@ import { openInTab } from "../../navigation/openInTab";
 type FieldErrors = { amount?: string; description?: string; category?: string };
 
 export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddExpense">) {
-  const { selected, categories, refreshCategories } = useBusinessProfiles();
+  const { selected, categories, refreshCategories, createCategory } = useBusinessProfiles();
   const { profile: owner } = useAuth();
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const openCategoryPicker = useRef<() => void>(null);
+  const [acceptingCategory, setAcceptingCategory] = useState(false);
   const [date, setDate] = useState(() => businessToday(selected?.timezone));
   const [description, setDescription] = useState("");
   const [vendor, setVendor] = useState("");
@@ -58,6 +60,7 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
   useEffect(() => {
     retryPrompt.current = null;
     setCategoryId(null);
+    setAcceptingCategory(false);
     setDate(businessToday(businessTimezone.current));
     setDescription("");
     setVendor("");
@@ -67,7 +70,12 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
     setBusy(false);
     return () => { retryPrompt.current = null; };
   }, [owner?.id, selected?.id]);
-  useFocusEffect(useCallback(() => () => { if (flight.current) flight.current.unknown = true; operation.cancel(); setBusy(false); }, [operation]));
+  useFocusEffect(useCallback(() => () => {
+    if (flight.current) flight.current.unknown = true;
+    operation.cancel();
+    setBusy(false);
+    setAcceptingCategory(false);
+  }, [operation]));
   // Filled in from the payment calendar once the saved-request check has finished, then cleared so it applies once.
   const prefill = route?.params?.prefill;
   const from = route?.params?.from;
@@ -113,8 +121,29 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
 
   if (!selected) return null;
 
+  function applyCategory(value: number) {
+    if (frozen.current || currentFormScope.current !== formScope) return;
+    setCategoryId(value);
+    clearFieldError("category");
+  }
+
+  async function acceptProposal(categoryKey: string) {
+    if (frozen.current || currentFormScope.current !== formScope) throw new Error("Expense changed.");
+    const task = operation.begin();
+    if (!task) throw new Error("A save is already in progress.");
+    setAcceptingCategory(true);
+    try {
+      const category = await createCategory({ categoryKey });
+      if (!operation.current(task)) throw new Error("Expense changed.");
+      return category;
+    } finally {
+      if (operation.current(task)) setAcceptingCategory(false);
+      operation.finish(task);
+    }
+  }
+
   async function submit(retryApproval?: ManualRecordIntent) {
-    if (currentFormScope.current !== formScope) return;
+    if (acceptingCategory || currentFormScope.current !== formScope) return;
     const pending = recovery.intent;
     if (recovery.loading || (recovery.error && recovery.confirmedRecordId === null)) return;
     if (retryApproval && (pending?.key !== retryApproval.key || !recovery.current(retryApproval))) return;
@@ -229,7 +258,7 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
 
   return (
     <FormScreen
-      footer={<Button title="Save expense" variant="primary" onPress={() => void submit()} loading={busy} disabled={recovery.frozen} />}
+      footer={<Button title="Save expense" variant="primary" onPress={() => void submit()} loading={busy} disabled={recovery.frozen || acceptingCategory} />}
     >
       <Card>
         <ManualRecordRecoveryNotice recovery={recovery} busy={busy} onRetry={() => void submit()} onCheckRecords={() => navigation.push("RecordsList")} onResolve={resolvePrevious} />
@@ -285,14 +314,28 @@ export function AddExpenseScreen({ navigation, route }: RecordsScreenProps<"AddE
         />
         {/* The suggestion reads the description and vendor above, so it sits right under the field it fills. */}
         <CategoryPicker
-          disabled={busy || recovery.frozen}
+          key={formScope}
+          openRef={openCategoryPicker}
+          disabled={busy || recovery.frozen || acceptingCategory}
           categories={categories}
           value={categoryId}
           error={fieldErrors.category}
-          onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) { setCategoryId(value); clearFieldError("category"); } }}
+          onChange={applyCategory}
           onCreated={refreshCategories}
         />
-        {!busy && !recovery.frozen ? <CategorySuggestionAction businessId={selected.id} description={description} vendor={vendor} categories={categories} value={categoryId} onApply={(value) => { if (!frozen.current && currentFormScope.current === formScope) { setCategoryId(value); clearFieldError("category"); } }} /> : null}
+        {!busy && !recovery.frozen ? (
+          <CategorySuggestionAction
+            key={formScope}
+            businessId={selected.id}
+            description={description}
+            vendor={vendor}
+            categories={categories}
+            value={categoryId}
+            onApply={applyCategory}
+            onAcceptProposal={acceptProposal}
+            onChooseExisting={() => openCategoryPicker.current?.()}
+          />
+        ) : null}
         <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={(value) => { if (!frozen.current && currentFormScope.current === formScope) setDate(value); }} disabled={busy || recovery.frozen} />
         {/* The notice hides Retry previous save while recovery.error is set, so a stale hint naming it would point at nothing. */}
         {error && !(recovery.error && error === retryHint.current) ? <ErrorNote>{error}</ErrorNote> : null}

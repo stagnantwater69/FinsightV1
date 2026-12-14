@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePresence } from "../lib/usePresence";
 import { SlidingIndicator } from "./SlidingIndicator";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useNotifications } from "../context/NotificationContext";
 import { useTourOptional } from "../context/TourContext";
@@ -10,8 +10,7 @@ import { THEME_LABELS } from "../lib/appearance";
 import { useDismiss } from "../lib/hooks";
 import { STATUS_TEXT_COLORS } from "../lib/chartPalette";
 import { api } from "../lib/api";
-import { getSubscriptionSummary, SUBSCRIPTION_SCOPE } from "../lib/subscription";
-import { useServerStateRefresh } from "../lib/useServerStateRefresh";
+import { useAccountPlan } from "../lib/useAccountPlan";
 import {
   IconBell,
   IconBusiness,
@@ -47,28 +46,10 @@ export function AccountMenu() {
   const { theme, setTheme } = useTheme();
   const tour = useTourOptional();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const ownerId = user?.role === "ADMIN" ? undefined : user?.id;
-  const [accountPlan, setAccountPlan] = useState<{ ownerId: number; label: string | null } | null>(null);
-
-  const loadPlan = useCallback((signal: AbortSignal) => {
-    if (ownerId === undefined) return;
-    getSubscriptionSummary(signal).then((summary) => {
-      if (signal.aborted) return;
-      const label = summary.plan === "PLUS"
-        ? summary.isSimulated ? "Simulated Plus" : "Plus plan"
-        : summary.plan === "FREE" ? "Free plan" : null;
-      setAccountPlan({ ownerId, label });
-    }, () => undefined);
-  }, [ownerId]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    loadPlan(controller.signal);
-    return () => controller.abort();
-  }, [loadPlan, pathname]);
-  useServerStateRefresh([SUBSCRIPTION_SCOPE], loadPlan);
-  const planLabel = accountPlan && accountPlan.ownerId === ownerId ? accountPlan.label : null;
+  const plan = useAccountPlan();
+  const planLabel = plan?.plan === "PLUS"
+    ? plan.isSimulated ? "Simulated Plus" : "Plus plan"
+    : plan?.plan === "FREE" ? "Free plan" : null;
 
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
@@ -121,11 +102,11 @@ export function AccountMenu() {
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={[fullName, planLabel, "Account menu"].filter(Boolean).join(", ")}
-        className="tap gap-2 rounded-xl px-1.5 py-1 text-left transition hover:bg-paper-100"
+        className="tap gap-2 rounded-xl p-1 text-left sm:px-1.5 transition hover:bg-paper-100"
       >
         <span
           aria-hidden
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-700 text-[12.5px] font-bold text-white"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-700 text-[12.5px] font-bold text-white"
         >
           {initials(user?.firstName, user?.lastName)}
         </span>
@@ -139,7 +120,7 @@ export function AccountMenu() {
           {planLabel && <span className="block text-xs leading-tight text-ink-600">{planLabel}</span>}
         </span>
         <IconChevronDown
-          className={`h-4 w-4 shrink-0 text-ink-400 transition-transform max-[359px]:hidden ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 shrink-0 text-ink-400 transition-transform max-sm:hidden ${open ? "rotate-180" : ""}`}
         />
       </button>
 
@@ -170,6 +151,12 @@ export function AccountMenu() {
           </div>
 
           <div className="pt-1.5">
+            {plan?.plan === "FREE" && !plan.unlimited && (
+              <Link to="/settings/plan" onClick={() => setOpen(false)} className={item + " lg:hidden"}>
+                <IconSparkle aria-hidden className="h-4 w-4 shrink-0 text-ink-500" />
+                Upgrade to Plus
+              </Link>
+            )}
             <Link to="/profile" onClick={() => setOpen(false)} className={item}>
               <IconProfile aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
               My profile

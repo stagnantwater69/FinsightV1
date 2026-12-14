@@ -62,29 +62,30 @@ export async function listReceiptScans(
     businessProfileId: number;
     status: ReceiptHistoryStatus;
     cursor?: string;
+    offset?: number;
     take: number;
   },
 ) {
-  await requireOwnedBusinessProfile(userId, input.businessProfileId);
+  const businessProfile = await requireOwnedBusinessProfile(userId, input.businessProfileId);
+  if (businessProfile.archivedAt !== null) throw new ApiError(404, "Business profile not found");
   const cursor = input.cursor ? decodeCursor(input.cursor) : null;
-  const rows = await prisma.receiptScan.findMany({
+  const where: Prisma.ReceiptScanWhereInput = {
+    businessProfileId: input.businessProfileId,
+    businessProfile: { userId, archivedAt: null },
+    purgeJobs: { none: { mode: ReceiptPurgeMode.DELETE_SCAN } },
+    ...statusWhere(input.status),
+  };
+  const page = prisma.receiptScan.findMany({
     where: {
-      businessProfileId: input.businessProfileId,
-      purgeJobs: { none: { mode: ReceiptPurgeMode.DELETE_SCAN } },
-      AND: [
-        statusWhere(input.status),
-        ...(cursor
-          ? [{
-              OR: [
-                { createdAt: { lt: cursor.createdAt } },
-                { createdAt: cursor.createdAt, id: { lt: cursor.id } },
-              ],
-            }]
-          : []),
-      ],
+      ...where,
+      ...(cursor ? { OR: [
+        { createdAt: { lt: cursor.createdAt } },
+        { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+      ] } : {}),
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: input.take + 1,
+    skip: input.offset,
+    take: input.offset === undefined ? input.take + 1 : input.take,
     select: {
       id: true,
       businessProfileId: true,
@@ -102,11 +103,22 @@ export async function listReceiptScans(
       createdAt: true,
       evidenceDeletionRequestedAt: true,
       evidenceDeletedAt: true,
+      expenseRecords: {
+        where: { businessProfileId: input.businessProfileId },
+        orderBy: { id: "asc" },
+        take: 1,
+        select: { id: true },
+      },
       _count: { select: { pages: true } },
     },
   });
 
-  const hasMore = rows.length > input.take;
+  const [rows, totalCount] = input.offset === undefined
+    ? [await page, undefined] as const
+    : await prisma.$transaction([page, prisma.receiptScan.count({ where })], {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    });
+  const hasMore = input.offset === undefined && rows.length > input.take;
   const visible = hasMore ? rows.slice(0, input.take) : rows;
   return {
     items: visible.map((scan) => ({
@@ -126,6 +138,7 @@ export async function listReceiptScans(
       createdAt: scan.createdAt,
       evidenceDeletionRequestedAt: scan.evidenceDeletionRequestedAt,
       evidenceDeletedAt: scan.evidenceDeletedAt,
+      recordId: scan.confirmationStatus === "Confirmed" ? scan.expenseRecords[0]?.id ?? null : null,
       pageCount: scan._count.pages,
       allowedActions: {
         retryProcessing: scan.processingStatus === "Failed" && scan.confirmationStatus === "Pending",
@@ -133,5 +146,6 @@ export async function listReceiptScans(
       },
     })),
     nextCursor: hasMore ? encodeCursor(visible.at(-1)!) : null,
+    ...(totalCount !== undefined ? { totalCount } : {}),
   };
 }

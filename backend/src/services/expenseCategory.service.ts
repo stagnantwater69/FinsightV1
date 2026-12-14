@@ -2,7 +2,7 @@ import { prisma } from "../config/prisma";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { ApiError } from "../middleware/error.middleware";
 import type { ExpenseCategory, ExpenseCostBehavior } from "@prisma/client";
-import { categoryKind } from "../lib/expenseTaxonomy";
+import { categoryDescription, categoryKind, EXPENSE_TAXONOMY, findExistingCategory } from "../lib/expenseTaxonomy";
 import { defaultCostBehavior, effectiveCostType } from "../lib/expenseCostBehavior";
 
 interface CreateInput {
@@ -39,19 +39,51 @@ function toDTO(category: ExpenseCategory, businessType: string | null) {
   };
 }
 
+function categoryData(input: CreateInput, businessType: string) {
+  const chosen = ownerChoice(input.costBehavior);
+  return {
+    businessProfileId: input.businessProfileId,
+    name: input.name,
+    description: input.description,
+    costBehavior: chosen ?? defaultCostBehavior(input.name, businessType),
+    costBehaviorIsManual: chosen !== null,
+  };
+}
+
 export async function createCategory(userId: number, input: CreateInput) {
   const profile = await requireOwnedBusinessProfile(userId, input.businessProfileId);
-  const chosen = ownerChoice(input.costBehavior);
-  const category = await prisma.expenseCategory.create({
-    data: {
-      businessProfileId: input.businessProfileId,
-      name: input.name,
-      description: input.description,
-      costBehavior: chosen ?? defaultCostBehavior(input.name, profile.type),
-      costBehaviorIsManual: chosen !== null,
-    },
-  });
+  const category = await prisma.expenseCategory.create({ data: categoryData(input, profile.type) });
   return toDTO(category, profile.type);
+}
+
+export async function acceptCategorySuggestion(
+  userId: number,
+  { businessProfileId, categoryKey }: { businessProfileId: number; categoryKey: string },
+) {
+  const entry = EXPENSE_TAXONOMY.find((item) => item.key === categoryKey && item.kind === "business");
+  if (!entry) throw new ApiError(400, "Choose a standard business category.");
+
+  return prisma.$transaction(async (tx) => {
+    // Lock before looking for aliases so a second acceptance sees the first one's category.
+    const [profile] = await tx.$queryRaw<Array<{ type: string }>>`
+      SELECT "BusinessProfile_Type" AS type FROM "BusinessProfile"
+      WHERE "BusinessProfile_ID" = ${businessProfileId} AND "User_ID" = ${userId}
+      FOR UPDATE
+    `;
+    if (!profile) throw new ApiError(404, "Business profile not found");
+
+    const categories = await tx.expenseCategory.findMany({
+      where: { businessProfileId },
+      orderBy: { id: "asc" },
+    });
+    const existing = findExistingCategory(categories, entry.key);
+    if (existing) return toDTO(existing, profile.type);
+
+    const category = await tx.expenseCategory.create({
+      data: categoryData({ businessProfileId, name: entry.name, description: categoryDescription(entry) }, profile.type),
+    });
+    return toDTO(category, profile.type);
+  });
 }
 
 export async function listCategories(userId: number, businessProfileId: number) {

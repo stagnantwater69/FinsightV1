@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Button } from "../../components/Button";
+import { Button, ButtonLink } from "../../components/Button";
 import { FormError } from "../../components/Field";
 import { Callout, FormPage } from "../../components/ui";
+import { IMPORT_HISTORY_PATH } from "../../lib/importHistory";
 import { ScanProgress } from "./ScanProgress";
 import type { ReceiptHistoryItem, ReceiptScanResult, ScanStage } from "./types";
 
@@ -30,7 +31,11 @@ export function FailedReceiptScan({
   deletingScanId: number | null;
 }) {
   return (
-    <FormPage eyebrow="Records" title="Receipt needs another try">
+    <FormPage
+      eyebrow="Records"
+      title="Receipt needs another try"
+      actions={<ButtonLink to={IMPORT_HISTORY_PATH} variant="secondary" size="sm">View past scans</ButtonLink>}
+    >
       <div className="space-y-4">
         <Callout tone="warn">
           <p className="font-semibold">FinSight could not finish reading this receipt.</p>

@@ -199,9 +199,34 @@ describe("advice", () => {
     expect(r.advice).toEqual([{ kind: "above_sales", categoryId: null, amount: 6000, message: "This month's spending (₱8,000) is above your sales so far (₱2,000)." }]);
   });
 
+  it("only flags a sales slowdown after a week with a usable comparison and a projected gap", () => {
+    const history = {
+      pastExpenses: [{ month: "2026-11", categoryId: 2, amount: 3100.25 }],
+      pastSales: [{ month: "2026-11", amount: 5000 }],
+    };
+    const projection = (patch: Partial<BudgetInput>) => computeBudget(input({
+      ...history, salesThisMonth: 1000, ...patch,
+    })).advice.find(tip => tip.kind === "above_sales");
+    expect(projection({})).toMatchObject({ amount: 0.25, message: expect.stringContaining("0.25") });
+    expect(projection({ today: "2026-12-06", salesThisMonth: 250 })).toBeUndefined();
+    expect(projection({ salesThisMonth: 1200 })).toBeUndefined();
+    expect(projection({ salesThisMonth: 0 })).toBeUndefined();
+    expect(projection({ pastSales: [] })).toBeUndefined();
+    expect(projection({ today: "2026-12-31" })).toBeUndefined();
+  });
+
   it("says all is well when every category is on track", () => {
     const r = computeBudget(input({ pastExpenses: base, spent: [{ categoryId: 2, amount: 500 }] }));
     expect(r.advice).toEqual([{ kind: "on_track", categoryId: null, amount: 10910, message: "You are within budget in every category. ₱10,910 left to spend this month." }]);
+  });
+
+  it("gives the total no budget, not over, when nothing is budgeted or owner-set", () => {
+    const r = computeBudget(input({ spent: [{ categoryId: 2, amount: 500 }] }));
+    expect(r.categories.every((c) => c.status === "no_budget")).toBe(true);
+    expect(r.total).toMatchObject({ budget: 0, spent: 500, status: "no_budget" });
+    // An owner's explicit 0 is still a budget for the total.
+    const owned = computeBudget(input({ spent: [{ categoryId: 2, amount: 500 }], overrides: [{ categoryId: 2, amount: 0 }] }));
+    expect(owned.total.status).toBe("over");
   });
 
   it("treats spending in a category with no history as unbudgeted, not over", () => {

@@ -14,6 +14,8 @@ interface Props {
   categories: ExpenseCategory[];
   value: number | null;
   onApply: (categoryId: number) => void;
+  onAcceptProposal?: (categoryKey: string) => Promise<ExpenseCategory>;
+  onChooseExisting?: () => void;
 }
 
 export function CategorySuggestionAction(props: Props) {
@@ -29,10 +31,17 @@ export function CategorySuggestionAction(props: Props) {
   );
 }
 
-function CategorySuggestionForInput({ businessId, description, vendor, categories, value, onApply }: Props) {
+function CategorySuggestionForInput({
+  businessId, description, vendor, categories, value, onApply, onAcceptProposal, onChooseExisting,
+}: Props) {
   const mounted = useRef(true);
   const request = useRef<AbortController | null>(null);
   const savingRule = useRef(false);
+  const accepting = useRef(false);
+  const selected = useRef(value);
+  selected.current = value;
+  const [acceptState, setAcceptState] = useState<"saving" | "failed" | null>(null);
+  const creating = acceptState === "saving";
   const [busy, setBusy] = useState(false);
   const [offer, setOffer] = useState<CategorySuggestionResult | null>(null);
   const [failed, setFailed] = useState(false);
@@ -41,6 +50,7 @@ function CategorySuggestionForInput({ businessId, description, vendor, categorie
   const choices = (suggestion?.alternatives ?? offer?.alternatives ?? [])
     .filter(({ categoryId }) => categories.some(({ id }) => id === categoryId));
   const ruleOffer = categories.some(({ id }) => id === offer?.ruleOffer?.categoryId) ? offer?.ruleOffer : null;
+  const proposal = onAcceptProposal ? offer?.proposal : undefined;
 
   useEffect(() => {
     mounted.current = true;
@@ -51,10 +61,11 @@ function CategorySuggestionForInput({ businessId, description, vendor, categorie
   }, []);
 
   async function suggest() {
-    if (request.current || description.length < 3) return;
+    if (request.current || accepting.current || description.length < 3) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
+    setAcceptState(null);
     setFailed(false);
     setOffer(null);
     try {
@@ -71,6 +82,32 @@ function CategorySuggestionForInput({ businessId, description, vendor, categorie
       request.current = null;
       if (!controller.signal.aborted) setBusy(false);
     }
+  }
+
+  async function accept() {
+    if (!proposal || !onAcceptProposal || accepting.current || request.current || !mounted.current) return;
+    accepting.current = true;
+    setAcceptState("saving");
+    try {
+      const category = await onAcceptProposal(proposal.categoryKey);
+      if (!mounted.current) return;
+      if (category.businessProfileId !== businessId || !Number.isSafeInteger(category.id) || category.id <= 0) {
+        throw new Error("Invalid category.");
+      }
+      setOffer(null);
+      setAcceptState(null);
+      if (selected.current === value) onApply(category.id);
+    } catch {
+      if (mounted.current) setAcceptState("failed");
+    } finally {
+      accepting.current = false;
+    }
+  }
+
+  function applyExisting(id: number) {
+    if (accepting.current) return;
+    if (proposal) setOffer(null);
+    onApply(id);
   }
 
   async function saveRule() {
@@ -94,21 +131,37 @@ function CategorySuggestionForInput({ businessId, description, vendor, categorie
 
   return (
     <View style={{ marginBottom: space.md, gap: space.xs }}>
-      <Button title="Suggest a category" variant="ghost" onPress={() => void suggest()} disabled={description.length < 3 || busy} loading={busy} />
+      <Button title="Suggest a category" variant="ghost" onPress={() => void suggest()} disabled={description.length < 3 || busy || creating} loading={busy} />
       {failed ? <T variant="caption" accessibilityLiveRegion="polite">Suggestion unavailable. You can choose a category.</T> : null}
+      {proposal ? (
+        <>
+          <T variant="label" accessibilityLiveRegion="polite">New category: {proposal.categoryName}</T>
+          <T variant="caption">{proposal.reason}</T>
+          <Button title="Create & apply" variant="secondary" onPress={() => void accept()} loading={creating} />
+          {acceptState === "failed" ? (
+            <T variant="caption" accessibilityLiveRegion="polite">Couldn't apply this category. Try again or choose another category.</T>
+          ) : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
+            {categories.length > 0 && onChooseExisting ? (
+              <Button title="Choose existing" variant="ghost" disabled={creating} onPress={() => { setOffer(null); onChooseExisting(); }} />
+            ) : null}
+            <Button title="Dismiss" variant="ghost" disabled={creating} onPress={() => setOffer(null)} />
+          </View>
+        </>
+      ) : null}
       {suggestion ? (
         <>
           <T variant="label" accessibilityLiveRegion="polite">Suggested: {suggestion.categoryName}</T>
           {suggestion.reason ? <T variant="caption">{suggestion.reason}</T> : null}
           {suggestion.categoryId !== value ? (
-            <Button title="Apply suggestion" variant="secondary" onPress={() => onApply(suggestion.categoryId)} />
+            <Button title="Apply suggestion" variant="secondary" disabled={creating} onPress={() => applyExisting(suggestion.categoryId)} />
           ) : <T variant="caption">Matches your selected category.</T>}
         </>
       ) : choices.length > 0 ? (
         <T variant="label" accessibilityLiveRegion="polite">
           {offer?.clarification === "purchasePurpose" && choices.length > 1 ? "What was this purchase for?" : "Categories to consider"}
         </T>
-      ) : offer ? (
+      ) : offer && !proposal ? (
         <T variant="caption" accessibilityLiveRegion="polite">No clear match. Choose the category that fits best.</T>
       ) : null}
       {choices.map((choice) => (
@@ -117,8 +170,8 @@ function CategorySuggestionForInput({ businessId, description, vendor, categorie
             title={choice.categoryId === value ? `Selected: ${choice.categoryName}` : `Use ${choice.categoryName}`}
             variant="ghost"
             accessibilityLabel={`${choice.categoryId === value ? "Selected:" : "Use"} ${choice.categoryName}. ${choice.reason}`}
-            disabled={choice.categoryId === value}
-            onPress={() => onApply(choice.categoryId)}
+            disabled={creating || choice.categoryId === value}
+            onPress={() => applyExisting(choice.categoryId)}
           />
           <T variant="caption">{choice.reason}</T>
         </View>

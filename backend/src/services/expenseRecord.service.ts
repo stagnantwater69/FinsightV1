@@ -9,6 +9,7 @@ import { expenseDuplicateKeysOf, sameExpenseDuplicateIdentity } from "../lib/exp
 import { lockDuplicateKey, lockExpenseDuplicateWriteGate } from "../lib/recordLock";
 import { MANUAL_RECORD_CREATE_TRANSACTION_OPTIONS, findManualRecordReplay, manualRecordBaselineInstant, manualRecordRequestIdentity, persistManualRecordRequest } from "../lib/manualRecordCreate";
 import { createNotification, NOTIFICATION_TYPES } from "./notification.service";
+import { evaluateBudgetAlerts } from "./budgetAlerts.service";
 import { signedReceiptImageUrl, signedCsvFileUrl } from "./storage.service";
 import { logger } from "../config/logger";
 import { enqueueExpenseAnalyses, enqueueExpenseAnalysis } from "./anomalyDetection/job.service";
@@ -388,6 +389,8 @@ export async function createExpenseRecord(userId: number, input: CreateInput) {
   return record;
 }
 
+const budgetAlertOptIn = { budgetAlertPreference: { select: { businessProfileId: true } } } as const;
+
 /**
  * The single-record create, with its non-transactional tail handed back to the
  * caller instead of run inline.
@@ -422,7 +425,7 @@ export async function createExpenseRecordWithin(
   // Keep every query on the caller's transaction connection. Using the shared
   // client here can deadlock a small pool when several interactive creates
   // are already holding all available connections.
-  let profile = await requireOwnedBusinessProfile(userId, input.businessProfileId, db);
+  await requireOwnedBusinessProfile(userId, input.businessProfileId, db);
   await verifyCategoryBelongsToProfile(input.categoryId, input.businessProfileId, db);
 
   const date = new Date(input.date);
@@ -431,7 +434,11 @@ export async function createExpenseRecordWithin(
   if (!options.recordGateHeld) {
     await lockExpenseDuplicateWriteGate(db, input.businessProfileId);
   }
-  profile = await requireOwnedBusinessProfile(userId, input.businessProfileId, db);
+  const profile = await db.businessProfile.findFirst({
+    where: { id: input.businessProfileId, userId },
+    include: { budgetAlertPreference: input.receiptScanId ? false : budgetAlertOptIn.budgetAlertPreference },
+  });
+  if (!profile) throw new ApiError(404, "Business profile not found");
   // Every create path (form, Quick add, receipt confirmation) comes through here.
   assertNotFutureDate(input.date, profile.timezone);
   if (options.serializeDuplicateCheck) {
@@ -502,6 +509,9 @@ export async function createExpenseRecordWithin(
     }
 
     await runSideEffect("analysis", ids, () => queueAnalysis(record.businessProfileId, record.id));
+    if (!input.receiptScanId && profile.budgetAlertPreference) {
+      await evaluateBudgetAlerts(userId, input.businessProfileId);
+    }
   };
 
   return { record: toDTO(record), runSideEffects };
@@ -560,8 +570,10 @@ export async function bulkCreateExpenseRecords(
   if (rows.length === 0) return [];
   if (db === prisma) {
     await requireOwnedBusinessProfile(userId, profile.id);
-    return prisma.$transaction((tx) =>
+    const saved = await prisma.$transaction((tx) =>
       bulkCreateExpenseRecords(userId, profile, importBatchId, rows, tx));
+    await evaluateBudgetAlerts(userId, profile.id);
+    return saved;
   }
 
   const businessProfileId = profile.id;
@@ -938,16 +950,16 @@ export async function updateExpenseRecord(userId: number, id: number, input: Upd
     || input.description !== undefined
     || input.vendor !== undefined;
   const result = await prisma.$transaction(async (tx) => {
-    let existing = await tx.expenseRecord.findFirst({
+    const target = await tx.expenseRecord.findFirst({
       where: { id, businessProfile: { userId } },
-      include: { businessProfile: true },
+      select: { businessProfileId: true },
     });
-    if (!existing) throw new ApiError(404, "Expense record not found");
+    if (!target) throw new ApiError(404, "Expense record not found");
 
-    await lockExpenseDuplicateWriteGate(tx, existing.businessProfileId);
-    existing = await tx.expenseRecord.findFirst({
+    await lockExpenseDuplicateWriteGate(tx, target.businessProfileId);
+    const existing = await tx.expenseRecord.findFirst({
       where: { id, businessProfile: { userId } },
-      include: { businessProfile: true },
+      include: { businessProfile: { include: budgetAlertOptIn } },
     });
     if (!existing) throw new ApiError(404, "Expense record not found");
 
@@ -1092,25 +1104,26 @@ export async function updateExpenseRecord(userId: number, id: number, input: Upd
       ));
   }
 
+  if (existing.businessProfile.budgetAlertPreference) await evaluateBudgetAlerts(userId, record.businessProfileId);
   return toDTO(record);
 }
 
 export async function deleteExpenseRecord(userId: number, id: number) {
-  await prisma.$transaction(async (tx) => {
-    let record = await tx.expenseRecord.findFirst({
+  const profileId = await prisma.$transaction(async (tx) => {
+    const target = await tx.expenseRecord.findFirst({
       where: { id, businessProfile: { userId } },
-      include: { receiptScan: { select: { captureBatchId: true } } },
+      select: { businessProfileId: true, receiptScan: { select: { captureBatchId: true } } },
     });
-    if (!record) throw new ApiError(404, "Expense record not found");
+    if (!target) throw new ApiError(404, "Expense record not found");
 
-    const captureBatchId = record.receiptScan?.captureBatchId;
+    const captureBatchId = target.receiptScan?.captureBatchId;
     if (captureBatchId !== null && captureBatchId !== undefined) {
       await lockReceiptCaptureBatchForMutation(tx, captureBatchId);
     }
-    await lockExpenseDuplicateWriteGate(tx, record.businessProfileId);
-    record = await tx.expenseRecord.findFirst({
+    await lockExpenseDuplicateWriteGate(tx, target.businessProfileId);
+    const record = await tx.expenseRecord.findFirst({
       where: { id, businessProfile: { userId } },
-      include: { receiptScan: { select: { captureBatchId: true } } },
+      include: { businessProfile: { select: budgetAlertOptIn } },
     });
     if (!record) throw new ApiError(404, "Expense record not found");
 
@@ -1123,7 +1136,72 @@ export async function deleteExpenseRecord(userId: number, id: number) {
     await repairExpenseFollowers(tx, record.businessProfileId, directFollowers);
     await enqueueCsvSourcePurgesIfOrphaned(tx, [record.importBatchId]);
     await enqueueReceiptPurgeIfOrphaned(record.receiptScanId, tx);
+    return record.businessProfile.budgetAlertPreference?.businessProfileId;
   });
+  if (profileId) await evaluateBudgetAlerts(userId, profileId);
+}
+
+export async function deleteConfirmedReceiptRecords(
+  userId: number,
+  businessProfileId: number,
+  receiptScanId: number,
+): Promise<{ deleted: number }> {
+  const outcome = await prisma.$transaction(async (tx) => {
+    const scope = { id: receiptScanId, businessProfileId, businessProfile: { userId, archivedAt: null } };
+    const target = await tx.receiptScan.findFirst({
+      where: scope,
+      select: { captureBatchId: true },
+    });
+    if (!target) throw new ApiError(404, "Receipt scan not found");
+    if (target.captureBatchId !== null && !(await lockReceiptCaptureBatchForMutation(tx, target.captureBatchId))) {
+      throw new ApiError(409, "This receipt batch is no longer available");
+    }
+
+    await lockExpenseDuplicateWriteGate(tx, businessProfileId);
+    const [scan] = await tx.$queryRaw<{ confirmationStatus: string }[]>`
+      SELECT scan."ReceiptScan_ConfirmationStatus" AS "confirmationStatus"
+      FROM "ReceiptScan" scan
+      INNER JOIN "BusinessProfile" profile ON profile."BusinessProfile_ID" = scan."BusinessProfile_ID"
+      WHERE scan."ReceiptScan_ID" = ${receiptScanId}
+        AND scan."BusinessProfile_ID" = ${businessProfileId}
+        AND profile."User_ID" = ${userId}
+        AND profile."BusinessProfile_ArchivedAt" IS NULL
+      FOR UPDATE OF scan
+    `;
+    if (!scan) throw new ApiError(404, "Receipt scan not found");
+    const records = await tx.expenseRecord.findMany({
+      where: { businessProfileId, receiptScanId },
+      select: { id: true, importBatchId: true },
+    });
+    if (scan.confirmationStatus === "Deletion Pending" && records.length === 0) return { deleted: 0 };
+    if (scan.confirmationStatus !== "Confirmed") {
+      throw new ApiError(409, "Only a confirmed receipt can be deleted with its expense records.");
+    }
+
+    const deleted = await deleteExpensesAndRepairFollowers(tx, businessProfileId, records.map(({ id }) => id));
+    const importBatchIds = records.flatMap(({ importBatchId }) => importBatchId === null ? [] : [importBatchId]);
+    if (importBatchIds.length > 0) {
+      const batches = await tx.cSVImportBatch.findMany({
+        where: { id: { in: importBatchIds }, businessProfileId },
+        select: { id: true },
+      });
+      await enqueueCsvSourcePurgesIfOrphaned(tx, batches.map(({ id }) => id));
+    }
+    await enqueueReceiptPurgeIfOrphaned(receiptScanId, tx);
+
+    const remaining = await tx.receiptScan.findFirst({
+      where: { id: receiptScanId, businessProfileId },
+      select: { confirmationStatus: true },
+    });
+    // A photo-only purge already in flight can defer orphan cleanup. Roll
+    // back the expenses until the entire receipt can be removed together.
+    if (remaining && remaining.confirmationStatus !== "Deletion Pending") {
+      throw new ApiError(409, "This receipt couldn't be queued for deletion. Try again in a moment.");
+    }
+    return { deleted };
+  }, { timeout: 20_000, maxWait: 10_000 });
+  if (outcome.deleted) await evaluateBudgetAlerts(userId, businessProfileId);
+  return outcome;
 }
 
 /**
@@ -1159,7 +1237,7 @@ export async function bulkResolveExpenseDuplicates(
   await requireOwnedBusinessProfile(userId, businessProfileId);
 
   if (action === "keep") {
-    return prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       await lockExpenseDuplicateWriteGate(tx, businessProfileId);
       const { count } = await tx.expenseRecord.updateMany({
         where: { id: { in: ids }, businessProfileId, duplicateStatus: "Flagged" },
@@ -1171,6 +1249,8 @@ export async function bulkResolveExpenseDuplicates(
       });
       return count;
     });
+    if (updated) await evaluateBudgetAlerts(userId, businessProfileId);
+    return updated;
   }
 
   const owned = await prisma.$transaction(async (tx) => {
@@ -1213,6 +1293,7 @@ export async function bulkResolveExpenseDuplicates(
     for (const scanId of scanIds) await enqueueReceiptPurgeIfOrphaned(scanId, tx);
     return records;
   });
+  if (owned.length) await evaluateBudgetAlerts(userId, businessProfileId);
   return owned.length;
 }
 
@@ -1232,8 +1313,15 @@ export async function deleteImportedExpenses(
   await lockExpenseDuplicateWriteGate(tx, businessProfileId);
   const where = { businessProfileId, importBatchId, ...(includeEdited ? {} : { editedAt: null }) };
   const records = await tx.expenseRecord.findMany({ where, select: { id: true } });
-  if (records.length === 0) return 0;
-  const recordIds = records.map((record) => record.id);
+  return deleteExpensesAndRepairFollowers(tx, businessProfileId, records.map(({ id }) => id));
+}
+
+async function deleteExpensesAndRepairFollowers(
+  tx: Prisma.TransactionClient,
+  businessProfileId: number,
+  recordIds: number[],
+): Promise<number> {
+  if (recordIds.length === 0) return 0;
   const affectedFollowers = await tx.expenseRecord.findMany({
     where: { businessProfileId, duplicateOfRecordId: { in: recordIds }, id: { notIn: recordIds } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -1290,7 +1378,7 @@ export async function confirmHeldLargeExpenses(
 ): Promise<number> {
   if (ids.length === 0) return 0;
   await requireOwnedBusinessProfile(userId, businessProfileId);
-  return prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     // Same gate as duplicate writes, so a record cannot become a duplicate mid-confirm.
     await lockExpenseDuplicateWriteGate(tx, businessProfileId);
     const { count } = await tx.expenseRecord.updateMany({
@@ -1299,6 +1387,8 @@ export async function confirmHeldLargeExpenses(
     });
     return count;
   });
+  if (updated) await evaluateBudgetAlerts(userId, businessProfileId);
+  return updated;
 }
 
 export function searchExpenseWhere(filters: SearchFilters): Prisma.ExpenseRecordWhereInput {

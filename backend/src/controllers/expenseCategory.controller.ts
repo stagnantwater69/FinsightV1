@@ -24,6 +24,11 @@ export const createSchema = z.object({
   costBehavior: costBehaviorSchema.optional(),
 });
 
+export const acceptSuggestionSchema = z.object({
+  businessProfileId: createSchema.shape.businessProfileId,
+  categoryKey: z.string().min(1).max(100),
+}).strict();
+
 export const updateSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   description: z.string().max(255).nullable().optional(),
@@ -42,6 +47,11 @@ export async function create(req: Request, res: Response) {
   const input = createSchema.parse(req.body);
   const category = await categoryService.createCategory(req.user!.id, input);
   res.status(201).json(category);
+}
+
+export async function acceptSuggestion(req: Request, res: Response) {
+  const input = acceptSuggestionSchema.parse(req.body);
+  res.status(200).json(await categoryService.acceptCategorySuggestion(req.user!.id, input));
 }
 
 export async function list(req: Request, res: Response) {

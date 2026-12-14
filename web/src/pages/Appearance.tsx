@@ -28,7 +28,7 @@ export function Appearance() {
     <div className="max-w-6xl">
       <PageHead title="Appearance" subtitle="How FinSight looks on this device. Change a setting and the whole app follows." />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="p-2 sm:p-4">
           <div className="divide-y divide-paper-200">
             <Row label="Theme">
@@ -245,7 +245,7 @@ function Segmented<T extends string>({
   options: { id: T; label: string; icon?: typeof Sun }[];
 }) {
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={radioKeys} className="relative inline-flex flex-wrap gap-1 rounded-xl bg-paper-100 p-1">
+    <div role="radiogroup" aria-label={label} onKeyDown={radioKeys} className={`relative gap-1 rounded-xl bg-paper-100 p-1 ${options.length === 4 ? "grid grid-cols-2 min-[520px]:inline-flex min-[520px]:flex-wrap" : "inline-flex flex-wrap"}`}>
       <SlidingIndicator activeKey={value} className="seg-thumb rounded-lg bg-paper shadow-sm" />
       {options.map((o, i) => {
         const Icon = o.icon;
@@ -257,7 +257,7 @@ function Segmented<T extends string>({
             aria-checked={o.id === value}
             tabIndex={radioTabIndex(o.id === value, i, options.some((x) => x.id === value))}
             onClick={() => onChange(o.id)}
-            className={`relative z-10 inline-flex min-h-tap items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition ${
+            className={`relative z-10 inline-flex min-h-tap items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition ${
               o.id === value ? "text-ink-900" : "text-ink-600 hover:text-ink-900"
             }`}
           >
@@ -358,7 +358,7 @@ function ColorField({
             if (isHex(e.target.value.trim())) commit(e.target.value);
           }}
           onBlur={() => draft !== null && commit(draft)}
-          className="min-h-tap w-36 rounded-xl border border-control-edge bg-paper px-3 font-mono text-sm text-ink-900 placeholder:text-ink-400"
+          className="min-h-tap w-36 rounded-[10px] border border-control-edge bg-paper px-3 font-mono text-sm text-ink-900 placeholder:text-ink-400"
         />
         <label className="relative h-10 w-10 shrink-0 cursor-pointer rounded-full ring-1 ring-paper-200 focus-within:ring-[length:var(--focus-ring)] focus-within:ring-focus focus-within:ring-offset-2" style={{ backgroundColor: isHex(value) ? value : "transparent" }}>
           <span className="sr-only">{`${label} picker`}</span>
@@ -429,7 +429,7 @@ function Preview() {
   const name = profile?.firstName?.trim();
 
   return (
-    <Card className="p-5 lg:sticky lg:top-[calc(var(--topbar-h)+1rem)]">
+    <Card className="p-5 xl:sticky xl:top-[calc(var(--topbar-h)+1rem)]">
       <div className="text-xs font-bold uppercase tracking-[0.14em] text-ink-500">Preview</div>
       {/* A picture of the current settings, not something to use. */}
       <div aria-hidden className="mt-3 space-y-3">
@@ -456,7 +456,7 @@ function Preview() {
           <span className="rounded-lg bg-tint-danger px-2 py-1 text-tone-danger">Overdue</span>
           <span className="rounded-lg bg-control px-2 py-1 text-on-control">Selected</span>
         </div>
-        <div className="flex min-h-tap items-center rounded-xl border border-control-edge bg-paper px-3 text-sm text-ink-500">Search…</div>
+        <div className="flex min-h-tap items-center rounded-[10px] border border-control-edge bg-paper px-3 text-sm text-ink-500">Search FinSight</div>
         <div className="flex h-24 items-end gap-1.5 rounded-xl bg-paper-100 p-3">
           {BARS.map((h, i) => (
             <span
@@ -468,7 +468,7 @@ function Preview() {
         </div>
         <div className="flex gap-2">
           <span className="inline-flex min-h-[2.25rem] items-center rounded-xl bg-control px-3.5 text-sm font-semibold text-on-control">Primary</span>
-          <span className="inline-flex min-h-[2.25rem] items-center rounded-xl border border-control-edge bg-paper px-3.5 text-sm font-semibold text-ink-700">Secondary</span>
+          <span className="inline-flex min-h-[2.25rem] items-center rounded-[10px] border border-control-edge bg-paper px-3.5 text-sm font-semibold text-ink-700">Secondary</span>
         </div>
       </div>
       <p className="sr-only">A sample of cards, labels, a chart and buttons drawn with your current appearance settings.</p>

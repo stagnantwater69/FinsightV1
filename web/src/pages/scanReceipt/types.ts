@@ -1,5 +1,5 @@
 import type { FieldEvidence, ReceiptWarning } from "../../lib/receiptWarnings";
-import type { CategoryAlternative } from "../../lib/types";
+import type { CategoryAlternative, ImportReviewSummary } from "../../lib/types";
 
 /**
  * Every value the server writes to ReceiptScan.confirmationStatus (a plain
@@ -251,6 +251,7 @@ export interface ReceiptCaptureBatch {
 export interface ReceiptHistoryItem {
   id: number;
   businessProfileId: number;
+  recordId?: number | null;
   receiptBatchId: number | null;
   receiptOrdinal: number | null;
   scanRevision: number;
@@ -268,11 +269,14 @@ export interface ReceiptHistoryItem {
     retryProcessing: boolean;
     reviewResult: boolean;
   };
+  /** Present on History pages. */
+  review?: ImportReviewSummary | null;
 }
 
 export interface ReceiptHistoryPage {
   items: ReceiptHistoryItem[];
   nextCursor: string | null;
+  totalCount?: number;
 }
 
 export interface ReceiptPurgeJob {

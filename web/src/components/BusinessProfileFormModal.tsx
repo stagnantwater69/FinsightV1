@@ -59,6 +59,7 @@ export function BusinessProfileFormModal({
       <BusinessProfileForm
         compact
         profileId={profile?.id}
+        profileTimeZone={profile?.timezone}
         submitLabel={profile ? "Save changes" : "Create business"}
         initialValues={
           profile

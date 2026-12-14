@@ -11,6 +11,8 @@ import { logger } from "../config/logger";
 import type { ReductionOpportunity } from "./reductionOpportunity.service";
 import { categoryAlternatives, itemMatchKey, loadConfirmedCategoryHistory, vendorMatchKey, type CategoryAlternative } from "../lib/categoryHistory";
 import { createImportCategoriser } from "../lib/importCategoriser";
+import { categoryDescription, findExistingCategory, taxonomyEntry } from "../lib/expenseTaxonomy";
+import { conflictingPurposeChoices, hasExplicitHomeUse, isNonPurchaseLine, uncertainPurposeChoices } from "../lib/itemCategoriser";
 import { loadCategoryRules } from "../lib/categoryRules";
 import { groundAnswer } from "./aiAnswer.service";
 import { providerHttpError } from "../lib/aiProviderError";
@@ -118,6 +120,7 @@ How you sound:
 - Keep it short: 2-4 sentences, or up to 4 short bullets when a list genuinely helps. Use **bold** only for a record name or the single most important figure, and "- " for bullets. No headings, no tables, no URLs.
 
 Being honest about limits:
+- For Budget Target, use the everyday allowance after reservations for spending questions. Distinguish it from cash on hand and the total before reservations. Never subtract scheduled bills twice. When the allowance is unavailable, explain why and suggest reviewing the bills. Use the supplied day basis and amount without recalculating them.
 - The data belongs to the owner: say "your records", never "my records", "my data" or "the data I have".
 - Answer the exact question asked. If CONTEXT does not hold what it asks for (for example a total for each month when CONTEXT only gives the year's total), say FinSight couldn't get that breakdown for this message and give the closest figure CONTEXT does have. Never answer with records that merely share a word with the question: "monthly expenses" means spending per month, not records named "Monthly ...".
 - A section titled "... BY MONTH", "BY WEEK", "BY CATEGORY" or "BY VENDOR" is already ranked by FinSight. Keep its order and its figures. When it says the app shows the list as a table, name the first and last rows and the total in 1-3 sentences instead of repeating every row.
@@ -623,6 +626,7 @@ export interface CategorySuggestion {
 
 export interface CategorySuggestionResult {
   suggestion: CategorySuggestion | null;
+  proposal?: { categoryKey: string; categoryName: string; reason: string };
   alternatives?: CategoryAlternative[];
   clarification?: "purchasePurpose";
   ruleOffer?: Pick<CategorySuggestion, "categoryId" | "categoryName">;
@@ -658,7 +662,7 @@ export async function resolveCategorySuggestion(
     // Oldest first, as the categoriser expects, so ties never depend on row order.
     orderBy: { id: "asc" },
   });
-  if (categories.length === 0) return { suggestion: null };
+  if (categories.length === 0 && !includeReviewChoices) return { suggestion: null };
 
   const [history, rules] = await Promise.all([loadConfirmedCategoryHistory(businessProfileId), loadCategoryRules(businessProfileId)]);
   const categoriser = createImportCategoriser({ categories, history, businessType: profile.type, rules });
@@ -688,13 +692,14 @@ export async function resolveCategorySuggestion(
   const readMatch = read.isNew || read.source === "none" || read.confidence === "low"
     ? undefined
     : eligible.find((category) => category.name === read.name);
-  const wordsMatchReason = "Fits what this item is.";
+  const wordsMatchReason = read.reason ?? "Fits what this item is.";
   const localSuggestion: CategorySuggestion | null = localMatch && assignableIds.has(localMatch.id)
     ? {
       categoryId: localMatch.id, categoryName: localMatch.name,
       source: local.source === "history" ? "history" : "local",
       reason: local.source === "history"
-        ? local.confidence === "low" ? "You filed this item here in other sizes." : "You filed this item here before."
+        ? local.recurring ? "You used this category for similar products from this vendor."
+          : local.confidence === "low" ? "You filed this item here in other sizes." : "You filed this item here before."
         : local.confidence === "low" ? "May fit based on the description or vendor." : wordsMatchReason,
     }
     : null;
@@ -704,7 +709,10 @@ export async function resolveCategorySuggestion(
     const localOptions = categoryAlternatives(evidence, description, {
       pickedId: pick?.categoryId ?? null,
       assignableIds,
-      categoriser: readMatch ? { categoryId: readMatch.id, categoryName: readMatch.name, reason: wordsMatchReason } : null,
+      categoriser: readMatch ? {
+        categoryId: readMatch.id, categoryName: readMatch.name,
+        reason: includeReviewChoices ? wordsMatchReason : "Fits what this item is.",
+      } : null,
     });
     const alternatives = [...modelChoices, ...localOptions]
       .filter((choice, index, all) => all.findIndex((other) => other.categoryId === choice.categoryId) === index)
@@ -725,6 +733,12 @@ export async function resolveCategorySuggestion(
   const relevantHistory = atVendor.length ? atVendor : exact;
   const historyConflicts = new Set(relevantHistory.map((choice) => choice.categoryId)).size > 1;
   const multipleVendors = new Set(exact.map((choice) => vendorMatchKey(choice.vendor ?? ""))).size > 1;
+  // A run of newer corrections can supersede an old habit at this vendor, never at another one.
+  const recentAgreement = previousAtVendor && atVendor.length >= 3
+    && atVendor.slice(0, 3).every((choice) => choice.categoryId === previousAtVendor.categoryId);
+  if (historyConflicts && recentAgreement && localSuggestion?.source === "history") {
+    return withAlternatives({ ...localSuggestion, reason: "You used this category for the last three purchases of this item here." });
+  }
   if (historyConflicts && (includeReviewChoices || vendorKey || multipleVendors)) {
     const result = withAlternatives(null, [], relevantHistory);
     if (!result.alternatives || result.alternatives.length < 2) return result;
@@ -737,7 +751,50 @@ export async function resolveCategorySuggestion(
       })),
     };
   }
+  if (local.source === "none" && isNonPurchaseLine(description)) return { suggestion: null };
+  if (local.recurring) {
+    if (!includeReviewChoices) return { suggestion: null };
+    const result = localFallback();
+    if (result.alternatives?.length === 2) result.clarification = "purchasePurpose";
+    return result;
+  }
+  if (includeReviewChoices && local.source === "suggested" && read.specificKey && read.confidence === "low") {
+    if (hasExplicitHomeUse(description)) return localFallback();
+    if (read.competingKey) {
+      const other = findExistingCategory(eligible, read.competingKey);
+      const result = localFallback();
+      if (other && other.id !== localSuggestion?.categoryId) {
+        const option = { categoryId: other.id, categoryName: other.name, reason: categoryDescription(taxonomyEntry(read.competingKey)) };
+        result.alternatives = [...(result.alternatives ?? []), option].slice(0, 2);
+        if (result.alternatives.length === 2) result.clarification = "purchasePurpose";
+      }
+      return result;
+    }
+    const choices = uncertainPurposeChoices(description, read.specificKey, eligible);
+    if (choices) return { suggestion: null, clarification: "purchasePurpose", alternatives: choices };
+    if (read.semantic && localSuggestion) return localFallback();
+  }
+  if (includeReviewChoices && local.source === "suggested" && read.specificKey
+      && read.confidence === "medium" && !findExistingCategory(eligible, read.specificKey)) {
+    const entry = taxonomyEntry(read.specificKey);
+    if (entry.kind === "business") {
+      return {
+        ...localFallback(),
+        proposal: { categoryKey: entry.key, categoryName: entry.name, reason: categoryDescription(entry) },
+      };
+    }
+  }
   if (localSuggestion && local.confidence !== "low") return withAlternatives(localSuggestion);
+
+  if (local.source === "none") {
+    const choices = conflictingPurposeChoices(description, eligible);
+    if (choices) {
+      if (!includeReviewChoices) return { suggestion: null };
+      const result = withAlternatives(null, choices);
+      if (result.alternatives?.length === 2) result.clarification = "purchasePurpose";
+      return result;
+    }
+  }
 
   if (eligible.length === 0) return localFallback();
   const modelInput = JSON.stringify({ businessType: profile.type, description, vendor: vendor?.trim() || null, categories: eligible });

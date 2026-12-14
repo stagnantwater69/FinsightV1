@@ -160,7 +160,7 @@ export function Profile() {
         subtitle="Manage your personal account details and sign-in security."
       />
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)] xl:gap-6">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)]">
         {/* `min-w-0`: as a grid item this defaults to min-width:auto and would
             not shrink below the identity card's min-content width, scrolling
             the page sideways at a 200px viewport (400px at 200% zoom). */}
@@ -248,7 +248,7 @@ export function Profile() {
                   <UserRound size={20} aria-hidden />
                 </span>
                 <div>
-                  <h2 className="text-lg font-semibold text-ink-900">
+                  <h2 className="text-lg font-bold tracking-tight text-ink-900">
                     Personal details
                   </h2>
                   <p className="mt-1 text-sm leading-relaxed text-ink-500">
@@ -276,7 +276,7 @@ export function Profile() {
                 className="flex flex-1 flex-col gap-5"
                 noValidate
               >
-                <div className="grid gap-5 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <Field
                     label="First name"
                     htmlFor="firstName"
@@ -308,7 +308,7 @@ export function Profile() {
                     />
                   </Field>
                 </div>
-                <div className="grid gap-5 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <Field
                     label="Suffix"
                     htmlFor="suffix"
@@ -417,7 +417,7 @@ export function Profile() {
               <div>
                 <h2
                   id="account-security-heading"
-                  className="text-lg font-semibold text-ink-900"
+                  className="text-lg font-bold tracking-tight text-ink-900"
                 >
                   Account security
                 </h2>

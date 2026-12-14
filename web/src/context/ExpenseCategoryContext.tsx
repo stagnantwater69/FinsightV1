@@ -23,12 +23,19 @@ interface ExpenseCategoryContextValue {
     id: number,
     input: { name?: string; description?: string | null; costBehavior?: ExpenseCostBehavior },
   ) => Promise<ExpenseCategory>;
+  acceptCategoryProposal: (businessProfileId: number, categoryKey: string) => Promise<ExpenseCategory>;
   refresh: () => Promise<void>;
   recentCategoryIds: number[];
   rememberCategory: (id: number) => void;
 }
 
 const ExpenseCategoryContext = createContext<ExpenseCategoryContextValue | undefined>(undefined);
+
+function mergeCategories(categories: ExpenseCategory[], additions: ExpenseCategory[]) {
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  for (const category of additions) byId.set(category.id, category);
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 export function ExpenseCategoryProvider({ children }: { children: ReactNode }) {
   const { selected } = useBusinessProfiles();
@@ -37,40 +44,45 @@ export function ExpenseCategoryProvider({ children }: { children: ReactNode }) {
   const [loadFailure, setLoadFailure] = useState<{ profileId: number; message: string } | null>(null);
   const [loadedProfileId, setLoadedProfileId] = useState<number | null>(null);
   const [recentByProfile, setRecentByProfile] = useState<Record<number, number[]>>({});
-  const requestVersion = useRef(0);
+  const pendingRefresh = useRef<{ profileId: number; accepted: ExpenseCategory[] } | null>(null);
   const activeProfileId = useRef(selected?.id);
   activeProfileId.current = selected?.id;
 
   async function refresh() {
-    const version = ++requestVersion.current;
-    const profileId = selected?.id;
     if (!selected) {
+      pendingRefresh.current = null;
       setCategories([]);
       setLoadFailure(null);
       setLoading(false);
       return;
     }
+    const profileId = selected.id;
+    const request = { profileId, accepted: [] as ExpenseCategory[] };
+    pendingRefresh.current = request;
     setLoading(true);
     setLoadFailure(null);
     try {
       const { data } = await api.get<ExpenseCategory[]>("/records/categories", {
         params: { businessProfileId: selected.id },
       });
-      if (version !== requestVersion.current || activeProfileId.current !== profileId) return;
-      setCategories(data);
-      setLoadedProfileId(profileId!);
+      if (request !== pendingRefresh.current || activeProfileId.current !== profileId) return;
+      setCategories(request.accepted.length ? mergeCategories(data, request.accepted) : data);
+      setLoadedProfileId(profileId);
     } catch (err) {
-      if (version !== requestVersion.current || activeProfileId.current !== profileId) return;
-      setLoadFailure({ profileId: profileId!, message: getErrorMessage(err) });
+      if (request !== pendingRefresh.current || activeProfileId.current !== profileId) return;
+      setLoadFailure({ profileId, message: getErrorMessage(err) });
       throw err;
     } finally {
-      if (version === requestVersion.current) setLoading(false);
+      if (request === pendingRefresh.current) {
+        pendingRefresh.current = null;
+        setLoading(false);
+      }
     }
   }
 
   useEffect(() => {
     void refresh().catch(() => undefined);
-    return () => { requestVersion.current += 1; };
+    return () => { pendingRefresh.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
@@ -87,6 +99,19 @@ export function ExpenseCategoryProvider({ children }: { children: ReactNode }) {
     return data;
   }
 
+  async function acceptCategoryProposal(businessProfileId: number, categoryKey: string) {
+    if (activeProfileId.current !== businessProfileId) throw new Error("Choose a category for the current business.");
+    const { data } = await api.post<ExpenseCategory>("/records/categories/suggestions/accept", {
+      businessProfileId, categoryKey,
+    });
+    if (activeProfileId.current !== businessProfileId || data.businessProfileId !== businessProfileId) {
+      throw new Error("Business changed. Choose a category for the current business.");
+    }
+    if (pendingRefresh.current?.profileId === businessProfileId) pendingRefresh.current.accepted.push(data);
+    setCategories((prev) => mergeCategories(prev, [data]));
+    return data;
+  }
+
   async function updateCategory(
     id: number,
     input: { name?: string; description?: string | null; costBehavior?: ExpenseCostBehavior },
@@ -100,7 +125,7 @@ export function ExpenseCategoryProvider({ children }: { children: ReactNode }) {
     <ExpenseCategoryContext.Provider value={{
       categories: loadedProfileId === selected?.id ? categories : [], loading,
       loadingError: loadFailure && loadFailure.profileId === selected?.id ? loadFailure.message : null,
-      createCategory, updateCategory, refresh,
+      createCategory, updateCategory, acceptCategoryProposal, refresh,
       recentCategoryIds: selected ? recentByProfile[selected.id] ?? [] : [],
       rememberCategory: (id) => {
         if (!selected || !categories.some((category) => category.id === id)) return;

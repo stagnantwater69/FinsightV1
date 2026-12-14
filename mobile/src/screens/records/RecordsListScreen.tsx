@@ -19,7 +19,7 @@ import {
 // scroll stalls. Its RefreshControl keeps pull-to-refresh in that arbitration.
 import { FlatList, RefreshControl } from "react-native-gesture-handler";
 import { useFocusEffect } from "@react-navigation/native";
-import { Button, Callout, CardWash, EmptyState, ErrorNote, FilterPills, Screen, T } from "../../components/ui";
+import { Button, Callout, CardWash, EmptyState, ErrorNote, FilterPills, ListCardRow, Screen, T } from "../../components/ui";
 import { cardSurface } from "../../theme/card";
 import { RecordExportSheet } from "../../components/RecordExportSheet";
 import { businessToday } from "../../lib/businessDate";
@@ -54,10 +54,8 @@ import { SOURCE_TILES } from "./recordSources";
 import { Mascot } from "../../components/MascotState";
 import { plural } from "../../lib/text";
 import { useInsight } from "../../lib/useInsight";
-import { useCursorCollection } from "../../lib/useCursorCollection";
-import type { ImportBatchPage } from "../../lib/types";
+import { useImportBatchCollection } from "../../lib/useImportBatchCollection";
 import type { FlaggedRecordCounts } from "../../lib/types";
-import { type ImportBatchSummary } from "./shared";
 import {
   createServerStateIdentity,
   fetchServerState,
@@ -206,11 +204,9 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   }, []);
 
   // Typing "groceries" used to fire nine requests, each racing the last.
-  const searchTerm = useDebounced(keyword);
-  const importQuery = { businessProfileId: selected?.id, pageSize: 50 };
-  const importFront = useInsight<ImportBatchPage | ImportBatchSummary[]>("/records/csv-imports/batches", importQuery, [selected?.id, source], { enabled: Boolean(selected) && source === "CSV_UPLOAD" });
-  const importPage = useMemo(() => Array.isArray(importFront.data) ? { items: importFront.data, nextCursor: null } : importFront.data, [importFront.data]);
-  const importCollection = useCursorCollection<ImportBatchSummary, string>({ data: importPage, lastUpdatedAt: importFront.lastUpdatedAt, refreshing: importFront.refreshing }, "/records/csv-imports/batches", importQuery, `${selected?.id}:${source}`, "cursor", (item) => String(item.id));
+  const debouncedKeyword = useDebounced(keyword);
+  const searchTerm = keyword ? debouncedKeyword : "";
+  const { front: importFront, collection: importCollection } = useImportBatchCollection(selected?.id, source === "CSV_UPLOAD");
   const importState = importCollection.read();
   const importBatches = importState.items;
   const importError = importFront.error ?? importState.error;
@@ -523,9 +519,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   );
 
   /*
-   * A filter handed in by another screen — today, "show me this category's
-   * records" from the categories list, which is what web's "View records"
-   * link does with a query string.
+   * Filters can come from History, Categories, or an Ask FinSight answer.
    *
    * Consumed ONCE and then cleared. React Navigation keeps params on the route
    * until something replaces them, so without the clear this screen would
@@ -533,17 +527,23 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
    * it, including after they had deliberately cleared it — a list quietly
    * hiding records with no visible cause.
    *
-   * The filter panel is opened along with it, because a filtered list that
-   * looks exactly like an unfiltered one is how an owner concludes their
-   * records have gone missing.
+   * History shows the filtered records directly. The batch chip identifies
+   * what is on screen. Other destinations open the filter panel.
    */
   useFocusEffect(
     useCallback(() => {
       const incomingBatch = route?.params?.importBatchId;
       if (typeof incomingBatch === "number" && Number.isSafeInteger(incomingBatch) && incomingBatch > 0) {
+        setType("all");
+        setKeyword("");
+        setCategoryId(null);
+        setCostBehavior(null);
+        setDateFrom("");
+        setDateTo("");
+        setRangeLabel(null);
         setSource("CSV_UPLOAD");
         setImportBatchId(incomingBatch);
-        setShowFilters(true);
+        setShowFilters(false);
         navigation.setParams?.({ importBatchId: undefined });
         navigation.getParent?.()?.setParams?.({ screen: undefined, params: undefined });
       }
@@ -791,6 +791,16 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         <T accessibilityRole="header" variant="title" numberOfLines={2} style={{ fontFamily: font.display, fontSize: typeScale.subpageTitle, lineHeight: 29, marginBottom: space.lg }}>
           Records
         </T>
+
+        <View style={{ marginBottom: space.md }}>
+          <ListCardRow
+            icon="time-outline"
+            title="History"
+            subtitle="Receipts and CSV imports"
+            accessibilityLabel="History, receipts and CSV imports"
+            onPress={() => navigation.navigate("ImportHistory")}
+          />
+        </View>
 
         {selected ? (
           <FutureDatedNotice

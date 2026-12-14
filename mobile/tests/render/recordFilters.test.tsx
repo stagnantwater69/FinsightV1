@@ -142,6 +142,29 @@ afterEach(async () => {
 });
 
 describe('Records filters', () => {
+  it('opens Import history from the Records header', async () => {
+    const queries = await renderScreen();
+    await fireEvent.press(queries.getByRole('button', { name: 'History, receipts and CSV imports' }));
+    expect(navigate).toHaveBeenCalledWith('ImportHistory');
+  });
+
+  it('replaces the current filters with the batch selected in History', async () => {
+    const queries = await renderScreen();
+    await queries.findByText('Shop rent');
+    await fireEvent.press(queries.getByRole('radio', { name: 'Sales' }));
+    await fireEvent.changeText(queries.getByLabelText('Search descriptions'), 'rent');
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toEqual(expect.objectContaining({ type: 'sales', keyword: 'rent' })));
+    await queries.rerender(
+      <ThemeProvider initialMode="light">
+        <RecordsScreen navigation={navigation} route={{ params: { importBatchId: 7 } }} />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toEqual(expect.objectContaining({ type: 'all', source: 'CSV_UPLOAD', importBatchId: 7, keyword: undefined })));
+    expect(queries.getByRole('button', { name: 'Remove filter: One import' })).toBeTruthy();
+    expect(queries.queryByText('How it was added')).toBeNull();
+  });
+
   it('reaches an older import page and filters records by the chosen older batch', async () => {
     apiGet.mockImplementation(async (path: string, query?: { cursor?: string }) => {
       if (path === '/records/csv-imports/batches') return query?.cursor

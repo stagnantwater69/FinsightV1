@@ -907,3 +907,18 @@ export async function evaluateReceiptDuplicateGate(
   }
   return { kind: "allowed", sourceFingerprint: identity.fingerprint };
 }
+
+/** Pending, showable duplicate candidates per scan: the same rows the candidate list serves. */
+export async function countPendingDuplicateCandidates(
+  businessProfileId: number,
+  scans: { id: number; semanticFingerprint: string | null }[],
+): Promise<Map<number, number>> {
+  const fingerprinted = scans.filter((scan): scan is { id: number; semanticFingerprint: string } => scan.semanticFingerprint !== null);
+  if (fingerprinted.length === 0) return new Map();
+  const groups = await prisma.receiptDuplicateCandidate.groupBy({
+    by: ["sourceReceiptScanId"],
+    where: { OR: fingerprinted.map((scan) => pendingCandidateFilter(businessProfileId, scan.id, scan.semanticFingerprint)) },
+    _count: { _all: true },
+  });
+  return new Map(groups.map((group) => [group.sourceReceiptScanId, group._count._all]));
+}

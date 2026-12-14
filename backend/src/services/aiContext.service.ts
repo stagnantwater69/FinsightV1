@@ -9,7 +9,8 @@
 //      (insights.service / dashboard.service) — the model's only job is to
 //      put those numbers into plain language.
 
-import type { BusinessProfile } from "@prisma/client";
+import { effectiveCostType } from "../lib/expenseCostBehavior";
+import { Prisma, type BusinessProfile } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { extractScenario, type ExtractedScenario } from "../lib/scenario";
 import { resolveBusinessToday, utcAddDays, utcDateKey, utcEndOfDay } from "../lib/dates";
@@ -46,7 +47,7 @@ import { recordTag, tagFinancialFacts, type AnswerBasis, type ChatAction, type R
 import { logger } from "../config/logger";
 import { BUDGET_HEADER, EVIDENCE_HEADER, promoteEvidence, starterSignalOf } from "../lib/askStarters";
 import { getBudget } from "./budgetData.service";
-import type { BudgetStatus, CostBehavior } from "./budget.service";
+import type { BudgetResult, BudgetStatus, CostBehavior } from "./budget.service";
 
 export const INTERACTION_MODULES = [
   "Expense Insights",
@@ -74,6 +75,8 @@ const TOP_VENDORS = 5;
 const MAX_COMPARED_CATEGORIES = 12;
 const MAX_RECURRING_CANDIDATES = 3;
 const MAX_RECURRING_ACTIONS = 2;
+const DASHBOARD_NET_HEADER = "=== DASHBOARD NET (";
+const MAX_NET_REVIEW_CATEGORIES = 3;
 // Both spellings exist: receipts file into "Uncategorized", CSV imports into "Uncategorised".
 const UNCATEGORISED_NAMES = ["Uncategorized", "Uncategorised"];
 export const MAX_AI_CONTEXT_BYTES = 24_000;
@@ -534,9 +537,12 @@ const MAX_BUDGET_CATEGORIES = 8;
  * bind every amount to its own subject.
  */
 async function budgetLines(userId: number, profile: BusinessProfile): Promise<string[]> {
-  const b = await getBudget(userId, profile.id);
+  return budgetContextLines(await getBudget(userId, profile.id));
+}
+
+export function budgetContextLines(b: BudgetResult & Pick<Awaited<ReturnType<typeof getBudget>>, "suggestedTransfer">): string[] {
   const lines = ["", BUDGET_HEADER, `Day ${b.daysElapsed} of ${b.daysInMonth} in ${b.month}.`];
-  if (b.total.budget <= 0) {
+  if (b.total.budget <= 0 && !b.categories.some(c => c.overridden)) {
     lines.push(
       b.basis.months.length === 0
         ? "No budget yet: there are no finished months with confirmed expense records to suggest one. What it means: the owner can type a budget per category on the Budget target page."
@@ -548,13 +554,36 @@ async function budgetLines(userId: number, profile: BusinessProfile): Promise<st
   lines.push(
     `Budget for this month: ${peso(b.total.budget)}`,
     `Spent so far this month: ${peso(b.total.spent)}`,
-    `${b.total.remaining >= 0 ? "Left to spend this month" : "Spent over this month's budget"}: ${peso(Math.abs(b.total.remaining))}`,
+    `${b.total.remaining >= 0 ? "Budget left before reservations" : "Spent over this month's budget"}: ${peso(Math.abs(b.total.remaining))}`,
     `Projected spending by month end at this pace: ${peso(b.total.projected)}`,
     `Overall: ${BUDGET_STATUS_WORDS[b.total.status]}`,
     b.basis.months.length > 0
       ? `Suggested amounts are the average of ${b.basis.months.length} finished month(s) (${b.basis.months.join(", ")}); the owner may have changed some.`
       : "The owner typed this budget; there are no finished months to average yet.",
   );
+  const room = b.availability;
+  if (room?.status === "ready" && room.available !== null) {
+    lines.push(
+      `Protected category balances including known bills: ${peso(room.protectedAmount)}`,
+      `Available for everyday expenses within the budget: ${peso(room.available)}`,
+    );
+    if (room.billCoverage === "included") lines.push(`Unpaid scheduled bills already included: ${peso(room.billsTotal)}`);
+    if (room.billCoverage === "disabled") lines.push("The estimate uses category balances only. Scheduled bills were not checked.");
+    if (room.shortfall) lines.push(`Budget shortfall after reservations: ${peso(room.shortfall)}`);
+    if (room.dailyAmount !== null) {
+      lines.push(`Per ${room.dayBasis} day after today (${room.daysRemaining} left): ${peso(room.dailyAmount)}`);
+    }
+    const move = b.suggestedTransfer;
+    if (move) {
+      const from = b.categories.find(c => c.categoryId === move.fromCategoryId);
+      const to = b.categories.find(c => c.categoryId === move.toCategoryId);
+      if (from && to) {
+        lines.push(`Proposed budget transfer requiring owner approval: ${peso(move.amount)} from ${from.name} to ${to.name}. This leaves the monthly limit unchanged.`);
+      }
+    }
+  } else if (room?.status === "review" || room?.status === "unavailable") {
+    lines.push("Everyday allowance unavailable. Check scheduled bills before suggesting a spending amount.");
+  }
   if (b.basis.capped) lines.push(`Variable budget suggestions were lowered using usual monthly sales of ${peso(b.basis.avgSales)}.`);
   const ranked = b.categories
     .filter((c) => c.budget > 0 || c.spent > 0)
@@ -766,9 +795,101 @@ export function reductionOpportunityLines(opportunity: ReductionOpportunity): st
   return lines;
 }
 
-async function dashboardLines(userId: number, profile: BusinessProfile, period: QuestionPeriod | null = null): Promise<string[]> {
+async function dashboardNetLines(
+  businessProfileId: number,
+  period: QuestionPeriod | null,
+  summary: Awaited<ReturnType<typeof getDashboardSummary>>,
+): Promise<string[]> {
+  const { totalSalesReference: sales, totalExpenses: expenses } = summary.overview;
+  const net = new Prisma.Decimal(sales).sub(expenses).toNumber();
+  const previous = summary.periodComparison;
+  const comparison = previous && (previous.sales.previous !== 0 || previous.expenses.previous !== 0) ? previous : null;
+  const lines = [
+    "",
+    `${DASHBOARD_NET_HEADER}${periodLabelOf(period)}) ===`,
+    `Net (sales minus counted expenses): ${peso(net)}`,
+    `Sales recorded in this period: ${peso(sales)}`,
+    `Counted expenses recorded in this period: ${peso(expenses)}`,
+  ];
+
+  if (net < 0) lines.push(`Net shortfall (expenses exceeded sales by): ${peso(-net)}`);
+
+  if (comparison) {
+    const changeText = (amount: number) => amount < 0
+      ? `${peso(amount)} (decreased by ${peso(-amount)})`
+      : peso(amount);
+    lines.push(
+      `Previous period: ${comparison.previousStart} to ${comparison.previousEnd}. Negative changes are decreases.`,
+      `Sales change vs previous period: ${changeText(comparison.sales.changeAmount)}`,
+      `Expenses change vs previous period: ${changeText(comparison.expenses.changeAmount)}`,
+      `Net change vs previous period: ${changeText(comparison.net.changeAmount)}`,
+    );
+  } else {
+    lines.push(previous
+      ? "No recorded sales or counted expenses are available in the previous period."
+      : "This view has no previous period for comparison.");
+  }
+
+  const priorTotals = comparison && summary.expenseCategoryBreakdown.length > 0
+    ? await prisma.expenseRecord.groupBy({
+        by: ["categoryId"],
+        where: {
+          businessProfileId,
+          ...COUNTED_EXPENSE,
+          date: { gte: new Date(comparison.previousStart), lte: utcEndOfDay(new Date(comparison.previousEnd)) },
+        },
+        _sum: { amount: true },
+      })
+    : [];
+  const priorByCategory = new Map(priorTotals.map(({ categoryId, _sum }) => [categoryId, _sum.amount]));
+  const categoriesToReview = summary.expenseCategoryBreakdown
+    .map(({ categoryId, categoryName, total }) => ({
+      categoryId,
+      name: categoryName.replace(/\s+/g, " "),
+      amount: new Prisma.Decimal(total).sub(priorByCategory.get(categoryId) ?? 0).toNumber(),
+    }))
+    .filter(({ amount }) => amount > 0)
+    .sort((a, b) => b.amount - a.amount || a.categoryId - b.categoryId)
+    .slice(0, MAX_NET_REVIEW_CATEGORIES);
+  if (categoriesToReview.length > 0) {
+    const classifications = await prisma.expenseCategory.findMany({
+      where: { businessProfileId, id: { in: categoriesToReview.map(({ categoryId }) => categoryId) } },
+      select: { id: true, name: true, costBehavior: true, businessProfile: { select: { type: true } } },
+    });
+    const costBehavior = new Map(classifications.map((c) => [c.id, effectiveCostType(c.costBehavior, c.name, c.businessProfile.type)]));
+    lines.push(comparison ? "Largest expense category increases by amount:" : "Largest expense category totals in this period:");
+    for (const { categoryId, name, amount } of categoriesToReview) {
+      lines.push(`- ${name} ${comparison ? "spending increase" : "recorded spending"}: ${peso(amount)}`);
+      const behavior = costBehavior.get(categoryId);
+      if (behavior) lines.push(`- ${name} is a ${behavior === "FIXED" ? "fixed cost (about the same every month)" : "variable cost (goes up when the business sells more)"}.`);
+    }
+    lines.push("Worth checking: review the records in the listed categories for one-off purchases or changes in how much you pay.");
+  } else if (comparison) {
+    lines.push("No expense category increased compared with the previous period.");
+  }
+  if (sales === 0 && expenses > 0) {
+    lines.push("Worth checking: verify whether any sales still need to be recorded for this period.");
+  }
+
+  lines.push(
+    "Use the Net and recorded sales and expense changes above when answering about Net. Category increases are leads to review, not proof of why costs changed.",
+    "Every category is either a fixed cost or a variable cost; FinSight sets this and the owner can change it in Categories. Refer to a category's cost type only as listed above, and never call a cost mixed.",
+    "For a listed fixed cost, suggest reviewing charges or payment terms. For a listed variable cost, suggest checking supplier prices and quantities against invoices.",
+    "Cost of goods sold, items sold, per-item costs and gross margin are not in the records. Use them only when the owner's question states them, and say they are the owner's entries (\"you entered\"). Never estimate them or expected savings.",
+    "When the owner states those figures, say where the gap is: if each item earns nothing or loses money, the price or cost per item comes first and cutting fixed costs can't close it; if items make money but less than the other costs, lower fixed costs or sell more.",
+  );
+  return lines;
+}
+
+async function dashboardLines(
+  userId: number,
+  profile: BusinessProfile,
+  period: QuestionPeriod | null,
+  asksAboutNet: boolean,
+): Promise<string[]> {
   const summary = await getDashboardSummary(userId, profile.id, periodSelectionOf(period));
   const lines = [
+    ...(asksAboutNet ? await dashboardNetLines(profile.id, period, summary) : []),
     "",
     `=== DASHBOARD SUMMARY (${period ? period.label : `last ${summary.periodDays} days`}) ===`,
     `Total recorded expenses: ${peso(summary.overview.totalExpenses)}`,
@@ -1611,7 +1732,8 @@ function moduleDetailPromises(
   loadBehavior: () => Promise<ExpenseBehavior>,
   reductionOpportunity: ReductionOpportunity | undefined,
   refs: ReferenceRegistry = new ReferenceRegistry(),
-  period: QuestionPeriod | null = null
+  period: QuestionPeriod | null = null,
+  asksAboutNet = false,
 ): Promise<string[]>[] {
   switch (module) {
     case "Expense Insights":
@@ -1636,7 +1758,7 @@ function moduleDetailPromises(
       // === SECTION === header so the model can tell which numbers came from
       // where instead of blending them.
       return [
-        dashboardLines(userId, profile, period),
+        dashboardLines(userId, profile, period, asksAboutNet),
         expenseInsightsLines(userId, profile, loadBehavior, refs),
         budgetLines(userId, profile),
         recordsReviewLines(profile, refs),
@@ -2032,6 +2154,7 @@ export async function buildModuleContext(
     question, today, options.priorQuestions, !(askedWhatIf || otherWhatIf || module === "Spending Impact"),
   );
   const { followUp, topicText, listedMonths, breakdown } = resolved;
+  const asksAboutNet = module === "Dashboard" && /\bnet\b/i.test(topicText);
   // Precedence: named in the question > borrowed by a follow-up > implied by a
   // breakdown ("by month" = this year) > the page's selector > the default window.
   const fromPage = !resolved.period && options.pagePeriod && PAGE_PERIOD_MODULES.has(module)
@@ -2114,7 +2237,7 @@ export async function buildModuleContext(
     recentActivityLines(profile),
     unreadAlertLines(userId, profile, module !== "Dashboard"),
     upcomingPaymentLines(profile, today),
-    ...moduleDetailPromises(userId, profile, module, scenario, loadBehavior, reductionOpportunity, refs, period),
+    ...moduleDetailPromises(userId, profile, module, scenario, loadBehavior, reductionOpportunity, refs, period, asksAboutNet),
   ]);
 
   const actions: ChatAction[] = [...focus.actions, ...recorded.actions, ...recurring.actions, ...grouped.actions, ...lookups.actions];
@@ -2149,7 +2272,7 @@ export async function buildModuleContext(
     ...details,
     // Last on purpose: the budget drops from the end, so this goes first.
     upcoming,
-  ], starterSignal ? EVIDENCE_HEADER[starterSignal] : null);
+  ], starterSignal ? EVIDENCE_HEADER[starterSignal] : asksAboutNet ? DASHBOARD_NET_HEADER : null);
   const priorityLines = [
     ...profileLines(profile),
     ...focus.lines,

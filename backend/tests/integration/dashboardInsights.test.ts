@@ -357,6 +357,34 @@ describe("dashboard cashflow — monthly", () => {
   });
 });
 
+describe("dashboard cashflow — cash on hand", () => {
+  it("leaves the balance out unless asked, and has none before the opening balance", async () => {
+    const plain = await getDashboardCashflow(ctx.user.id, ctx.profile.id, "daily");
+    expect(plain.points[0]).not.toHaveProperty("balance");
+    await prisma.businessProfile.update({
+      where: { id: ctx.profile.id },
+      data: { availableFundsBaselineDate: new Date(`${day(0)}T00:00:00.000Z`), availableFundsBaselineAt: new Date() },
+    });
+    const cf = await getDashboardCashflow(ctx.user.id, ctx.profile.id, "daily", true);
+    expect(cf.points.slice(0, -1).every((point) => point.balance === null)).toBe(true);
+    expect(cf.points.at(-1)!.balance).toBe(48500);
+  });
+
+  it("follows recorded funds day by day from the opening balance", async () => {
+    await prisma.businessProfile.update({
+      where: { id: ctx.profile.id },
+      data: {
+        availableFundsBaselineDate: new Date(`${day(-10)}T00:00:00.000Z`),
+        availableFundsBaselineAt: new Date(Date.now() - 11 * 86_400_000),
+      },
+    });
+    await addExpense("Inventory", "Stock", 500, -2);
+    await addSale(4500, 0);
+    const cf = await getDashboardCashflow(ctx.user.id, ctx.profile.id, "daily", true);
+    expect(cf.points.map((point) => point.balance)).toEqual([48500, 48500, 48500, 48500, 48000, 48000, 52500]);
+  });
+});
+
 describe("records needing review", () => {
   it("counts flagged duplicates but not large-expense advice", async () => {
     // 31,250+ is over 25% of 125,000 -> large expense, which is advice only.

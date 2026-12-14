@@ -3,8 +3,8 @@ import { chooseUpload, loginViaUi, mockBackendSession, mockSupabaseAuth, skipTou
 
 async function expectResponsiveReceiptUpload(page: Page) {
   const viewports = [
-    { width: 1900, height: 969, expectedWidth: 1152, desktop: true },
-    { width: 1440, height: 900, expectedWidth: 1024, desktop: true },
+    { width: 1900, height: 969, desktop: true },
+    { width: 1440, height: 900, desktop: true },
     { width: 1024, height: 900, desktop: false },
     { width: 390, height: 900, desktop: false },
     { width: 200, height: 900, desktop: false },
@@ -17,10 +17,6 @@ async function expectResponsiveReceiptUpload(page: Page) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     const main = await page.locator("#main-content").boundingBox();
-    const mainInnerWidth = await page.locator("#main-content").evaluate((element) => {
-      const styles = getComputedStyle(element);
-      return element.clientWidth - Number.parseFloat(styles.paddingLeft) - Number.parseFloat(styles.paddingRight);
-    });
     const setup = await page.getByRole("region", { name: "Receipt scan setup" }).boundingBox();
     const form = await page.getByRole("region", { name: "Receipt scan setup" }).locator("form").boundingBox();
     const tips = await page.getByRole("complementary", { name: "Photo tips" }).boundingBox();
@@ -29,15 +25,17 @@ async function expectResponsiveReceiptUpload(page: Page) {
     expect(setup).not.toBeNull();
     expect(form).not.toBeNull();
     expect(tips).not.toBeNull();
-    expect(Math.abs((setup!.x + setup!.width / 2) - (main!.x + main!.width / 2))).toBeLessThanOrEqual(2);
-    expect(Math.abs(setup!.width - Math.min(mainInnerWidth, viewport.expectedWidth ?? 1024))).toBeLessThanOrEqual(2);
+    // The setup lines up with the page heading on the left and is at most 72rem (1152px) wide.
+    const heading = (await page.getByRole("heading", { name: "Scan a receipt" }).boundingBox())!;
+    expect(Math.abs(setup!.x - heading.x)).toBeLessThanOrEqual(2);
+    expect(setup!.width).toBeLessThanOrEqual(1154);
+    expect(setup!.x + setup!.width).toBeLessThanOrEqual(main!.x + main!.width);
+    if (viewport.width >= 1900) expect(Math.abs(setup!.width - 1152)).toBeLessThanOrEqual(2);
 
     if (viewport.desktop) {
-      expect(Math.abs(setup!.width - viewport.expectedWidth!)).toBeLessThanOrEqual(2);
       expect(Math.abs(form!.y - tips!.y)).toBeLessThanOrEqual(2);
       expect(form!.y + form!.height).toBeLessThanOrEqual(viewport.height);
       expect(tips!.y + tips!.height).toBeLessThanOrEqual(viewport.height);
-      expect((await page.getByRole("heading", { name: "Scan a receipt" }).boundingBox())!.x).toBeLessThan(setup!.x);
     } else {
       expect(Math.abs(form!.width - setup!.width)).toBeLessThanOrEqual(2);
       expect(Math.abs(tips!.width - setup!.width)).toBeLessThanOrEqual(2);

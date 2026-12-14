@@ -12,10 +12,16 @@ interface UndoResult { deleted: number; kept: number; status: string }
  * ConfirmSheet because the question carries a checkbox: records the owner
  * edited after importing stay unless they tick it.
  */
-export function UndoImportPanel({ batchId, businessProfileId, onUndone }: {
+export function UndoImportPanel({ batchId, businessProfileId, importTitle, onUndone, label = "Undo this import", title = "Undo this import?", note }: {
   batchId: number;
   businessProfileId: number;
+  importTitle?: string;
   onUndone: (result: UndoResult) => void;
+  /** History says "Delete import" once the owner confirmed the whole import is a duplicate. */
+  label?: string;
+  title?: string;
+  /** One more sentence in the confirmation, e.g. which import stays. */
+  note?: string;
 }) {
   const [preview, setPreview] = useState<UndoPreview | null>(null);
   const [includeEdited, setIncludeEdited] = useState(false);
@@ -57,7 +63,14 @@ export function UndoImportPanel({ batchId, businessProfileId, onUndone }: {
   if (!preview) {
     return (
       <View style={{ gap: space.xs }}>
-        <Button title="Undo this import" variant="secondary" loading={busy} disabled={busy} onPress={() => void ask()} />
+        <Button
+          title={label}
+          accessibilityLabel={importTitle ? `${label === "Undo this import" ? "Undo import" : label} ${importTitle}` : undefined}
+          variant="secondary"
+          loading={busy}
+          disabled={busy}
+          onPress={() => void ask()}
+        />
         {error ? <ErrorNote>{error}</ErrorNote> : null}
       </View>
     );
@@ -66,10 +79,11 @@ export function UndoImportPanel({ batchId, businessProfileId, onUndone }: {
   const deleting = includeEdited ? preview.records : preview.records - preview.editedRecords;
   return (
     <View style={{ gap: space.sm }}>
-      <T variant="label">Undo this import?</T>
+      <T variant="label">{title}</T>
       <T variant="caption">
         This deletes {deleting} record{deleting === 1 ? "" : "s"} this import added. The import stays in your history, marked Undone.
       </T>
+      {note ? <T variant="caption">{note}</T> : null}
       {preview.editedRecords > 0 ? (
         <Checkbox
           label={`Also delete the ${preview.editedRecords} record${preview.editedRecords === 1 ? "" : "s"} I edited`}
@@ -79,7 +93,7 @@ export function UndoImportPanel({ batchId, businessProfileId, onUndone }: {
         />
       ) : null}
       {error ? <ErrorNote>{error}</ErrorNote> : null}
-      <Button title="Undo import" variant="danger" loading={busy} disabled={busy || deleting === 0} onPress={() => void undo()} />
+      <Button title={label === "Undo this import" ? "Undo import" : label} variant="danger" loading={busy} disabled={busy || deleting === 0} onPress={() => void undo()} />
       <Button title="Cancel" variant="ghost" disabled={busy} onPress={() => setPreview(null)} />
     </View>
   );

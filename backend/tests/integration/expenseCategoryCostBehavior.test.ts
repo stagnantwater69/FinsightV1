@@ -82,6 +82,90 @@ describe("POST /records/categories — create", () => {
   });
 });
 
+describe("POST /records/categories/suggestions/accept", () => {
+  const endpoint = `${CATEGORIES_ENDPOINT}/suggestions/accept`;
+  const description = "WATER BILL COMMERCIAL";
+  const vendor = "City Water";
+  const accept = (businessProfileId = ctx.profile.id) =>
+    request(app).post(endpoint).set(...AUTH).send({ businessProfileId, categoryKey: "water" });
+  const suggest = () => request(app).post("/api/v1/ai/suggest-category").set(...AUTH).send({
+    businessProfileId: ctx.profile.id, description, vendor, includeReviewChoices: true,
+  });
+
+  it("creates one category only after approval, even with competing requests and a retry", async () => {
+    const businessProfileId = ctx.profile.id;
+    const before = await suggest();
+    expect(before.status).toBe(200);
+    expect(before.body.proposal).toMatchObject({ categoryKey: "water", categoryName: "Water Expenses" });
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId } })).toBe(1);
+
+    const [first, second] = await Promise.all([accept(), accept()]);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(first.body).toMatchObject({
+      id: expect.any(Number), name: "Water Expenses", businessProfileId, kind: "business", costBehaviorSetBy: "finsight",
+    });
+    expect(first.body.description ?? "").not.toContain("scanned receipt");
+    expect(second.body.id).toBe(first.body.id);
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId } })).toBe(2);
+    const retry = await accept();
+    expect(retry.status).toBe(200);
+    expect(retry.body.id).toBe(first.body.id);
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId } })).toBe(2);
+    expect(await prisma.expenseRecord.count({ where: { businessProfileId } })).toBe(0);
+
+    const next = await suggest();
+    expect(next.body.suggestion).toMatchObject({ categoryId: first.body.id, source: "local" });
+    expect(next.body.proposal).toBeUndefined();
+  });
+
+  it("uses a category created under an equivalent name after the proposal appeared", async () => {
+    const existing = await createViaApi({ name: "Water Bill", costBehavior: "FIXED" });
+    expect(existing.status).toBe(201);
+    const result = await accept();
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ id: existing.body.id, name: "Water Bill", costBehaviorSetBy: "owner", costBehavior: "FIXED" });
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId: ctx.profile.id } })).toBe(2);
+  });
+
+  it("learns from saving a different category without creating the rejected proposal", async () => {
+    const businessProfileId = ctx.profile.id;
+    const existing = await createViaApi({ name: "Shop overhead" });
+    expect(existing.status).toBe(201);
+    expect((await suggest()).body.proposal).toMatchObject({ categoryKey: "water" });
+    const saved = await request(app).post("/api/v1/records/expenses").set(...AUTH).send({
+      businessProfileId, categoryId: existing.body.id, date: "2026-01-01", description, vendor, amount: 120,
+    });
+    expect(saved.status).toBe(201);
+    const next = await suggest();
+    expect(next.body.suggestion).toMatchObject({ categoryId: existing.body.id, source: "history" });
+    expect(next.body.proposal).toBeUndefined();
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId } })).toBe(2);
+  });
+
+  it("requires authentication and cannot reuse or create another owner's categories", async () => {
+    const other = await makeOwnerWithProfile({}, ["Water Bill"]);
+    const businessProfileId = other.profile.id;
+    const payload = { businessProfileId, categoryKey: "water" };
+    expect((await request(app).post(endpoint).send(payload)).status).toBe(401);
+    expect((await accept(businessProfileId)).status).toBe(404);
+    expect((await request(app).post(endpoint).set(...AUTH).send({ ...payload, categoryKey: "rent" })).status).toBe(404);
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId } })).toBe(1);
+    const local = await accept();
+    expect(local.status).toBe(200);
+    expect(local.body.businessProfileId).toBe(ctx.profile.id);
+    expect(local.body.id).not.toBe(other.categories["Water Bill"]);
+  });
+
+  it("rejects custom, personal and extra category data without writing", async () => {
+    const businessProfileId = ctx.profile.id;
+    for (const body of [{ categoryKey: "custom" }, { categoryKey: "groceries" }, { categoryKey: "water", name: "Custom" }]) {
+      const result = await request(app).post(endpoint).set(...AUTH).send({ businessProfileId, ...body });
+      expect(result.status).toBe(400);
+    }
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId } })).toBe(1);
+  });
+});
+
 describe("GET /records/categories — round trip", () => {
   it("returns the stored type, and reads an unconverted old row as FinSight would set it", async () => {
     const created = await createViaApi({ name: "Rent", costBehavior: "FIXED" });

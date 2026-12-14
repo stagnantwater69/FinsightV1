@@ -1,4 +1,5 @@
 import { prisma } from "../config/prisma";
+import { categoryKind } from "./expenseTaxonomy";
 
 export interface ConfirmedCategoryChoice {
   description: string;
@@ -82,22 +83,152 @@ export function categoryFromHistory(history: ConfirmedCategoryChoice[], descript
   return match ? { categoryId: match.categoryId, categoryName: match.categoryName, source: "history" as const } : null;
 }
 
-/** The name without its sizes and pack counts: "SAFEGUARD BAR WHITE 60G" and "... 135 GRAMS" share one. */
+// Model numbers and strengths distinguish products. Only strip normalized package quantities.
 const withoutSizes = (value: string) =>
-  descriptionWords(value).filter((word) => !/\d/.test(word) && !unitOf(word)).join(" ");
+  descriptionWords(value).filter((word) => !/^\d+(?:\.\d+)?(?:l|ml|kg|g|pc)$/.test(word)).join(" ");
 
-/**
- * The category the owner has filed this product under in other sizes. Only
- * when at least two confirmed rows share the name and every one of them agrees;
- * a guess from one row, or from rows that disagree, is not offered.
- */
-export function categoryFromSimilarHistory(history: ConfirmedCategoryChoice[], description: string) {
+export function categoryFromSimilarHistory(history: ConfirmedCategoryChoice[], description: string, vendor?: string | null) {
   const key = withoutSizes(description);
-  if (key.length < 4) return null;
+  if (key.length < 4 || !/[a-z]/.test(key)) return null;
   const matches = history.filter((choice) => withoutSizes(choice.description) === key);
   const [first] = matches;
-  if (!first || matches.length < 2 || matches.some((choice) => choice.categoryId !== first.categoryId)) return null;
-  return { categoryId: first.categoryId, categoryName: first.categoryName, source: "history" as const };
+  if (!first || matches.length < 2) return null;
+  if (matches.every((choice) => choice.categoryId === first.categoryId)) {
+    return { categoryId: first.categoryId, categoryName: first.categoryName, source: "history" as const };
+  }
+
+  // History is newest first. Apply the same three-purchase test as manual entry, only at this shop.
+  const shop = vendorMatchKey(vendor ?? "");
+  if (!shop) return null;
+  const recent = matches.filter((choice) => vendorMatchKey(choice.vendor ?? "") === shop).slice(0, 3);
+  const [latest] = recent;
+  if (!latest || recent.length < 3 || recent.some((choice) => choice.categoryId !== latest.categoryId)) return null;
+  return { categoryId: latest.categoryId, categoryName: latest.categoryName, source: "history" as const };
+}
+
+const variants = [
+  {
+    products: /^(?:syrup|juice|tea|powder|soda|yogu?rt|ice cream|wafer|cookies?|crackers?|chips|drink|milk|candy|jam|puree)$/,
+    options: /^(?:mango|melon|peach|strawberry|blueberry|raspberry|grape|orange|lemon|apple|pineapple|lychee|watermelon|calamansi|banana|vanilla|chocolate|caramel|hazelnut|mocha|ube|pandan|matcha|taro|cheese|barbecue|chili|original)$/,
+  },
+  {
+    products: /^(?:soap|shampoo|conditioner|detergent|cleaner|softener|hand wash|dishwashing liquid)$/,
+    options: /^(?:lavender|floral|rose|citrus|lemon|apple|jasmine|mint|unscented|original)$/,
+  },
+  {
+    products: /^(?:ink|toner|marker|pen|paint|vinyl|thread|yarn|ribbon|fabric|shirt)$/,
+    options: /^(?:cyan|magenta|yellow|black|white|red|blue|green|pink|orange|purple|brown|silver|gray|grey)$/,
+  },
+];
+const genericBrand = /^(?:assorted|bulk|business|classic|common|daily|discount|extra|family|food|fresh|fruit|generic|home|house|imported|local|mixed|natural|office|organic|original|other|personal|plain|premium|regular|retail|sale|shop|special|staff|stock|store|supply|wholesale)$/;
+
+// Only a named variant may change. Extra words can indicate another product, strength or purpose.
+function productVariant(description: string) {
+  const [brand, ...parts] = withoutSizes(description).split(" ");
+  if (!brand || !/^[a-z]{4,}$/.test(brand) || genericBrand.test(brand) || parts.length < 2 || parts.length > 3) return null;
+  if (variants.some(({ products, options }) => products.test(brand) || options.test(brand))) return null;
+  for (const { products, options } of variants) {
+    const index = parts.findIndex((word) => options.test(word));
+    if (index < 0) continue;
+    const product = parts.filter((_, i) => i !== index).join(" ");
+    if (products.test(product)) return { family: brand + " " + product, variant: parts[index]! };
+  }
+  return null;
+}
+
+export function categoryFromRecurringHistory(history: ConfirmedCategoryChoice[], description: string, vendor?: string | null) {
+  const shop = vendorMatchKey(vendor ?? "");
+  if (history.length < 3 || !shop || /^(?:unknown|none|n\/a|unspecified|no vendor)$/.test(shop)) return null;
+  const target = productVariant(description);
+  if (!target) return null;
+  const seen = new Set<string>();
+  let first: ConfirmedCategoryChoice | undefined;
+  let count = 0;
+  for (const choice of history) {
+    if (vendorMatchKey(choice.vendor ?? "") !== shop || isUncategorised(choice.categoryName)) continue;
+    const other = productVariant(choice.description);
+    if (other?.family !== target.family && withoutSizes(choice.description) !== target.family) continue;
+    first ??= choice;
+    if (first.categoryId !== choice.categoryId || other?.variant === target.variant) return null;
+    if (other) {
+      seen.add(other.variant);
+      count++;
+    }
+  }
+  if (!first || count < 3 || seen.size < 2) return null;
+  return { categoryId: first.categoryId, categoryName: first.categoryName, source: "history" as const, confidence: "low" as const };
+}
+
+// Each group describes one purchase. Sharing a category, merchant or a word such as "bill" is insufficient.
+const equivalentPurchases = [
+  ["electric bill", "electricity bill", "power bill", "bayad sa kuryente", "bayad sa kurente", "bayad sa koryente", "bill ng kuryente", "bill sa kuryente"],
+  ["water bill", "water utility bill", "bayad sa tubig", "bill ng tubig", "bill sa tubig"],
+  ["internet bill", "internet subscription", "bayad sa internet", "bill sa internet", "bill ng internet"],
+  ["mobile load", "prepaid load", "cellphone load", "load sa cellphone"],
+  ["stall rent", "stall rental", "upa sa pwesto", "upa sa puwesto", "renta sa pwesto", "abang sa pwesto"],
+  ["shop rent", "store rent", "upa sa tindahan", "abang sa tindahan", "renta sa tindahan"],
+  ["delivery fee", "delivery charge", "bayad sa delivery", "bayad sa paghatid", "bayad sa pag deliver"],
+  ["bank transfer fee", "bank transfer charge", "bank transfer service fee"],
+  ["staff wages", "staff salaries", "employee wages", "sahod ng empleyado", "sweldo ng staff", "suweldo ng staff"],
+  ["staff lunch", "lunch for staff", "tanghalian ng staff", "paniudto sa staff", "tanghalian para sa mga empleyado"],
+  ["aircon cleaning", "air conditioner cleaning", "linis ng aircon", "pa cleaning ng aircon"],
+  ["lpg refill", "refill ng lpg", "refill sa lpg", "lpg recharge"],
+];
+const equivalentProducts = [
+  ["fresh milk", "sariwang gatas", "preskong gatas"],
+  ["powdered milk", "milk powder", "gatas na pulbos"],
+  ["coconut milk", "gata ng niyog", "gata sa lubi"],
+  ["brown sugar", "asukal na pula", "pulang asukal", "brown nga asukal"],
+  ["white sugar", "puting asukal", "asukal na puti", "puti nga asukal"],
+  ["all purpose flour", "allpurpose flour", "ap flour", "all purpose harina"],
+  ["cooking oil", "mantika pangluto", "mantikang pangluto", "mantika sa pagluto"],
+  ["ground coffee", "ground coffee beans", "giniling na kape"],
+  ["chicken eggs", "itlog ng manok", "itlog sa manok"],
+  ["dishwashing liquid", "dish washing liquid", "dishwash liquid", "liquid dish soap", "likidong panghugas ng pinggan"],
+  ["laundry powder", "laundry detergent powder", "powdered laundry detergent", "sabon panlaba powder"],
+  ["fabric conditioner", "fabric softener", "fabcon"],
+  ["trash bags", "garbage bags", "supot ng basura", "supot para sa basura"],
+  ["packing tape", "packaging tape", "carton sealing tape"],
+  ["thermal receipt paper", "thermal receipt roll", "thermal paper roll", "thermal receipt rolls"],
+  ["sewing thread", "sinulid pangtahi", "sinulid sa pagtahi"],
+];
+const purchaseAliases = new Map(equivalentPurchases.flatMap((group) => group.map((phrase) => [phrase, group] as const)));
+const productAliases = new Map(equivalentProducts.flatMap((group) => group.map((phrase) => [phrase, group] as const)));
+
+function semanticPurchase(description: string) {
+  const phrase = withoutSizes(description);
+  const service = purchaseAliases.get(phrase);
+  if (service) return itemMatchKey(description) === phrase ? { group: service, brand: "", phrase } : null;
+  const product = productAliases.get(phrase);
+  if (product) return { group: product, brand: "", phrase };
+  const split = phrase.indexOf(" ");
+  if (split < 4) return null;
+  const brand = phrase.slice(0, split);
+  if (!/^[a-z]+$/.test(brand) || genericBrand.test(brand)
+    || /^(?:family|pamilya|sarili|sariling|bahay|balay|pangbahay|resale|paninda|employee|customer|household|hindi|dili|never)$/.test(brand)) return null;
+  const group = productAliases.get(phrase.slice(split + 1));
+  return group ? { group, brand, phrase } : null;
+}
+
+export function categoryFromSemanticHistory(history: ConfirmedCategoryChoice[], description: string, vendor?: string | null) {
+  const shop = vendorMatchKey(vendor ?? "");
+  if (history.length < 3 || !shop || /^(?:unknown|none|n\/a|unspecified|no vendor)$/.test(shop)) return null;
+  const target = semanticPurchase(description);
+  if (!target) return null;
+  let first: ConfirmedCategoryChoice | undefined;
+  let confirmations = 0;
+  let translated = false;
+  for (const choice of history) {
+    if (vendorMatchKey(choice.vendor ?? "") !== shop || isUncategorised(choice.categoryName)) continue;
+    const earlier = semanticPurchase(choice.description);
+    if (!earlier || earlier.group !== target.group || earlier.brand !== target.brand) continue;
+    first ??= choice;
+    if (first.categoryId !== choice.categoryId || categoryKind(choice.categoryName) === "personal") return null;
+    if (earlier.phrase !== target.phrase) translated = true;
+    confirmations++;
+  }
+  if (!first || confirmations < 3 || !translated) return null;
+  return { categoryId: first.categoryId, categoryName: first.categoryName, source: "history" as const, confidence: "low" as const };
 }
 
 export interface CategoryAlternative {

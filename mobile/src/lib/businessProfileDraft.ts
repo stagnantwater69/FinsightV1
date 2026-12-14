@@ -56,6 +56,7 @@ export interface BusinessProfileDraft extends Record<BusinessTextField, string> 
 }
 
 export type BusinessFieldErrors = Partial<Record<BusinessTextField, string>>;
+export type BusinessDetailsDraft = Pick<BusinessProfileDraft, "name" | "type" | "operatingDays">;
 
 /**
  * The types offered as a picker instead of the free-text box this used to be.
@@ -104,6 +105,24 @@ export const EMPTY_DRAFT: BusinessProfileDraft = {
   thresholdTouched: false,
   expensesUnsure: false,
 };
+
+export function toBusinessDetailsInput(draft: BusinessDetailsDraft) {
+  return {
+    name: draft.name.trim(),
+    type: draft.type.trim(),
+    operatingDays: Number(draft.operatingDays),
+  };
+}
+
+export function toNewBusinessProfileInput(draft: BusinessDetailsDraft, starterCategoryKeys: string[] = []): BusinessProfileInput {
+  return {
+    ...toBusinessDetailsInput(draft),
+    ...(starterCategoryKeys.length ? { starterCategoryKeys } : {}),
+    availableFunds: 0,
+    expectedMonthlyExpenses: null,
+    largeExpenseThresholdPercent: DEFAULT_THRESHOLD_PERCENT,
+  };
+}
 
 /**
  * Reopens an existing profile as a draft, converting the stored percent back to
@@ -219,13 +238,20 @@ export function toBusinessProfileInput(draft: BusinessProfileDraft): BusinessPro
  * Step 1's rules. Kept apart from the numbers so the wizard can validate one
  * step without complaining about fields on a step the owner has not reached.
  */
-export function validateBasics(draft: BusinessProfileDraft): BusinessFieldErrors {
+export function validateBasics(draft: Pick<BusinessDetailsDraft, "name" | "type">): BusinessFieldErrors {
   const errors: BusinessFieldErrors = {};
   if (!draft.name.trim()) errors.name = "Give your business a name.";
   else if (draft.name.trim().length > FIELD_LIMITS.businessName) errors.name = "That name is too long.";
   if (!draft.type.trim()) errors.type = "Pick what kind of business this is.";
   else if (draft.type.trim().length > FIELD_LIMITS.businessType) errors.type = "That type is too long.";
   return errors;
+}
+
+export function validateOperatingDays({ operatingDays }: Pick<BusinessDetailsDraft, "operatingDays">): BusinessFieldErrors {
+  const days = Number(operatingDays);
+  return Number.isInteger(days) && days >= 1 && days <= 31
+    ? {}
+    : { operatingDays: "Enter a number between 1 and 31." };
 }
 
 /** Step 2's rules. Mirrors the Zod schema in backend/src/controllers/businessProfile.controller.ts. */
@@ -242,11 +268,6 @@ export function validateNumbers(draft: BusinessProfileDraft): BusinessFieldError
     errors.expectedMonthlyExpenses = "Enter your starting estimate for a normal month, or choose I'm not sure yet.";
   }
 
-  const days = Number(draft.operatingDays);
-  if (!Number.isInteger(days) || days < 1 || days > 31) {
-    errors.operatingDays = "Enter a number between 1 and 31.";
-  }
-
   // Only checked when they typed something. Left alone — or cleared — it takes
   // the default, which is the whole point of it being optional.
   if (!draft.expensesUnsure && draft.thresholdTouched && draft.largeExpenseThresholdPesos !== "") {
@@ -256,7 +277,7 @@ export function validateNumbers(draft: BusinessProfileDraft): BusinessFieldError
     }
   }
 
-  return errors;
+  return { ...errors, ...validateOperatingDays(draft) };
 }
 
 export function validateDraft(draft: BusinessProfileDraft): BusinessFieldErrors {

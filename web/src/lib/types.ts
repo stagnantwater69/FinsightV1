@@ -1304,6 +1304,7 @@ export interface CategorySuggestion {
 
 export interface CategorySuggestionResult {
   suggestion: CategorySuggestion | null;
+  proposal?: { categoryKey: string; categoryName: string; reason: string };
   alternatives?: CategoryAlternative[];
   clarification?: "purchasePurpose";
   ruleOffer?: Pick<CategorySuggestion, "categoryId" | "categoryName">;
@@ -1488,7 +1489,54 @@ export interface BudgetAdvice {
   amount: number;
 }
 
+export interface BudgetAvailability {
+  asOf: string;
+  status: "ready" | "no_budget" | "review" | "unavailable";
+  daysRemaining: number;
+  dayBasis: "operating" | "calendar";
+  billCoverage: "included" | "disabled" | "review" | "unavailable";
+  protectedAmount: number;
+  billsTotal: number;
+  available: number | null;
+  shortfall: number | null;
+  dailyAmount: number | null;
+  bills: { scheduleId: number; categoryId: number; label: string; dueDate: string; amount: number; needsReview: boolean; matchingRecords?: { id: number; date: string }[] }[];
+  protectedByCategory: { categoryId: number; amount: number }[];
+}
+
+export interface BudgetHistory {
+  months: { month: string; original: number | null; revised: number; actual: number; source: "approved" | "captured" | "estimated"; revision: number }[];
+  month: string;
+  days: { date: string; planned: number; actual: number | null; forecast: number | null }[];
+  categories: { categoryId: number; name: string }[];
+}
+
+export type BudgetPlanIntent =
+  | { kind: "maintain" }
+  | { kind: "reduce"; percent: number }
+  | { kind: "cap" | "reserve"; amount: number }
+  | { kind: "transfer"; fromCategoryId: number; toCategoryId: number; amount: number };
+
+export interface BudgetPlanPreview {
+  categories: { categoryId: number; amount: number }[];
+  total: number;
+  minimum: number;
+  feasible: boolean;
+  revision: number;
+  month: string;
+}
+
+export interface BudgetAlertPreferences {
+  thresholds: number[];
+  forecast: boolean;
+  bills: boolean;
+  categories: boolean;
+}
+
 export interface BudgetTarget {
+  suggestedTransfer?: { fromCategoryId: number; toCategoryId: number; amount: number } | null;
+  availability?: BudgetAvailability | null;
+  revision?: number;
   month: string;
   asOf: string;
   daysElapsed: number;
@@ -1504,6 +1552,7 @@ export interface BudgetTarget {
   };
   categories: BudgetCategoryLine[];
   nextMonth: {
+    revision?: number;
     month: string;
     /** True while the month is still running: its projected spend stands in for the real figure. */
     estimate: boolean;

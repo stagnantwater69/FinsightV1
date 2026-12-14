@@ -57,7 +57,7 @@ export function NotificationItem({
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-3">
           <h3
-            className={`break-words text-sm [overflow-wrap:anywhere] ${unread ? "font-bold text-ink-900" : "font-semibold text-ink-700"}`}
+            className={`text-sm ${compact ? "min-w-0 truncate" : "break-words [overflow-wrap:anywhere]"} ${unread ? "font-bold text-ink-900" : "font-semibold text-ink-700"}`}
           >
             {notification.type}
             <span className="sr-only">{unread ? " (unread)" : " (read)"}</span>
@@ -70,12 +70,12 @@ export function NotificationItem({
           </time>
         </div>
         <p
-          className={`mt-1 max-w-[70ch] break-words text-sm leading-relaxed [overflow-wrap:anywhere] ${unread ? "text-ink-700" : "text-ink-500"}`}
+          className={`mt-1 max-w-[70ch] break-words text-sm leading-relaxed [overflow-wrap:anywhere] ${compact ? "line-clamp-2 min-h-[3.25em]" : ""} ${unread ? "text-ink-700" : "text-ink-500"}`}
         >
           {readableMessage(notification.message)}
         </p>
-        {target || unread ? (
-          <div className="mt-2 flex flex-wrap items-center gap-x-4">
+        {compact || target || unread ? (
+          <div className={`mt-2 flex flex-wrap items-center gap-x-4 ${compact ? "min-h-4" : ""}`}>
             {target ? (
               <Link
                 to={target.to}

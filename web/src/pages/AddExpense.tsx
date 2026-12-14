@@ -50,6 +50,7 @@ function AddExpenseForm() {
   const [amountText, setAmountText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [acceptingCategory, setAcceptingCategory] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   // Peak-End: the first expense a business ever records is the moment the
   // product becomes true for this owner. It earns a real confirmation screen
@@ -79,7 +80,7 @@ function AddExpenseForm() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (confirmedSave.current || savePending.current || recovery.busy || recovery.loading) return;
+    if (acceptingCategory || confirmedSave.current || savePending.current || recovery.busy || recovery.loading) return;
     if (!recovery.pending) {
       const first = firstInvalidField({ ...errors, date: errors.date ?? dateField.error ?? undefined });
       if (first) {
@@ -205,13 +206,17 @@ function AddExpenseForm() {
           />
         </Field>
         <Field label="Category" htmlFor="category" required error={shownErrors.category}>
-          <CategorySelect id="category" value={categoryId} onChange={setCategoryId} />
+          <CategorySelect id="category" value={categoryId} onChange={setCategoryId}>
+            <ExpenseCategorySuggestion
+              categoryFieldId="category" businessProfileId={selected.id} description={description} vendor={vendor}
+              categoryId={categoryId} onApply={setCategoryId} onAcceptingChange={setAcceptingCategory}
+            />
+          </CategorySelect>
         </Field>
-        <ExpenseCategorySuggestion businessProfileId={selected.id} description={description} vendor={vendor} categoryId={categoryId} onApply={setCategoryId} />
         <TransactionDateField field={dateField} error={shownErrors.date} />
         </fieldset>
         {error ? <FormError>{error}</FormError> : null}
-        <Button type="submit" variant="primary" fullWidth disabled={confirmedSave.current || submitting || recovery.busy || recovery.loading || recovery.corrupt || (!recovery.pending && dateField.invalid)}>
+        <Button type="submit" variant="primary" fullWidth disabled={acceptingCategory || confirmedSave.current || submitting || recovery.busy || recovery.loading || recovery.corrupt || (!recovery.pending && dateField.invalid)}>
           {submitting ? "Saving…" : recovery.pending?.confirmedRecord ? "Finish recovery" : recovery.pending ? "Retry original save" : "Save expense"}
         </Button>
       </form>

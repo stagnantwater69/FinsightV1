@@ -274,26 +274,32 @@
   padding: 0.375rem 0.75rem;
 }
 
-.admin-console .admin-page-search {
-  justify-content: start;
-  align-self: stretch;
-  margin: 0.5rem 0.75rem;
-  border: 1px solid rgb(var(--console-rail-active));
-  background: rgb(var(--console-rail-hover) / 0.5);
-}
-
-.admin-console .admin-page-search kbd {
-  margin-inline-start: auto;
-  border-radius: 0.25rem;
-  padding: 0.125rem 0.25rem;
-  background: rgb(var(--console-rail-hover));
-  font: inherit;
-  font-size: 0.6875rem;
-  white-space: nowrap;
-}
-
-.admin-console .admin-topbar-search.admin-rail-button {
+.admin-console .admin-page-search :is(span, kbd) {
   display: none;
+}
+
+@media (min-width: 960px) {
+  .admin-console .admin-page-search.admin-rail-button {
+    justify-content: flex-start;
+    min-width: 14rem;
+    margin-inline-end: 0.5rem;
+    border: 1px solid rgb(var(--console-rail-active));
+    background: rgb(var(--console-rail-hover) / 0.5);
+  }
+
+  .admin-console .admin-page-search :is(span, kbd) {
+    display: inline;
+  }
+
+  .admin-console .admin-page-search kbd {
+    margin-inline-start: auto;
+    border-radius: 0.375rem;
+    padding: 0.125rem 0.375rem;
+    background: rgb(var(--console-rail-hover));
+    font: inherit;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
 }
 
 .admin-console .admin-topbar-support {
@@ -426,9 +432,9 @@
 }
 
 .admin-console table thead th {
-  background: color-mix(in srgb, rgb(var(--paper)), rgb(var(--paper-100)) 25%);
-  color: rgb(var(--ink-600));
-  font-weight: 500;
+  background: rgb(var(--paper-100));
+  color: rgb(var(--ink-700));
+  font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
@@ -601,7 +607,7 @@
 }
 
 @media (min-width: 760px) and (max-width: 1139px) {
-  .admin-console .admin-rail :is(.admin-brand-label, .admin-nav-text, .admin-nav-label, .admin-page-search span, .admin-page-search kbd, .admin-nav-unread) {
+  .admin-console .admin-rail :is(.admin-brand-label, .admin-nav-text, .admin-nav-label, .admin-nav-unread) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -614,7 +620,7 @@
     font-size: 0.75rem;
   }
 
-  .admin-console .admin-rail :is(.admin-nav-link, .admin-page-search, .admin-rail-footer) {
+  .admin-console .admin-rail :is(.admin-nav-link, .admin-rail-footer) {
     justify-content: center;
     padding-inline: 0;
   }
@@ -644,11 +650,7 @@
 }
 
 @media (max-width: 759px) {
-  .admin-console .admin-topbar-search.admin-rail-button {
-    display: inline-flex;
-  }
-
-  .admin-console :is(.admin-topbar-support, .admin-page-search).admin-rail-button {
+  .admin-console .admin-topbar-support.admin-rail-button {
     display: none;
   }
 }

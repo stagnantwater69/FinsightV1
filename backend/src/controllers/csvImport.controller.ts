@@ -3,8 +3,9 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import * as csvImportService from "../services/csvImport.service";
 import { previewImportUndo, undoImport } from "../services/csvImport/undoImport";
+import { csvReviewSummaries, getCsvImportReview } from "../services/importReview.service";
 import { ApiError } from "../middleware/error.middleware";
-import { datePageQuerySchema } from "../lib/datePagination";
+import { datePageQuerySchema, pageOffsetSchema } from "../lib/datePagination";
 import { columnsNeedConfirmation } from "../lib/csvColumnDetection";
 
 const columnMappingSchema = z.object({
@@ -244,17 +245,63 @@ export async function preview(req: Request, res: Response) {
 const listBatchesQuerySchema = z.object({
   businessProfileId: z.coerce.number().int().positive().max(2147483647),
   search: z.string().trim().max(150).optional(),
-}).extend(datePageQuerySchema.shape);
+  offset: pageOffsetSchema.optional(),
+}).extend(datePageQuerySchema.shape).refine(({ offset, cursor }) => offset === undefined || cursor === undefined, {
+  path: ["cursor"], message: "Choose an offset or a cursor",
+});
 
 export async function listBatches(req: Request, res: Response) {
   const query = listBatchesQuerySchema.parse(req.query);
-  const paginated = query.pageSize !== undefined || query.cursor !== undefined || query.search !== undefined;
+  const paginated = query.offset !== undefined || query.pageSize !== undefined || query.cursor !== undefined || query.search !== undefined;
   const page = await csvImportService.listImportBatchesPage(req.user!.id, query.businessProfileId, {
     ...query,
     pageSize: query.pageSize ?? (paginated ? 50 : 100),
   });
   if (page.nextCursor) res.setHeader("X-Next-Cursor", page.nextCursor);
+  if (query.offset !== undefined) {
+    // History pages only: the reason line beside each import that needs review.
+    const reviews = await csvReviewSummaries(req.user!.id, query.businessProfileId, page.items.map((item) => item.id));
+    res.status(200).json({ ...page, items: page.items.map((item) => ({ ...item, review: reviews.get(item.id) ?? null })) });
+    return;
+  }
   res.status(200).json(paginated ? page : page.items);
+}
+
+const reviewQuerySchema = z.object({
+  businessProfileId: z.coerce.number().int().positive().max(2147483647),
+});
+
+export async function review(req: Request, res: Response) {
+  const { batchId } = batchParamsSchema.parse(req.params);
+  const { businessProfileId } = reviewQuerySchema.parse(req.query);
+  res.status(200).json(await getCsvImportReview(req.user!.id, businessProfileId, batchId));
+}
+
+const skippedRowParamsSchema = z.object({
+  batchId: z.coerce.number().int().positive().max(2147483647),
+  row: z.coerce.number().int().min(2).max(2147483647),
+});
+
+const retryBodySchema = z.object({
+  businessProfileId: z.number().int().positive().max(2147483647),
+  date: z.string().trim().min(1).max(40),
+  description: z.string().trim().min(1).max(255),
+  amount: z.string().trim().min(1).max(40),
+  vendor: z.string().trim().max(150).optional(),
+  category: z.string().trim().max(100).optional(),
+}).strict();
+
+export async function retrySkippedRow(req: Request, res: Response) {
+  const { batchId, row } = skippedRowParamsSchema.parse(req.params);
+  const { businessProfileId, ...fix } = retryBodySchema.parse(req.body);
+  res.status(201).json(await csvImportService.retrySkippedCsvRow(req.user!.id, businessProfileId, batchId, row, fix));
+}
+
+export async function dismissSkippedRow(req: Request, res: Response) {
+  const { batchId, row } = skippedRowParamsSchema.parse(req.params);
+  const { businessProfileId } = reviewQuerySchema.parse(req.query);
+  await csvImportService.dismissSkippedCsvRow(req.user!.id, businessProfileId, batchId, row);
+  res.status(204).end();
 }
 
 const batchParamsSchema = z.object({

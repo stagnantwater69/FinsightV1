@@ -37,12 +37,14 @@ export async function summary(req: Request, res: Response) {
 const cashflowQuerySchema = z.object({
   businessProfileId: z.coerce.number().int().positive().max(2147483647),
   granularity: z.enum(["daily", "monthly"]).default("daily"),
+  // Opt-in: cash on hand per bucket costs a funds calculation per bucket, which Home does not draw.
+  withBalance: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
 });
 
 export async function cashflow(req: Request, res: Response) {
   const startedAt = performance.now();
   const query = cashflowQuerySchema.parse(req.query);
-  const result = await dashboardService.getDashboardCashflow(req.user!.id, query.businessProfileId, query.granularity);
+  const result = await dashboardService.getDashboardCashflow(req.user!.id, query.businessProfileId, query.granularity, query.withBalance);
   setTotalServerTiming(res, startedAt);
   res.status(200).json(result);
 }

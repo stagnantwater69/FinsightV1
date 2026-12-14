@@ -15,6 +15,70 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("missing manual categories", () => {
+  const accepted = { id: 42, name: "Water Bill", businessProfileId: 1, description: null, createdAt: "2026-12-14" };
+  const proposal = { categoryName: "Water Expenses", categoryKey: "water", reason: "For water bills and supply." };
+
+  async function offer() {
+    post.mockResolvedValueOnce({ suggestion: { categoryId: 11, categoryName: "Utilities" }, proposal });
+    const onApply = vi.fn();
+    const onChooseExisting = vi.fn();
+    const onAcceptProposal = vi.fn();
+    const form = (description: string) => (
+      <ThemeProvider initialMode="light">
+        <CategorySuggestionAction businessId={1} description={description} categories={categories} value={10}
+          onApply={onApply} onChooseExisting={onChooseExisting} onAcceptProposal={onAcceptProposal} />
+      </ThemeProvider>
+    );
+    const q = await render(form("Water bill"));
+    await fireEvent.press(q.getByRole("button", { name: "Suggest a category" }));
+    const create = await q.findByRole("button", { name: "Create & apply" });
+    return { q, form, create, onApply, onChooseExisting, onAcceptProposal };
+  }
+
+  it("waits for approval and applies the returned category ID", async () => {
+    const { q, create, onApply, onAcceptProposal } = await offer();
+    expect(q.getByText(proposal.reason)).toBeTruthy();
+    expect(q.getByText(/Water Expenses/)).toBeTruthy();
+    expect(onAcceptProposal).not.toHaveBeenCalled();
+    expect(onApply).not.toHaveBeenCalled();
+    onAcceptProposal.mockResolvedValueOnce(accepted);
+    await fireEvent.press(create);
+    expect(onAcceptProposal).toHaveBeenCalledExactlyOnceWith("water");
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(42);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(q.queryByRole("button", { name: "Create & apply" })).toBeNull();
+  });
+
+  it.each(["Choose existing", "Dismiss"])("skips creation on %s", async (label) => {
+    const { q, onApply, onAcceptProposal, onChooseExisting } = await offer();
+    await fireEvent.press(q.getByRole("button", { name: label }));
+    expect(onAcceptProposal).not.toHaveBeenCalled();
+    expect(onChooseExisting).toHaveBeenCalledTimes(label === "Choose existing" ? 1 : 0);
+    expect(onApply).not.toHaveBeenCalled();
+    expect(q.queryByRole("button", { name: "Create & apply" })).toBeNull();
+  });
+
+  it("never applies a category returned for another business", async () => {
+    const { create, onApply, onAcceptProposal } = await offer();
+    onAcceptProposal.mockResolvedValueOnce({ ...accepted, businessProfileId: 2 });
+    await fireEvent.press(create);
+    expect(onAcceptProposal).toHaveBeenCalledTimes(1);
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it("discards a late acceptance after the expense changes", async () => {
+    const { q, create, form, onApply, onAcceptProposal } = await offer();
+    let finish!: (value: typeof accepted) => void;
+    onAcceptProposal.mockReturnValueOnce(new Promise<typeof accepted>((resolve) => { finish = resolve; }));
+    await fireEvent.press(create);
+    expect(onAcceptProposal).toHaveBeenCalledTimes(1);
+    await q.rerender(form("Rent"));
+    await act(async () => { finish(accepted); });
+    expect(onApply).not.toHaveBeenCalled();
+  });
+});
+
 describe("Add Expense category suggestions", () => {
   it("asks for purchase purpose without applying a category or saving a rule", async () => {
     post.mockResolvedValueOnce({

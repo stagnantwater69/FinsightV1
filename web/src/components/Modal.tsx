@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /**
@@ -20,17 +21,21 @@ export function Modal({
   open,
   onClose,
   title,
+  subtitle,
   size = "default",
   busy = false,
   children,
+  footer,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  subtitle?: ReactNode;
   size?: "default" | "wide";
   /** While true (a save in flight), Escape, the backdrop and Close do nothing. */
   busy?: boolean;
   children: ReactNode;
+  footer?: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -76,13 +81,16 @@ export function Modal({
           : "w-[min(32rem,calc(100vw-2rem))]"
       }`}
     >
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-paper-200 px-5 py-4 short:py-2">
-        <h2
-          id={titleId}
-          className="font-display text-lg font-semibold text-ink-900"
-        >
-          {title}
-        </h2>
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-paper-200 pl-4 pr-2 py-3 sm:pl-6 sm:pr-4 short:py-2">
+        <div className="min-w-0">
+          <h2
+            id={titleId}
+            className="font-display text-lg font-bold tracking-tight text-ink-900"
+          >
+            {title}
+          </h2>
+          {subtitle ? <div className="mt-1 break-words text-[13px] leading-5 text-ink-600">{subtitle}</div> : null}
+        </div>
         <button
           type="button"
           onClick={onClose}
@@ -90,10 +98,11 @@ export function Modal({
           aria-label="Close"
           className="tap flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-ink-500 transition hover:bg-paper-100 hover:text-ink-800 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
         >
-          ×
+          <X aria-hidden size={18} />
         </button>
       </div>
-      <div className="scroll-slim min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+      <div className="scroll-slim min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">{children}</div>
+      {footer ? <div className="shrink-0 border-t border-paper-200 bg-paper-50 px-4 py-3 sm:px-6 short:py-2">{footer}</div> : null}
     </dialog>
   );
 }

@@ -51,11 +51,11 @@ function Brand({ size = "md" }: { size?: "sm" | "md" }) {
 
 // Fully pill-shaped, sitting inside the white nav pill — 2026 redesign.
 const NAV_LINK =
-  "tap rounded-full px-4 py-2 font-landing-sans text-sm font-medium text-landing-muted transition-colors hover:bg-landing-mint-pale hover:text-landing-charcoal";
+  "tap rounded-[10px] px-4 py-2 font-landing-sans text-sm font-medium text-landing-muted transition-colors hover:bg-landing-mint-pale hover:text-landing-charcoal";
 const NAV_LINK_ACTIVE =
-  "tap rounded-full px-4 py-2 font-landing-sans text-sm font-semibold text-landing-surface bg-landing-charcoal";
+  "tap rounded-[10px] px-4 py-2 font-landing-sans text-sm font-semibold text-landing-surface bg-landing-charcoal";
 const NAV_LINK_ACTIVE_QUIET =
-  "tap rounded-full bg-landing-surface/40 px-4 py-2 font-landing-sans text-sm font-semibold text-landing-charcoal";
+  "tap rounded-[10px] bg-landing-surface/40 px-4 py-2 font-landing-sans text-sm font-semibold text-landing-charcoal";
 
 function ResourcesMenu() {
   const [open, setOpen] = useState(false);
@@ -310,11 +310,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             <Brand />
           </Link>
 
-          {/* The pill recedes into the hero at the top, then gains a clearer
+          {/* The navigation recedes into the hero at the top, then gains a clearer
               surface once content can scroll beneath it. */}
           <nav
             aria-label="Main"
-            className={`hidden items-center gap-1 rounded-full border p-1.5 md:flex ${
+            className={`hidden items-center gap-1 rounded-xl border p-1 md:flex ${
               atLandingTop
                 ? "border-transparent bg-transparent shadow-none"
                 : "border-landing-mint-light/70 bg-landing-surface/90 shadow-sm"
@@ -345,7 +345,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           <div className="hidden items-center gap-2 md:flex">
             <Link
               to="/login"
-              className="tap rounded-full px-4 py-2 font-landing-sans text-sm font-semibold text-landing-charcoal transition-colors hover:bg-landing-surface"
+              className="tap rounded-[10px] px-4 py-2 font-landing-sans text-sm font-semibold text-landing-charcoal transition-colors hover:bg-landing-surface"
             >
               Log in
             </Link>
@@ -354,7 +354,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               onClick={toggleLandingTheme}
               aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
               aria-pressed={dark}
-              className={`tap flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-landing-charcoal transition-colors hover:bg-landing-mint-pale ${
+              className={`tap flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border text-landing-charcoal transition-colors hover:bg-landing-mint-pale ${
                 atLandingTop
                   ? "border-landing-charcoal/10 bg-transparent"
                   : "border-landing-mint-light bg-landing-surface"

@@ -150,7 +150,7 @@ const writes = [
   ["post", "/business"], ["patch", "/business/1"], ["put", "/business/1/expense-records-completeness"], ["put", "/business/1/monthly-estimate"],
   ["post", "/business/1/logo"], ["post", "/business/1/archive"], ["post", "/business/1/restore"],
   ["put", "/business/1/operating-schedule"], ["post", "/business/1/operating-overrides"], ["delete", "/business/1/operating-overrides/2"],
-  ["post", "/categories"], ["patch", "/categories/1"], ["post", "/categories/rules"], ["delete", "/categories/rules/1"],
+  ["post", "/categories"], ["post", "/categories/suggestions/accept"], ["patch", "/categories/1"], ["post", "/categories/rules"], ["delete", "/categories/rules/1"],
   ["post", "/expenses"], ["patch", "/expenses/1"], ["delete", "/expenses/1"],
   ["post", "/sales"], ["patch", "/sales/1"], ["delete", "/sales/1"], ["post", "/records/duplicates/resolve"], ["post", "/records/large-expenses/confirm"],
   ["patch", "/notifications/1/read"], ["patch", "/notifications/read-all"],

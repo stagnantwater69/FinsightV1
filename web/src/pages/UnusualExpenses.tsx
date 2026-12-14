@@ -103,7 +103,7 @@ function UnusualExpenses() {
         }
         subtitle={`Expenses far from their category's usual amount ${periodPhrase(selection)}.`}
         actions={<PeriodFilter showAllTime={false} />}
-        backTo="/insights/expense-behavior#expense-review"
+        backTo="/insights/expense-behavior"
       />
 
       {error && !data ? (

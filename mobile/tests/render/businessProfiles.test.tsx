@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
-import type { BusinessProfile } from '../../src/lib/types';
+import type { BusinessProfile, FinancialPosition } from '../../src/lib/types';
 import { ThemeProvider } from '../../src/context/ThemeContext';
 import * as fixtures from './support/fixtures';
 
@@ -16,8 +16,9 @@ const navigate = vi.fn();
 const goBack = vi.fn();
 const apiGet = vi.fn();
 const apiPut = vi.fn();
-type UploadProps = { url: string | null; endpoint: string; label: string; onUploaded(updated: unknown): void };
-let uploadProps: UploadProps | null = null;
+const createProfile = vi.fn();
+const updateProfile = vi.fn();
+const owner = { firstName: 'Ana', lastName: 'Reyes', email: 'ana@example.test' };
 const first: BusinessProfile = { ...fixtures.businessProfile, id: 1, name: 'First store', availableFunds: 17000, expectedMonthlyExpenses: 6400, operatingDays: 22, expenseRecordsCompleteThroughMonth: null };
 const active: BusinessProfile = { ...first, id: 2, name: 'Current bakery', availableFunds: 24500, expectedMonthlyExpenses: 8100, operatingDays: 26, expenseRecordsCompleteThroughMonth: '2026-08' };
 const archivedProfile: BusinessProfile = { ...first, id: 3, name: 'Archived kiosk', archivedAt: '2026-08-29T00:00:00Z', isArchived: true };
@@ -32,12 +33,13 @@ vi.mock('@react-navigation/native', () => ({ useIsFocused: () => true, usePreven
   React.useEffect(effect, [effect]);
 } }));
 vi.mock('../../src/context/BusinessProfileContext', () => ({
-  useBusinessProfiles: () => ({ profiles, selected, loading: profilesLoading, error: profilesError, selectProfile, archiveProfile, restoreProfile, listArchived, refresh }),
+  useBusinessProfiles: () => ({ profiles, selected, loading: profilesLoading, error: profilesError, selectProfile, archiveProfile, restoreProfile, listArchived, refresh, createProfile, updateProfile }),
 }));
-vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => ({ profile: null }) }));
-vi.mock('../../src/components/PhotoUpload', () => ({ PhotoUpload: (props: UploadProps) => { uploadProps = props; return null; } }));
+vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => ({ profile: owner }) }));
 vi.mock('../../src/lib/api', () => ({ api: { get: (...args: unknown[]) => apiGet(...args), put: (...args: unknown[]) => apiPut(...args) }, ApiError: class ApiError extends Error { code?: string; }, errorMessage: (error: unknown) => error instanceof Error ? error.message : 'Could not finish.' }));
 const { BusinessProfilesScreen: TypedBusinessProfilesScreen, BusinessProfileFormScreen: TypedBusinessProfileFormScreen } = await import('../../src/screens/BusinessScreens');
+const { FinancialPositionCard } = await import('../../src/components/FinancialPositionCard');
+const { useInsight } = await import('../../src/lib/useInsight');
 const BusinessProfilesScreen = testScreen(TypedBusinessProfilesScreen);
 const BusinessProfileFormScreen = testScreen(TypedBusinessProfileFormScreen);
 const tree = () => <ThemeProvider initialMode="light"><BusinessProfilesScreen navigation={{ navigate, goBack }} /></ThemeProvider>;
@@ -48,29 +50,92 @@ beforeEach(() => {
   selectProfile.mockReset(); archiveProfile.mockReset().mockResolvedValue(undefined);
   restoreProfile.mockReset().mockResolvedValue(undefined); listArchived.mockReset().mockResolvedValue([archivedProfile]);
   refresh.mockReset().mockResolvedValue(undefined); navigate.mockReset(); goBack.mockReset();
-  apiGet.mockReset().mockResolvedValue(null); apiPut.mockReset(); uploadProps = null;
+  apiGet.mockReset().mockResolvedValue(null); apiPut.mockReset();
+  createProfile.mockReset().mockResolvedValue(active); updateProfile.mockReset().mockResolvedValue(active);
 });
 afterEach(async () => { await cleanup(); vi.restoreAllMocks(); });
 
-describe('BusinessProfileFormScreen logo upload refresh', () => {
-  it('opens the operating schedule for the edited business rather than the active business', async () => {
-    const screen = await render(<ThemeProvider initialMode="light"><BusinessProfileFormScreen navigation={{ navigate }} route={{ params: { profile: first } }} /></ThemeProvider>);
-    await fireEvent.press(screen.getByRole('button', { name: 'Edit operating schedule' }));
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('OperatingSchedule', { businessProfileId: first.id, from: undefined });
-    expect(selected?.id).toBe(active.id);
+describe('BusinessProfileFormScreen', () => {
+  const form = (profile?: BusinessProfile) => render(<ThemeProvider initialMode="light">
+    <BusinessProfileFormScreen navigation={{ navigate, goBack }} route={{ params: { profile } }} />
+  </ThemeProvider>);
+
+  it('edits the chosen profile details and omits the saved financial fields', async () => {
+    const screen = await form(first);
+    expect(screen.queryByText('Starter categories')).toBeNull();
+    expect(screen.getByText('Ana Reyes')).toBeTruthy();
+    expect(screen.queryByLabelText('Owner')).toBeNull();
+    expect(screen.queryByLabelText(/opening balance|monthly expense estimate/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit operating schedule' })).toBeNull();
+    expect(screen.queryByText('Financial position')).toBeNull();
+    expect(apiGet).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText('Business name'), 'Renamed store');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(updateProfile).toHaveBeenCalledExactlyOnceWith(first.id, { name: 'Renamed store', type: first.type, operatingDays: first.operatingDays });
+    expect(goBack).toHaveBeenCalledOnce();
   });
-  it.each(['success', 'failure'])('refreshes businesses immediately after upload, with refresh %s', async (outcome) => {
-    if (outcome === 'failure') refresh.mockRejectedValue(new Error('Could not refresh business photos.'));
-    const screen = await render(<ThemeProvider initialMode="light"><BusinessProfileFormScreen navigation={{ navigate }} route={{ params: { profile: active } }} /></ThemeProvider>);
-    expect(uploadProps?.endpoint).toBe('/business-profiles/2/logo');
-    expect(uploadProps?.label).toBe('Business logo');
-    const url = 'https://images.example/new-business-logo.png';
-    await act(async () => { uploadProps!.onUploaded({ ...active, logoUrl: url }); });
-    expect(refresh).toHaveBeenCalledExactlyOnceWith();
-    expect(uploadProps?.url).toBe(url);
-    expect(navigate).not.toHaveBeenCalled();
-    if (outcome === 'failure') expect(await screen.findByText('Could not refresh business photos.')).toBeTruthy();
-    else expect(screen.queryByText('Could not refresh business photos.')).toBeNull();
+
+  const suggestions = { categories: [
+    { key: 'tools', name: 'Tools', description: 'For work supplies.' },
+    { key: 'software', name: 'Software', description: 'Subscriptions and apps.' },
+  ] };
+
+  it('loads starter categories only on request and submits the chosen keys', async () => {
+    apiGet.mockResolvedValueOnce(suggestions);
+    const screen = await form();
+    await fireEvent.changeText(screen.getByLabelText('Business name'), 'Studio');
+    await fireEvent.changeText(screen.getByLabelText('Business type'), ' Services ');
+    expect(apiGet).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
+    expect(apiGet).toHaveBeenCalledWith('/business-profiles/starter-categories', { type: 'Services' }, expect.anything());
+    await fireEvent.press(await screen.findByRole('button', { name: 'Select all' }));
+    expect(screen.getByRole('checkbox', { name: /Tools/ }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear selection' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: /Software/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create business' }));
+    expect(createProfile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ starterCategoryKeys: ['software'] }));
+  });
+
+  it('discards stale starter responses and resets selections when the business type changes', async () => {
+    let resolve!: (response: typeof suggestions) => void;
+    apiGet.mockReturnValueOnce(new Promise((done) => { resolve = done; })).mockResolvedValueOnce(suggestions);
+    const screen = await form();
+    await fireEvent.changeText(screen.getByLabelText('Business name'), 'Market');
+    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
+    await fireEvent.changeText(screen.getByLabelText('Business type'), 'Services');
+    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
+    await fireEvent.press(await screen.findByRole('checkbox', { name: /Software/ }));
+    await act(async () => resolve({ categories: [{ key: 'inventory', name: 'Stock', description: 'For resale.' }] }));
+    expect(screen.queryByText('Stock')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Business type'), 'Food business');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create business' }));
+    expect(createProfile).toHaveBeenCalledOnce();
+    expect(createProfile.mock.calls[0]![0]).not.toHaveProperty('starterCategoryKeys');
+  });
+
+  it('allows business creation when starter categories are unavailable', async () => {
+    apiGet.mockRejectedValueOnce(new Error('offline'));
+    const screen = await form();
+    await fireEvent.changeText(screen.getByLabelText('Business name'), 'Bakeshop');
+    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create business' }));
+    expect(createProfile).toHaveBeenCalledOnce();
+    expect(createProfile.mock.calls[0]![0]).not.toHaveProperty('starterCategoryKeys');
+  });
+
+  it('creates a business with only the profile details entered', async () => {
+    const screen = await form();
+    await fireEvent.changeText(screen.getByLabelText('Business name'), 'New business');
+    await fireEvent.changeText(screen.getByLabelText('Business type'), 'Services');
+    await fireEvent.changeText(screen.getByLabelText('Operating days per month'), '19');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create business' }));
+    expect(createProfile).toHaveBeenCalledExactlyOnceWith({
+      name: 'New business', type: 'Services', operatingDays: 19,
+      availableFunds: 0, expectedMonthlyExpenses: null, largeExpenseThresholdPercent: 20,
+    });
   });
 });
 
@@ -84,7 +149,11 @@ describe('financial position card', () => {
     estimateCandidate: null,
     ...extra,
   });
-  const form = () => render(<ThemeProvider initialMode="light"><BusinessProfileFormScreen navigation={{ navigate }} route={{ params: { profile: { ...active, expenseRecordsCompleteThroughMonth: null } } }} /></ThemeProvider>);
+  function Position() {
+    const state = useInsight<FinancialPosition>(`/business-profiles/${active.id}/financial-position`, {}, [active.id]);
+    return <FinancialPositionCard businessProfileId={active.id} positionState={state} onProfileRefresh={refresh} />;
+  }
+  const form = () => render(<ThemeProvider initialMode="light"><Position /></ThemeProvider>);
 
   it('keeps the starting estimate when past months have records but none is marked complete', async () => {
     apiGet.mockImplementation(async (path: string) => path.endsWith('/financial-position')
@@ -253,23 +322,17 @@ describe('BusinessProfilesScreen', () => {
     expect(selectProfile).toHaveBeenCalledExactlyOnceWith(1);
   });
 
-  it('preserves actual starting details in each business sheet', async () => {
+  it('shows the owner and operating days for the chosen business', async () => {
     const screen = await render(tree());
+    await fireEvent.press(screen.getByRole('button', { name: `Details for ${active.name}` }));
+    expect(screen.getByText('Ana Reyes')).toBeTruthy();
     expect(screen.queryByText('Opening balance')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: `Starting details: ${active.name}` }));
-    expect(screen.getByText('Opening balance')).toBeTruthy();
-    expect(screen.getByText('₱24,500.00')).toBeTruthy();
-    expect(screen.getByText('Starting monthly estimate')).toBeTruthy();
-    expect(screen.getByText('₱8,100.00')).toBeTruthy();
-    expect(screen.getByText('Operating days / month')).toBeTruthy();
+    expect(screen.queryByText('Starting monthly estimate')).toBeNull();
+    expect(screen.getByText('Operating days per month')).toBeTruthy();
     expect(screen.getByText('26')).toBeTruthy();
-    expect(screen.getByText('Expense records complete through')).toBeTruthy();
-    expect(screen.getByText('August 2026')).toBeTruthy();
+    expect(screen.queryByText('Expense records complete through')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Close business details' }));
     await fireEvent.press(screen.getByRole('button', { name: `Details for ${first.name}` }));
-    expect(screen.getByText('Not confirmed')).toBeTruthy();
-    expect(screen.getByText('₱17,000.00')).toBeTruthy();
-    expect(screen.getByText('₱6,400.00')).toBeTruthy();
     expect(screen.getByText('22')).toBeTruthy();
   });
 
@@ -278,7 +341,7 @@ describe('BusinessProfilesScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: `Details for ${first.name}` }));
     if (dismissal === 'close') await fireEvent.press(screen.getByRole('button', { name: 'Close business details' }));
     else {
-      let target = screen.getByRole('header', { name: 'Starting details' });
+      let target = screen.getByRole('header', { name: 'Business details' });
       while (!target.props.onRequestClose && target.parent) target = target.parent;
       if (dismissal === 'backdrop') {
         type Fiber = { return?: Fiber; child?: Fiber; sibling?: Fiber; memoizedProps?: Record<string, unknown> };
@@ -299,7 +362,7 @@ describe('BusinessProfilesScreen', () => {
         await fireEvent(target, 'requestClose');
       }
     }
-    expect(screen.queryByText('Opening balance')).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Business details' })).toBeNull();
     expect(selectProfile).not.toHaveBeenCalled();
     expect(archiveProfile).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: `Details for ${first.name}` })).toBeTruthy();
@@ -327,7 +390,7 @@ describe('BusinessProfilesScreen', () => {
     const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {});
     archiveProfile.mockImplementation(async () => { profiles = []; selected = null; });
     const screen = await render(tree());
-    await fireEvent.press(screen.getByRole('button', { name: `Starting details: ${first.name}` }));
+    await fireEvent.press(screen.getByRole('button', { name: `Details for ${first.name}` }));
     await fireEvent.press(screen.getByRole('button', { name: `Archive ${first.name}` }));
     expect(archiveProfile).not.toHaveBeenCalled();
     expect(alert).toHaveBeenCalledWith(`Archive "${first.name}"?`, expect.stringContaining('Nothing is deleted'), expect.any(Array));

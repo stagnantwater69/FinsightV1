@@ -678,6 +678,89 @@ describe("Phase 2 resumable receipt history", () => {
     expect(foreign.status).toBe(404);
   });
 
+  it("links confirmed scans to their first remaining expense in the requested profile", async () => {
+    const scan = await makeEditableScan({ confirmationStatus: "Confirmed" });
+    const expense = {
+      receiptScanId: scan.id,
+      source: "RECEIPT_SCAN" as const,
+      date: new Date("2026-09-13T00:00:00.000Z"),
+      description: "Rice purchase",
+      amount: 50,
+    };
+    await prisma.expenseRecord.create({ data: {
+      ...expense, businessProfileId: other.profile.id, categoryId: other.categories.Inventory!,
+    } });
+    const first = await prisma.expenseRecord.create({ data: {
+      ...expense, businessProfileId: owner.profile.id, categoryId: owner.categories.Inventory!,
+    } });
+    const second = await prisma.expenseRecord.create({ data: {
+      ...expense, businessProfileId: owner.profile.id, categoryId: owner.categories.Inventory!,
+    } });
+
+    const loadHistory = () => request(app)
+      .get(RECEIPTS)
+      .query({ businessProfileId: owner.profile.id, status: "all" })
+      .set(...auth("owner-token"));
+
+    const linked = await loadHistory();
+    expect(linked.status).toBe(200);
+    expect(linked.body.items).toMatchObject([{
+      id: scan.id,
+      recordId: first.id,
+      extractedVendor: "Owner Store",
+      extractedAmount: 100,
+      confirmationStatus: "Confirmed",
+    }]);
+
+    await prisma.expenseRecord.delete({ where: { id: first.id } });
+    expect((await loadHistory()).body.items).toMatchObject([{ id: scan.id, recordId: second.id }]);
+    await prisma.expenseRecord.delete({ where: { id: second.id } });
+    expect((await loadHistory()).body.items).toMatchObject([{ id: scan.id, recordId: null }]);
+  });
+
+  it("does not list history for an archived business profile", async () => {
+    await makeEditableScan({ confirmationStatus: "Confirmed" });
+    await prisma.businessProfile.update({ where: { id: owner.profile.id }, data: { archivedAt: new Date() } });
+
+    const response = await request(app)
+      .get(RECEIPTS)
+      .query({ businessProfileId: owner.profile.id, status: "all" })
+      .set(...auth("owner-token"));
+
+    expect(response.status).toBe(404);
+    expect(response.body.items).toBeUndefined();
+  });
+
+  it("returns numbered receipt pages and an exact count for the requested profile", async () => {
+    const createdAt = new Date("2026-09-13T08:30:00.000Z");
+    await prisma.receiptScan.createMany({ data: [
+      { id: 1, businessProfileId: owner.profile.id, createdAt },
+      { id: 2, businessProfileId: owner.profile.id, createdAt },
+      { id: 3, businessProfileId: owner.profile.id, createdAt, confirmationStatus: "Confirmed", processingStatus: "Complete" },
+      { id: 4, businessProfileId: other.profile.id, createdAt },
+    ] });
+    const loadPage = (query: Record<string, string | number>) => request(app)
+      .get(RECEIPTS)
+      .query({ businessProfileId: owner.profile.id, status: "all", ...query })
+      .set(...auth("owner-token"));
+
+    const first = await loadPage({ offset: 0, take: 2 });
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ items: [{ id: 3 }, { id: 2 }], totalCount: 3, nextCursor: null });
+    const last = await loadPage({ offset: 2, take: 2 });
+    expect(last.body).toMatchObject({ items: [{ id: 1 }], totalCount: 3, nextCursor: null });
+    const pastEnd = await loadPage({ offset: 99, take: 100 });
+    expect(pastEnd.body).toEqual({ items: [], totalCount: 3, nextCursor: null });
+
+    const cursorPage = await loadPage({ take: 1 });
+    expect(cursorPage.body).not.toHaveProperty("totalCount");
+    expect(cursorPage.body.nextCursor).toEqual(expect.any(String));
+    expect((await loadPage({ offset: 0, cursor: cursorPage.body.nextCursor })).status).toBe(400);
+    expect((await loadPage({ take: 51 })).status).toBe(400);
+    expect((await loadPage({ offset: -1 })).status).toBe(400);
+    expect((await loadPage({ businessProfileId: other.profile.id, offset: 0 })).status).toBe(404);
+  });
+
   it("paginates a tied creation timestamp by descending id without gaps or duplicates", async () => {
     const tiedAt = new Date("2026-09-13T08:30:00.000Z");
     const scans = [];

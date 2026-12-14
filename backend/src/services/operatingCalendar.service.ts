@@ -6,6 +6,7 @@
 // A business profile with zero BusinessOperatingDay rows has no schedule
 // configured yet; callers treat every day as open for that profile.
 
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma";
 import { utcAddDays, utcDateKey, utcIsoWeekday } from "../lib/dates";
 
@@ -31,8 +32,9 @@ export async function resolveOperatingCalendar(
   businessProfileId: number,
   rangeStart: Date,
   rangeEnd: Date,
+  db: Pick<Prisma.TransactionClient, "businessOperatingDay" | "businessOperatingDayOverride"> = prisma,
 ): Promise<Map<string, boolean> | null> {
-  const scheduleRows = await prisma.businessOperatingDay.findMany({
+  const scheduleRows = await db.businessOperatingDay.findMany({
     where: { businessProfileId },
     select: { weekday: true, isOpen: true },
   });
@@ -41,7 +43,7 @@ export async function resolveOperatingCalendar(
   const scheduleByWeekday = new Map<number, boolean>();
   for (const row of scheduleRows) scheduleByWeekday.set(row.weekday, row.isOpen);
 
-  const overrideRows = await prisma.businessOperatingDayOverride.findMany({
+  const overrideRows = await db.businessOperatingDayOverride.findMany({
     where: { businessProfileId, date: { gte: rangeStart, lte: rangeEnd } },
     select: { date: true, type: true },
   });

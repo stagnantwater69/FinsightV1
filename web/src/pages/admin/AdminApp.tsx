@@ -157,8 +157,8 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
           {currentSection ? <><ChevronRight size={14} aria-hidden /><strong>{currentSection}</strong></> : null}
         </div>
         <div className="admin-topbar-actions">
-          <button type="button" aria-label="Search pages" className="admin-topbar-search admin-rail-button" onClick={() => { closeMenu(); setSearchOpen(true); }}>
-            <Search size={17} aria-hidden />
+          <button type="button" aria-label="Search pages" className="admin-page-search admin-rail-button" aria-keyshortcuts="Control+K Meta+K" onClick={() => { closeMenu(); setSearchOpen(true); }}>
+            <Search size={17} aria-hidden /><span>Search pages</span><kbd aria-hidden>Ctrl K</kbd>
           </button>
           <NavLink to="/admin/support" aria-label={supportUnread ? `Support, ${supportUnread} unread` : "Support inbox"} className="admin-topbar-support admin-rail-button" onClick={closeMenu}>
             <Bell size={17} aria-hidden />
@@ -203,9 +203,6 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
       }}>
         <AdminBrand />
         <div id="admin-rail-content" className="admin-rail-body" data-open={menuOpen}>
-          <button type="button" className="admin-page-search admin-rail-button" aria-keyshortcuts="Control+K Meta+K" onClick={() => setSearchOpen(true)}>
-            <Search size={16} aria-hidden /><span>Search pages</span><kbd aria-hidden>Ctrl K</kbd>
-          </button>
           <nav aria-label="Admin" className="admin-nav">
             {NAV.map((group) => (
               <div key={group.label}>

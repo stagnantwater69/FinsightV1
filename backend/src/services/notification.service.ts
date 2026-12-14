@@ -18,6 +18,7 @@ export const NOTIFICATION_TYPES = {
   NEEDS_REVIEW: "Needs Review",
   ANOMALY_FINDING: "Anomaly Finding",
   RECURRING_SCHEDULE: "Recurring Schedule",
+  BUDGET_TARGET: "Budget Target",
   // Written by the retired Recovery Target alerts. Nothing writes it now; kept
   // so notifications already stored with this type still list and render.
   RECOVERY_TARGET: "Recovery Target",

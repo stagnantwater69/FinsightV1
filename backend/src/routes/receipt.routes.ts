@@ -106,6 +106,11 @@ receiptRouter.get(
   asyncHandler(receiptScanController.showPageImage),
 );
 receiptRouter.get(
+  "/:id/review",
+  rateLimit(LIMITS.RECEIPT_DUPLICATE_READ),
+  asyncHandler(receiptScanController.review),
+);
+receiptRouter.get(
   "/:id/duplicate-candidates",
   rateLimit(LIMITS.RECEIPT_DUPLICATE_READ),
   asyncHandler(receiptScanController.duplicateCandidates),
@@ -132,6 +137,11 @@ receiptRouter.delete(
   "/:id/images",
   rateLimit(LIMITS.RECEIPT_DELETE_WRITE),
   asyncHandler(receiptScanController.removeImages),
+);
+receiptRouter.delete(
+  "/:id/records",
+  rateLimit(LIMITS.RECEIPT_DELETE_WRITE),
+  asyncHandler(receiptScanController.removeConfirmedRecords),
 );
 receiptRouter.delete(
   "/:id",

@@ -356,7 +356,7 @@ export function OperatingSchedule() {
               Add a holiday or a one-time opening. It overrides the weekly schedule for that day only.
             </p>
 
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:items-start">
               {/* A tinted well rather than a nested Card: it groups the add
                   form without drawing a second card inside this one. */}
               <form onSubmit={handleAddOverride} className="rounded-xl border border-paper-200 bg-paper-50 p-4 sm:p-5">

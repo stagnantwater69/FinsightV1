@@ -10,6 +10,7 @@ import {
   type PeriodSelection,
 } from "../lib/reportingPeriod";
 import { requireOwnedBusinessContext } from "./ownedBusinessContext.service";
+import { mapWithConcurrency } from "../lib/boundedConcurrency";
 import { calculateAvailableFundsForOwnedBusiness, COUNTED_EXPENSE } from "./financialPosition.service";
 
 /**
@@ -253,7 +254,8 @@ export type CashflowGranularity = "daily" | "monthly";
 export interface CashflowPoint {
   date: string;
   sales: number;
-  expenses: number;
+  expenses: number;  /** Cash on hand at the bucket's end, when asked for; null before the opening balance. */
+  balance?: number | null;
 }
 
 /** One point per day, over a week — enough to read as a trend without the axis crowding on a phone. */
@@ -275,8 +277,10 @@ export async function getDashboardCashflow(
   userId: number,
   businessProfileId: number,
   granularity: CashflowGranularity = "daily",
+  withBalance = false,
 ): Promise<{ granularity: CashflowGranularity; points: CashflowPoint[] }> {
-  const { profile } = await requireOwnedBusinessContext(userId, businessProfileId);
+  const context = await requireOwnedBusinessContext(userId, businessProfileId);
+  const { profile } = context;
 
   // Same business-local "today" as the summary above: the chart's last bucket
   // has to be the day the owner is living in, or their morning's records land
@@ -325,5 +329,21 @@ export async function getDashboardCashflow(
     expenseTotals.set(key, (expenseTotals.get(key) ?? new Prisma.Decimal(0)).add(day._sum.amount ?? 0));
   }
   for (const [key, amount] of expenseTotals) points.get(key)!.expenses = amount.toNumber();
+  if (withBalance) {
+    // Cash on hand at each bucket's end (a month ends at today at the latest),
+    // by the same rule as Available funds. None before the opening balance:
+    // FinSight does not know what the business held then.
+    const baseline = utcDateKey(profile.availableFundsBaselineDate);
+    const todayKey = utcDateKey(today);
+    await mapWithConcurrency([...points.values()], 3, async (point) => {
+      const end = monthly
+        ? utcDateKey(new Date(Date.UTC(Number(point.date.slice(0, 4)), Number(point.date.slice(5, 7)), 0)))
+        : point.date;
+      const asOf = end > todayKey ? todayKey : end;
+      point.balance = asOf < baseline
+        ? null
+        : (await calculateAvailableFundsForOwnedBusiness(context, new Date(`${asOf}T00:00:00.000Z`))).calculatedAmount;
+    });
+  }
   return { granularity, points: [...points.values()] };
 }

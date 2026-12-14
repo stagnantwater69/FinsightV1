@@ -1,6 +1,6 @@
 import { formatMoney } from "../../components/Money";
 import { monthLabel } from "../../lib/reportingPeriod";
-import { BUDGET_ICON, BUDGET_STATUS, BUDGET_TEXT, byUrgency, leftText } from "../budget/budgetUi";
+import { BUDGET_ICON, BUDGET_STATUS, BUDGET_TEXT, budgetHeadline, byUrgency, leftText } from "../budget/budgetUi";
 import { SpendBar } from "../budget/SpendBar";
 import { useBudget } from "../budget/useBudget";
 import { ArrowLink } from "./DashboardBits";
@@ -12,7 +12,8 @@ export function BudgetFocus({ businessProfileId }: { businessProfileId: number }
   if (!data) return <div aria-hidden className="card h-40 animate-pulse rounded-2xl bg-paper motion-reduce:animate-none" />;
 
   const { total } = data;
-  const empty = total.budget === 0 && total.spent === 0;
+  const empty = total.budget === 0 && total.spent === 0 && !data.categories.some(c => c.overridden);
+  const headline = budgetHeadline(data);
   const StatusIcon = BUDGET_ICON[total.status];
   // The one category to look at: the worst one that is over or heading over.
   const worst = byUrgency(data.categories).find((c) => c.status === "over" || c.status === "at_risk");
@@ -38,11 +39,13 @@ export function BudgetFocus({ businessProfileId }: { businessProfileId: number }
       ) : (
         <>
           <p className="mt-4 flex flex-wrap items-baseline gap-x-2">
-            <span className={`figure text-[1.75rem] font-semibold leading-none ${total.remaining < 0 ? "text-tone-danger" : "text-ink-900"}`}>
-              {formatMoney(Math.abs(total.remaining))}
+            <span className={`figure text-[1.75rem] font-semibold leading-none ${headline.negative ? "text-tone-danger" : "text-ink-900"}`}>
+              {formatMoney(headline.amount)}
             </span>
-            <span className="text-sm font-semibold text-ink-600">{total.remaining < 0 ? "over budget" : "left to spend"}</span>
+            <span className="text-sm font-semibold text-ink-600">{headline.label}</span>
           </p>
+          {data.availability?.billCoverage === "disabled" ? <p className="mt-1 text-xs text-ink-500">Excludes scheduled bills.</p> : null}
+          {data.availability?.status === "review" ? <p className="mt-1 text-xs text-tone-accent">Check upcoming bills before spending.</p> : null}
           <div className="mt-3">
             <SpendBar
               spent={total.spent}

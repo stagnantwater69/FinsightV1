@@ -43,7 +43,7 @@ export type PillTone = keyof typeof PILL_TONES;
 export function Pill({ tone = "neutral", children }: { tone?: PillTone; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${PILL_TONES[tone]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold ring-1 ring-inset ${PILL_TONES[tone]}`}
     >
       <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-90" />
       {children}
@@ -128,15 +128,15 @@ export function Panel({
   return (
     <Card className={className}>
       {title || action ? (
-        <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-5 sm:pt-5">
           <div className="min-w-0">
             {eyebrow ? <div className="eyebrow mb-0.5">{eyebrow}</div> : null}
-            {title ? <Heading className="text-lg font-semibold text-ink-900">{title}</Heading> : null}
+            {title ? <Heading className="text-base font-bold leading-6 tracking-[-0.015em] text-ink-900 sm:text-[17px]">{title}</Heading> : null}
           </div>
-          {action ? <div className="shrink-0">{action}</div> : null}
+          {action ? <div className="min-w-0 max-w-full">{action}</div> : null}
         </div>
       ) : null}
-      <div className={`px-5 pb-5 ${title || action ? "pt-4" : "pt-5"} ${bodyClassName}`}>{children}</div>
+      <div className={`px-4 pb-4 sm:px-5 sm:pb-5 ${title || action ? "pt-4" : "pt-5"} ${bodyClassName}`}>{children}</div>
     </Card>
   );
 }
@@ -148,10 +148,10 @@ export function Panel({
 // so a wall of KPIs stays readable rather than turning into a colour chart.
 
 const KPI_TONES = {
-  brand: "bg-tint-brand text-tone-brand",
-  accent: "bg-tint-accent text-tone-accent",
-  danger: "bg-tint-danger text-tone-danger",
-  info: "bg-tint-info text-tone-info",
+  brand: "text-ink-500",
+  accent: "text-tone-accent",
+  danger: "text-tone-danger",
+  info: "text-ink-500",
 } as const;
 
 export function KpiCard({
@@ -175,7 +175,7 @@ export function KpiCard({
         <span className="text-xs font-semibold text-ink-500">{label}</span>
         <span
           aria-hidden
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base ${KPI_TONES[tone]}`}
+          className={`flex shrink-0 items-center justify-center text-base ${KPI_TONES[tone]}`}
         >
           {glyph}
         </span>
@@ -308,17 +308,17 @@ export function PageHead({
   const head = (
     <div className={`flex flex-wrap items-start justify-between gap-3 ${inSettings ? "" : "mb-5"}`}>
       <div className="min-w-0">
-        {eyebrow ? <div className="eyebrow">{eyebrow}</div> : null}
+        {eyebrow ? <div className="eyebrow mb-1 lg:sr-only">{eyebrow}</div> : null}
         <div className="flex items-center gap-2">
-          <h1 className="text-xl font-bold text-ink-900 sm:text-2xl">{title}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-ink-900 sm:text-[1.75rem] sm:leading-9">{title}</h1>
           {info}
         </div>
-        {subtitle ? <p className="mt-1 max-w-2xl text-sm text-ink-500">{subtitle}</p> : null}
+        {subtitle ? <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-600">{subtitle}</p> : null}
       </div>
       {/* `min-w-0` lets the group shrink to the column, so an action row that
           scrolls sideways scrolls inside itself, not the page. */}
       {actions ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>
       ) : null}
     </div>
   );
@@ -395,7 +395,7 @@ export function FormPage({
    * A form with one field per row keeps the narrower default, which is the
    * measure that reasoning was written for.
    */
-  const form = <Card className={`${wide ? "max-w-4xl" : "max-w-xl"} p-6 sm:p-7`}>{children}</Card>;
+  const form = <Card className={`${wide ? "max-w-4xl" : "max-w-xl"} p-4 sm:p-6`}>{children}</Card>;
   const card = below ? <div className="min-w-0 space-y-4">{form}{below}</div> : form;
 
   return (

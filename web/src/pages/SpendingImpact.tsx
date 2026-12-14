@@ -9,6 +9,7 @@ import {
   HelpCircle,
   MessageCircle,
   Package,
+  Pencil,
   RefreshCw,
   Repeat,
   RotateCcw,
@@ -28,7 +29,7 @@ import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPe
 import { PeriodFilter } from "../components/PeriodFilter";
 import { periodLabel, periodParams, periodPhrase } from "../lib/reportingPeriod";
 import type {
-  CategorySuggestionResult,
+  CategorySuggestion,
   ImpactBand,
   PriceComparison,
   PurchaseKind,
@@ -37,11 +38,11 @@ import type {
   SpendingImpact as SpendingImpactData,
 } from "../lib/types";
 import { PageHead, Pill, type PillTone } from "../components/ui";
-import { Field, SelectInput } from "../components/Field";
+import { Field, MoneyInput, SelectInput, TextInput } from "../components/Field";
 import { Money, formatMoney } from "../components/Money";
-import { formatMoneyInput } from "../lib/money";
 import { discussionPrompt } from "../lib/purchaseConversation";
 import { PriceRangeStrip, SlipMeter, ZoneBand } from "./spendingImpact/ImpactVisuals";
+import { PaymentPlanComparison } from "./spendingImpact/PaymentPlanComparison";
 
 // The band glyphs stay beside the stamp text: severity must survive greyscale
 // and colourblindness, so the shape carries it as well as the colour.
@@ -344,7 +345,7 @@ function PurchaseReviewCard({
   ];
 
   return (
-    <article className="overflow-hidden rounded-2xl bg-paper shadow-sm ring-1 ring-paper-200">
+    <article className="card overflow-hidden rounded-2xl bg-paper">
       <div className="grid lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
         {/* The item itself, and who wrote about it. */}
         <aside className="flex flex-col border-b border-paper-200 bg-tint-brand/40 p-6 lg:border-b-0 lg:border-r">
@@ -469,39 +470,37 @@ export function SpendingImpact() {
 function SpendingImpactPage() {
   const { selected } = useBusinessProfiles();
   const { categories } = useExpenseCategories();
-  // Ask FinSight's "Open this in Spending Impact" arrives with the amount it
-  // parsed from the owner's question. It only fills the box; the owner still
-  // presses Calculate.
   const location = useLocation();
   const [plannedAmount, setPlannedAmount] = useState<number | "">(() => {
     const prefill = (location.state as { plannedAmount?: unknown } | null)?.plannedAmount;
     return typeof prefill === "number" && Number.isFinite(prefill) && prefill > 0 ? prefill : "";
   });
-  const [editingAmount, setEditingAmount] = useState(false);
-  const displayedAmount = editingAmount ? plannedAmount : formatMoneyInput(plannedAmount);
+  const [editingPlanPrice, setEditingPlanPrice] = useState(false);
   const [description, setDescription] = useState("");
   // The page's period (This week, a month, All time): what "recent spending"
   // means for the before/after expense line.
   const { selection, ready: periodReady } = useReportingPeriod();
-  const periodKey = JSON.stringify(selection);
-  const [data, setData] = useState<SpendingImpactData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isCalculating, setIsCalculating] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    businessId: number;
+    data?: SpendingImpactData;
+    error?: string;
+  }>();
+  const requestKey = selected && periodReady && plannedAmount !== ""
+    ? JSON.stringify({ businessProfileId: selected.id, plannedAmount, ...periodParams(selection) })
+    : null;
+  const current = result?.key === requestKey ? result : undefined;
+  const data = current?.data;
+  const error = current?.error;
+  const isCalculating = requestKey !== null && !current;
 
-  // The category is reference-only — like Description, it is never sent to
-  // /insights/spending-impact and never affects the calculation. This is a
-  // hypothetical, unsaved expense, not a real record, so there is no actual
-  // category assignment for it yet; this is a hint at what it MIGHT be filed
-  // under, not a computed input.
-  const businessProfileId = selected?.id;
-  const categoryDescription = description.trim();
-  const suggestionScope = JSON.stringify([businessProfileId, categoryDescription]);
-  const [manualCategory, setManualCategory] = useState<{ businessProfileId: number; id: number | "" } | null>(null);
-  const [categoryLookup, setCategoryLookup] = useState<{ scope: string; id: number | ""; pending: boolean } | null>(null);
-  const manualChoice = manualCategory && manualCategory.businessProfileId === businessProfileId ? manualCategory : null;
-  const lookup = categoryLookup?.scope === suggestionScope ? categoryLookup : null;
-  const categoryId = manualChoice?.id ?? lookup?.id ?? "";
-  const suggesting = !manualChoice && Boolean(lookup?.pending);
+  // The comparison uses the category for budget and price context only. Cash risk stays independent.
+  const [categoryId, setCategoryId] = useState<number | "">("");
+  // Once the owner picks a category by hand, a later suggestion must not
+  // silently overwrite their choice — "editable" has to mean it stays edited.
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
   // Opens the Ask FinSight drawer over this page. The plain floating trigger
   // goes with no question; the two "ask about this" entry points below hand one
   // through to be typed into the box for them — it is never sent on their behalf.
@@ -532,22 +531,6 @@ function SpendingImpactPage() {
   const [reviewing, setReviewing] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
 
-  async function fetchImpact(amount: number) {
-    if (!selected) return;
-    setIsCalculating(true);
-    try {
-      const { data } = await api.get<SpendingImpactData>("/insights/spending-impact", {
-        params: { businessProfileId: selected.id, plannedAmount: amount, ...periodParams(selection) },
-      });
-      setData(data);
-      setError(null);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setIsCalculating(false);
-    }
-  }
-
   /*
    * Nothing here is saved and nothing is recorded against the business — this
    * asks what the ITEM is, and the only things it sends are the words the
@@ -569,11 +552,6 @@ function SpendingImpactPage() {
         businessProfileId: selected.id,
         description: item,
         ...(plannedAmount === "" ? {} : { plannedAmount }),
-        /*
-         * Only to choose WHICH of the owner's records the amount is compared
-         * against. It still plays no part in the impact calculation — the
-         * category on this page has always been reference-only.
-         */
         ...(categoryId === "" ? {} : { categoryId }),
       });
       setReview(data.review);
@@ -595,15 +573,25 @@ function SpendingImpactPage() {
   }
 
   useEffect(() => {
-    if (!selected || plannedAmount === "") {
-      setData(null);
-      return;
-    }
-    if (!periodReady) return;
-    const timeout = setTimeout(() => fetchImpact(plannedAmount), 200);
-    return () => clearTimeout(timeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, plannedAmount, periodKey, periodReady]);
+    if (!requestKey) return;
+    const params = JSON.parse(requestKey);
+    const controller = new AbortController();
+    const timeout = setTimeout(async () => {
+      const request = { key: requestKey, businessId: params.businessProfileId };
+      try {
+        const response = await api.get<SpendingImpactData>("/insights/spending-impact", {
+          params, signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setResult({ ...request, data: response.data });
+      } catch (err) {
+        if (!controller.signal.aborted) setResult({ ...request, error: getErrorMessage(err) });
+      }
+    }, 200);
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [requestKey, retry]);
 
   // Suggests a category from the description text, against this business's
   // OWN categories only (see suggestCategoryForDescription on the backend —
@@ -612,25 +600,29 @@ function SpendingImpactPage() {
   // trip, not a local calculation, so firing it on every keystroke would be
   // both slow and wasteful.
   useEffect(() => {
-    if (businessProfileId === undefined || manualChoice || categoryDescription.length < 3) return;
-    const request = new AbortController();
+    if (!selected || categoryTouched || description.trim().length < 3) return;
+    const controller = new AbortController();
     const timeout = setTimeout(async () => {
-      setCategoryLookup({ scope: suggestionScope, id: "", pending: true });
-      let id: number | "" = "";
+      setSuggesting(true);
       try {
-        const { data } = await api.post<CategorySuggestionResult>("/ai/suggest-category", {
-          businessProfileId,
-          description: categoryDescription,
-        }, { signal: request.signal });
-        id = data.suggestion?.categoryId ?? "";
+        const { data } = await api.post<{ suggestion: CategorySuggestion | null }>("/ai/suggest-category", {
+          businessProfileId: selected.id,
+          description: description.trim(),
+        }, { signal: controller.signal });
+        if (!controller.signal.aborted) setCategoryId(data.suggestion?.categoryId ?? "");
       } catch {
-        // The field stays available for manual selection.
+        // A missing suggestion just means the owner picks one themselves —
+        // not worth surfacing as a page-level error for a purely optional hint.
       } finally {
-        if (!request.signal.aborted) setCategoryLookup({ scope: suggestionScope, id, pending: false });
+        if (!controller.signal.aborted) setSuggesting(false);
       }
     }, 500);
-    return () => { clearTimeout(timeout); request.abort(); };
-  }, [businessProfileId, categoryDescription, manualChoice, suggestionScope]);
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+      setSuggesting(false);
+    };
+  }, [selected, description, categoryTouched]);
 
   /*
    * No `if (!selected) return <NoBusinessProfile />` any more. Nothing on this
@@ -642,9 +634,10 @@ function SpendingImpactPage() {
    */
 
   const fundsCalculation = data?.availableFundsCalculation;
+  const lastCheck = result?.businessId === selected?.id ? result?.data : undefined;
   const displayedAvailableFunds =
     fundsCalculation?.calculatedAmount ??
-    data?.funds.before ??
+    lastCheck?.funds.before ??
     selected?.availableFunds ??
     0;
   const availableFundsLabel = fundsCalculation ? "Recorded available funds" : "Available funds";
@@ -670,89 +663,26 @@ function SpendingImpactPage() {
       <PageHead
         eyebrow="Insights"
         title="Spending impact"
-        subtitle="What-if check. Nothing is saved."
+        subtitle="See how a purchase affects your available funds. Nothing is saved."
         actions={<PeriodFilter />}
       />
 
       <InsightsTabs />
 
-      <section className="overflow-hidden rounded-2xl bg-paper shadow-sm ring-1 ring-paper-200">
+      <section className="card overflow-hidden rounded-2xl bg-paper">
         <div className="grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-          {/* ============ The question, written as a sentence ============ */}
-          <div className="flex flex-col p-5 sm:p-8">
-            <h2 className="eyebrow">Spending scenario</h2>
-            {/*
-              The two inputs sit inside the sentence they answer, so the form
-              reads as the question the owner is actually asking. Each keeps
-              its own label for assistive tech; the sentence is the visual one.
-            */}
-            <p className="mt-4 font-display text-[1.6rem] font-semibold leading-[1.75] tracking-[-0.015em] text-ink-900 sm:text-[2rem]">
-              If I buy{" "}
-              <label htmlFor="description" className="sr-only">
-                What are you planning to buy? (optional)
-              </label>
-              <input
-                id="description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="e.g. Display fridge"
-                style={{ width: `${description ? Math.max(description.length, 4) + 1 : 17}ch` }}
-                className="max-w-full border-0 border-b-2 border-dashed border-ink-300 bg-transparent px-1 text-tone-brand placeholder:font-normal placeholder:italic placeholder:text-ink-300 focus:border-solid focus:border-brand-600 focus:outline-none"
-              />{" "}
-              for{" "}
-              <span className="inline-flex items-baseline whitespace-nowrap">
-                <span aria-hidden className="figure mr-1.5 text-[0.7em] text-ink-400">₱</span>
-                <label htmlFor="plannedAmount" className="sr-only">
-                  Planned amount
-                </label>
-                <input
-                  id="plannedAmount"
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  step="0.01"
-                  value={displayedAmount}
-                  onFocus={() => setEditingAmount(true)}
-                  onBlur={() => setEditingAmount(false)}
-                  onChange={(e) => setPlannedAmount(e.target.value === "" ? "" : Number(e.target.value))}
-                  // A focused number box would otherwise change its value
-                  // when the owner scrolls the page past it.
-                  onWheel={(e) => e.currentTarget.blur()}
-                  placeholder="e.g. 11000"
-                  style={{ width: `${displayedAmount === "" ? 11 : Math.max(String(displayedAmount).length, 5) + 1}ch` }}
-                  className="figure border-0 border-b-2 border-dashed border-ink-300 bg-transparent px-1 text-tone-brand [appearance:textfield] placeholder:font-normal placeholder:italic placeholder:text-ink-300 focus:border-solid focus:border-brand-600 focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                />
-              </span>
-              , what is left?
-            </p>
-
-            {/*
-              The description used to be a field that changed nothing — a note
-              to yourself that the page never read back. This is what makes it
-              worth typing into: FinSight looks at the ITEM, not just the
-              amount, and hands back the questions the owner is the only person
-              who can answer.
-            */}
-            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <button
-                type="button"
-                onClick={fetchReview}
-                disabled={!selected || description.trim().length < 3 || reviewing}
-                className="inline-flex min-h-tap items-center gap-2 rounded-xl bg-brand-800 px-4 text-sm font-semibold text-brand-50 shadow-sm transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Sparkles aria-hidden size={16} />
-                {reviewing ? "Looking at it…" : review ? "Look at this item again" : "What am I buying?"}
-              </button>
-              <p className="text-xs leading-relaxed text-ink-500">
-                {!selected
-                  ? "Set up your business first."
-                  : description.trim().length < 3
-                    ? "Name the item first."
-                    : "Describes the item. Doesn't decide for you."}
-              </p>
-            </div>
-
-            <div className="mt-8">
+          <div className="min-w-0 p-4 sm:p-6">
+            <h2 className="mb-4 text-lg font-bold tracking-tight text-ink-900">Purchase details</h2>
+            <Field htmlFor="plannedAmount" label="Planned amount">
+              <MoneyInput
+                min={0}
+                value={plannedAmount}
+                onChange={(e) => setPlannedAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                placeholder="e.g. 11000"
+                className="h-14 font-bold !text-xl"
+              />
+            </Field>
+            <div className="mt-4">
               <div className="flex items-center justify-between gap-3">
                 <label htmlFor="amount-slider" className="text-xs font-semibold text-ink-700">
                   Adjust amount
@@ -770,11 +700,11 @@ function SpendingImpactPage() {
                 className="spending-range mt-1 w-full"
                 aria-label="Explore planned spending amount"
               />
-              {data ? (
+              {lastCheck && lastCheck.funds.before > 0 ? (
                 <ZoneBand
                   max={sliderMaximum}
-                  noticeableAmount={data.thresholdAmount * 0.4}
-                  highAmount={data.thresholdAmount}
+                  noticeableAmount={lastCheck.thresholdAmount * 0.4}
+                  highAmount={lastCheck.thresholdAmount}
                 />
               ) : null}
               <div className="mt-3 flex flex-wrap gap-2">
@@ -784,7 +714,7 @@ function SpendingImpactPage() {
                     type="button"
                     onClick={() => setPlannedAmount(amount)}
                     aria-pressed={plannedAmount === amount}
-                    className="figure min-h-tap rounded-full bg-paper-100 px-4 text-xs font-semibold text-ink-700 ring-1 ring-paper-200 transition-colors hover:bg-tint-brand hover:text-tone-brand aria-pressed:bg-brand-700 aria-pressed:text-white aria-pressed:ring-brand-700"
+                    className="figure min-h-tap rounded-lg bg-paper px-2.5 text-xs font-semibold text-ink-700 ring-1 ring-paper-200 transition-colors hover:bg-tint-brand hover:text-tone-brand aria-pressed:bg-control aria-pressed:text-on-control aria-pressed:ring-control"
                   >
                     {formatMoney(amount)}
                   </button>
@@ -794,21 +724,51 @@ function SpendingImpactPage() {
                   onClick={() => {
                     setPlannedAmount("");
                     setDescription("");
-                    setData(null);
+                    setResult(undefined);
+                    setCategoryId("");
+                    setCategoryTouched(false);
                     setReview(null);
                     setPrice(null);
                     setReviewedItem(null);
                     setReviewError(null);
                   }}
-                  className="inline-flex min-h-tap items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-ink-500 hover:bg-paper-100 hover:text-ink-900"
+                  className="inline-flex min-h-tap items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-ink-500 hover:bg-paper-100 hover:text-ink-900"
                 >
                   <RotateCcw aria-hidden size={14} /> Reset
                 </button>
               </div>
             </div>
 
-            <div className="mt-auto pt-8">
-            <div className="grid gap-4 border-t border-paper-200 pt-5 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] sm:items-end">
+            <Field htmlFor="description" label="What are you planning to buy?" optional className="mt-5">
+              <TextInput
+                value={description}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  if (!categoryTouched) setCategoryId("");
+                }}
+                placeholder="e.g. Display fridge"
+              />
+            </Field>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <button
+                type="button"
+                onClick={fetchReview}
+                disabled={!selected || description.trim().length < 3 || reviewing}
+                className="inline-flex min-h-tap items-center gap-2 rounded-lg border border-paper-200 bg-paper px-3 text-[13px] font-semibold text-ink-800 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Sparkles aria-hidden size={16} />
+                {reviewing ? "Looking at it…" : review ? "Look at this item again" : "What am I buying?"}
+              </button>
+              <p className="text-xs leading-relaxed text-ink-500">
+                {!selected
+                  ? "Set up your business first."
+                  : description.trim().length < 3
+                    ? "Name the item first."
+                    : "Describes the item. Doesn't decide for you."}
+              </p>
+            </div>
+
+            <div className="mt-5 grid gap-4 border-t border-paper-200 pt-5 sm:grid-cols-2 sm:items-end">
               <Field
                 label="Reference category"
                 htmlFor="category"
@@ -818,9 +778,8 @@ function SpendingImpactPage() {
                 <SelectInput
                   value={categoryId}
                   onChange={(e) => {
-                    if (businessProfileId !== undefined) {
-                      setManualCategory({ businessProfileId, id: e.target.value === "" ? "" : Number(e.target.value) });
-                    }
+                    setCategoryTouched(true);
+                    setCategoryId(e.target.value === "" ? "" : Number(e.target.value));
                   }}
                 >
                   <option value="">No category</option>
@@ -846,14 +805,6 @@ function SpendingImpactPage() {
                         {availableFundsProvenance}
                       </span>
                     ) : null}
-                    <span className="mt-1 block">
-                      <Link
-                        to={`/business-profiles/${selected.id}/edit`}
-                        className="tap-inline link-action"
-                      >
-                        Edit opening balance
-                      </Link>
-                    </span>
                   </>
                 ) : (
                   <>
@@ -869,12 +820,11 @@ function SpendingImpactPage() {
                 )}
               </div>
             </div>
-            </div>
           </div>
 
           {/* ============ The answer, as a receipt ============ */}
           <div
-            className="relative border-t border-paper-200 bg-paper-100 px-5 py-8 sm:px-8 lg:border-l lg:border-t-0"
+            className="relative min-w-0 border-t border-paper-200 bg-paper-100 px-3 py-6 sm:px-5 xl:px-8 lg:border-l lg:border-t-0"
             aria-live="polite"
             aria-busy={isCalculating}
           >
@@ -882,9 +832,9 @@ function SpendingImpactPage() {
               <span className="absolute right-5 top-3 text-xs font-semibold text-tone-brand">Updating…</span>
             ) : null}
             <div className="receipt-slip-shadow mx-auto w-full max-w-md">
-              <div className="receipt-slip relative px-6 pt-6 sm:px-7">
+              <div className="receipt-slip relative px-4 pt-5 sm:px-5 xl:px-7">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-[11rem]">
+                  <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-500">
                       What-if slip
                     </p>
@@ -906,7 +856,7 @@ function SpendingImpactPage() {
                   <div className="py-10 text-center">
                     <IconTile icon={CircleDollarSign} size="lg" />
                     <h2 className="mt-4 font-display text-lg font-bold text-ink-900">
-                      {selected ? "Enter a planned amount" : "Set up your business first"}
+                      {isCalculating ? "Checking your balance…" : selected ? "Enter a planned amount" : "Set up your business first"}
                     </h2>
                     <div aria-hidden className="mx-auto mt-6 max-w-[16rem] space-y-2.5">
                       {[100, 80, 92].map((w) => (
@@ -978,16 +928,54 @@ function SpendingImpactPage() {
               </div>
             </div>
 
-            {error ? <p role="alert" className="mx-auto mt-4 max-w-md text-sm text-tone-danger">{error}</p> : null}
+            {error && (
+              <div className="mx-auto mt-4 max-w-md text-sm">
+                <p role="alert" className="text-tone-danger">{error}</p>
+                <button type="button" className="link-action min-h-tap" onClick={() => { setResult(undefined); setRetry((n) => n + 1); }}>
+                  Retry balance check
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>
 
-      {/*
-        Placed between the scenario and the money summary on purpose: "what am
-        I buying" is the question an owner asks BEFORE "and what does it do to
-        my funds", and the summary below reads as the closing line either way.
-      */}
+      <section aria-labelledby="pay-heading" className="card mt-4 rounded-2xl bg-paper p-4 sm:px-6 sm:py-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          <h2 id="pay-heading" className="font-display text-xl font-bold text-ink-900 sm:text-2xl">How should you pay?</h2>
+          {editingPlanPrice ? (
+            <div className="w-48 max-w-full">
+              <MoneyInput
+                aria-label="Purchase price for payment plans"
+                autoFocus
+                min={0.01}
+                value={plannedAmount}
+                onFocus={(event) => event.currentTarget.select()}
+                onChange={(event) => setPlannedAmount(event.currentTarget.value === "" ? "" : Number(event.currentTarget.value))}
+                onBlur={() => setEditingPlanPrice(false)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="flex min-h-tap flex-wrap items-center gap-x-2 text-sm text-ink-600 hover:text-tone-brand"
+              onClick={() => setEditingPlanPrice(true)}
+            >
+              <span className="sr-only">Edit </span>Planned amount
+              {plannedAmount !== "" && <Money value={plannedAmount} className="text-base font-bold text-ink-900" />}
+              <Pencil aria-hidden size={16} />
+            </button>
+          )}
+        </div>
+        <div className="mt-2">
+          <PaymentPlanComparison key={selected?.id} businessProfileId={selected?.id} purchaseAmount={plannedAmount} timeZone={selected?.timezone}
+            categoryId={categories.find((item) => item.id === categoryId)?.id} />
+        </div>
+      </section>
+
       {reviewing && !review ? (
         <div className="mt-5 rounded-2xl bg-paper p-5 shadow-md ring-1 ring-paper-200">
           {/* Shaped like the card that is coming, so the page does not jump. */}

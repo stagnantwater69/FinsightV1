@@ -5,7 +5,7 @@ import { useServerStateRefresh } from "../../lib/useServerStateRefresh";
 import { useRevalidateOnReturn } from "../../lib/useRevalidateOnReturn";
 import { getErrorMessage } from "../../lib/errors";
 import type { PeriodSelection } from "../../lib/reportingPeriod";
-import type { CashflowGranularity, DashboardCashflow, RecordItem, RecurringSchedule } from "../../lib/types";
+import type { CashflowGranularity, DashboardCashflow, RecurringSchedule } from "../../lib/types";
 
 export type { CashflowGranularity, CashflowPoint, DashboardCashflow } from "../../lib/types";
 
@@ -126,27 +126,12 @@ export function useUpcomingExpenses(businessProfileId: number | null) {
 }
 
 /** Sales vs expenses: the last 7 days by day, or the last 6 months by month. */
-export function useCashflow(businessProfileId: number | null, granularity: CashflowGranularity) {
+export function useCashflow(businessProfileId: number | null, granularity: CashflowGranularity, withBalance = false) {
   return useCachedFeed<DashboardCashflow>(
     "/dashboard/cashflow",
-    businessProfileId === null ? null : { businessProfileId, granularity },
+    // withBalance only when asked, so the dashboard's request and cache key stay as they were.
+    businessProfileId === null ? null : { businessProfileId, granularity, ...(withBalance ? { withBalance: "true" } : {}) },
     businessProfileId,
     ["dashboard", "financial"],
-  );
-}
-
-/** The newest records inside the selected period (or ever, for All time). */
-export function useRecentRecords(
-  businessProfileId: number | null,
-  range: { dateFrom: string; dateTo: string } | null,
-  ready: boolean,
-) {
-  return useCachedFeed<{ items: RecordItem[]; nextCursor: string | null }>(
-    "/records/search",
-    businessProfileId === null || !ready
-      ? null
-      : { businessProfileId, type: "all", limit: 6, sort: "date_desc", ...(range ?? {}) },
-    businessProfileId,
-    ["dashboard", "financial", "records"],
   );
 }

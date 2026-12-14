@@ -68,7 +68,7 @@ beforeEach(() => {
 afterEach(() => endServerStateSession());
 
 describe("Findings to review subpage", () => {
-  it("lists every open finding with no paging, using the panel's request", async () => {
+  it("lists the open findings and links back to Expense insight", async () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "7 open findings" })).toBeInTheDocument();
     expect(screen.getByText("Finding number 1")).toBeInTheDocument();
@@ -77,7 +77,7 @@ describe("Findings to review subpage", () => {
     expect(findingsCalls[0]).toEqual({ businessProfileId: 1, status: "OPEN", take: 20 });
     expect(screen.getAllByRole("link", { name: /Back to Expense insight/ })[0]).toHaveAttribute(
       "href",
-      "/insights/expense-behavior#expense-review",
+      "/insights/expense-behavior",
     );
   });
 

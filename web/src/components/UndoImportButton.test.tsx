@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmProvider } from "./ConfirmDialog";
@@ -57,6 +57,59 @@ describe("UndoImportButton", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Undo this import" }));
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "This import has no records left to remove.");
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("can mark a finished import with no saved records as undone from History", async () => {
+    mocks.get.mockResolvedValue({ data: { records: 0, editedRecords: 0, status: "Needs Review" } });
+    mocks.post.mockResolvedValue({ data: { deleted: 0, kept: 0, status: "Undone" } });
+    const onUndone = vi.fn();
+    render(
+      <ConfirmProvider>
+        <UndoImportButton batchId={7} businessProfileId={3} onUndone={onUndone} label="Delete import" title="Delete this import?" allowEmpty />
+      </ConfirmProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Delete import" }));
+    expect(await screen.findByText(/marks the import as Undone/)).toBeVisible();
+    await userEvent.click(screen.getAllByRole("button", { name: "Delete import" }).at(-1)!);
+    await waitFor(() => expect(onUndone).toHaveBeenCalledWith({ deleted: 0, kept: 0, status: "Undone" }));
+  });
+
+  it.each(["unmount", "batch change", "business change"])("ignores a preview that resolves after %s", async (change) => {
+    const preview = { data: { records: 5, editedRecords: 0, status: "Completed" } };
+    let resolvePreview!: (result: typeof preview) => void;
+    mocks.get.mockReturnValue(new Promise<typeof preview>((resolve) => { resolvePreview = resolve; }));
+    const onUndone = vi.fn();
+    const { rerender } = render(
+      <ConfirmProvider><UndoImportButton batchId={7} businessProfileId={3} onUndone={onUndone} /></ConfirmProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Undo this import" }));
+    expect(mocks.get).toHaveBeenCalled();
+    rerender(
+      <ConfirmProvider>{change === "unmount" ? null : (
+        <UndoImportButton batchId={change === "batch change" ? 8 : 7}
+          businessProfileId={change === "business change" ? 4 : 3} onUndone={onUndone} />
+      )}</ConfirmProvider>,
+    );
+    await act(async () => { resolvePreview(preview); });
+
+    expect(screen.queryByRole("dialog", { name: "Undo this import?" })).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("identifies the import and closes the confirmation if the button unmounts", async () => {
+    mocks.get.mockResolvedValue({ data: { records: 5, editedRecords: 0, status: "Completed" } });
+    const { rerender } = render(
+      <ConfirmProvider>
+        <UndoImportButton batchId={7} businessProfileId={3} importTitle="December sales" onUndone={vi.fn()} />
+      </ConfirmProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Undo this import, December sales" }));
+    expect(await screen.findByRole("dialog", { name: "Undo this import?" })).toHaveTextContent("December sales");
+
+    rerender(<ConfirmProvider>{null}</ConfirmProvider>);
+
+    expect(screen.queryByRole("dialog", { name: "Undo this import?" })).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
   });
 });

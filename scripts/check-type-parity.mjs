@@ -65,6 +65,13 @@ export const GROUPS = [
     knownDrift: {},
   },
   {
+    name: "spending payment plan contract",
+    web: ["web/src/lib/spendingImpactPlans.ts"],
+    mobile: ["mobile/src/lib/spendingImpactPlans.ts"],
+    exempt: {},
+    knownDrift: {},
+  },
+  {
     name: "receipt provider consent",
     web: ["web/src/lib/receiptProviderConsent.ts"],
     mobile: ["mobile/src/lib/receiptProviderConsent.ts"],

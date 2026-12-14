@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { usePresence } from "../lib/usePresence";
 import { SlidingIndicator } from "./SlidingIndicator";
 import { useReportingPeriod } from "../context/ReportingPeriodContext";
@@ -46,6 +46,15 @@ export function PeriodFilter({
   const { ref, triggerRef } = useDismiss(open, close);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+  // Open the month list from whichever edge keeps it on screen; the filter can sit
+  // at either side of the page header depending on width.
+  const [alignRight, setAlignRight] = useState(false);
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return;
+    const box = ref.current.getBoundingClientRect();
+    const width = Math.min(19 * 16, window.innerWidth - 32);
+    setAlignRight(box.left + width > window.innerWidth - 16 && box.right - width >= 16);
+  }, [open, ref]);
 
   // A shared selection can arrive from another screen. Do not leave a hidden
   // All time choice active, and do not let its unsupported query escape.
@@ -123,11 +132,11 @@ export function PeriodFilter({
         : "No months with records yet";
 
   return (
-    <div ref={ref} className={`relative flex w-fit min-w-[min(19rem,calc(100vw-2rem))] flex-col items-end gap-1 sm:min-w-0 ${className}`}>
+    <div ref={ref} className={`relative flex w-fit max-w-full flex-col items-start gap-1 sm:min-w-0 ${className}`}>
       <div
         role="group"
         aria-label="Period"
-        className="relative flex flex-wrap gap-1 rounded-xl border border-paper-200 bg-paper-100 p-1"
+        className="relative flex max-w-full flex-wrap gap-0.5 rounded-xl border border-paper-200 bg-paper-100 p-0.5"
       >
         <SlidingIndicator
           activeKey={`${visibleSelection.kind}:${activeMonth ?? ""}`}
@@ -157,7 +166,7 @@ export function PeriodFilter({
               setOpen(true);
             }
           }}
-          className={`tap relative z-10 gap-1.5 rounded-lg pl-3 pr-2.5 text-[13.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+          className={`tap relative z-10 gap-1.5 rounded-lg px-2 text-[13px] sm:px-3 font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
             monthActive ? "text-tone-brand" : "text-ink-600 hover:text-tone-brand"
           }`}
         >
@@ -183,7 +192,7 @@ export function PeriodFilter({
           role="listbox"
           aria-label="Months with records"
           onKeyDown={onGridKeys}
-          className={`scroll-slim absolute right-0 top-full z-50 mt-2 max-h-[min(22rem,calc(100dvh-9rem))] w-[19rem] max-w-[calc(100vw-2rem)] ${presence.leaving ? "animate-pop-out" : "animate-pop-down"} overflow-y-auto rounded-2xl border border-paper-200 bg-paper p-2 shadow-lg`}
+          className={`scroll-slim absolute ${alignRight ? "right-0" : "left-0"} top-full z-50 mt-2 max-h-[min(22rem,calc(100dvh-9rem))] w-[19rem] max-w-[calc(100vw-2rem)] ${presence.leaving ? "animate-pop-out" : "animate-pop-down"} overflow-y-auto rounded-2xl border border-paper-200 bg-paper p-2 shadow-lg`}
         >
           {years.map((year, yearIndex) => (
             <div key={year} role="group" aria-label={year} className="pb-1">
@@ -267,7 +276,7 @@ function Segment({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`tap relative z-10 rounded-lg px-3 text-[13.5px] font-semibold transition ${
+      className={`tap relative z-10 rounded-lg px-2 text-[13px] sm:px-3 font-semibold transition ${
         active ? "text-tone-brand" : "text-ink-600 hover:text-tone-brand"
       }`}
     >

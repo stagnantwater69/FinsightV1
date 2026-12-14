@@ -22,16 +22,16 @@ type Size = "sm" | "md" | "lg";
 const VARIANTS: Record<Variant, string> = {
   primary:
     "bg-control text-on-control font-semibold hover:bg-control-strong active:bg-control-strong shadow-sm disabled:bg-paper-200 disabled:text-ink-500 disabled:shadow-none",
-  brand: "bg-control text-on-control font-medium hover:bg-control-strong active:bg-control-strong",
-  secondary: "border border-control-edge bg-paper text-ink-700 font-medium hover:bg-paper-100 active:bg-paper-200",
-  ghost: "text-ink-500 font-medium hover:text-ink-800 hover:bg-paper-100",
+  brand: "bg-control text-on-control font-semibold hover:bg-control-strong active:bg-control-strong",
+  secondary: "border border-paper-200 bg-paper text-ink-800 font-semibold shadow-sm hover:border-ink-400 hover:bg-paper-50 active:bg-paper-200",
+  ghost: "text-ink-600 font-semibold hover:text-ink-800 hover:bg-paper-100",
   danger: "border border-edge-danger bg-paper text-tone-danger font-medium hover:bg-tint-danger",
 };
 
 // Every size clears 44px of height. `sm` uses padding to get there rather than
 // a smaller box, so a visually compact button is still comfortably tappable.
 const SIZES: Record<Size, string> = {
-  sm: "min-h-tap px-3 py-2 text-sm",
+  sm: "min-h-tap px-3 py-2 text-[13px]",
   md: "min-h-tap px-4 py-2.5 text-sm",
   lg: "min-h-tap px-5 py-3 text-base",
 };

@@ -108,11 +108,6 @@ export function SkeletonDashboard({ label = "Loading your dashboard…" }: { lab
         ))}
       </div>
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-7"><SkeletonPanel lines={7} /></div>
-        <div className="min-w-0 lg:col-span-5"><SkeletonPanel lines={5} /></div>
-      </div>
-      <SkeletonPanel lines={8} />
-      <div className="grid gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7"><SkeletonPanel lines={5} /></div>
         <div className="lg:col-span-5"><SkeletonPanel lines={5} /></div>
       </div>

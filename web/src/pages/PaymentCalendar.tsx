@@ -32,7 +32,7 @@ import { useToast } from "../components/Toast";
 import { ScheduleFormModal } from "./RecurringScheduleForm";
 import { EmptyState } from "../components/EmptyState";
 import { SkeletonPanel } from "../components/Skeleton";
-import { Callout, Card, Pill } from "../components/ui";
+import { Callout, Card, PageHead, Pill } from "../components/ui";
 import { formatMoney } from "../components/Money";
 import {
   dismissRecurringPattern,
@@ -451,9 +451,7 @@ export function PaymentCalendarPage() {
 
   return (
     <div>
-      {/* No visible header: the month toolbar is the page's real heading. The
-          page still needs an h1 for screen readers. */}
-      <h1 className="sr-only">Payment calendar</h1>
+      <PageHead title="Payment calendar" />
 
       {/* While the day popup is open the page behind it is inert, so the
           error shows inside the popup instead. */}
@@ -503,7 +501,7 @@ export function PaymentCalendarPage() {
               {monthLabel(month)}
             </h2>
             <div className="flex items-center gap-1.5">
-              <Button type="button" size="sm" variant="secondary" onClick={() => openForm(null)}>
+              <Button type="button" size="sm" variant="primary" onClick={() => openForm(null)}>
                 <Plus aria-hidden className="mr-1 h-4 w-4" />
                 Add payment
               </Button>

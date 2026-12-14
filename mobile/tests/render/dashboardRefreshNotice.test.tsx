@@ -61,6 +61,9 @@ vi.mock('react-native-gesture-handler/ReanimatedSwipeable', () => ({
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock('../../src/components/AskFinSight', () => ({ AskFinSight: () => null }));
+vi.mock('../../src/context/AiChatContext', () => ({
+  useAiChat: () => ({ newChat: vi.fn(), prepareQuestion: vi.fn() }),
+}));
 vi.mock('../../src/components/AskFinSightFab', () => ({
   AskFinSightFab: () => null,
   FAB_CLEARANCE: 0,
@@ -300,6 +303,48 @@ describe('Dashboard record-derived financial figures', () => {
     await fireEvent.press(queries.getByRole('button', { name: 'Open budget' }));
     expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'BudgetTarget' });
   });
+});
+
+it('opens Net guidance with the dashboard amounts and carries the same month into Expenses', async () => {
+  apiGet.mockImplementation((path: string) => {
+    if (path === '/dashboard/summary') {
+      return Promise.resolve({
+        ...summary,
+        overview: { ...summary.overview, totalSalesReference: 1000 },
+      });
+    }
+    if (path === '/insights/expense-overview') return Promise.resolve(overview);
+    return Promise.reject(new Error(`unexpected path ${path}`));
+  });
+  const queries = await render(
+    <ThemeProvider initialMode="light"><DashboardScreen navigation={navigation} /></ThemeProvider>,
+  );
+
+  await fireEvent.press(await queries.findByRole('button', { name: 'How can I improve this?' }));
+  expect(await queries.findByText('Improve your Net')).toBeTruthy();
+  expect(queries.getByText(/expenses exceeded sales by.*₱1,000\.00/i)).toBeTruthy();
+  expect(queries.getByText(opportunity.observation)).toBeTruthy();
+
+  await fireEvent.press(queries.getByRole('button', { name: 'Calculate gross margin' }));
+  const cost = queries.getByLabelText('Cost of goods sold');
+  await fireEvent.changeText(cost, '600');
+  expect(queries.getByText('40.0%')).toBeTruthy();
+  expect(queries.getByText('Your other costs are the gap')).toBeTruthy();
+
+  // Per item: 10 items at ₱60 against ₱1,000 sales is ₱100 each; ₱1,400 other costs need 35 items.
+  await fireEvent.press(queries.getByRole('button', { name: /Per item/ }));
+  await fireEvent.changeText(queries.getByLabelText('Items sold'), '10');
+  await fireEvent.changeText(queries.getByLabelText('Cost per item'), '60');
+  expect(queries.getByText('₱100.00')).toBeTruthy();
+  expect(queries.getByText('35')).toBeTruthy();
+
+  await fireEvent.press(queries.getByRole('button', { name: /reduction opportunities/i }));
+  expect(navigation.navigate).toHaveBeenLastCalledWith('Insights', expect.objectContaining({
+    screen: 'ExpenseBehavior',
+    params: expect.any(Object),
+  }));
+  expect(JSON.stringify(navigation.navigate.mock.calls.at(-1))).toContain('2026-08');
+  expect(queries.queryByText('Improve your Net')).toBeNull();
 });
 
 it('binds the dashboard view to its own reporting period scope', () => {

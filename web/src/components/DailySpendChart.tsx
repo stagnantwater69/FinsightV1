@@ -119,19 +119,19 @@ export function DailySpendChart({ daily, bucket = "day" }: { daily: DailyExpense
 
             {/* Recessive grid: horizontal only. Vertical rules add nothing when
                 the x-axis is already a labelled sequence of days. */}
-            <CartesianGrid stroke="currentColor" strokeOpacity={0.12} strokeDasharray="3 4" vertical={false} />
+            <CartesianGrid stroke="currentColor" strokeOpacity={0.13} strokeDasharray="2 4" vertical={false} />
 
             <XAxis
               dataKey="date"
               tickFormatter={shortDate}
               interval={tickInterval(daily.length)}
-              tick={{ fontSize: 10.5, fill: "currentColor" }}
-              axisLine={{ stroke: "currentColor", strokeOpacity: 0.3 }}
+              tick={{ fontSize: 12, fill: "currentColor" }}
+              axisLine={false}
               tickLine={false}
-              minTickGap={4}
+              minTickGap={10}
             />
             <YAxis
-              tick={{ fontSize: 10.5, fill: "currentColor" }}
+              tick={{ fontSize: 12, fill: "currentColor" }}
               axisLine={false}
               tickLine={false}
               width="auto"
@@ -155,8 +155,8 @@ export function DailySpendChart({ daily, bucket = "day" }: { daily: DailyExpense
                   value: `usual ${unit} · ${formatMoney(average)}`,
                   position: "insideTopRight",
                   fill: "rgb(var(--sev-warning-ink))",
-                  fontSize: 10.5,
-                  fontFamily: "Nunito, system-ui, sans-serif",
+                  fontSize: 12,
+                  fontFamily: "inherit",
                 }}
               />
             ) : null}

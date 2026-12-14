@@ -7,37 +7,29 @@ import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPeriodContext";
 import { CategoryComparisonChart } from "../components/CategoryComparisonChart";
-import { AskFinSightButton, useAskFinSight } from "../components/AskFinSightButton";
-import { LoadingRows, SkeletonChart, SkeletonDashboard } from "../components/Skeleton";
+import { AskFinSightButton } from "../components/AskFinSightButton";
+import { SkeletonChart, SkeletonDashboard } from "../components/Skeleton";
 import { EmptyState, SetupProgress } from "../components/EmptyState";
 import { GreetingHero } from "../components/GreetingHero";
 import { TourInvite } from "../components/tour/TourInvite";
 import { Button, ButtonLink } from "../components/Button";
 import { useAddRecordPopups } from "../components/useAddRecordPopups";
-import { RecordSourceModal } from "../components/RecordSourceModal";
-import { hasRecordSource } from "../lib/recordSource";
-import type { RecordItem } from "../lib/types";
 import { formatMoney } from "../components/Money";
 import { roundMoneyToCentavos } from "../lib/money";
 import { DonutChart } from "../components/DonutChart";
 import { PeriodFilter } from "../components/PeriodFilter";
 import { Callout, Panel, PageHead, Pill } from "../components/ui";
 import { IconArrowRight } from "../components/icons";
-import { ALL_TIME, formatDayRange, periodLabel, periodPhrase, previousLabel } from "../lib/reportingPeriod";
+import { ALL_TIME, formatDayRange, periodKey, periodLabel, periodPhrase, previousLabel } from "../lib/reportingPeriod";
 import { formatCalendarDate } from "../lib/dates";
 import {
   ArrowDownLeft,
   BarChart3,
-  BellRing,
-  CheckCircle2,
   ChevronRight,
   FileUp,
-  Flag,
   GitCompareArrows,
   History,
   Info,
-  Lightbulb,
-  ListOrdered,
   Minus,
   PieChart,
   Plus,
@@ -45,8 +37,6 @@ import {
   RefreshCw,
   Scale,
   ScanLine,
-  ShoppingBag,
-  Sparkles,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -55,15 +45,11 @@ import {
 } from "lucide-react";
 import { ArrowLink, IconTile, PanelTitle } from "./dashboard/DashboardBits";
 import { CashflowChart } from "./dashboard/CashflowChart";
-import { FeedNotice } from "./dashboard/FeedNotice";
 import { BudgetFocus } from "./dashboard/BudgetFocus";
-import { UpcomingExpenses } from "./dashboard/UpcomingExpenses";
+import { FeedNotice } from "./dashboard/FeedNotice";
+import { NetImprovementAction } from "./dashboard/NetImprovementDialog";
 import { useDashboardOverview } from "./dashboard/useDashboardOverview";
-import {
-  useCashflow,
-  useRecentRecords,
-  type CashflowGranularity,
-} from "./dashboard/useDashboardFeeds";
+import { useCashflow, type CashflowGranularity } from "./dashboard/useDashboardFeeds";
 
 export function Dashboard() {
   return (
@@ -73,35 +59,24 @@ export function Dashboard() {
   );
 }
 
-type KpiTone = "brand" | "info" | "accent" | "danger" | "neutral";
-// The headline amount scales with its own cell (the cell is an inline-size
-// container), so "+PHP 1,128,300" fits a 2-up phone tile without breaking the
-// number apart. It can still wrap at the space after "PHP", never mid-digits.
-const KPI_FIGURE = "figure mt-3 mb-4 text-[clamp(1.125rem,12cqi,1.875rem)] font-semibold leading-none tracking-[-0.02em]";
-/** The tile's footer: pinned to the bottom so a row of tiles lines up, whatever each caption says. */
-const KPI_FOOTER = "mt-auto border-t border-paper-200 pt-3 text-xs leading-relaxed text-ink-500";
-const KPI_LABEL = "text-[13px] font-semibold text-ink-700";
-
 function KpiCell({
   label,
   icon: Icon,
-  tone,
   value,
   caption,
+  action,
   delta = null,
   valueTone,
-  className = "",
   info,
 }: {
   label: string;
   info?: ReactNode;
   icon: LucideIcon;
-  tone: KpiTone;
   value: string;
   caption: ReactNode;
+  action?: ReactNode;
   delta?: { percent: number | null; amount: number; against: string; upIsBad: boolean } | null;
   valueTone?: "danger" | "brand";
-  className?: string;
 }) {
   const amount = roundMoneyToCentavos(delta?.amount ?? 0);
   const up = amount > 0;
@@ -115,72 +90,45 @@ function KpiCell({
     changeLabel = `${magnitude} ${up ? "increase" : "decrease"}`;
   }
   return (
-    <div data-alert={tone === "danger" || undefined} className={`stat-tile [container-type:inline-size] ${className}`}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5">
-          <p className={KPI_LABEL}>{label}</p>
+    <div data-alert={valueTone === "danger" || undefined} className="stat-tile row-span-4 grid grid-rows-[subgrid] gap-y-0">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="text-[13px] font-semibold leading-5 text-ink-700">{label}</p>
           {info}
         </div>
         <IconTile icon={Icon} size="md" />
       </div>
-      <p
-        className={`${KPI_FIGURE} ${
+      <div className="mb-3 mt-2 [container-type:inline-size]">
+        <p className={`figure text-[clamp(1.125rem,12cqi,1.875rem)] font-semibold leading-none tracking-[-0.02em] [overflow-wrap:anywhere] ${
           valueTone === "danger" ? "text-tone-danger" : valueTone === "brand" ? "text-tone-brand" : "text-ink-900"
-        }`}
-      >
-        {value}
-      </p>
-      <div className={KPI_FOOTER}>
-        {delta ? <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        }`}>
+          {value}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-paper-200 pt-3 text-xs leading-relaxed text-ink-500">
+        <p className="min-w-0">{caption}</p>
+        {action}
+      </div>
+      {delta ? (
+        <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 self-start text-xs leading-relaxed text-ink-500">
           <span className={`figure inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ring-1 ring-inset ${amount === 0 ? "bg-tint-neutral text-tone-neutral ring-edge-neutral" : bad ? "bg-tint-danger text-tone-danger ring-edge-danger" : "bg-tint-brand text-tone-brand ring-edge-brand"}`}>
-            {amount === 0 ? <Minus aria-hidden className="h-3 w-3" /> : <Trend aria-hidden className="h-3 w-3" />}
+            {amount === 0 ? <Minus aria-hidden className="h-3 w-3 shrink-0" /> : <Trend aria-hidden className="h-3 w-3 shrink-0" />}
             {changeLabel}
-          </span><span className="whitespace-nowrap">vs {delta.against}</span>
-        </p> : null}
-        <p>{caption}</p>
-      </div>
+          </span>
+          <span>vs {delta.against}</span>
+        </p>
+      ) : null}
     </div>
-  );
-}
-
-function AttentionRow({
-  icon,
-  title,
-  value,
-  detail,
-  action,
-}: {
-  icon: LucideIcon;
-  title: ReactNode;
-  value?: string;
-  detail: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 px-5 py-3.5">
-      <IconTile icon={icon} />
-      <div className="min-w-0">
-        <p className="text-sm font-semibold text-ink-900">{title}</p>
-        <div className="mt-0.5 text-xs leading-relaxed text-ink-500">{detail}</div>
-        {action ? <div className="mt-1.5">{action}</div> : null}
-      </div>
-      {value !== undefined ? (
-        <span className="figure text-xl font-semibold text-ink-900">{value}</span>
-      ) : <span />}
-    </li>
   );
 }
 
 function DashboardPage() {
   const { selected } = useBusinessProfiles();
-  const [sourceRecord, setSourceRecord] = useState<RecordItem | null>(null);
-  useEffect(() => setSourceRecord(null), [selected?.id]);
   // This preference only controls the daily dashboard message.
   const { preferences } = useAuth();
   const { categories } = useExpenseCategories();
   const { selection, setSelection, ready: periodReady } = useReportingPeriod();
   const [showDetails, setShowDetails] = useState(false);
-  const askFinSight = useAskFinSight("Dashboard");
   const [granularity, setGranularity] = useState<CashflowGranularity>("monthly");
   const cashflow = useCashflow(selected?.id ?? null, granularity);
   const allTime = selection.kind === "all";
@@ -208,36 +156,16 @@ function DashboardPage() {
     ? `Starting ${formatMoney(fundsCalculation.baselineAmount)}; ${fundsCalculation.confirmedSalesRecordCount} confirmed ${fundsCalculation.confirmedSalesRecordCount === 1 ? "sale" : "sales"} and ${fundsCalculation.confirmedExpenseRecordCount} confirmed ${fundsCalculation.confirmedExpenseRecordCount === 1 ? "expense" : "expenses"} since ${formatCalendarDate(fundsCalculation.baselineDate)}.`
     : "From your business profile";
   const periodCaption = periodLabel(selection);
-  const recent = useRecentRecords(
-    selected?.id ?? null,
-    summary && !allTime
-      ? { dateFrom: summary.periodStart.slice(0, 10), dateTo: summary.periodEnd.slice(0, 10) }
-      : null,
-    !!summary,
-  );
   // The dashboard stays on screen behind the popup, so it refreshes itself.
   const addRecord = useAddRecordPopups(() => {
     reload();
     reloadExpenseOverview();
     cashflow.reload();
-    recent.reload();
   });
-
-  const topCategory = summary?.expenseCategoryBreakdown?.length
-    ? [...summary.expenseCategoryBreakdown].sort((a, b) => b.total - a.total)[0]
-    : null;
-
-  // Give the assistant the review count or largest category as the question's context.
-  const expandQuestion = summary
-    ? summary.recordsNeedingReview > 0
-      ? `What should I do about the ${summary.recordsNeedingReview} record${summary.recordsNeedingReview === 1 ? "" : "s"} that need${summary.recordsNeedingReview === 1 ? "s" : ""} review?`
-      : topCategory
-        ? `Why is ${topCategory.categoryName} my largest expense category ${periodPhrase(selection)}?`
-        : undefined
-    : undefined;
 
   const comparisonTrends = comparison?.categoryTrends.filter((t) => t.current > 0 || t.previous > 0) ?? [];
   const net = summary ? roundMoneyToCentavos(summary.overview.totalSalesReference - summary.overview.totalExpenses) : 0;
+  const netWindowKey = allTime ? "" : `${summary?.periodStart ?? ""}:${summary?.periodEnd ?? ""}`;
   const comparedWith = previousLabel(comparison?.period);
   const changePercent =
     comparison && comparison.totals.previous > 0
@@ -257,9 +185,6 @@ function DashboardPage() {
         upIsBad: kind === "expenses",
       }
     : null;
-  const recordsHref = summary && !allTime
-    ? `/records?${new URLSearchParams({ dateFrom: summary.periodStart.slice(0, 10), dateTo: summary.periodEnd.slice(0, 10) })}`
-    : "/records";
 
   return (
     <div>
@@ -277,8 +202,6 @@ function DashboardPage() {
       {/* First so it is seen above the fold on a phone; renders nothing unless offered. */}
       <TourInvite />
 
-      {/* The budget panel shares this tour marker when the greeting is disabled.
-          A business is required because the greeting waits for its summary. */}
       {selected && preferences.showDashboardMascotMessage ? (
         <div data-tour="dashboard-summary">
           <GreetingHero summary={isInitialLoad ? null : summary} action={summary && summary.recordsNeedingReview > 0 ? (
@@ -370,11 +293,11 @@ function DashboardPage() {
         </div>
       ) : null}
 
-      {overviewRefreshError ? (
+      {comparison && overviewRefreshError ? (
         <div className="mb-4">
           <Callout tone="warn">
             <b className="font-semibold">Dashboard details couldn’t refresh.</b>{" "}
-            Showing recently loaded comparison and opportunity data. {overviewRefreshError}
+            Showing recently loaded comparison data. {overviewRefreshError}
             <button type="button" onClick={reloadExpenseOverview} className="tap-inline ml-2 font-semibold underline underline-offset-2">Reload dashboard details</button>
           </Callout>
         </div>
@@ -400,57 +323,8 @@ function DashboardPage() {
           className="space-y-6"
           aria-busy={isRefreshing}
         >
-          {/* Today: the current month's target and what needs a decision now.
-              Not tied to the period selector, so it sits above it. */}
-          <section aria-labelledby="dashboard-today" className="space-y-3">
-            <h2 id="dashboard-today" className="eyebrow">Today</h2>
-            {/* The budget card spans the row; the two cards under it sit side by
-                side and stretch to the taller of the pair, which differ by little. */}
-            <div className="grid gap-5 lg:grid-cols-12">
-              <div data-tour="dashboard-summary" className="min-w-0 lg:col-span-12"><BudgetFocus businessProfileId={selected.id} /></div>
-              <div className="grid min-w-0 gap-5 lg:col-span-12 lg:grid-cols-2">
-                <Panel title={<PanelTitle icon={BellRing}>Needs attention</PanelTitle>} className="min-w-0" bodyClassName="!px-0 !pb-1">
-                  {/* Capped so a long finding scrolls inside the card instead of stretching the row. */}
-                  <ul className="scroll-none max-h-72 overflow-y-auto overscroll-contain divide-y divide-paper-200 border-t border-paper-200">
-                    <AttentionRow
-                      icon={summary.recordsNeedingReview ? Flag : CheckCircle2}
-                      title="Records to review"
-                      value={String(summary.recordsNeedingReview)}
-                      detail={summary.recordsNeedingReview ? "Flagged or pending review · all dates" : "All clear across your records"}
-                      action={summary.recordsNeedingReview ? <ArrowLink to="/records/flagged">Review records</ArrowLink> : null}
-                    />
-                    {topOpportunity ? (
-                      <AttentionRow icon={Lightbulb} title={topOpportunity.categoryName}
-                        detail={<><span className="block text-ink-700">{topOpportunity.observation}</span><span className="mt-1 block">Spent {periodPhrase(selection)}: <span className="figure font-semibold">{formatMoney(topOpportunity.evidence.currentAmount)}</span></span></>}
-                        action={<ArrowLink to="/insights/expense-behavior">Review reduction opportunity</ArrowLink>}
-                      />
-                    ) : opportunityState === "error" ? (
-                      <li className="px-5 py-3"><FeedNotice label="Reduction opportunities" onRetry={reloadExpenseOverview} /></li>
-                    ) : opportunityState === "loading" ? (
-                      <li role="status" className="px-5 py-4 text-xs text-ink-500">Checking spending opportunities…</li>
-                    ) : topCategory ? (
-                      <AttentionRow icon={PieChart} title="Largest expense category" value={`${Math.round(topCategory.percent)}%`}
-                        detail={<><span className="font-medium text-ink-700">{topCategory.categoryName}</span> · <span className="figure">{formatMoney(topCategory.total)}</span><span className="mt-1 block">Of expenses {periodPhrase(selection)}</span></>}
-                        action={<ArrowLink to="/insights/expense-behavior">See category spending</ArrowLink>}
-                      />
-                    ) : null}
-                  </ul>
-                  <div className="grid grid-cols-2 border-t border-paper-200">
-                    <button type="button" onClick={() => askFinSight(expandQuestion)} aria-label="Ask FinSight about these figures" className="flex min-h-tap items-center justify-center gap-2 border-r border-paper-200 px-3 py-3 text-xs font-semibold text-tone-brand transition-colors hover:bg-paper-50">
-                      <Sparkles aria-hidden className="h-4 w-4" />Ask FinSight
-                    </button>
-                    <Link to="/insights/spending-impact" className="flex min-h-tap items-center justify-center gap-2 px-3 py-3 text-xs font-semibold text-tone-brand transition-colors hover:bg-paper-50">
-                      <ShoppingBag aria-hidden className="h-4 w-4" />Plan a purchase
-                    </Link>
-                  </div>
-                </Panel>
-                <UpcomingExpenses businessProfileId={selected.id} />
-              </div>
-            </div>
-          </section>
-
           {/* Everything below the selector follows it. */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-paper-200 pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-lg font-semibold text-ink-900">{periodCaption}</h2>
             <PeriodFilter />
           </div>
@@ -462,27 +336,19 @@ function DashboardPage() {
 
           <section
             aria-label="Key figures"
+            data-tour={preferences.showDashboardMascotMessage ? undefined : "dashboard-summary"}
             className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-4 xl:grid-cols-4"
           >
-            <div className="stat-tile [container-type:inline-size]">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-0.5">
-                  <p className={KPI_LABEL}>Available funds</p>
-                  <FundsExplainer>{fundsProvenance}</FundsExplainer>
-                </div>
-                <IconTile icon={Wallet} size="md" />
-              </div>
-              <p className={`${KPI_FIGURE} text-ink-900`}>
-                {formatMoney(summary.overview.availableFunds)}
-              </p>
-              <div className={KPI_FOOTER}>
-              <p>{fundsCalculation ? <>Opening balance + confirmed records since <time dateTime={fundsCalculation.baselineDate.slice(0, 10)}>{formatCalendarDate(fundsCalculation.baselineDate)}</time></> : "From your business profile"}</p>
-              </div>
-            </div>
+            <KpiCell
+              label="Available funds"
+              info={<FundsExplainer>{fundsProvenance}</FundsExplainer>}
+              icon={Wallet}
+              value={formatMoney(summary.overview.availableFunds)}
+              caption={fundsCalculation ? <>Opening balance + confirmed records since <time dateTime={fundsCalculation.baselineDate.slice(0, 10)}>{formatCalendarDate(fundsCalculation.baselineDate)}</time></> : "From your business profile"}
+            />
             <KpiCell
               label="Sales"
               icon={ArrowDownLeft}
-              tone="info"
               value={formatMoney(summary.overview.totalSalesReference)}
               caption={periodCaption}
               delta={summaryDelta("sales")}
@@ -490,7 +356,6 @@ function DashboardPage() {
             <KpiCell
               label="Expenses"
               icon={Receipt}
-              tone="accent"
               value={formatMoney(summary.overview.totalExpenses)}
               caption={periodCaption}
               delta={
@@ -508,7 +373,6 @@ function DashboardPage() {
                 </InfoTip>
               }
               icon={Scale}
-              tone={net < 0 ? "danger" : "brand"}
               value={formatMoney(net, { signed: true })}
               valueTone={net < 0 ? "danger" : net > 0 ? "brand" : undefined}
               delta={summaryDelta("net")}
@@ -518,106 +382,26 @@ function DashboardPage() {
                   ? `${Math.round((net / summary.overview.totalSalesReference) * 100)}% of sales kept`
                   : "Sales minus expenses"
               }
+              action={
+                <NetImprovementAction
+                  key={`${selected.id}:${periodKey(selection)}:${netWindowKey}`}
+                  businessProfileId={selected.id}
+                  businessName={selected.name}
+                  period={selection}
+                  summary={summary}
+                  net={net}
+                  previousPeriodLabel={previousPeriodCaption}
+                  comparison={comparison}
+                  comparisonState={comparisonState}
+                  opportunity={topOpportunity}
+                  opportunityState={opportunityState}
+                  retryDetails={reloadExpenseOverview}
+                />
+              }
             />
           </section>
 
-          <div className="grid gap-5 lg:grid-cols-12">
-            <Panel
-              title={<PanelTitle icon={ListOrdered}>Recent records</PanelTitle>}
-              className="min-w-0 lg:col-span-12"
-              bodyClassName="!px-0 !pb-2"
-              action={<ArrowLink to={recordsHref}>View all records</ArrowLink>}
-            >
-              <p className="px-5 pb-3 text-xs text-ink-500">{periodCaption}</p>
-              {recent.state.status === "error" && recent.state.data ? <div className="px-5"><FeedNotice label="Recent records" onRetry={recent.reload} retained /></div> : null}
-              {recent.state.status === "error" && !recent.state.data ? (
-                <div className="px-5"><FeedNotice label="Recent records" onRetry={recent.reload} /></div>
-              ) : !recent.state.data ? (
-                <LoadingRows label="Loading records…" rows={5} className="border-t border-paper-200" />
-              ) : recent.state.data.items.length === 0 ? (
-                <p className="px-5 py-8 text-center text-sm text-ink-500">No records {periodPhrase(selection)}.</p>
-              ) : (
-                <table className="w-full table-fixed border-collapse text-left text-sm">
-                  <caption className="sr-only">Most recent records, {periodCaption}.</caption>
-                  <colgroup>
-                    <col className="w-[3.5rem] sm:w-24" />
-                    <col />
-                    <col className="w-[7rem] sm:w-44" />
-                  </colgroup>
-                  <thead>
-                    <tr className="border-y border-paper-200 bg-paper-50 text-xs uppercase tracking-[0.06em] text-ink-500">
-                      <th scope="col" className="px-3 py-2 font-semibold sm:px-5">Date</th>
-                      <th scope="col" className="px-2 py-2 font-semibold sm:px-3">Record</th>
-                      <th scope="col" className="px-3 py-2 text-right font-semibold sm:px-5">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recent.state.data.items.map((r) => (
-                      // The whole row opens the record for a pointer; the name is the keyboard and screen-reader control.
-                      <tr
-                        key={`${r.type}-${r.id}`}
-                        onClick={() => addRecord.openEdit(r.type === "sales" ? "sales" : "expense", r.id)}
-                        className="cursor-pointer border-b border-paper-200 transition-colors last:border-0 hover:bg-paper-50"
-                      >
-                        <td className="figure whitespace-nowrap px-3 py-2.5 text-xs text-ink-500 sm:px-5">
-                          {new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}
-                        </td>
-                        <td className="px-2 py-2 sm:px-3">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <IconTile size="sm" icon={r.type === "sales" ? ArrowDownLeft : Receipt} />
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                addRecord.openEdit(r.type === "sales" ? "sales" : "expense", r.id);
-                              }}
-                              className="tap-inline link-action text-left [overflow-wrap:anywhere]"
-                            >
-                              {r.description}
-                              <span className="sr-only">, edit</span>
-                            </button>
-                          </div>
-                          <p className="truncate pl-[2.375rem] text-xs text-ink-500">
-                            {r.type === "sales"
-                              ? "Sales"
-                              : categories.find((c) => c.id === r.categoryId)?.name ?? "Expense"}
-                          </p>
-                          {r.reviewStatus === "Needs Review" || r.duplicateStatus === "Flagged" ? (
-                            <div className="mt-1 flex flex-wrap gap-1 pl-[2.375rem]">
-                              {r.reviewStatus === "Needs Review" ? <span className="rounded bg-tint-danger px-1.5 py-0.5 text-xs font-semibold text-tone-danger">Needs review</span> : null}
-                              {r.duplicateStatus === "Flagged" ? <span className="rounded bg-tint-accent px-1.5 py-0.5 text-xs font-semibold text-tone-accent">Possible duplicate</span> : null}
-                            </div>
-                          ) : null}
-                          {hasRecordSource(r) ? (
-                            <button
-                              type="button"
-                              className="tap-inline ml-[2.375rem] text-left text-xs link-action"
-                              aria-label={`View source for ${r.description}`}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setSourceRecord(r);
-                              }}
-                            >
-                              View source
-                            </button>
-                          ) : null}
-                        </td>
-                        <td className={`figure whitespace-nowrap px-3 py-2.5 text-right text-xs font-semibold sm:px-5 sm:text-sm ${r.type === "sales" ? "text-tone-brand" : "text-ink-900"}`}>
-                          <span className="sr-only">{r.type === "sales" ? "Sale of " : "Expense of "}</span>
-                          {r.type === "sales" ? "+" : "−"}
-                          {formatMoney(r.amount)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <RecordSourceModal
-                record={sourceRecord?.businessProfileId === selected?.id ? sourceRecord : null}
-                onClose={() => setSourceRecord(null)}
-              />
-            </Panel>
-          </div>
+          <BudgetFocus businessProfileId={selected.id} />
 
           <div className="lg:hidden">
             <button
@@ -786,7 +570,7 @@ function FundsExplainer({ children }: { children: ReactNode }) {
         onClick={() => setOpen(true)}
         aria-label="How it’s calculated"
         title="How it’s calculated"
-        className="-my-3 inline-flex min-h-tap min-w-tap items-center justify-center rounded-lg text-ink-500 transition-colors hover:text-ink-800"
+        className="-m-3 inline-flex min-h-tap min-w-tap shrink-0 items-center justify-center rounded-lg text-ink-500 transition-colors hover:text-ink-800"
       >
         <Info aria-hidden className="h-4 w-4" strokeWidth={1.75} />
       </button>

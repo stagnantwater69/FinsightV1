@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 const authUserId = vi.hoisted(() => ({ value: "" }));
 vi.mock("../../src/config/supabase", async (importOriginal) => {
@@ -64,6 +65,33 @@ async function allPages(path: string, query: Record<string, string | number>, fi
 }
 
 describe("bounded owned history pages", () => {
+  it("reports CSV job progress while keeping staging rows out of import history", async () => {
+    const processingStatuses = ["PENDING", "PROCESSING", "FAILED", "COMPLETE", "STAGING", "STAGED"] as const;
+    await prisma.cSVImportBatch.createMany({ data: processingStatuses.map((processingStatus, index) => ({
+      id: index + 1,
+      businessProfileId: ctx.profile.id,
+      title: `Import ${index + 1}`,
+      uploadDate: tiedAt,
+      status: processingStatus === "COMPLETE" ? "Completed" : "Needs Review",
+      processingStatus,
+      ...(processingStatus === "STAGING" || processingStatus === "STAGED" ? {
+        stageId: randomUUID(),
+        stageExpiresAt: tiedAt,
+        fileReference: `${ctx.profile.id}/stage-${index + 1}.csv`,
+        stagedAt: processingStatus === "STAGED" ? tiedAt : null,
+      } : {}),
+    })) });
+
+    const response = await request(app).get(CSV).set(...AUTH).query({ businessProfileId: ctx.profile.id, pageSize: 10 });
+    expect(response.status).toBe(200);
+    expect(response.body.items).toMatchObject([
+      { id: 4, status: "Completed", processingStatus: "COMPLETE" },
+      { id: 3, status: "Needs Review", processingStatus: "FAILED" },
+      { id: 2, status: "Needs Review", processingStatus: "PROCESSING" },
+      { id: 1, status: "Needs Review", processingStatus: "PENDING" },
+    ]);
+  });
+
   it("continues a bounded legacy CSV page without dropping equal-date rows", async () => {
     await seedCsv();
     const first = await request(app).get(CSV).set(...AUTH).set("Origin", "http://localhost:5173")
@@ -74,6 +102,49 @@ describe("bounded owned history pages", () => {
     expect(first.headers["access-control-expose-headers"]).toContain("X-Next-Cursor");
     const older = await allPages(CSV, { businessProfileId: ctx.profile.id, pageSize: 25 }, first.headers["x-next-cursor"]);
     expect([...first.body.map((row: { id: number }) => row.id), ...older]).toEqual(Array.from({ length: 105 }, (_, index) => 105 - index));
+  });
+
+  it("counts numbered CSV pages and links to a surviving source record from the same business", async () => {
+    await seedCsv(3);
+    const foreign = await makeOwnerWithProfile();
+    await prisma.cSVImportBatch.create({ data: {
+      id: 4, businessProfileId: foreign.profile.id, title: "Foreign import", uploadDate: tiedAt, processingStatus: "COMPLETE",
+    } });
+    const record = { date: tiedAt, amount: 20, description: "Imported record", source: "CSV_UPLOAD" as const };
+    await prisma.expenseRecord.create({ data: {
+      ...record, importBatchId: 2, businessProfileId: foreign.profile.id, categoryId: foreign.categories.Inventory!,
+    } });
+    const expense = await prisma.expenseRecord.create({ data: {
+      ...record, importBatchId: 3, businessProfileId: ctx.profile.id, categoryId: ctx.categories.Inventory!,
+    } });
+    const sale = await prisma.salesReferenceRecord.create({ data: {
+      ...record, importBatchId: 2, businessProfileId: ctx.profile.id,
+    } });
+    await prisma.salesReferenceRecord.create({ data: { ...record, importBatchId: 3, businessProfileId: ctx.profile.id } });
+    const loadPage = (query: Record<string, string | number>) => request(app)
+      .get(CSV).set(...AUTH).query({ businessProfileId: ctx.profile.id, ...query });
+
+    const first = await loadPage({ offset: 0, pageSize: 2 });
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({
+      items: [
+        { id: 3, sourceRecord: { id: expense.id, type: "expense" } },
+        { id: 2, sourceRecord: { id: sale.id, type: "sales" } },
+      ],
+      totalCount: 3,
+      nextCursor: null,
+    });
+    const last = await loadPage({ offset: 2, pageSize: 2 });
+    expect(last.body).toMatchObject({ items: [{ id: 1, sourceRecord: null }], totalCount: 3, nextCursor: null });
+    const filtered = await loadPage({ offset: 0, search: "Other" });
+    expect(filtered.body).toMatchObject({ items: [{ id: 2 }], totalCount: 1, nextCursor: null });
+
+    const cursorPage = await loadPage({ pageSize: 1 });
+    expect(cursorPage.body).not.toHaveProperty("totalCount");
+    expect(cursorPage.body.items[0]).not.toHaveProperty("sourceRecord");
+    expect((await loadPage({ offset: 0, cursor: cursorPage.body.nextCursor })).status).toBe(400);
+    expect((await loadPage({ offset: -1 })).status).toBe(400);
+    expect((await loadPage({ businessProfileId: foreign.profile.id, offset: 0 })).status).toBe(404);
   });
 
   it("searches all CSV history before pagination and binds the cursor to the search", async () => {

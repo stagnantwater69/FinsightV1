@@ -59,17 +59,12 @@ const FieldContext = createContext<FieldContextValue | null>(null);
 /**
  * The shared input chrome. Every control in this file starts from it, which is
  * what keeps a <select> and an <input> the same height and the same colour.
- *
- * `bg-paper text-ink-900` are the two that were missing everywhere — see the
- * note at the top of the file. `placeholder:text-ink-400` uses the muted step
- * deliberately: placeholder text is duplicated by the label above it, so it is
- * the one place ink-400 is allowed to sit below 4.5:1.
  */
 const CONTROL_BASE =
-  "min-h-tap min-w-0 w-full rounded-xl border border-control-edge bg-paper px-3 text-base text-ink-900 placeholder:text-ink-400 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm";
+  "min-h-tap min-w-0 w-full rounded-[10px] border border-control-edge bg-paper px-3 text-base text-ink-900 transition-colors placeholder:text-ink-500 enabled:hover:border-ink-700 disabled:cursor-not-allowed disabled:bg-paper-100 disabled:opacity-60 sm:text-sm";
 
 /** A field in an error state states it with a border too, not colour alone. */
-const CONTROL_INVALID = "border-tone-danger";
+const CONTROL_INVALID = "border-tone-danger enabled:hover:border-tone-danger";
 
 /**
  * Resolves a control's id and ARIA wiring, preferring an explicit prop over the
@@ -160,7 +155,7 @@ export function Field({
       <div className={`min-w-0 ${fillRow ? "flex h-full flex-col" : ""} ${className}`.trim()}>
         <div className={`flex items-center justify-between gap-3 ${wrapLabelAction ? "flex-wrap" : ""}`}>
           <div className="flex min-w-0 items-center gap-1.5">
-            <label htmlFor={id} className="block text-sm font-medium text-ink-700">
+            <label htmlFor={id} className="block text-[13px] font-semibold leading-5 text-ink-800">
               {label}
               {optional ? <span className="ml-1 font-normal text-ink-500">(optional)</span> : null}
               {required ? (
@@ -395,7 +390,7 @@ export function MoneyInput({ className = "", value, onFocus, onBlur, ...rest }: 
     <div className="relative">
       <span
         aria-hidden
-        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-ink-400"
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-600"
       >
         ₱
       </span>
@@ -567,7 +562,7 @@ export function FileInput({
             ? "cursor-not-allowed border-ink-200 bg-paper-100 opacity-60"
             : dragging
               ? "border-edge-brand bg-tint-brand text-tone-brand"
-              : "border-control-edge bg-paper-100 text-ink-600 hover:border-edge-brand hover:bg-tint-brand"
+              : "border-control-edge bg-paper-50 text-ink-600 hover:border-focus hover:bg-tint-brand"
         }`}
       >
         {presentation === "hero" ? (
@@ -579,7 +574,7 @@ export function FileInput({
               {file ? "Drop a replacement CSV file here" : "Drag and drop your CSV file here"}
             </span>
             <span className="text-xs text-ink-600">or</span>
-            <span className="inline-flex min-h-tap items-center justify-center rounded-xl bg-control px-5 py-2.5 font-semibold text-on-control shadow-sm">
+            <span className="inline-flex min-h-tap items-center justify-center rounded-[10px] bg-control px-5 py-2.5 font-semibold text-on-control shadow-sm">
               {chooseLabel}
             </span>
           </>

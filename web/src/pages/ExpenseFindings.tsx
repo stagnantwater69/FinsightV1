@@ -19,11 +19,6 @@ import { ExpenseSubpageHead } from "./expenseInsight/ExpenseSubpageHead";
 import { FindingCard } from "./expenseInsight/reviewItems";
 import { openFindingsRequest } from "./expenseInsight/reviewRequests";
 
-/**
- * Every open finding, on its own page. Expense insight previews the first
- * three; this reads the same cached request, so arriving from there shows the
- * list at once, and a review here clears the finding from both.
- */
 export function ExpenseFindingsPage() {
   const { selected } = useBusinessProfiles();
   const [findings, setFindings] = useState<AnomalyFinding[] | null>(null);
@@ -91,7 +86,7 @@ export function ExpenseFindingsPage() {
           </InfoTip>
         }
         subtitle="Open findings FinSight wants you to confirm or dismiss."
-        backTo="/insights/expense-behavior#expense-review"
+        backTo="/insights/expense-behavior"
       />
 
       {error && !findings ? (

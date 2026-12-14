@@ -29,39 +29,41 @@ function SupportHome() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-6xl space-y-5">
       <PageHead title="Report a problem" subtitle="Tell us what went wrong. FinSight's team replies here." />
-      <NewRequest onCreated={(ticket) => navigate(`/support/${ticket.id}`)} />
-      <Card className="p-5">
-        <h2 className="text-lg font-bold text-ink-900">Your requests</h2>
-        {error ? (
-          <p role="alert" className="mt-3 text-sm text-tone-danger">{error}</p>
-        ) : tickets === null ? (
-          <LoadingRows label="Loading support requests…" className="mt-2" />
-        ) : tickets.length === 0 ? (
-          <p className="mt-3 text-sm text-ink-500">None yet.</p>
-        ) : (
-          <ul className="mt-2 divide-y divide-paper-200">
-            {tickets.map((ticket) => (
-              <li key={ticket.id}>
-                <Link to={`/support/${ticket.id}`} className="flex min-h-tap items-center justify-between gap-3 py-3 hover:underline">
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold text-ink-900">{ticket.subject}</span>
-                    <span className="block text-xs text-ink-500">
-                      {ticket.status === "RESOLVED" ? "Resolved" : "Open"} · {formatSupportTime(ticket.lastMessageAt)}
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <NewRequest onCreated={(ticket) => navigate(`/support/${ticket.id}`)} />
+        <Card className="min-w-0 p-4 sm:p-5">
+          <h2 className="text-lg font-bold text-ink-900">Your requests</h2>
+          {error ? (
+            <p role="alert" className="mt-3 text-sm text-tone-danger">{error}</p>
+          ) : tickets === null ? (
+            <LoadingRows label="Loading support requests…" className="mt-2" />
+          ) : tickets.length === 0 ? (
+            <p className="mt-3 text-sm text-ink-500">None yet.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-paper-200">
+              {tickets.map((ticket) => (
+                <li key={ticket.id}>
+                  <Link to={`/support/${ticket.id}`} className="flex min-h-tap items-center justify-between gap-3 py-3 hover:underline">
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold text-ink-900">{ticket.subject}</span>
+                      <span className="block text-xs text-ink-500">
+                        {ticket.status === "RESOLVED" ? "Resolved" : "Open"} · {formatSupportTime(ticket.lastMessageAt)}
+                      </span>
                     </span>
-                  </span>
-                  {ticket.unread > 0 ? (
-                    <span className="shrink-0 rounded-full bg-tone-brand px-2 py-0.5 text-xs font-bold text-white">
-                      {ticket.unread} new {ticket.unread === 1 ? "reply" : "replies"}
-                    </span>
-                  ) : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+                    {ticket.unread > 0 ? (
+                      <span className="shrink-0 rounded-full bg-tone-brand px-2 py-0.5 text-xs font-bold text-white">
+                        {ticket.unread} new {ticket.unread === 1 ? "reply" : "replies"}
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
@@ -91,7 +93,7 @@ function NewRequest({ onCreated }: { onCreated: (ticket: SupportTicketDetail) =>
   }
 
   return (
-    <Card className="p-5">
+    <Card className="min-w-0 p-4 sm:p-5">
       <h2 className="text-lg font-bold text-ink-900">New request</h2>
       <form onSubmit={submit} className="mt-3 space-y-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">

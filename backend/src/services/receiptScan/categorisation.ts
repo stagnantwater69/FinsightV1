@@ -5,12 +5,14 @@ import type { Prisma, ReceiptScanItem } from "@prisma/client";
 import {
   categoryAlternatives,
   categoryFromHistory,
+  categoryFromRecurringHistory,
+  categoryFromSemanticHistory,
   categoryFromSimilarHistory,
   type CategoryAlternative,
   type ConfirmedCategoryChoice,
 } from "../../lib/categoryHistory";
 import { categoryFromRules, loadCategoryRules, type LoadedCategoryRule } from "../../lib/categoryRules";
-import { categoriseReceiptLines, filesGoodsAsStock, type CategoryDecision } from "../../lib/itemCategoriser";
+import { categoriseReceiptLines, conflictingPurposeChoices, isNonPurchaseLine, stockedProductClasses, type CategoryDecision } from "../../lib/itemCategoriser";
 import {
   categoryKind,
   findExistingCategory,
@@ -196,14 +198,18 @@ export async function persistCategorisedItems(
       return;
     }
     const exact = categoryFromHistory(history, item.name, vendor);
-    const match = exact ?? categoryFromSimilarHistory(history, item.name);
+    if (!exact && isNonPurchaseLine(item.name)) return;
+    const prior = exact ?? categoryFromSimilarHistory(history, item.name, vendor);
+    const match = prior ?? categoryFromRecurringHistory(history, item.name, vendor)
+      ?? categoryFromSemanticHistory(history, item.name, vendor);
     if (match && assignableIds.has(match.categoryId)) {
       categoryByIndex.set(index, match.categoryId);
       categorisationByIndex.set(index, {
         confidence: exact ? "medium" : "low",
         source: "history",
         kind: categoryKind(match.categoryName),
-        reason: exact ? null : "You filed this item here in another size. Check it.",
+        reason: exact ? null : prior ? "You filed this item here in another size. Check it."
+          : "You used this category for similar products from this vendor. Check this one.",
         newCategory: false,
         alternatives: [],
       });
@@ -214,7 +220,7 @@ export async function persistCategorisedItems(
   // depends on what else was bought with it — and fills what history did not.
   const decisions = categoriseReceiptLines(
     parsedItems.map((item) => ({ name: item.name, quantity: item.quantity })),
-    { businessType: profile?.type ?? null, vendor, stocksGoods: filesGoodsAsStock(history) },
+    { businessType: profile?.type ?? null, vendor, stocksGoods: stockedProductClasses(history) },
   );
   // A standard category the business does not have is proposed, not created
   // (D0-03): the line waits in Uncategorized and the review screen offers it.
@@ -237,16 +243,18 @@ export async function persistCategorisedItems(
   // The next-best choices, for lines the owner should look at anyway.
   parsedItems.forEach((item, index) => {
     const categorisation = categorisationByIndex.get(index);
-    if (categorisation?.source === "rule") return;
+    if (categorisation?.source === "rule" || isNonPurchaseLine(item.name)) return;
     const decision = decisions[index];
-    const read = decision && decision.confidence !== "low" ? findExistingCategory(assignable, decision.key) : null;
-    const alternatives = categoryAlternatives(history, item.name, {
+    const reviewKey = decision?.competingKey ?? (decision?.confidence !== "low" ? decision?.key : undefined);
+    const read = reviewKey ? findExistingCategory(assignable, reviewKey) : null;
+    const purposeChoices = !decision && !categorisation ? conflictingPurposeChoices(item.name, assignable) : null;
+    const alternatives = purposeChoices ?? categoryAlternatives(history, item.name, {
       pickedId: categoryByIndex.get(index) ?? null,
       assignableIds,
       categoriser: read && decision ? {
         categoryId: read.id,
         categoryName: read.name,
-        reason: decision.source === "shop" ? "Fits the kind of shop this is from." : "Fits what this item is.",
+        reason: decision.competingKey ? "This category may fit how you use the item." : decision.source === "shop" ? "Fits the kind of shop this is from." : "Fits what this item is.",
       } : null,
     });
     if (categorisation) categorisation.alternatives = alternatives;
