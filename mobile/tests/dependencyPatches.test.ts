@@ -124,9 +124,38 @@ describe('Dependency compatibility patch install runner', { timeout: 30_000 }, (
     expect(snapshot(root)).toEqual(Object.fromEntries(targets.map((target) => [target.path, target.afterSha256])));
   });
 
+  it('refuses a directory in place of a dependency file without writing earlier patches', () => {
+    const { root } = makeFixture();
+    const target = targets[targets.length - 1]!;
+    const path = join(root, target.path);
+    rmSync(path);
+    mkdirSync(path);
+    expectFailureWithoutWrites(root, /Unsafe compatibility patch target/, undefined, [target.path]);
+    expect(lstatSync(path).isDirectory()).toBe(true);
+    expect(readdirSync(path)).toEqual([]);
+  });
+
+  it('rejects a regular file whose resolved path falls outside node_modules', () => {
+    const { root, outer } = makeFixture();
+    const target = targets[targets.length - 1]!;
+    const external = join(root, 'node_modules-backup', 'external.tsx');
+    mkdirSync(dirname(external));
+    copyFileSync(join(root, target.path), external);
+    const preload = join(outer, 'redirect-resolution.cjs');
+    writeFileSync(preload, `const fs = require('node:fs/promises');
+const realpath = fs.realpath;
+fs.realpath = async (file, options) => file === ${JSON.stringify(join(root, target.path))}
+  ? realpath(${JSON.stringify(external)}, options)
+  : realpath(file, options);
+require('node:module').syncBuiltinESMExports();
+`);
+    expectFailureWithoutWrites(root, /Unsafe compatibility patch target/, { preload });
+    expect(hash(readFileSync(external))).toBe(target.beforeSha256);
+  });
+
   it(process.platform === 'win32'
     ? 'rejects a target directory junction and leaves external files unchanged'
-    : 'rejects a target file symlink and leaves the external file unchanged', () => {
+    : 'rejects a target file symlink and leaves the external file unchanged', ({ skip }) => {
     const { outer, root } = makeFixture();
     const target = targets[targets.length - 1]!;
     const externalDirectory = join(outer, 'external-directory');
@@ -137,7 +166,12 @@ describe('Dependency compatibility patch install runner', { timeout: 30_000 }, (
     const targetPath = join(root, target.path);
     // Windows file links require privileges unavailable here; Linux exercises the actual file link.
     const linkedPath = process.platform === 'win32' ? externalDirectory : external;
-    symlinkSync(linkedPath, targetPath, process.platform === 'win32' ? 'junction' : 'file');
+    try {
+      symlinkSync(linkedPath, targetPath, process.platform === 'win32' ? 'junction' : 'file');
+    } catch (error) {
+      if (process.platform !== 'win32' || process.env.CI || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+      return skip('Windows denied junction creation. Run the native link check on a junction-capable host.');
+    }
     const linkedStat = lstatSync(targetPath);
     expect(linkedStat.isSymbolicLink()).toBe(true);
     expect(realpathSync(targetPath)).toBe(realpathSync(linkedPath));

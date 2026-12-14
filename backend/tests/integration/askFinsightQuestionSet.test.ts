@@ -69,6 +69,42 @@ beforeEach(async () => {
 afterAll(disconnectDb);
 
 describe("Ask FinSight question set", () => {
+  it("grounds dashboard Net guidance in the selected month and owner-classified expense data", async () => {
+    await prisma.expenseCategory.update({
+      where: { id: alice.categories.Supplies },
+      data: { costBehavior: "VARIABLE" },
+    });
+    await expense(alice, day(4, 5), "Ingredients", 3600);
+    await expense(alice, day(4, 10), "Electricity", 600, { category: "Utilities" });
+    await expense(mallory, day(4, 5), "Other business inventory", 9999);
+    await sales.createSalesRecord(alice.user.id, {
+      businessProfileId: alice.profile.id,
+      date: day(4, 30),
+      description: "April sales",
+      amount: 3000,
+    });
+
+    const built = await ask(alice, "What changed my Net for this period, and what should I review first?", {
+      pagePeriod: { kind: "month", month: `${year}-04` },
+    });
+    const net = section(built.context, `DASHBOARD NET (April ${year})`).join("\n");
+    expect(net).toContain("Net (sales minus counted expenses): PHP -1,200.00");
+    expect(net).toContain("Sales change vs previous period: PHP -2,000.00");
+    expect(net).toContain("Expenses change vs previous period: PHP 3,900.00");
+    expect(net).toContain("Net change vs previous period: PHP -5,900.00");
+    expect(net).toContain("Supplies spending increase: PHP 3,300.00");
+    expect(net).toContain("Supplies is a variable cost (goes up when the business sells more)");
+    expect(net).not.toMatch(/is a mixed|9,999/i);
+
+    const allTime = await ask(alice, "How can I improve my Net across all time?", {
+      pagePeriod: { kind: "month", month: `${year}-04` },
+    });
+    expect(allTime.period).toBe("all time");
+    const allTimeNet = section(allTime.context, "DASHBOARD NET (all time)").join("\n");
+    expect(allTimeNet).toMatch(/Net \(sales minus counted expenses\):.*0\.00/);
+    expect(allTimeNet).not.toContain("Net change vs previous period");
+  });
+
   it("1. ranks each month least to greatest, from per-month totals instead of records named Monthly", async () => {
     const built = await ask(alice, `rank my monthly expense in ${year}, from least to greatest`);
     const block = section(built.context, `EXPENSES BY MONTH (${year}), lowest to highest`);

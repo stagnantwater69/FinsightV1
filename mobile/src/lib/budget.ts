@@ -72,15 +72,12 @@ export function statusCounts(lines: readonly { status: BudgetStatus }[]) {
   return counts;
 }
 
-/** What is left for an everyday category, spread over the days left, rounded down so it never invites overspending. */
-export function perDay(line: { costBehavior: string; remaining: number }, daysLeft: number): number | null {
-  if (line.costBehavior !== "VARIABLE" || daysLeft <= 0 || line.remaining <= 0) return null;
-  return Math.floor((line.remaining / daysLeft) * 100) / 100;
-}
-
-/** The same for every everyday category together: "about ₱X a day". */
-export function dailyAllowance(lines: readonly { costBehavior: string; remaining: number }[], daysLeft: number): number | null {
-  if (daysLeft <= 0) return null;
-  const left = lines.reduce((sum, l) => sum + (l.costBehavior === "VARIABLE" && l.remaining > 0 ? l.remaining : 0), 0);
-  return left > 0 ? Math.floor((left / daysLeft) * 100) / 100 : null;
+/** What is left for an on-track everyday category, spread over the days left, rounded down so it never invites overspending. Same rule as web categoryDaily. */
+export function perDay(line: BudgetTarget["categories"][number], availability: BudgetTarget["availability"]): number | null {
+  if (line.status !== "on_track" || line.costBehavior !== "VARIABLE" || availability?.status !== "ready" ||
+      availability.daysRemaining <= 0 || availability.dailyAmount == null || availability.dailyAmount <= 0) return null;
+  const protectedAmount = availability.protectedByCategory.find(({ categoryId }) => categoryId === line.categoryId)?.amount ?? 0;
+  const left = Math.round(line.remaining * 100) - Math.round(protectedAmount * 100);
+  const daily = Math.floor(left / availability.daysRemaining) / 100;
+  return daily > 0 ? Math.min(availability.dailyAmount, daily) : null;
 }

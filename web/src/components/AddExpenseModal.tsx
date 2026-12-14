@@ -100,6 +100,7 @@ export function AddExpenseModal({
   const [error, setError] = useState<string | null>(null);
   // Bumped on every open, so a request from an earlier open never counts as current.
   const [session, setSession] = useState(0);
+  const [acceptingCategory, setAcceptingCategory] = useState(false);
   const [submittingScope, setSubmittingScope] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   // The server's refusal of the date, kept until the date is changed.
@@ -232,7 +233,7 @@ export function AddExpenseModal({
      * browser would have caught is now caught here instead, because the native
      * tooltip is unstyled, untranslated, and vanishes on the next keystroke.
      */
-    if (confirmedSave.current || savePending.current === formScope || recovery.busy || (!editing && recovery.loading) || !loaded) return;
+    if (acceptingCategory || confirmedSave.current || savePending.current === formScope || recovery.busy || (!editing && recovery.loading) || !loaded) return;
     const firstInvalid = recovery.pending ? undefined : firstInvalidField(errors);
     if (firstInvalid) {
       setFieldErrors(errors);
@@ -359,11 +360,16 @@ export function AddExpenseModal({
             value={categoryId}
             onChange={setCategoryId}
             onBlur={() => markTouched("category")}
-          />
+          >
+            {open && !editing && !recovery.frozen ? (
+              <ExpenseCategorySuggestion
+                key={formScope} categoryFieldId={categoryFieldId} businessProfileId={businessProfileId}
+                description={description} vendor={vendor} categoryId={categoryId}
+                onApply={setCategoryId} onAcceptingChange={setAcceptingCategory}
+              />
+            ) : null}
+          </CategorySelect>
         </Field>
-        {open && !editing && !recovery.frozen ? (
-          <ExpenseCategorySuggestion key={formScope} businessProfileId={businessProfileId} description={description} vendor={vendor} categoryId={categoryId} onApply={setCategoryId} />
-        ) : null}
         <Field label="Date" htmlFor={dateFieldId} required error={shownErrors.date}>
           <TextInput
             type="date"
@@ -415,7 +421,7 @@ export function AddExpenseModal({
         ) : null}
         </fieldset>
         {error ? <FormError>{error}</FormError> : null}
-        <Button type="submit" variant="primary" fullWidth disabled={confirmedSave.current || submitting || !loaded || recovery.busy || recovery.corrupt || loading || (!editing && recovery.loading) || (!recovery.pending && futureDate !== null)}>
+        <Button type="submit" variant="primary" fullWidth disabled={acceptingCategory || confirmedSave.current || submitting || !loaded || recovery.busy || recovery.corrupt || loading || (!editing && recovery.loading) || (!recovery.pending && futureDate !== null)}>
           {submitting ? "Saving…" : editing ? "Save changes" : recovery.pending?.confirmedRecord ? "Finish recovery" : recovery.pending ? "Retry original save" : "Save expense"}
         </Button>
         <Button type="button" variant="ghost" fullWidth onClick={() => void requestClose()} disabled={submitting}>

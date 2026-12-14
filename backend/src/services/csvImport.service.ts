@@ -18,6 +18,7 @@ import {
 import { bulkCreateExpenseRecords, duplicateKeyOf } from "./expenseRecord.service";
 import { bulkCreateSalesRecords } from "./salesRecord.service";
 import { createNotification, NOTIFICATION_TYPES } from "./notification.service";
+import { evaluateBudgetAlerts } from "./budgetAlerts.service";
 import { reservationKeyHash, reserveUsage, settleUsage } from "./usage.service";
 import { enqueueExpenseAnalyses, enqueueProfileRefresh } from "./anomalyDetection/job.service";
 import {
@@ -1837,10 +1838,12 @@ interface ProgressSummary {
   uncategorised: number;
   skipped: SkippedRow[];
   skippedTruncated: boolean;
+  /** Skipped rows the owner corrected and imported later from History. */
+  retriedRows: number[];
 }
 
 function emptyProgress(): ProgressSummary {
-  return { importedExpenses: 0, importedSales: 0, largeExpenseFlagged: 0, uncategorised: 0, skipped: [], skippedTruncated: false };
+  return { importedExpenses: 0, importedSales: 0, largeExpenseFlagged: 0, uncategorised: 0, skipped: [], skippedTruncated: false, retriedRows: [] };
 }
 
 function readProgress(json: Prisma.JsonValue | null): ProgressSummary {
@@ -1854,6 +1857,7 @@ function readProgress(json: Prisma.JsonValue | null): ProgressSummary {
     uncategorised: typeof raw.uncategorised === "number" ? raw.uncategorised : 0,
     skipped: Array.isArray(raw.skipped) ? (raw.skipped as SkippedRow[]) : [],
     skippedTruncated: raw.skippedTruncated === true,
+    retriedRows: Array.isArray(raw.retriedRows) ? raw.retriedRows.filter((row): row is number => Number.isInteger(row)) : [],
   };
 }
 
@@ -2177,6 +2181,7 @@ async function completeBatch(batchId: number, userId: number, businessProfileId:
     return prisma.cSVImportBatch.findUniqueOrThrow({ where: { id: batchId } });
   }
 
+  await evaluateBudgetAlerts(userId, businessProfileId);
   if (needsReview) {
     const parts = [`${batch.skippedRows} row(s) skipped`, `${batch.flaggedRows} flagged as possible duplicates`];
     if (progress.largeExpenseFlagged > 0) {
@@ -3388,4 +3393,252 @@ export async function sweepExpiredCsvStages(): Promise<number> {
   }
   if (purged > 0) logger.info({ purged }, "swept expired CSV upload stages");
   return purged;
+}
+
+// ============================================================
+// History review: skipped rows
+// ============================================================
+
+/** The cells of one skipped row as the import read them, for the owner to correct. */
+export interface SkippedRowCells {
+  date: string;
+  description: string;
+  amount: string;
+  vendor: string;
+  category: string;
+}
+
+type ReviewableBatch = {
+  id: number;
+  fileReference: string | null;
+  mappingMeta: Prisma.JsonValue | null;
+};
+
+/**
+ * The original rows of a finished import, or null once its stored file is
+ * gone (retention purge, undo) or no longer parses.
+ */
+async function loadOriginalRows(batch: ReviewableBatch): Promise<Record<string, string>[] | null> {
+  if (!batch.fileReference) return null;
+  const buffer = await downloadCsvFile(batch.fileReference).catch(() => null);
+  if (!buffer) return null;
+  try {
+    return parseCsv(buffer).records;
+  } catch {
+    return null;
+  }
+}
+
+function cellsOf(record: Record<string, string>, mapping: ColumnMapping, fix: RowCorrections[string] | undefined): SkippedRowCells {
+  const cell = (column: string | undefined) => (column ? record[column] ?? "" : "").trim();
+  return {
+    date: (fix?.date ?? cell(mapping.date)).trim(),
+    description: (fix?.description ?? cell(mapping.description)).trim(),
+    amount: (fix?.amount ?? cell(mapping.amount)).trim(),
+    vendor: (fix?.vendor ?? cell(mapping.vendor)).trim(),
+    category: (fix?.category ?? cell(mapping.category)).trim(),
+  };
+}
+
+/** The open skipped rows of a batch, with their original cells where the file is still stored. */
+export async function reviewSkippedRows(batch: ReviewableBatch & { resultSummary: Prisma.JsonValue | null }) {
+  const progress = readProgress(batch.resultSummary);
+  const retried = new Set(progress.retriedRows);
+  const open = progress.skipped.filter((skip) => skip.reason !== REMOVED_IN_REVIEW && !retried.has(skip.row));
+  let records: Record<string, string>[] | null = null;
+  let meta: StoredMappingMeta | null = null;
+  if (open.length > 0) {
+    try {
+      meta = readMappingMeta(batch.mappingMeta);
+      records = await loadOriginalRows(batch);
+    } catch {
+      records = null;
+    }
+  }
+  return {
+    rows: open.map((skip) => {
+      const record = records?.[skip.row - 2];
+      return {
+        row: skip.row,
+        reason: skip.reason,
+        cells: record && meta ? cellsOf(record, meta.columnMapping, meta.corrections?.[String(skip.row)]) : null,
+      };
+    }),
+    truncated: progress.skippedTruncated,
+    sourceAvailable: records !== null,
+  };
+}
+
+export interface SkippedRowFix {
+  date: string;
+  description: string;
+  amount: string;
+  vendor?: string;
+  category?: string;
+}
+
+function csvImportClosedForReview() {
+  return new ApiError(409, "This import is no longer open for corrections.", { code: "CSV_IMPORT_CLOSED" });
+}
+
+function requireReviewableCsvBatch<T extends { status: string; processingStatus: CsvImportProcessingStatus }>(batch: T | null): T {
+  if (!batch || batch.processingStatus === CsvImportProcessingStatus.STAGING || batch.processingStatus === CsvImportProcessingStatus.STAGED) {
+    throw new ApiError(404, "Import batch not found");
+  }
+  if (batch.processingStatus !== CsvImportProcessingStatus.COMPLETE || batch.status === "Undone") {
+    throw csvImportClosedForReview();
+  }
+  return batch;
+}
+
+async function lockCsvReviewBatch(tx: Prisma.TransactionClient, businessProfileId: number, batchId: number) {
+  await tx.$queryRaw`SELECT "ImportBatch_ID" FROM "CSVImportBatch" WHERE "ImportBatch_ID" = ${batchId} AND "BusinessProfile_ID" = ${businessProfileId} FOR UPDATE`;
+  return requireReviewableCsvBatch(await tx.cSVImportBatch.findFirst({
+    where: { id: batchId, businessProfileId },
+    select: { status: true, processingStatus: true, importedRows: true, skippedRows: true, flaggedRows: true, resultSummary: true },
+  }));
+}
+
+function requireSkippedCsvRow(progress: ProgressSummary, rowNumber: number) {
+  const skipped = progress.skipped.find(({ row }) => row === rowNumber);
+  if (!skipped) throw new ApiError(404, "That row was not skipped by this import");
+  if (progress.retriedRows.includes(rowNumber)) {
+    throw new ApiError(409, "This row has already been imported.", { code: "CSV_ROW_ALREADY_IMPORTED" });
+  }
+  return skipped;
+}
+
+function requireRetryableCsvRow(progress: ProgressSummary, rowNumber: number) {
+  if (requireSkippedCsvRow(progress, rowNumber).reason === REMOVED_IN_REVIEW) {
+    throw new ApiError(409, "This row was removed from review.", { code: "CSV_ROW_REMOVED" });
+  }
+}
+
+export async function dismissSkippedCsvRow(
+  userId: number,
+  businessProfileId: number,
+  batchId: number,
+  rowNumber: number,
+): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const profile = await requireOwnedBusinessProfile(userId, businessProfileId, tx);
+    if (profile.archivedAt !== null) throw new ApiError(404, "Business profile not found");
+    const batch = await lockCsvReviewBatch(tx, businessProfileId, batchId);
+    const progress = readProgress(batch.resultSummary);
+    const skipped = requireSkippedCsvRow(progress, rowNumber);
+    if (skipped.reason === REMOVED_IN_REVIEW) return;
+
+    skipped.reason = REMOVED_IN_REVIEW;
+    await tx.cSVImportBatch.update({
+      where: { id: batchId, businessProfileId },
+      data: { resultSummary: progress as unknown as Prisma.InputJsonObject },
+    });
+  });
+}
+
+/**
+ * Imports one skipped row of a finished import after the owner corrected it.
+ *
+ * The corrected cells go through validateRows, the same rules the import
+ * itself applied, and the insert goes through the same bulk create, so a
+ * retried row is flagged as a duplicate or a large expense exactly as it
+ * would have been. The batch row is locked and its `retriedRows` re-read
+ * inside the insert's transaction: a double tap or a second device imports
+ * the row once and gets a 409 the second time.
+ */
+export async function retrySkippedCsvRow(
+  userId: number,
+  businessProfileId: number,
+  batchId: number,
+  rowNumber: number,
+  fix: SkippedRowFix,
+) {
+  const profile = await requireOwnedBusinessProfile(userId, businessProfileId);
+  if (profile.archivedAt !== null) throw new ApiError(404, "Business profile not found");
+  const batch = requireReviewableCsvBatch(await prisma.cSVImportBatch.findFirst({
+    where: { id: batchId, businessProfileId },
+    select: { id: true, status: true, processingStatus: true, fileReference: true, mappingMeta: true, resultSummary: true },
+  }));
+
+  requireRetryableCsvRow(readProgress(batch.resultSummary), rowNumber);
+
+  const records = await loadOriginalRows(batch);
+  const record = records?.[rowNumber - 2];
+  if (!record) {
+    throw new ApiError(409, "The original file is no longer stored. Add this record by hand instead.", { code: "CSV_SOURCE_UNAVAILABLE" });
+  }
+  const meta = readMappingMeta(batch.mappingMeta);
+  const [outcome] = validateRows(
+    [record],
+    meta.columnMapping,
+    meta.recordType,
+    { "2": { ...fix, notDuplicate: undefined, exclude: undefined } },
+    meta.mixedStrategy,
+    meta.dateFormat,
+    businessTodayKey(profile.timezone),
+  );
+  if (!outcome) throw csvImportClosedForReview();
+  if (outcome.kind === "skip") {
+    throw new ApiError(422, `This row still can't be imported. ${outcome.reason}.`, { code: "CSV_ROW_INVALID", responseDetails: { reason: outcome.reason } });
+  }
+  const row = { ...outcome, row: rowNumber };
+
+  let categoryId: number | undefined;
+  if (row.kind === "expense") {
+    const loaded = await loadImportCategoriser(profile.id);
+    const name = loaded.categoriser.decide(row.data.category, row.data.description, row.data.vendor).name;
+    const ids = new Map(loaded.categories.map((category) => [category.name.toLowerCase(), category.id] as const));
+    await resolveCategoriesWithCache(profile.id, [name], ids);
+    categoryId = ids.get(name.toLowerCase());
+    if (categoryId === undefined) throw new ApiError(409, "The category for this row could not be found. Try again.");
+  }
+  const classification = meta.availableFundsClassification;
+  const baseline = row.data.date === classification?.baselineDate
+    ? { includedInAvailableFundsBaseline: classification.defaultIncluded, availableFundsBaselineAt: classification.baselineAt }
+    : {};
+
+  const created = await prisma.$transaction(async (tx) => {
+    // Record gate first, then the batch: the order every record delete uses.
+    await lockCsvRecordGates(tx, profile.id, [row]);
+    const current = await lockCsvReviewBatch(tx, businessProfileId, batchId);
+    const progress = readProgress(current.resultSummary);
+    requireRetryableCsvRow(progress, rowNumber);
+
+    const [saved] = row.kind === "expense"
+      ? await bulkCreateExpenseRecords(userId, profile, batchId, [{
+        categoryId: categoryId!,
+        date: row.data.date,
+        description: row.data.description,
+        amount: row.data.amount,
+        vendor: row.data.vendor,
+        ...baseline,
+      }], tx)
+      : await bulkCreateSalesRecords(userId, profile.id, batchId, [{ ...row.data, ...baseline }], tx);
+    if (!saved) throw csvImportClosedForReview();
+    const duplicate = saved.duplicateStatus === "Flagged";
+    const largeExpense = "largeExpenseFlag" in saved && saved.largeExpenseFlag === true;
+
+    progress.retriedRows.push(rowNumber);
+    if (row.kind === "expense") progress.importedExpenses += 1;
+    else progress.importedSales += 1;
+    if (largeExpense) progress.largeExpenseFlagged += 1;
+    await tx.cSVImportBatch.update({
+      where: { id: batchId },
+      data: {
+        importedRows: current.importedRows + 1,
+        skippedRows: Math.max(0, current.skippedRows - 1),
+        flaggedRows: current.flaggedRows + (duplicate ? 1 : 0),
+        resultSummary: progress as unknown as Prisma.InputJsonObject,
+      },
+    });
+    return { id: saved.id, type: row.kind, duplicate, largeExpense };
+  }, { timeout: 30_000, maxWait: 10_000 });
+
+  if (created.type === "expense") {
+    await evaluateBudgetAlerts(userId, profile.id);
+    await enqueueExpenseAnalyses(profile.id, [created.id]).catch((error) => {
+      logger.error({ batchId, failureKind: error instanceof Error ? error.name : "unknown" }, "failed to enqueue retried row analysis");
+    });
+  }
+  return { recordId: created.id, recordType: created.type, duplicate: created.duplicate, largeExpense: created.largeExpense };
 }

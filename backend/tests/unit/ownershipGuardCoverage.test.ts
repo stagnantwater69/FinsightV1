@@ -30,6 +30,8 @@ const REVIEWED_PROFILE_TRUSTING_EXPORTS = [
   "src/services/financialPosition.service.ts#heldExpenseWhere",
   "src/services/operatingCalendar.service.ts#resolveOperatingCalendar",
   "src/services/receiptCaptureBatch.service.ts#validateReceiptCaptureBatchSlot",
+  // Reached only from importReview.service's receiptReviewSummaries, after its ownership check.
+  "src/services/receiptDuplicate.service.ts#countPendingDuplicateCandidates",
   "src/services/receiptProviderDispatch.service.ts#dispatchReceiptProviderRescue",
   "src/services/receiptScan/dto.ts#toDTO",
   "src/services/salesRecord.service.ts#searchSalesWhere",

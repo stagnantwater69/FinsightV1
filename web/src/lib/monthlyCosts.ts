@@ -7,6 +7,6 @@ export function monthlyCostsSource(basis: MonthlyExpenseBasis, noEstimate: boole
     return `Actual expenses for ${monthLabel(basis.sourceMonth)}, which you marked complete.`;
   }
   return noEstimate
-    ? "Add a starting estimate, or record a full month of expenses and mark it complete."
+    ? "Record a full month of expenses and mark it complete to set your monthly expense basis."
     : "Your starting estimate, until you mark a past month of expenses complete.";
 }

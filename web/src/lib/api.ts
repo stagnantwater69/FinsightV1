@@ -222,6 +222,8 @@ function mutationInvalidation(
     return withBusiness({
       resourcePrefixes: [
         "/insights/recurring-",
+        "/insights/budget",
+        "/insights/spending-impact",
         "/insights/findings",
         "/dashboard/summary",
         "/notifications",
@@ -231,6 +233,9 @@ function mutationInvalidation(
   }
   if (/^\/notifications\/(?:\d+\/read|read-all)$/.test(url)) {
     return withBusiness({ resourcePrefix: "/dashboard/summary" });
+  }
+  if (url === "/insights/budget/alerts") {
+    return withBusiness({ resourcePrefixes: ["/notifications", "/dashboard/summary"] });
   }
   if (url.startsWith("/business-profiles/")) {
     return withBusiness({ tags: ["financial"] });

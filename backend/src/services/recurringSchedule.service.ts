@@ -7,6 +7,7 @@ import { resolveBusinessToday, utcAddDays, utcToday } from "../lib/dates";
 import { DUE_SOON_LEAD_DAYS, RECURRING_VERSION } from "./anomalyDetection/recurring.service";
 import { RUNTIME_DETECTION_CONFIG } from "./anomalyDetection/config";
 import { NOTIFICATION_TYPES } from "./notification.service";
+import { evaluateBudgetAlerts } from "./budgetAlerts.service";
 
 /*
  * Owner CRUD over RecurringSchedule — deliberately NOT under
@@ -254,6 +255,7 @@ export async function createRecurringSchedule(userId: number, input: CreateInput
     },
     include: { category: { select: { name: true } } },
   });
+  await evaluateBudgetAlerts(userId, input.businessProfileId);
   return toDTO(row, resolveBusinessToday(profile.timezone));
 }
 
@@ -297,11 +299,11 @@ export async function updateRecurringSchedule(userId: number, id: number, input:
     include: { category: { select: { name: true } } },
   });
 
-  if (input.isActive === false) {
-    const [row] = await prisma.$transaction([update, ...retireScheduleWatchWrites(existing)]);
-    return toDTO(row, today);
-  }
-  return toDTO(await update, today);
+  const row = input.isActive === false
+    ? (await prisma.$transaction([update, ...retireScheduleWatchWrites(existing)]))[0]
+    : await update;
+  await evaluateBudgetAlerts(userId, existing.businessProfileId);
+  return toDTO(row, today);
 }
 
 export async function deleteRecurringSchedule(userId: number, id: number) {
@@ -314,6 +316,7 @@ export async function deleteRecurringSchedule(userId: number, id: number) {
   // gone (the id lives only in fingerprints and metadata JSON), so a finding
   // left open here can never be closed by anything, ever.
   await prisma.$transaction([...retireScheduleWatchWrites(existing), prisma.recurringSchedule.delete({ where: { id: existing.id } })]);
+  await evaluateBudgetAlerts(userId, existing.businessProfileId);
 }
 
 /**
@@ -372,5 +375,6 @@ export async function confirmRecurringPattern(userId: number, patternId: number)
     }),
   ]);
 
+  await evaluateBudgetAlerts(userId, pattern.businessProfileId);
   return toDTO(schedule, resolveBusinessToday(pattern.businessProfile.timezone));
 }

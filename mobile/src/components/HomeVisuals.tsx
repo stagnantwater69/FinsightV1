@@ -71,6 +71,7 @@ export function MoneyFlowPanel({
   netDelta: netChange,
   against: comparedWith,
   periodControl,
+  onImproveNet,
 }: {
   sales: number;
   expenses: number;
@@ -84,6 +85,7 @@ export function MoneyFlowPanel({
   against: string | null;
   /** The period picker, drawn as the panel's own label so the period is named once. */
   periodControl?: ReactNode;
+  onImproveNet?: () => void;
 }) {
   const HERO = useHero();
   const [showHow, setShowHow] = useState(false);
@@ -167,6 +169,26 @@ export function MoneyFlowPanel({
         <NetGuide sales={sales} expenses={expenses} net={net} />
       </InfoTip>
       </View>
+      {onImproveNet ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onImproveNet}
+          style={({ pressed }) => ({
+            alignSelf: "flex-start",
+            justifyContent: "center",
+            minHeight: TAP_FLOOR,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <T style={{
+            color: net < 0 ? HERO.ink : HERO.muted,
+            fontFamily: net < 0 ? font.displayBold : font.sansSemibold,
+            textDecorationLine: "underline",
+          }}>
+            How can I improve this?
+          </T>
+        </Pressable>
+      ) : null}
     </TealPanel>
   );
 }

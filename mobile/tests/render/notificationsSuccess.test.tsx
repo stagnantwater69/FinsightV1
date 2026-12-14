@@ -388,6 +388,16 @@ describe('Alerts — marking everything read', () => {
 });
 
 describe('Alerts review and business isolation', () => {
+  it('opens a previously read budget alert without loading a record', async () => {
+    const alert = { ...unreadAlert(135), type: 'Budget Target', message: 'Supplies reached 90%.', readStatus: true };
+    apiGet.mockResolvedValue([alert]);
+    const navigation = {navigate: vi.fn()};
+    const screen = await renderScreen(navigation);
+    await fireEvent.press(await screen.findByText('Open budget'));
+    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'BudgetTarget' });
+    expect(apiPatch).not.toHaveBeenCalled();
+  });
+
   it.each([
     { name: 'business-wide marking', expenseRecordId: null },
     { name: 'record review', expenseRecordId: 44 },

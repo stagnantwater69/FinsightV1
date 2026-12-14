@@ -1,11 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { ContentScrollView } from "../components/ContentScrollView";
-import { Button, Callout, Card, ErrorNote, Field, Money, Screen, T } from "../components/ui";
+import { Button, Callout, Card, Disclosure, ErrorNote, Field, Money, Screen, T } from "../components/ui";
 import { SkeletonCard } from "../components/Skeleton";
 import { SectionTitle } from "../components/CoachKit";
-import { BudgetBar, BudgetStatusLine, useBudgetColor } from "../components/BudgetVisuals";
+import { BudgetBar, BudgetBreakdown, BudgetFigure, BudgetStatusLine, useBudgetColor } from "../components/BudgetVisuals";
+import { BudgetHistoryPanel } from "../components/BudgetHistoryPanel";
+import { BudgetAlerts, BudgetPlanner } from "../components/BudgetPlanner";
 import { AskFinSight } from "../components/AskFinSight";
 import { AskFinSightFab } from "../components/AskFinSightFab";
 import { useFabClearance } from "../components/floatingTabBarLayout";
@@ -15,8 +17,9 @@ import { TAP_FLOOR } from "../components/touchTarget";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useAiChat } from "../context/AiChatContext";
 import { useTheme } from "../context/ThemeContext";
-import { api } from "../lib/api";
-import { BUDGET_ICON, BUDGET_STATUS, budgetAskQuestion, budgetBasisText, dailyAllowance, groupCategories, perDay, rowAmountText, statusCounts } from "../lib/budget";
+import { api, ApiError } from "../lib/api";
+import { newIdempotencyKey } from "../lib/csvImport";
+import { BUDGET_ICON, BUDGET_STATUS, budgetAskQuestion, budgetBasisText, groupCategories, perDay, rowAmountText, statusCounts } from "../lib/budget";
 import { formatMoney, MAX_AMOUNT, parseAmountInput } from "../lib/money";
 import { monthLabel } from "../lib/reportingPeriod";
 import { useInsight } from "../lib/useInsight";
@@ -35,6 +38,7 @@ export function BudgetTargetScreen({ navigation }: InsightsScreenProps<"BudgetTa
   const { selected } = useBusinessProfiles();
   const chat = useAiChat();
   const [askOpen, setAskOpen] = useState(false);
+  const pending = useRef<{ signature: string; requestId: string } | null>(null);
   const { data, loading, error, load } = useInsight<BudgetTarget>(
     "/insights/budget",
     { businessProfileId: selected?.id },
@@ -44,13 +48,33 @@ export function BudgetTargetScreen({ navigation }: InsightsScreenProps<"BudgetTa
 
   if (!selected) return null;
 
+  const openRecords = (categoryId: number, dates: string[] = []) => {
+    if (!data) return;
+    openInTab(navigation, "Records", "RecordsList", {
+      type: "expense",
+      categoryId,
+      dateFrom: dates[0] ?? `${data.month}-01`,
+      dateTo: dates[dates.length - 1] ?? data.asOf,
+    });
+  };
+
   const ask = (question: string) => {
     chat.prepareQuestion(question, undefined, undefined, ASK_MODULE);
     setAskOpen(true);
   };
   // The PUT invalidates this business's cached insights, so the screen reloads itself.
   const save: SaveBudgets = async (month, categories) => {
-    await api.put(`/business-profiles/${selected.id}/budgets/${month}`, { categories });
+    const path = `/business-profiles/${selected.id}/budgets/${month}`;
+    const expectedRevision = month === data?.month ? data.revision : data?.nextMonth.revision;
+    const signature = JSON.stringify([path, expectedRevision, categories]);
+    if (pending.current?.signature !== signature) pending.current = { signature, requestId: newIdempotencyKey() };
+    try {
+      await api.put(path, { categories, ...(expectedRevision == null ? {} : { expectedRevision, requestId: pending.current.requestId }) });
+      if (pending.current?.signature === signature) pending.current = null;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) void load();
+      throw err;
+    }
   };
 
   return (
@@ -59,7 +83,8 @@ export function BudgetTargetScreen({ navigation }: InsightsScreenProps<"BudgetTa
         <InsightHeader navigation={navigation} active="BudgetTarget" title="Budget target" />
         {data ? (
           <T variant="caption" style={{ marginTop: -space.sm, marginBottom: space.md }}>
-            {`${monthLabel(data.month)} · ${budgetBasisText(data.basis)}`}
+            {monthLabel(data.month)}
+            {data.basis.months.length ? ` · ${budgetBasisText(data.basis)}` : ""}
           </T>
         ) : null}
 
@@ -81,8 +106,19 @@ export function BudgetTargetScreen({ navigation }: InsightsScreenProps<"BudgetTa
             <Button title="Retry" variant="secondary" onPress={load} />
           </View>
         ) : data ? (
-          <Reveal style={{ gap: space.xl }}>
-            <TotalCard data={data} />
+          <Reveal key={`${selected.id}:${data.month}`} style={{ gap: space.xl }}>
+            <TotalCard data={data} onRetry={load} onRecords={openRecords} />
+
+            {data.revision !== undefined ? (
+              <Card>
+                <Disclosure title="Budget history">
+                  <BudgetHistoryPanel businessProfileId={selected.id} month={data.month} />
+                </Disclosure>
+                <Disclosure title="Budget alerts">
+                  <BudgetAlerts businessProfileId={selected.id} />
+                </Disclosure>
+              </Card>
+            ) : null}
 
             <Card>
               <SectionTitle question="By category" icon="pricetags-outline" />
@@ -92,7 +128,12 @@ export function BudgetTargetScreen({ navigation }: InsightsScreenProps<"BudgetTa
                   <LinkText label="Open expense categories" onPress={() => openInTab(navigation, "Records", "Categories")} />
                 </View>
               ) : (
-                <CategoryGroups data={data} onSave={(categoryId, amount) => save(data.month, [{ categoryId, amount }])} />
+                <>
+                  {data.revision !== undefined ? (
+                    <BudgetPlanner key={data.total.recommended > 0 ? "suggested" : "manual"} businessProfileId={selected.id} data={data} onRefresh={load} />
+                  ) : null}
+                  <CategoryGroups key={data.revision} data={data} onSave={(categoryId, amount) => save(data.month, [{ categoryId, amount }])} />
+                </>
               )}
             </Card>
 
@@ -112,7 +153,7 @@ export function BudgetTargetScreen({ navigation }: InsightsScreenProps<"BudgetTa
                               <LinkText
                                 label="Records"
                                 accessibilityLabel={`See ${category.name} records`}
-                                onPress={() => openInTab(navigation, "Records", "RecordsList", { type: "expense", categoryId: category.categoryId })}
+                                onPress={() => openRecords(category.categoryId)}
                               />
                               {category.costBehavior === "VARIABLE" ? (
                                 <LinkText label="Ask FinSight" accessibilityLabel={`Ask how to cut ${category.name}`} onPress={() => ask(`How can I cut my ${category.name} spending this month?`)} />
@@ -179,42 +220,29 @@ function LinkText({ label, accessibilityLabel, onPress }: { label: string; acces
   );
 }
 
-function TotalCard({ data }: { data: BudgetTarget }) {
+function TotalCard({ data, onRetry, onRecords }: { data: BudgetTarget; onRetry: () => void; onRecords: (categoryId: number, dates: string[]) => void }) {
   const t = useTheme();
   const colors = useBudgetColor();
   const { total } = data;
-  const daysLeft = data.daysInMonth - data.daysElapsed;
-  const empty = total.budget === 0 && total.spent === 0;
+  const daysLeft = data.availability?.daysRemaining ?? data.daysInMonth - data.daysElapsed;
+  const day = data.availability?.dayBasis === "operating" ? "open day" : "day";
+  const empty = total.budget === 0 && total.spent === 0 && !data.categories.some((c) => c.overridden);
   const fill = colors.fill(total.status);
-  const allowance = dailyAllowance(data.categories, daysLeft);
   return (
     <Card tint>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: space.sm }}>
-        {empty ? <T variant="title" accessibilityRole="header">This month</T> : <BudgetStatusLine status={total.status} large />}
-        <T variant="caption">{daysLeft > 0 ? `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left` : "Month ended"}</T>
+        {empty ? <T variant="title" accessibilityRole="header">Set your budget</T> : <BudgetStatusLine status={total.status} shortfall={!!data.availability?.shortfall} large />}
+        <T variant="caption">{daysLeft > 0 ? `${daysLeft} ${day}${daysLeft === 1 ? "" : "s"} left` : `No ${day}s left after today`}</T>
       </View>
       {empty ? (
         <T variant="body" style={{ marginTop: space.sm, color: t.textSecondary }}>
-          No finished months to average yet. Set a budget for each category below.
+          {data.basis.months.length === 0 ? "No finished months to average yet. " : ""}
+          {data.categories.length ? "Tap a pencil below to set a category budget." : "Add a category below to get started."}
         </T>
-      ) : (
+      ) : <BudgetFigure data={data} />}
+      <BudgetBreakdown data={data} onRecords={onRecords} onRetry={onRetry} />
+      {!empty ? (
         <>
-          <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: space.sm, marginTop: space.md }}>
-            <Money
-              value={Math.abs(total.remaining)}
-              size={typeScale.titleLg}
-              weight="semibold"
-              color={total.remaining < 0 ? t.statusText.critical : undefined}
-            />
-            <T style={{ fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textSecondary }}>
-              {total.remaining < 0 ? "over budget" : "left to spend"}
-            </T>
-          </View>
-          {allowance !== null ? (
-            <T variant="caption" style={{ marginTop: space.xs, color: t.textSecondary }}>
-              {`About ${formatMoney(allowance)} a day for variable costs.`}
-            </T>
-          ) : null}
           <View style={{ marginTop: space.lg }}>
             <BudgetBar
               large
@@ -232,7 +260,7 @@ function TotalCard({ data }: { data: BudgetTarget }) {
           </View>
           <StatusCounts data={data} />
         </>
-      )}
+      ) : null}
       {data.basis.capped ? (
         <T variant="caption" style={{ marginTop: space.md }}>
           {`FinSight reduced suggested variable budgets using average sales of ${formatMoney(data.basis.avgSales)}.`}
@@ -255,7 +283,7 @@ function StatusCounts({ data }: { data: BudgetTarget }) {
       {items.map((s) => (
         <View key={s} style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
           <Ionicons name={BUDGET_ICON[s]} size={16} color={colors.text(s)} accessibilityElementsHidden importantForAccessibility="no" />
-          <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>
+          <T style={{ flex: 1, fontSize: typeScale.bodySm, color: t.textSecondary }}>
             <T style={{ fontSize: typeScale.bodySm, fontFamily: font.monoSemibold, color: colors.text(s) }}>{String(counts[s])}</T>
             {` ${counts[s] === 1 ? "category" : "categories"} ${words[s]}`}
           </T>
@@ -269,30 +297,29 @@ function CategoryGroups({ data, onSave }: { data: BudgetTarget; onSave: (categor
   const { active, unspent, unset } = groupCategories(data.categories);
   return (
     <View style={{ marginTop: space.sm }}>
-      {active.length > 0 ? (
-        active.map((line, index) => (
-          <CategoryRow key={line.categoryId} line={line} first={index === 0} daysLeft={data.daysInMonth - data.daysElapsed} onSave={(amount) => onSave(line.categoryId, amount)} />
-        ))
-      ) : (
-        <T variant="caption">Nothing spent yet this month.</T>
-      )}
+      {active.map((line, index) => (
+        <CategoryRow key={line.categoryId} line={line} first={index === 0} availability={data.availability} onSave={(amount) => onSave(line.categoryId, amount)} />
+      ))}
       {unspent.length > 0 ? (
         <FoldedGroup title="Not spent yet" lines={unspent} amount={unspent.reduce((sum, c) => sum + c.budget, 0)} onSave={onSave} />
       ) : null}
-      {unset.length > 0 ? <FoldedGroup title="No budget" lines={unset} onSave={onSave} /> : null}
+      {unset.length > 0 ? (
+        <FoldedGroup title="No budget" lines={unset} defaultOpen={!active.length && (!unspent.length || !data.basis.months.length)} onSave={onSave} />
+      ) : null}
     </View>
   );
 }
 
 /** A collapsed group of quiet categories: one line until opened, then a compact row each. */
-function FoldedGroup({ title, lines, amount, onSave }: {
+function FoldedGroup({ title, lines, amount, defaultOpen = false, onSave }: {
   title: string;
   lines: BudgetCategoryLine[];
   amount?: number;
+  defaultOpen?: boolean;
   onSave: (categoryId: number, amount: number | null) => Promise<void>;
 }) {
   const t = useTheme();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const count = `${lines.length} ${lines.length === 1 ? "category" : "categories"}`;
   return (
     <View style={{ borderTopWidth: 1, borderTopColor: t.border }}>
@@ -303,9 +330,11 @@ function FoldedGroup({ title, lines, amount, onSave }: {
         onPress={() => setOpen((v) => !v)}
         style={({ pressed }) => ({ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: space.sm, opacity: pressed ? 0.7 : 1 })}
       >
-        <T style={{ fontSize: typeScale.bodySm, fontFamily: font.sansSemibold, color: t.textPrimary }}>{title}</T>
-        <T variant="caption" style={{ flex: 1 }}>{count}</T>
-        {amount !== undefined ? <Money value={amount} size={typeScale.bodySm} weight="semibold" /> : null}
+        <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm }}>
+          <T style={{ fontSize: typeScale.bodySm, fontFamily: font.sansSemibold, color: t.textPrimary }}>{title}</T>
+          <T variant="caption" style={{ flexGrow: 1 }}>{count}</T>
+          {amount !== undefined ? <Money value={amount} size={typeScale.bodySm} weight="semibold" /> : null}
+        </View>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={t.textMuted} accessibilityElementsHidden importantForAccessibility="no" />
       </Pressable>
       {open
@@ -320,14 +349,16 @@ function LegendRow({ swatch, label, value }: { swatch: ReactNode; label: string;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
       <View style={{ width: 12, alignItems: "center" }} accessibilityElementsHidden importantForAccessibility="no">{swatch}</View>
-      <T style={{ flex: 1, fontSize: typeScale.bodySm, color: t.textSecondary }}>{label}</T>
-      <Money value={value} size={typeScale.bodySm} weight="semibold" />
+      <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm }}>
+        <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>{label}</T>
+        <Money value={value} size={typeScale.bodySm} weight="semibold" />
+      </View>
     </View>
   );
 }
 
-function CategoryRow({ line, first, compact = false, daysLeft = 0, onSave }: { line: BudgetCategoryLine; first: boolean; compact?: boolean; daysLeft?: number; onSave: (amount: number | null) => Promise<void> }) {
-  const daily = line.status === "on_track" ? perDay(line, daysLeft) : null;
+function CategoryRow({ line, first, compact = false, availability, onSave }: { line: BudgetCategoryLine; first: boolean; compact?: boolean; availability?: BudgetTarget["availability"]; onSave: (amount: number | null) => Promise<void> }) {
+  const daily = line.status === "on_track" ? perDay(line, availability) : null;
   const t = useTheme();
   const colors = useBudgetColor();
   const [editing, setEditing] = useState(false);
@@ -363,7 +394,7 @@ function CategoryRow({ line, first, compact = false, daysLeft = 0, onSave }: { l
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Edit ${line.name} budget`}
-      onPress={() => { setValue(line.budget > 0 ? String(line.budget) : ""); setError(null); setEditing(true); }}
+      onPress={() => { setValue(line.overridden || line.budget > 0 ? String(line.budget) : ""); setError(null); setEditing(true); }}
       style={({ pressed }) => ({ minHeight: TAP_FLOOR, minWidth: TAP_FLOOR, alignItems: "flex-end", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}
     >
       <Ionicons name="create-outline" size={20} color={t.textMuted} />
@@ -372,18 +403,20 @@ function CategoryRow({ line, first, compact = false, daysLeft = 0, onSave }: { l
 
   return (
     <View style={{ paddingVertical: compact ? space.xs : space.md, borderTopWidth: first ? 0 : 1, borderTopColor: t.border }}>
-      <View
-        style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}
-        accessible={!editing && !compact}
-        accessibilityLabel={`${line.name}, ${BUDGET_STATUS[line.status].label}, ${line.status === "no_budget" ? `no budget set${line.spent > 0 ? `, ${formatMoney(line.spent)} spent` : ""}` : rowAmountText(line)}`}
-      >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
         {flagged ? (
           <Ionicons name={BUDGET_ICON[line.status]} size={16} color={colors.text(line.status)} accessibilityElementsHidden importantForAccessibility="no" />
         ) : null}
-        <T numberOfLines={1} style={{ flex: 1, fontSize: typeScale.bodySm, fontFamily: font.sansSemibold, color: t.textPrimary }}>{line.name}</T>
-        <T style={{ fontSize: typeScale.bodySm, fontFamily: font.monoSemibold, color: line.status === "no_budget" ? t.textMuted : flagged ? colors.text(line.status) : compact ? t.textSecondary : t.textPrimary }}>
-          {compact && line.status !== "no_budget" ? formatMoney(line.budget) : rowAmountText(line)}
-        </T>
+        <View
+          style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm }}
+          accessible
+          accessibilityLabel={`${line.name}, ${BUDGET_STATUS[line.status].label}, ${line.status === "no_budget" ? `no budget set${line.spent > 0 ? `, ${formatMoney(line.spent)} spent` : ""}` : rowAmountText(line)}`}
+        >
+          <T style={{ fontSize: typeScale.bodySm, fontFamily: font.sansSemibold, color: t.textPrimary }}>{line.name}</T>
+          <T style={{ fontSize: typeScale.bodySm, fontFamily: font.monoSemibold, fontVariant: ["tabular-nums"], color: line.status === "no_budget" ? t.textMuted : flagged ? colors.text(line.status) : compact ? t.textSecondary : t.textPrimary }}>
+            {compact && line.status !== "no_budget" ? formatMoney(line.budget) : rowAmountText(line)}
+          </T>
+        </View>
         {compact && !editing ? editButton : null}
       </View>
       {compact ? null : (
@@ -394,7 +427,7 @@ function CategoryRow({ line, first, compact = false, daysLeft = 0, onSave }: { l
           ) : (<>
           <BudgetBar spent={line.spent} budget={line.budget} projected={line.projected} status={line.status} label={`${line.name}: ${formatMoney(line.spent)} spent of ${formatMoney(line.budget)}`} />
           <T variant="caption" style={{ marginTop: space.xs }}>
-            {`${formatMoney(line.spent)} of ${formatMoney(line.budget)}${line.overridden ? " · your amount" : ""}${daily !== null ? ` · ${formatMoney(daily)} a day` : ""}`}
+            {`${formatMoney(line.spent)} of ${formatMoney(line.budget)}${line.overridden ? " · your amount" : ""}${daily !== null ? ` · ${formatMoney(daily)} per ${availability?.dayBasis === "operating" ? "open " : ""}day in this category` : ""}`}
           </T>
           </>)}
         </View>
@@ -406,7 +439,7 @@ function CategoryRow({ line, first, compact = false, daysLeft = 0, onSave }: { l
           <Field
             label={`${line.name} budget (PHP)`}
             value={value}
-            onChangeText={setValue}
+            onChangeText={(next) => { setValue(next); setError(null); }}
             keyboardType="decimal-pad"
             returnKeyType="done"
             onSubmitEditing={onSubmit}
@@ -415,11 +448,11 @@ function CategoryRow({ line, first, compact = false, daysLeft = 0, onSave }: { l
             autoFocus
           />
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-            <Button title="Save" onPress={onSubmit} loading={saving} disabled={saving} />
+            <Button title="Save" accessibilityLabel={`Save ${line.name} budget`} onPress={onSubmit} loading={saving} disabled={saving} />
             {line.overridden ? (
               <Button title={`Use suggested ${formatMoney(line.recommended)}`} variant="ghost" onPress={() => void submit(null)} disabled={saving} />
             ) : null}
-            <Button title="Cancel" variant="ghost" onPress={() => setEditing(false)} disabled={saving} />
+            <Button title="Cancel" accessibilityLabel={`Cancel editing ${line.name} budget`} variant="ghost" onPress={() => setEditing(false)} disabled={saving} />
           </View>
         </View>
       ) : null}
@@ -441,7 +474,10 @@ function NextMonthCard({ data, onSave }: { data: BudgetTarget; onSave: SaveBudge
     setSaving(true);
     setError(null);
     try {
-      await onSave(next.month, next.categories.map((c) => ({ categoryId: c.categoryId, amount: c.recommended })));
+      // Skip zero recommendations: saving them would turn "no budget" into an explicit ₱0 limit.
+      await onSave(next.month, next.categories
+        .filter((c) => c.recommended > 0)
+        .map((c) => ({ categoryId: c.categoryId, amount: c.recommended })));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn’t save next month’s budget.");
     } finally {
@@ -475,6 +511,7 @@ function NextMonthCard({ data, onSave }: { data: BudgetTarget; onSave: SaveBudge
           </View>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={`${month} budget by category`}
             accessibilityState={{ expanded: open }}
             onPress={() => setOpen((v) => !v)}
             style={({ pressed }) => ({ minHeight: TAP_FLOOR, flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.sm, opacity: pressed ? 0.7 : 1 })}
@@ -485,8 +522,8 @@ function NextMonthCard({ data, onSave }: { data: BudgetTarget; onSave: SaveBudge
           {open ? (
             <View>
               {lines.map((c) => (
-                <View key={c.categoryId} style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: t.border }}>
-                  <T numberOfLines={1} style={{ flex: 1, fontSize: typeScale.bodySm, color: t.textSecondary }}>{c.name}</T>
+                <View key={c.categoryId} style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: t.border }}>
+                  <T style={{ fontSize: typeScale.bodySm, color: t.textSecondary }}>{c.name}</T>
                   <Money value={c.recommended} size={typeScale.bodySm} weight="semibold" />
                 </View>
               ))}

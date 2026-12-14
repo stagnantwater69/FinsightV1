@@ -3,6 +3,7 @@ import { logger } from "../../config/logger";
 import { prisma } from "../../config/prisma";
 import { ApiError } from "../../middleware/error.middleware";
 import { createExpenseRecordWithin, type BulkDbClient } from "../expenseRecord.service";
+import { evaluateBudgetAlerts } from "../budgetAlerts.service";
 import { allocateProportionally, type ReconciliationMode } from "../../lib/allocation";
 import { assertNotFutureDate } from "../../lib/transactionDate";
 import { recordConfirmationFeedback, snapshotItemCategories } from "../extractionFeedback.service";
@@ -542,6 +543,7 @@ export async function confirmReceipt(userId: number, receiptScanId: number, inpu
   for (const [index, runSideEffects] of deferredEffects.entries()) {
     await runPostCommitEffect("expense-record-side-effects", scan.id, records[index]?.id, runSideEffects);
   }
+  await evaluateBudgetAlerts(userId, businessProfileId);
 
   /*
    * Last, and only once the confirmation has actually succeeded.

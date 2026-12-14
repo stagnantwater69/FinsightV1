@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { SelectInput } from "./Field";
 import { Pagination, isPageSize, type PageSize } from "./Pagination";
@@ -93,15 +94,13 @@ function compare(a: string | number | null, b: string | number | null, direction
 
 /** The sort arrow. Direction is also in aria-sort, so this is decorative. */
 function SortGlyph({ state }: { state: SortDirection | null }) {
+  const Icon = state === "desc" ? ArrowDown : state === "asc" ? ArrowUp : ArrowUpDown;
   return (
-    <span
+    <Icon
       aria-hidden
-      className={`ml-1 inline-block text-xs leading-none transition-opacity ${
-        state ? "opacity-100" : "opacity-0 group-hover:opacity-40"
-      }`}
-    >
-      {state === "desc" ? "▼" : "▲"}
-    </span>
+      size={14}
+      className={state ? "ml-1 shrink-0 text-tone-brand" : "ml-1 shrink-0 text-ink-400 group-hover:text-ink-700"}
+    />
   );
 }
 
@@ -282,7 +281,7 @@ export function DataTable<T>({
     <Shell toolbar={toolbar}>
       {/* ---------------- Mobile: stacked cards ---------------- */}
       {sortableColumns.length > 0 ? (
-        <div className="flex items-center gap-2 border-b border-paper-200 px-4 py-3 lg:hidden">
+        <div className="flex items-center gap-2 border-b border-paper-200 bg-paper-50 px-3 py-2 lg:hidden">
           <label htmlFor={sortId} className="whitespace-nowrap text-sm text-ink-500">
             Sort by
           </label>
@@ -290,7 +289,7 @@ export function DataTable<T>({
             id={sortId}
             value={sort?.key ?? ""}
             onChange={(e) => setSort(e.target.value ? { key: e.target.value, direction: "desc" } : null)}
-            className="w-auto px-2"
+            className="min-w-0 flex-1 px-2"
           >
             {/* A server-sorted list always has an order, so it has no "default". */}
             {sort === null || !serverSorted ? <option value="">Default order</option> : null}
@@ -304,7 +303,7 @@ export function DataTable<T>({
             <button
               type="button"
               onClick={() => setSort({ key: sort.key, direction: sort.direction === "desc" ? "asc" : "desc" })}
-              className="tap min-h-tap whitespace-nowrap rounded-lg px-2 text-sm font-medium text-ink-700 hover:bg-paper-100"
+              className="tap min-h-tap shrink-0 whitespace-nowrap rounded-lg px-1 text-[13px] font-semibold text-ink-700 hover:bg-paper-100"
             >
               {sort.direction === "desc" ? "Descending" : "Ascending"}
               <span className="sr-only">, switch order</span>
@@ -358,7 +357,7 @@ export function DataTable<T>({
                     // pushed the header down over the first row. Dropping
                     // sticky altogether let the wide table widen the page at
                     // 1024px and up (caught by responsive-layout.spec.ts).
-                    className={`sticky top-0 z-10 border-b border-paper-200 bg-paper-100/95 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-ink-600 backdrop-blur ${
+                    className={`sticky top-0 z-10 border-b border-paper-200 bg-paper-50 px-3 py-2.5 text-[13px] font-semibold text-ink-700 ${
                       column.width === "content" ? "w-px whitespace-nowrap" : ""
                     } ${alignRight ? "text-right" : ""}`}
                   >
@@ -369,7 +368,7 @@ export function DataTable<T>({
                         type="button"
                         onClick={() => toggleSort(column.key)}
                         // -my-2.5 cancels the cell's py-2.5, so the 44px target fills the header row without growing it.
-                        className={`group -mx-1 -my-2.5 flex min-h-tap w-full min-w-tap items-center rounded px-1 uppercase tracking-[0.06em] transition hover:text-brand-700 ${
+                        className={`group -mx-1 -my-2.5 flex min-h-tap w-full min-w-tap items-center rounded px-1 transition hover:text-tone-brand ${
                           alignRight ? "justify-end" : ""
                         }`}
                       >
@@ -393,7 +392,7 @@ export function DataTable<T>({
             {visible.map((row) => (
               <tr
                 key={getRowKey(row)}
-                className={`border-b border-paper-200 transition-colors last:border-0 hover:bg-paper-100 ${rowClassName?.(row) ?? ""}`}
+                className={`border-b border-paper-200 transition-colors last:border-0 hover:bg-paper-50 focus-within:bg-paper-50 ${rowClassName?.(row) ?? ""}`}
               >
                 {columns.map((column) => (
                   <td
@@ -401,7 +400,7 @@ export function DataTable<T>({
                     // py-3.5 rather than py-3: a slightly taller row is
                     // materially easier to track across seven columns, and
                     // costs about one row per screen.
-                    className={`px-4 py-3.5 align-middle ${
+                    className={`px-3 py-3 align-middle ${
                       column.width === "content" ? "w-px whitespace-nowrap" : ""
                     } ${column.align === "right" ? "text-right" : ""}`}
                   >
@@ -440,7 +439,7 @@ function Shell({ toolbar, children }: { toolbar?: ReactNode; children: ReactNode
     // Only the body clips to the rounded corners: clipping the whole card would
     // cut off popovers that open from the toolbar, like the category filter.
     <div className="card rounded-2xl bg-paper">
-      {toolbar ? <div className="border-b border-paper-200 p-4">{toolbar}</div> : null}
+      {toolbar ? <div className="border-b border-paper-200 p-3 sm:p-4">{toolbar}</div> : null}
       <div className={`overflow-hidden ${toolbar ? "rounded-b-2xl" : "rounded-2xl"}`}>{children}</div>
     </div>
   );

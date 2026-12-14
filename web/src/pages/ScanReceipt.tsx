@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { CategorySelect } from "../components/CategorySelect";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
@@ -30,7 +30,7 @@ import {
  */
 import { BAND_COPY, scanConfidenceBand } from "../lib/confidenceBands";
 import { Callout, Card, PageHead, Pill } from "../components/ui";
-import { Button } from "../components/Button";
+import { Button, ButtonLink } from "../components/Button";
 import { PageTip } from "../components/PageTip";
 import { Field, FormError, MoneyInput, TextInput } from "../components/Field";
 import { useToast } from "../components/Toast";
@@ -61,6 +61,7 @@ import { NoBusinessProfile } from "../components/NoBusinessProfile";
 import { ResultDetails } from "../components/ResultDetails";
 import { ReceiptResultNotes } from "./scanReceipt/ReceiptResultNotes";
 import { randomId } from "../lib/uuid";
+import { IMPORT_HISTORY_PATH } from "../lib/importHistory";
 import { useUnsavedChangesWarning } from "../lib/navigationGuards";
 import {
   readReceiptReviewDraft,
@@ -137,6 +138,17 @@ function ScanReceiptForm() {
     refresh: refreshActiveReceiptHistory, loadOlder: loadOlderReceiptHistory, remove: removeFromHistory, seed: seedHistory } = recoveryHistory;
   const resumeScans = resumeHistory.scans;
   const [deletingScanId, setDeletingScanId] = useState<number | null>(null);
+  const location = useLocation();
+  // History's "Review scan" hands over the stored scan to open, once.
+  const historyResume = useRef((location.state as { resumeScan?: ReceiptHistoryItem } | null)?.resumeScan ?? null);
+  useEffect(() => {
+    const target = historyResume.current;
+    if (!target || !selected || target.businessProfileId !== selected.id) return;
+    historyResume.current = null;
+    navigate(location.pathname, { replace: true, state: null });
+    void openStoredScan(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per hand-over; openStoredScan reads only refs and setters
+  }, [selected]);
 
   /**
    * Photos picked at the file-choosing stage, before scanning starts.
@@ -950,10 +962,13 @@ function ScanReceiptForm() {
 
   async function finishConfirmedReceipt(saved: { id: number }[] | null) {
     if (scan) removeReceiptReviewDraft(selected!.id, scan.id);
+    const historyAction = fileQueue.length === 0
+      ? { actionLabel: "View past scans", onAction: () => navigate(IMPORT_HISTORY_PATH) }
+      : undefined;
     if (saved) {
-      toast(saved.length === 1 ? "Expense saved from receipt" : `${saved.length} expenses saved from receipt`);
+      toast(saved.length === 1 ? "Expense saved from receipt" : `${saved.length} expenses saved from receipt`, historyAction);
     } else {
-      toast("Receipt was saved before the connection ended.");
+      toast("Receipt was saved before the connection ended.", historyAction);
     }
 
     if (fileQueue.length > 0) {
@@ -1569,10 +1584,11 @@ function ScanReceiptForm() {
           eyebrow="Records"
           title="Scan a receipt"
           subtitle="Upload photos, then review what FinSight reads."
+          actions={<ButtonLink to={IMPORT_HISTORY_PATH} variant="secondary" size="sm">View past scans</ButtonLink>}
         />
-        <section aria-label="Receipt scan setup" className="mx-auto w-full max-w-5xl 2xl:max-w-6xl">
+        <section aria-label="Receipt scan setup" className="w-full max-w-6xl">
           <ReceiptWorkflowProgress current="upload" />
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)] xl:items-start">
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)] xl:items-start">
             <Card as="form" onSubmit={handleStartScanning} className="p-4 sm:p-5">
               {draftRow ? (
                 <KeptDraftNotice
@@ -1709,6 +1725,7 @@ function ScanReceiptForm() {
         eyebrow="Records"
         title="Review receipt"
         subtitle="Check the details FinSight found and correct anything before saving."
+        actions={<ButtonLink to={IMPORT_HISTORY_PATH} variant="secondary" size="sm">View past scans</ButtonLink>}
       />
       <ReceiptWorkflowProgress current={confirming ? "save" : "review"} />
       <PageTip id="receipt-review" title="Check it against the photo">

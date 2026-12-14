@@ -1,7 +1,10 @@
 import { SlidingIndicator } from "./SlidingIndicator";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { useLocation, useMatch } from "react-router-dom";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Crown } from "lucide-react";
+import { useLocation, useMatch, useNavigate, useNavigationType } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
+import { useAccountPlan } from "../lib/useAccountPlan";
+import { PlusReminder } from "./PlusReminder";
 import { usePersistentState } from "../lib/hooks";
 import { BusinessSwitcher } from "./BusinessSwitcher";
 import { GlobalSearch } from "./GlobalSearch";
@@ -37,34 +40,7 @@ const SETTINGS_PATHS: string[] = SETTINGS_TABS.map((tab) => tab.to);
  *              that fills essentially all the remaining width.
  *   <  1024px  a compact topbar plus a fixed bottom nav.
  *
- * Two layouts rather than one that shrinks. The mockup collapses its sidebar
- * into a hamburger drawer below 820px; this keeps the bottom nav instead. The
- * top-level destinations are frequently used, so a drawer adds a tap to every
- * navigation, and a top-left hamburger is the least thumb-reachable spot on a
- * tall phone.
- *
- * ---------------------------------------------------------------------
- * Where things live, and why
- * ---------------------------------------------------------------------
- * SIDEBAR — identity and place. The logo, which business you are in, and
- * where you can go. All of it is about the app.
- *
- * TOPBAR — what you are doing right now. Search, add, alerts, appearance,
- * account. All of it is about this session.
- *
- * The page header used to carry the business switcher and the account menu,
- * which meant the same chrome was rebuilt on every screen and page titles
- * competed with global controls for the same row. Splitting them this way is
- * what lets <main> start with the page's own title and nothing else.
- *
- * ---------------------------------------------------------------------
- * One measure
- * ---------------------------------------------------------------------
- * The topbar's inner row and <main> both use `.shell`. That single shared
- * class is the entire mechanism behind every page having identical left and
- * right boundaries — the search field lines up with the page title, which
- * lines up with the table beneath it, because none of them chooses its own
- * margin.
+ * Search stays in the top bar at every width.
  */
 
 type IconComponent = ComponentType<{ className?: string }>;
@@ -92,26 +68,12 @@ const INSIGHTS_LINKS = [
   { to: "/insights/budget", label: "Budget target" },
 ];
 
-/**
- * Navigation, grouped by what you came to do rather than by feature area.
- *
- * The destinations are exactly the ones that existed before — nothing was
- * added to the app to fill out a group, and nothing was dropped. What changed
- * is that eight flat links now read as four short lists, which is the
- * difference between scanning and reading (Miller's chunking, and Hick's Law
- * on the choice itself).
- */
 const NAV_GROUPS: NavGroup[] = [
   {
     heading: "Overview",
     items: [
       { to: "/dashboard", label: "Dashboard", Icon: IconDashboard },
       { to: "/records", label: "Records", Icon: IconRecords, tour: "records" },
-    ],
-  },
-  {
-    heading: "Insights",
-    items: [
       {
         to: "/insights/expense-behavior",
         label: "Insights",
@@ -124,11 +86,8 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     heading: "Management",
-    items: [{ to: "/business-profiles", label: "Business profile", Icon: IconBusiness }],
-  },
-  {
-    heading: "Account",
     items: [
+      { to: "/business-profiles", label: "Business profile", Icon: IconBusiness },
       { to: "/profile", label: "My profile", Icon: IconProfile },
     ],
   },
@@ -143,6 +102,8 @@ const NAV_GROUPS: NavGroup[] = [
 // falling back to the generic "FinSight".
 const EXTRA_PAGE_TITLES: Record<string, string> = {
   "/notifications": "Notifications",
+  "/settings/plan": "Subscription",
+  "/support": "Support",
   "/settings/appearance": "Appearance",
   "/records/expenses/new": "Add expense",
   "/records/expenses": "Edit expense",
@@ -150,6 +111,7 @@ const EXTRA_PAGE_TITLES: Record<string, string> = {
   "/records/sales": "Edit sale",
   "/records/receipts/new": "Scan receipt",
   "/records/csv-imports/new": "Import CSV",
+  "/records/history": "Import history",
   "/records/flagged": "Needs review",
   "/records/source": "Source details",
   "/business-profiles/new": "New business",
@@ -200,13 +162,12 @@ const isBool = (v: unknown): v is boolean => typeof v === "boolean";
  * takes about a second to appear, which is too slow to be a substitute for a
  * label you removed; and it never shows on keyboard focus, so a collapsed
  * sidebar would be entirely unlabelled for anyone tabbing through it.
- * `group-focus-visible` here is what keeps that from happening.
  */
 function RailTip({ children }: { children: ReactNode }) {
   return (
     <span
       role="tooltip"
-      className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 scale-95 whitespace-nowrap rounded-lg bg-ink-900 px-2.5 py-1.5 text-[12px] font-medium text-paper opacity-0 shadow-md transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100"
+      className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 scale-95 whitespace-nowrap rounded-lg bg-ink-900 px-2.5 py-1.5 text-[12px] font-medium text-paper opacity-0 shadow-md transition duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-within:scale-100 group-focus-within:opacity-100"
     >
       {children}
     </span>
@@ -250,12 +211,71 @@ function SidebarLink({
   );
 }
 
+function HistoryButtons() {
+  const navigate = useNavigate();
+  const { key } = useLocation();
+  const action = useNavigationType();
+  const [history, setHistory] = useState({ keys: [key], index: 0 });
+  const { keys, index } = history;
+
+  if (keys[index] !== key) {
+    if (action === "PUSH") {
+      setHistory({ keys: [...keys.slice(0, index + 1), key], index: index + 1 });
+    } else if (action === "REPLACE") {
+      const replaced = keys.slice();
+      replaced[index] = key;
+      setHistory({ keys: replaced, index });
+    } else {
+      const destination = keys.indexOf(key);
+      setHistory(destination < 0 ? { keys: [key], index: 0 } : { keys, index: destination });
+    }
+  }
+
+  return (
+    <div className="workspace-history mr-2 hidden shrink-0 items-center sm:flex" role="group" aria-label="Page history">
+      <button type="button" title="Back" aria-label="Back" disabled={index === 0}
+        onClick={() => navigate(-1)} className="tap rounded-lg text-ink-700 transition hover:bg-paper-200 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent">
+        <ArrowLeft size={18} aria-hidden />
+      </button>
+      <button type="button" title="Forward" aria-label="Forward" disabled={index === keys.length - 1}
+        onClick={() => navigate(1)} className="tap rounded-lg text-ink-700 transition hover:bg-paper-200 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent">
+        <ArrowRight size={18} aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+function SidebarUpgrade({ collapsed }: { collapsed: boolean }) {
+  if (collapsed) {
+    return (
+      <div className="group relative mt-3">
+        <Link to="/settings/plan" aria-label="Upgrade to Plus" className="tap w-full rounded-lg text-sidebar-ink hover:bg-sidebar-fg/10">
+          <Crown size={19} aria-hidden />
+        </Link>
+        <RailTip>Upgrade to Plus</RailTip>
+      </div>
+    );
+  }
+  return (
+    <div className="sidebar-upgrade mt-3 shrink-0 rounded-2xl border border-paper-200 bg-paper text-ink-900 shadow-sm">
+      <p className="flex items-center gap-2 text-sm font-bold">
+        FinSight Plus <Crown size={16} className="text-tone-brand" aria-hidden />
+      </p>
+      <p className="mt-1 text-[13px] leading-5 text-ink-600">Get more receipt scans, AI credits and CSV imports.</p>
+      <Link to="/settings/plan" className="mt-3 flex min-h-tap items-center justify-between gap-2 rounded-lg bg-control px-3 text-sm font-semibold text-on-control transition hover:opacity-90">
+        Upgrade to Plus <ArrowUpRight size={16} aria-hidden />
+      </Link>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { selected } = useBusinessProfiles();
   const recordSource = useMatch(RECORD_SOURCE_PATH);
   const location = useLocation();
 
   const [collapsed, setCollapsed] = usePersistentState("finsight.sidebarCollapsed", false, isBool);
+  const plan = useAccountPlan();
   const [insightsOpen, setInsightsOpen] = useState(location.pathname.startsWith("/insights"));
   // The topbar floats on the canvas at rest; once content scrolls under it,
   // a blur keeps the breadcrumb legible over cards.
@@ -328,7 +348,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div
-      className="app-canvas min-h-dvh bg-paper-50 transition-[grid-template-columns] duration-250 ease-shell lg:grid"
+      className="app-canvas min-h-dvh transition-[grid-template-columns] duration-250 ease-shell lg:grid"
       style={{
         // Inline rather than a class pair, because this is the property being
         // transitioned and Tailwind would have to emit two arbitrary values
@@ -365,7 +385,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         // z-40: sticky makes the rail its own stacking layer, and without a
         // z-index the page's animated cards paint over the Insights flyout.
-        className={`surface-sidebar sticky top-0 z-40 hidden h-screen flex-col lg:flex ${
+        className={`surface-sidebar sticky top-0 z-40 hidden h-dvh flex-col lg:flex ${
           railCollapsed ? "px-2 py-3.5" : "p-3.5"
         }`}
       >
@@ -458,30 +478,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             READS; the write paths (Add, Scan, Import) stay on their own pages. */}
         <nav
           aria-label="Main"
-          // Collapsed, this must NOT be a scroll container. `overflow-y:auto`
-          // computes `overflow-x` to `auto` as well, which clips the rail
-          // tooltips — the only labels a collapsed sidebar has — at the 72px
-          // edge. The collapsed rail is a fixed, short list (seven icons and
-          // three rules, well under 400px), so there is nothing to scroll
-          // anyway. Expanded, the labels are inline and scrolling is free.
+          // Allow the collapsed rail's tooltips and Insights flyout to extend past its edge.
           className={`relative min-h-0 flex-1 ${railCollapsed ? "overflow-visible" : "scroll-slim overflow-y-auto"}`}
         >
           <SlidingIndicator
             activeKey={`${location.pathname}:${railCollapsed}:${insightsOpen}`}
-            className="sidebar-pill rounded-xl"
+            className="sidebar-pill rounded-[10px]"
           />
           {NAV_GROUPS.map((group, groupIndex) => (
             <div key={group.heading} className="mb-1.5">
-              {/* Collapsed, the headings become a hairline: the grouping is
-                  still legible as rhythm, without four words of vertical
-                  space that no longer have room to be read. The first group
-                  gets no rule — there is nothing above it to separate from,
-                  and one there just reads as a stray line under the business
-                  switcher. */}
               {railCollapsed ? (
                 groupIndex > 0 ? <hr className="mx-2 my-2 border-sidebar-fg/10" aria-hidden /> : null
               ) : (
-                <div className="px-3 pb-1 pt-2.5 text-xs font-bold uppercase tracking-[0.13em] text-sidebar-accent">
+                <div className="sidebar-heading px-3 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-sidebar-muted">
                   {group.heading}
                 </div>
               )}
@@ -545,7 +554,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                             aria-controls="sidebar-insights"
                             className={`mb-0.5 flex min-h-tap w-full items-center gap-3 rounded-xl px-3 text-sm font-medium transition ${
                               isActive(item.to, item.match)
-                                ? "bg-sidebar-fg/15 font-semibold text-sidebar-ink"
+                                ? "font-semibold text-sidebar-ink"
                                 : "text-sidebar-muted hover:bg-sidebar-fg/10 hover:text-sidebar-ink"
                             }`}
                           >
@@ -560,7 +569,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {showInsightsChildren ? (
                             <ul
                               id="sidebar-insights"
-                              className="mb-1.5 ml-4 animate-slide-up border-l border-sidebar-fg/15 pl-3"
+                              className="mb-1.5 ml-5 animate-slide-up border-l border-sidebar-fg/15 pl-2"
                             >
                               {item.children.map((child) => {
                                 const active = location.pathname === child.to;
@@ -598,6 +607,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           ))}
         </nav>
+        {plan?.plan === "FREE" && !plan.unlimited && location.pathname !== "/settings/plan" && (
+          <SidebarUpgrade collapsed={railCollapsed} />
+        )}
       </aside>
 
       {/* ============================= MAIN ============================== */}
@@ -605,7 +617,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* ---------------------------- TOPBAR ---------------------------- */}
         <header
           className={`sticky top-0 z-30 transition-[background-color,backdrop-filter] duration-200 short:static ${
-            scrolled ? "bg-paper-50/60 backdrop-blur-md" : "bg-transparent"
+            scrolled ? "workspace-scrolled backdrop-blur-md" : "bg-transparent"
           }`}
         >
           {/* Wraps rather than overflows. At a 200px CSS viewport (400px at
@@ -613,7 +625,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               share one line, and a fixed height forced the page to scroll
               sideways instead. `min-h` + `py-1.5` keeps the unwrapped row at
               exactly the old 56px. */}
-          <div className="shell flex min-h-[var(--topbar-h)] flex-wrap items-center gap-2 py-1.5">
+          <div className="shell flex min-h-[var(--topbar-h)] flex-wrap items-center gap-0 py-1.5 sm:gap-2">
             {/* Mark — the sidebar carries it from lg up, so this is mobile only. */}
             <Link
               to="/dashboard"
@@ -623,6 +635,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <img src="/newmascotlogo.png" alt="" aria-hidden className="h-10 w-10 rounded-lg object-contain" />
             </Link>
 
+            <HistoryButtons />
+
             {/* ---- breadcrumb ----
                 Business, then page. Takes the mark's place from lg up, where
                 the sidebar carries the logo; `flex-1` makes it the spacer that
@@ -631,7 +645,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
                 {selected ? (
                   <>
-                    <li className="min-w-0">
+                    <li className="hidden min-w-0 xl:block">
                       <Link
                         to="/business-profiles"
                         className="block max-w-[14rem] truncate rounded-md text-ink-500 transition hover:text-ink-900"
@@ -639,7 +653,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         {selected.name}
                       </Link>
                     </li>
-                    <li aria-hidden className="shrink-0 text-ink-400">
+                    <li aria-hidden className="hidden shrink-0 text-ink-400 xl:block">
                       <IconChevronDown className="h-3.5 w-3.5 -rotate-90" />
                     </li>
                   </>
@@ -665,10 +679,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             {/* `shrink-0` stays: the search field is the flex item that should
                 give way first. `max-w-full` + `flex-wrap` only bind once the
                 row itself has wrapped, so nothing moves above ~360px. */}
-            <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            <div className="workspace-actions ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-0 sm:gap-2">
               {/* One trigger at every width: an icon below `md`, a field-shaped
                   button above it. Either opens the ⌘K palette. */}
-              {selected ? <GlobalSearch className="md:w-72 lg:w-80 xl:w-[22rem]" /> : null}
+              {selected && <GlobalSearch />}
 
               {/* Beside the bell: both answer "what needs me soon?" — the
                   bell with what already happened, the calendar with what is
@@ -726,12 +740,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           // The global :focus-visible ring is a box-shadow, so outline-none
           // alone left a green frame around the page whenever the browser
           // treated that focus as keyboard focus, e.g. in a freshly opened tab.
-          className="shell flex-1 animate-fade-up pb-24 pt-6 outline-none focus-visible:ring-0 focus-visible:ring-offset-0 lg:pb-12"
+          className="workspace-page flex-1 animate-fade-up outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
         >
           {/* Above the routed page on every route, not once per page — see
               SetupPrompt for why it lives in the shell. */}
-          <SetupPrompt />
-          {children}
+          <div className="shell pb-24 pt-6 lg:pb-12">
+            <SetupPrompt />
+            <PlusReminder plan={plan} />
+            {children}
+          </div>
         </main>
       </div>
 
@@ -780,8 +797,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 export function InsightsTabs() {
   const location = useLocation();
   return (
-    <div className="scroll-slim -mx-4 mb-5 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:hidden">
-      <div className="flex w-max gap-1 rounded-xl border border-paper-200 bg-paper-100 p-1">
+    <div className="mb-5 lg:hidden">
+      <div className="flex items-stretch gap-1 border-b border-paper-200">
         {INSIGHTS_LINKS.map((link) => {
           const active = location.pathname === link.to;
           return (
@@ -789,8 +806,8 @@ export function InsightsTabs() {
               key={link.to}
               to={link.to}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-tap items-center whitespace-nowrap rounded-lg px-4 text-[13.5px] font-semibold transition ${
-                active ? "bg-paper text-tone-brand shadow-sm" : "text-ink-500 hover:text-tone-brand"
+              className={`flex min-h-tap min-w-tap flex-1 items-center justify-center border-b-2 px-1 text-center [overflow-wrap:anywhere] text-[13px] font-semibold leading-tight transition sm:flex-none sm:px-4 ${
+                active ? "border-control text-ink-900" : "border-transparent text-ink-600 hover:text-ink-900"
               }`}
             >
               {link.label}

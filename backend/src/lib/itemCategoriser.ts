@@ -1,6 +1,10 @@
-import { findExistingCategory, taxonomyEntry, taxonomyKeyForName, type ExpenseKind, type TaxonomyKey } from "./expenseTaxonomy";
+import { categoryDescription, findExistingCategory, taxonomyEntry, taxonomyKeyForName, type ExpenseKind, type TaxonomyKey } from "./expenseTaxonomy";
 import type { CategoryAlternative } from "./categoryHistory";
 import { editDistance } from "./historyMatching";
+import { expenseConcept, supplierConcept, supplyConcept } from "./purchaseLanguage";
+import { expenseIntent } from "./expenseIntent";
+import { productUse, textileInput } from "./productUse";
+import { categoryFromMeaning } from "./categoryModel";
 import { LEXICON } from "./itemLexicon";
 import { neighbourClassOf } from "./itemNeighbours";
 
@@ -176,7 +180,8 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
       "speaker", "cctv", "camera", "power bank", "powerbank", "hdmi", "cable", "ipad", "tablet pc"],
   },
   appliance: {
-    strong: ["rice cooker", "coffee maker", "electric fan", "water dispenser", "electric kettle"],
+    strong: ["gas range", "gas stove", "gas burner", "induction cooker", "gas oven", "water pump",
+      "irrigation pump", "submersible pump", "electric pump", "pressure washer", "rice cooker", "coffee maker", "electric fan", "water dispenser", "electric kettle"],
     words: ["refrigerator", "freezer", "chiller", "stove", "oven", "microwave", "rice cooker", "blender", "mixer",
       "air fryer", "fryer", "griddle", "kettle", "electric fan", "aircon", "air conditioner", "water dispenser",
       "weighing scale", "cash register", "showcase", "grill", "juicer", "coffee maker", "vacuum"],
@@ -193,12 +198,13 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
       "counter top", "rack"],
   },
   hardware: {
-    strong: ["boysen", "davies", "stanley", "makita", "bosch", "black decker", "cable tie"],
+    strong: ["barber shears", "hair cutting scissors", "hairdressing scissors", "barber scissors", "pruning shears",
+      "garden hoe", "garden rake", "farm tools", "boysen", "davies", "stanley", "makita", "bosch", "black decker", "cable tie"],
     words: ["hammer", "screwdriver", "plier", "wrench", "drill", "handsaw", "nail", "screw", "bolt", "hinge", "padlock",
       "paint", "roller", "cement", "gravel", "hollow block", "plywood", "lumber", "pipe", "pvc", "faucet",
       "wire", "electrical tape", "outlet", "circuit breaker", "ladder", "rope", "chain", "sealant", "epoxy", "sandpaper",
       "extension cord", "tool", "plug"],
-    exact: ["sand"],
+    exact: ["sand", "asarol", "pala", "rake", "shovel", "shears", "hoe"],
   },
   fuel: {
     strong: ["petron", "caltex", "seaoil", "phoenix", "cleanfuel", "unioil"],
@@ -282,7 +288,7 @@ const VOCABULARY: Record<ProductClass, Vocabulary> = {
   restaurant_meal: {
     strong: ["chickenjoy", "chicken joy", "lechon manok", "big mac", "mcchicken", "yumburger", "halo halo", "frappuccino", "milk tea",
       "milktea"],
-    words: ["value meal", "combo", "burger", "fries", "rice meal", "silog", "sisig", "bulalo", "lomi", "pizza",
+    words: ["staff lunch", "staff meal", "team lunch", "employee lunch", "value meal", "combo", "burger", "fries", "rice meal", "silog", "sisig", "bulalo", "lomi", "pizza",
       "sandwich", "latte", "cappuccino", "americano", "frappe", "platter", "pares", "tapsilog", "tosilog", "longsilog", "sundae", "buffet",
       "dine in"],
     exact: ["meal", "meals"],
@@ -412,14 +418,21 @@ for (const [cls, vocabulary] of Object.entries(VOCABULARY) as [ProductClass, Voc
 function nearMissClass(text: string): ProductClass | null {
   const tokens = text.trim().split(" ");
   const found = new Set<ProductClass>();
+  const phrases = new Map<number, string[]>();
   for (const { cls, entry, words } of NEAR_MISS_ENTRIES) {
-    if (found.has(cls)) continue;
-    for (let at = 0; at + words <= tokens.length; at += 1) {
-      const gram = tokens.slice(at, at + words).join(" ");
+    if (found.has(cls) || words > tokens.length) continue;
+    let grams = phrases.get(words);
+    if (!grams) {
+      grams = words === 1 ? tokens : Array.from({ length: tokens.length - words + 1 },
+        (_, at) => tokens.slice(at, at + words).join(" "));
+      phrases.set(words, grams);
+    }
+    for (const gram of grams) {
       if (gram[0] !== entry[0] || gram.length < entry.length) continue;
       // Entries are word starts, so compare against the start of the line's words.
       const near = [0, 1].some((extra) => editDistance(gram.slice(0, entry.length + extra), entry) <= 1);
       if (near) {
+        if (found.size) return null;
         found.add(cls);
         break;
       }
@@ -430,10 +443,11 @@ function nearMissClass(text: string): ProductClass | null {
 
 /** `tolerant` marks a class reached only by forgiving an OCR slip. */
 function classify(itemName: string): { cls: ProductClass | null; tolerant: boolean } {
-  const exact = bestClass(normaliseItemText(itemName));
+  const normalized = normaliseItemText(itemName);
+  const exact = bestClass(normalized);
   if (exact) return { cls: exact, tolerant: false };
   const folded = normaliseItemText(foldOcrSlips(itemName));
-  const cls = bestClass(folded) ?? nearMissClass(folded);
+  const cls = (folded === normalized ? null : bestClass(folded)) ?? nearMissClass(folded);
   return { cls, tolerant: cls !== null };
 }
 
@@ -485,19 +499,52 @@ function businessText(value: string): string {
 interface BusinessUse {
   context: BusinessContext;
   specialty?: "laundry" | "salon" | "printing" | "clothing" | "hardware" | "online" | "school_supplies" | "agri_supply"
-    | "tailoring" | "car_wash" | "water_refilling" | "meat_shop";
+    | "tailoring" | "car_wash" | "water_refilling" | "meat_shop" | "appliances" | "electronics"
+    | "studio" | "production" | "professional" | "logistics" | "clinic" | "repair" | "pharmacy" | "grooming" | "lodging" | "fitness";
 }
 
 /** "Shop" and "online" describe how a business trades. Its actual work is more specific. */
 export function businessUseOf(businessType: string | null | undefined): BusinessUse {
   const text = businessText(businessType ?? "");
+  if (/\b(hotel|hostel|inn|resort|lodging|homestay|guest ?house|bed and breakfast|airbnb|pension house)\b/.test(text)) return { context: "services", specialty: "lodging" };
+  if (/\b(fitness|gym|yoga|pilates|dance studio|martial arts)\b/.test(text)) return { context: "services", specialty: "fitness" };
+  const seller = /\b(?:shops?|store|retail\w*|wholesale\w*|distributor|supplies|dealer|resell\w*|trading)\b/.test(text);
+  if (!seller && /\b(?:snack kiosk|kiosk snacks|panciteria|mami|pares|rice bowl|bottled (?:chili|sauce|sardines|fish|condiments)|fish ball|kwek kwek|empanada|eater[yí]|chicken wings|doughnut|donut|lunch box|pasta bar|sandwich|pizza|kiosk food|sushi|siomai|siopao|tapsilog|street food|tuslob buwa|food cart|noodles?|dairy|condiments?|bagoong|tablea|sinamak|bottled drinks)\b/.test(text)) return { context: "food" };
+  if (!seller && /\b(?:factory|manufacturer|producer|briquettes?|beadwork|embroidery|embroidered|guitar workshop|wood turning|basket weaving|fabrication|metal works?|handcrafted|handicraft|artisan crafts?|artisan goods|custom furniture|custom made|pottery|crafts? studio)\b/.test(text)
+    && !/\b(?:food|coffee|chocolate|meat|snack|dairy|bakery|music|media|film|video|fish|ice cream|sauce)\b/.test(text)) return { context: "services", specialty: "production" };
+  if (/\b(?:farm supply|poultry and egg stall|fruit stand|flower stall|bookshop|cosmetics kiosk|(?:fragrance|accessories|beauty products) kiosk|pasalubong center|(?:online|live) \w+ seller|general merchandise|dry goods store)\b/.test(text)) return { context: "reseller" };
+  if (/\b(?:roaster(?:y|s)?|coffee roasting|dried (?:fruit|mango) process|(?:juice|smoothie|shake|tea|lemonade) (?:stand|cart|kiosk|stall)|lugaw|goto|pizza (?:delivery|kitchen)|siomai maker|(?:fruit|calamansi) concentrate|tapsihan|snack house|take ?out kitchen|halo halo|takoyaki|burger stand|pares house)\b/.test(text)
+    && !/\b(?:retail|equipment|supplies|distributor|dealer)\b/.test(text)) return { context: "food" };
+  if (/\b(food|fish|meat|fruit|mango|coffee|dairy|snack|condiments?|chili oil|sauce|beverage|chocolate|pastry|jam|noodle|peanut butter|candy)\b.*\b(process|manufactur|production|maker)/.test(text)) return { context: "food" };
+  if (/\b(?:pet|dog|cat|animal) (?:spa|groom|salon)|\bgrooming (?:salon|service|shop)/.test(text)) return { context: "services", specialty: "grooming" };
+  if (/\b(photo(?:graphy)? studio|photo booth|photograph(?:y|er)|videograph(?:y|er)|video production|recording studio|film production)\b/.test(text)) {
+    return { context: "services", specialty: "studio" };
+  }
+  if (/\b(cut and sew|contract sewing|handicrafts?|artisanal? (?:soaps?|candles?)|(?:clothing|apparel|garments?|soap|candles?|bags?|jewelry|footwear|leather|basket|sandal|shoe|textile) (?:mak|producer|workshop|craft)|bespoke leather|(?:pottery|ceramics?|weaving) (?:studio|workshop|maker)|manufactur|construction contractor|general contractor|building contractor|construction services|fabricat|woodwork|carpentry|furniture (?:mak|workshop|production)|cabinet mak|joinery|garment production|craft maker|handmade|dress ?making)/.test(text)) {
+    return { context: "services", specialty: "production" };
+  }
+  if (/\b(accounting|bookkeep|law (?:office|firm)|legal services|audit(?:ing)? firm|architect|design studio|consult|tutor(?:ing|ial)|professional services|freelanc|insurance agency)/.test(text)) {
+    return { context: "services", specialty: "professional" };
+  }
+  if (/\b(courier|delivery|freight|truck(?:ing)? service|trucking|transport|logistics|hauling|taxi|shuttle|van rental|car rental)\b/.test(text)) return { context: "services", specialty: "logistics" };
+  if (/\b(clinic|dental|veterinar|medical practice)/.test(text)) return { context: "services", specialty: "clinic" };
+  if (/\b(plumbing|electrical|air ?con(?:ditioning)?|hvac)\b.*\b(?:service|install|cleaning|contractor|repair)/.test(text)) return { context: "services", specialty: "repair" };
+  if (/\b(repair|mechanic|vulcaniz|auto service|talyer)/.test(text)) return { context: "services", specialty: "repair" };
+  if (/\b(pharmacy|drug ?store|botika)\b/.test(text)) return { context: "reseller", specialty: "pharmacy" };
+  if (!/\b(repair|servic|install|rental|maintenance)/.test(text) && /\b(store|shop|retail|dealer|wholesal|resell|trading|sales|outlet|distribut|tindahan)/.test(text)) {
+    if (/\bappliances?\b/.test(text)) return { context: "reseller", specialty: "appliances" };
+    if (/\b(electronics|gadgets?|cell ?phones?|computer supplies)\b/.test(text)) return { context: "reseller", specialty: "electronics" };
+  }
   if (/\b(hardware|construction supplies)\b/.test(text) && !/\b(repair|service)/.test(text)) return { context: "reseller", specialty: "hardware" };
+  if (/\b(?:feeds?|seedlings?|garden supply|agrovet|farm inputs?)\b.*\b(?:dealers?|distributors?|retail\w*|stores?|shops?|supply)\b/.test(text)) return { context: "reseller", specialty: "agri_supply" };
   if (/\b(agri(?:cultural)?|farm|poultry) suppl(y|ies)\b/.test(text)) return { context: "reseller", specialty: "agri_supply" };
   if (/\b(school|office) suppl(y|ies)\b|\bbook ?store\b/.test(text)) return { context: "reseller", specialty: "school_supplies" };
   if (/\b(boutique|ukay|clothing|apparel|garments?|fashion)\b/.test(text) && !/\b(tailor|repair|rental|printing|laundry)/.test(text)) {
     return { context: "reseller", specialty: "clothing" };
   }
-  if (/\b(wholesal|distribut|resell|grocer|sari sari|retail|trading|merchandis|dealer|tindahan)/.test(text)) return { context: "reseller" };
+  if (/\b(?:bike|bicycle|motorcycle|auto|cellphone|mobile) (?:parts|accessories)\b/.test(text)) return { context: "reseller" };
+  if (/\b(?:textile|fabric|tela) (?:retail|shop|store|dealer|wholesal)/.test(text)) return { context: "reseller", specialty: "clothing" };
+  if (/\b(wholesal|distribut|resell|grocer|sari sari|(?:fruit|vegetable|produce|seafood|fish|market) stall|retail|trading|merchandis|dealer|tindahan)/.test(text)) return { context: "reseller" };
   if (/\b(tailor|dressmak|sastre|modista|alteration)/.test(text)) return { context: "services", specialty: "tailoring" };
   if (/\b(car ?wash|auto ?detail|carwash)/.test(text)) return { context: "services", specialty: "car_wash" };
   if (/\b(water refill|refilling station|water station|purified water|mineral water station)/.test(text)) return { context: "food", specialty: "water_refilling" };
@@ -506,8 +553,8 @@ export function businessUseOf(businessType: string | null | undefined): Business
   if (/\b(salon|barber|barbershop|parlor|parlour)\b/.test(text)) return { context: "services", specialty: "salon" };
   if (/\b(printing|print shop|photocopy|xerox)/.test(text)) return { context: "services", specialty: "printing" };
   if (/\b(repair|consult|transport|deliver|freelanc|tutor|clinic|studio|agenc|rental)/.test(text)) return { context: "services" };
-  if (/\b(food|restaurant|cafe|carinderia|karinderya|eatery|baker|bake shop|catering|kitchen|canteen|coffee|milk ?tea|snack ?bar|lutong|ulam|kakanin|patisserie|pandesal)/.test(text)) return { context: "food" };
-  if (/\b(agri|farm|poultry|pigger|livestock|fisher|fishpond|crop|garden|nurser)/.test(text)) return { context: "agriculture" };
+  if (/\b(food|restaurant|cafe|carinderia|karinderya|eatery|baker|bake shop|cakes?\b|pastry|pastries|dessert|yogurt|ice cream|sweets|food stall|catering|kitchen|canteen|coffee|milk ?tea|snack ?bar|lutong|ulam|kakanin|patisserie|pandesal|panaderya|panaderia|bakeshop|silog|grill|pizzeria|turo turo|juice bar|barbecue|lechon|diner)/.test(text)) return { context: "food" };
+  if (/\b(agri|farm|poultry|pigger|livestock|fisher|fish ?pond|ponds?\b|grow out|aquaculture|fishery|hatchery|crop|garden|nurser|plantation|piggery|grower)/.test(text)) return { context: "agriculture" };
   if (/\b(service|spa\b)/.test(text)) return { context: "services" };
   if (/\b(online|e ?commerce|shopee|lazada)\b/.test(text)) return { context: "reseller", specialty: "online" };
   if (/\b(sari|sell|store|shop|mart\b|pharmacy|drug ?store|botika)/.test(text)) return { context: "reseller" };
@@ -532,6 +579,8 @@ export interface CategoryDecision {
   source: "item" | "shop";
   /** Set when the class came from the nearest-neighbour guess, not the vocabulary: weaker than any word match. */
   guessed?: true;
+  semantic?: true;
+  competingKey?: TaxonomyKey;
   /** One owner-facing sentence on why, shown when the decision needs a look. */
   reason: string;
 }
@@ -601,6 +650,8 @@ const REASON = {
   stockSingle: "",
   resale: "The description says this is for resale.",
   merchandise: "This looks like a product your business sells.",
+  supplier: "Your business sells goods like this, and the vendor looks like a wholesale supplier.",
+  businessUse: "The description says the business will use this item.",
   staff: "The description mentions food or drinks for staff.",
   supplies: "This looks like a supply your business uses.",
   load: "Filed as stock. Change it if this load was for the store's own phone.",
@@ -614,6 +665,13 @@ const REASON = {
   misread: "Read from a name that looks misprinted. Check it.",
   similar: "Guessed from similar item names. Check it.",
 } as const;
+
+// These receipt notes describe an item already filed. A manual-entry suggestion is still pending.
+const FILED_NOTES = new Set<string>([REASON.stock, REASON.load, REASON.ingredient, REASON.business, REASON.meal]);
+
+export function categoryReviewReason(match: CategoryDecision): string {
+  return !match.reason || FILED_NOTES.has(match.reason) ? categoryDescription(taxonomyEntry(match.key)) : match.reason;
+}
 
 function decision(key: TaxonomyKey, confidence: CategoryConfidence, reason: string, source: "item" | "shop" = "item"): CategoryDecision {
   return { key, kind: taxonomyEntry(key).kind, confidence, source, reason };
@@ -652,28 +710,53 @@ const BUSINESS_CLASS_KEY: Partial<Record<ProductClass, TaxonomyKey>> = {
 };
 
 export function withoutNegatedPurposes(text: string): string {
-  return text.replace(/\b(?:not|never|no|hindi|di|dili) (?:for (?:the )?(?:resale|reselling|staff|employees|team|home|personal use)|to resell|pang ?benta|paninda|ibaligya|baligya|para sa (?:staff|empleyado|bahay|balay))\b/g, " ");
+  return text.replace(/\b(?:not|never|no|hindi|di|dili) (?:for (?:the )?(?:resale|reselling|staff|employees|team|home|personal use|baking|cooking|production)|for (?:the )?(?:shop|store|kitchen|office|business) use|to resell|pang ?benta|i ?pam ?benta|i ?pang ?baligya|pang ?resell|pang ?resale|pang ?retail|pang ?restock|for retail sale|retail stock|stock for sale|pang live selling|pang ?baligya|paninda|ibaligya|baligya|para sa (?:mga )?(?:staff|empleyado|bahay|balay|pamilya|tindahan|kusina|opisina))\b/g, " ");
 }
+
+const HOME_USE = /\b(for home(?! office| delivery| business)|for (?:my |our )?(?:family|household|personal use)|pang ?bahay|personal use|sarili kong|for (?:my|our) (?:kids?|children|daughter|son|wife|husband|mom|dad|parents?)|(?:para sa|sa) (?:mga )?(?:anak|bahay|balay|pamilya)(?: ko)?|(?:personal|household|family) (?:bill|ride|fare|trip|electric|water|utility|clothes|groceries)|ko (?:daily|personal) use|personal na|sariling gamit|sariling (?:bahay|sala|pagkain|hapunan|tanghalian)|(?:bahay|kwarto) ko|ng (?:pamilya|anak)|personal (?:sunscreen|shampoo|soap|toiletries)|(?:lunch|dinner|merienda|meryenda|breakfast) ko)\b/;
+const RESALE = /\b(for resale|to resell|for reselling|pang ?benta|i ?pam ?benta|i ?pang ?baligya|para i ?benta|ibenta|i benta|ibebenta|pang ?tinda|pam ?benta|pang ?lako|pang ?baligya|tingi|pang ?resell|pang ?retail|pang ?restock|for retail sale|retail stock|stock for sale|pang live selling|pang ?resale|paninda|ibaligya|baligya)\b/;
+const NO_RESALE = /\b(?:not|never|no|hindi|di|dili) (?:for resale|for reselling|to resell|pang ?benta|i ?pam ?benta|i ?pang ?baligya|pang ?resell|pang ?resale|pang ?retail|pang ?restock|for retail sale|retail stock|stock for sale|pang live selling|pang ?baligya|paninda|ibaligya|baligya)\b/;
 
 function purchasePurposes(description: string, cls: ProductClass | null): CategoryDecision[] {
   const text = withoutNegatedPurposes(normaliseItemText(description));
   const choices: CategoryDecision[] = [];
-  if (!cls) return choices;
   const food = cls === "staple_food" || cls === "snack_drink" || cls === "restaurant_meal";
-  const resale = /\b(for resale|to resell|for reselling|pang ?benta|para i ?benta|ibenta|i benta|ibebenta|pang ?tinda|pam ?benta|pang ?lako|pang ?baligya|tingi|pang ?resell|paninda|ibaligya|baligya)\b/.test(text);
-  if (resale && (CONSUMER_GOODS.has(cls) || cls === "packaging" || cls === "clothing"
-    || cls === "hardware" || cls === "office_supply" || cls === "agri_input" || cls === "electronics")) {
+  const resale = RESALE.test(text);
+  if (HOME_USE.test(text) && !resale) {
+    if (/\b(tuition|school fees?|school uniform|enrollment|school supplies)\b/.test(text)) return [decision("education", "low", REASON.personal)];
+    if (/\b(electricity|kuryente|electric bill|water bill|utility bill|internet bill|phone bill|monthly bills?)\b/.test(text)) return [decision("personal_bills", "low", REASON.personal)];
+    if (/\b(ride|fare|pamasahe|taxi|tricycle|bus ticket|jeep)\b/.test(text)) return [decision("personal_transport", "low", REASON.personal)];
+  }
+  if (textileInput.test(text) && resale && /\b(?:for production|for sewing|pang ?tahi|to make|for making)\b/.test(text)) {
+    return [decision("inventory", "medium", REASON.resale), decision("raw_materials", "medium", REASON.ingredient)];
+  }
+  if (!cls) {
+    if (resale && !HOME_USE.test(text) && !/\b(staff|employees?|shop use|store use|office use|not|hindi|dili)\b/.test(text)
+      && /[a-z0-9]/.test(text.replace(RESALE, ""))) choices.push(decision("inventory", "medium", REASON.resale));
+    return choices;
+  }
+  if (resale && (ONLINE_GOODS.has(cls) || cls === "packaging" || cls === "agri_input"
+    || cls === "office_equipment" || cls === "furniture" || cls === "printing")) {
     choices.push(decision("inventory", "medium", REASON.resale));
   }
-  if (food && /\b(for (?:the )?(staff|employees|team)|staff (meal|snack|lunch)|para sa (staff|empleyado))\b/.test(text)) {
+  if (food && /\b(for (?:the )?(staff|employees|team)|(?:staff|employee|team) (?:meal|snack|lunch|dinner|breakfast)s?|para sa (?:mga )?(staff|empleyado|trabahante|kawani|crew)|ng (?:mga )?(staff|empleyado|trabahante|kawani|crew))\b/.test(text)) {
     choices.push(decision("business_meals", "medium", REASON.staff));
   }
-  if (/\b(for home(?! office| delivery| business)|for personal use|pang ?bahay|para sa bahay|para sa balay)\b/.test(text)) {
-    if (food) choices.push(decision(cls === "restaurant_meal" ? "food_dining" : "groceries", "low", REASON.groceries));
-    if (cls === "cleaning" || cls === "household") choices.push(decision("household", "low", REASON.personal));
+  if (HOME_USE.test(text)) {
+    if (/\b(dinner|breakfast|merienda|meryenda|lunch|hapunan|tanghalian)\b/.test(text)) {
+      choices.push(decision("food_dining", "low", REASON.personal));
+    } else if (food) choices.push(decision(cls === "restaurant_meal" ? "food_dining" : "groceries", "low", REASON.groceries));
+    if (cls === "cleaning" || cls === "household" || cls === "appliance" || cls === "kitchenware" || cls === "furniture") choices.push(decision("household", "low", REASON.personal));
+    if (cls === "electronics" || cls === "office_equipment" || cls === "hardware") choices.push(decision("other_personal", "low", REASON.personal));
+    if (cls === "medicine") choices.push(decision("healthcare", "low", REASON.personal));
     if (cls === "personal_care" || cls === "clothing") choices.push(decision(cls, "low", REASON.personal));
   }
-  if (/\b(for (?:the )?(?:store|shop|office|kitchen|business) use|for (?:the )?(?:store|shop|office|kitchen) cleaning)\b/.test(text)) {
+  if (food && /\b(for (?:baking|cooking|production|the recipe)|as (?:an )?ingredient|pang ?luto|pang ?timpla|para sa (?:pagluluto|pagluto|pagtimpla))\b/.test(text)) {
+    choices.push(decision("raw_materials", "medium", "The description identifies a production ingredient."));
+  }
+  if (/\b(for (?:the )?(?:store|shop|office|kitchen|business) use|for (?:the )?(?:store|shop|office|kitchen) cleaning|for (?:our|the) (?:office|shop|store|kitchen|break room|workshop|business)|for use in (?:the |our )?(?:shop|office|kitchen|store|business)|para sa (?:tindahan|opisina|kusina|negosyo|shop|store|office|bodega)|gamit (?:sa|ng) (?:negosyo|tindahan|kusina|bodega|opisina)|for work)\b/.test(text)) {
+    const operatingKey = BUSINESS_CLASS_KEY[cls];
+    if (operatingKey) choices.push(decision(operatingKey, "medium", REASON.businessUse));
     if (cls === "cleaning") choices.push(decision("cleaning_supplies", "medium", REASON.supplies));
     if (cls === "household") choices.push(decision("store_supplies", "medium", REASON.supplies));
   }
@@ -686,6 +769,8 @@ function purchasePurposes(description: string, cls: ProductClass | null): Catego
  * "paayos dryer" is a repair, not a dryer. Only unmistakable wording.
  */
 const EXPENSE_EVENTS: [RegExp, TaxonomyKey, string][] = [
+  [/\b(?:payroll|accounting|bookkeeping|inventory|scheduling|pos|billing) (?:software|app|system subscription|platform subscription)\b/, "software", "The description identifies software used by the business."],
+  [/\b(?:loan|financing|mortgage) interest(?: payment| charge| expense)\b|\binterest on (?:a )?(?:business )?loan\b/, "interest", "Interest charged on borrowed funds."],
   [/\b(weekly pay|daily pay|monthly pay|sweldo|sahod|suweldo|arawan|wages?|payroll|kinsenas|13th month|thirteenth month)\b/, "salaries", "Wages for the people who work for you."],
   [/\b(rider fee|delivery fee|delivery charge|shipping fee|courier fee|hauling|panghatid|pahatid|hatid|pamasahe|lalamove|grab express|tricycle|trike fare|jeep fare)\b/, "transport", "Delivery or transport for the business."],
   [/\b\d+ ?kwh\b|\b(electric(ity)? bill|power bill|bayad (sa )?kuryente)\b/, "electricity", "An electricity bill."],
@@ -697,8 +782,12 @@ const EXPENSE_EVENTS: [RegExp, TaxonomyKey, string][] = [
   [/\b(repair|repairs|paayos|ipaayos|pagawa|ipagawa|overhaul|rewind|rewinding|service labor|labor charge|labour charge)\b/, "repairs", "A repair or maintenance job."],
 ];
 
-function expenseEventOf(description: string): CategoryDecision | null {
-  const text = normaliseItemText(description);
+function expenseEventOf(text: string, cls: ProductClass | null): CategoryDecision | null {
+  if (/^(?:loan|mortgage|financing) interest$/.test(text)) return decision("interest", "low", "Check whether this is interest on a business loan.");
+  const concept = expenseConcept(text);
+  // A maintenance tool needs a separate labor or service cue to count as a repair.
+  const tool = cls === "hardware" && !/\b(labou?r|technician|mekaniko|service fee|repair fee|panday)\b/.test(text);
+  if (concept && !(tool && concept === "repairs")) return decision(concept, "medium", categoryDescription(taxonomyEntry(concept)));
   for (const [pattern, key, reason] of EXPENSE_EVENTS) if (pattern.test(text)) return decision(key, "medium", reason);
   return null;
 }
@@ -708,17 +797,59 @@ export function conflictingPurposeChoices(
   description: string,
   categories: { id: number; name: string }[],
 ): CategoryAlternative[] | null {
-  if (!/\b(for|to|para|pang|pangbenta|pangbahay|staff|paninda|ibaligya|baligya)\b/i.test(description)) return null;
+  if (!/\b(for|to|para|pang|pangbenta|pangbahay|staff|paninda|ibaligya|baligya|gamit|resale|ibenta|tingi|as)\b/i.test(description)) return null;
   const purposes = purchasePurposes(description, productClassOf(description));
   if (purposes.length < 2) return null;
   const choices: CategoryAlternative[] = [];
   for (const { key, reason } of purposes) {
-    const match = findExistingCategory(categories, key);
+    const match = findExistingCategory(categories, key)
+      ?? (key === "cleaning_supplies" ? findExistingCategory(categories, "store_supplies") : null);
     if (match && !choices.some((choice) => choice.categoryId === match.id)) {
       choices.push({ categoryId: match.id, categoryName: match.name, reason });
     }
   }
   return choices.slice(0, 2);
+}
+
+export function hasExplicitHomeUse(description: string): boolean {
+  const text = withoutNegatedPurposes(normaliseItemText(description));
+  const intent = expenseIntent(text.trim());
+  return HOME_USE.test(text) || (intent !== null && taxonomyEntry(intent).kind === "personal");
+}
+
+/** Ask only when the words support both uses and the owner can pick either category. */
+export function uncertainPurposeChoices(
+  description: string,
+  key: TaxonomyKey,
+  categories: { id: number; name: string }[],
+): CategoryAlternative[] | null {
+  const cls = productClassOf(description);
+  if (purchasePurposes(description, cls).length) return null;
+  const choices: [TaxonomyKey, string][] = [];
+  if ((key === "raw_materials" || key === "inventory") && textileInput.test(normaliseItemText(description))) {
+    choices.push(["raw_materials", "To make or alter products."], ["inventory", "To resell as fabric."]);
+  } else if ((key === "inventory" || key === "groceries") && (cls === "staple_food" || cls === "snack_drink")) {
+    choices.push(["inventory", "To sell to customers."], ["raw_materials", "To prepare food or drinks for sale."],
+      ["business_meals", "For staff meals or refreshments."], ["groceries", "For your household."]);
+  } else if ((key === "inventory" || key === "cleaning_supplies") && cls === "cleaning") {
+    choices.push(["cleaning_supplies", "To clean the business premises or serve customers."],
+      ["inventory", "To sell to customers."], ["household", "For cleaning at home."]);
+  } else if (key === "inventory" && cls === "personal_care") {
+    choices.push(["inventory", "To sell to customers."], ["personal_care", "For personal use."]);
+  } else if (key === "inventory" && cls === "telecom") {
+    choices.push(["inventory", "To resell prepaid load."], ["telecom", "For the business phone."]);
+  } else if (key === "business_meals" && cls === "restaurant_meal") {
+    choices.push(["business_meals", "For staff or clients."], ["food_dining", "For a personal meal."]);
+  }
+  const matches: CategoryAlternative[] = [];
+  for (const [candidate, reason] of choices) {
+    const match = findExistingCategory(categories, candidate);
+    if (match && !matches.some((other) => other.categoryId === match.id)) {
+      matches.push({ categoryId: match.id, categoryName: match.name, reason });
+    }
+    if (matches.length === 2) return matches;
+  }
+  return null;
 }
 
 /** Wording that says a food business bought this to make what it sells. */
@@ -761,7 +892,12 @@ function specialtyUse(cls: ProductClass, text: string, specialty: BusinessUse["s
   }
   // Ice that keeps meat cold on the counter is a shop supply, not stock.
   if (specialty === "meat_shop" && /\b(ice|yelo)\b/.test(text)) return decision("store_supplies", "medium", REASON.supplies);
-  if ((specialty === "clothing" && cls === "clothing") || (specialty === "hardware" && cls === "hardware")
+  if (specialty === "pharmacy" && cls === "medicine") {
+    return decision("inventory", "medium", REASON.merchandise);
+  }
+  if ((specialty === "appliances" && cls === "appliance")
+    || (specialty === "electronics" && cls === "electronics")
+    || (specialty === "clothing" && cls === "clothing") || (specialty === "hardware" && cls === "hardware")
     || (specialty === "school_supplies" && (cls === "office_supply" || cls === "school"))
     || (specialty === "agri_supply" && cls === "agri_input")) {
     return decision("inventory", "medium", REASON.merchandise);
@@ -775,6 +911,7 @@ function decideForClass(
   profile: BusinessUse,
   restock: boolean,
   stocked: boolean,
+  wholesale: boolean,
 ): CategoryDecision | null {
   const text = normaliseItemText(line.name);
   const special = specialtyUse(cls, text, profile.specialty);
@@ -787,7 +924,12 @@ function decideForClass(
   if (CONSUMER_GOODS.has(cls)) {
     if (business === "reseller" || stocked) {
       if (NOT_SHELF_GOODS.test(text)) return null;
-      return restock ? decision("inventory", "medium", REASON.stock) : decision("inventory", "low", REASON.stockSingle);
+      if (restock) return decision("inventory", "medium", REASON.stock);
+      if (business === "reseller" && wholesale) return decision("inventory", "medium", REASON.supplier);
+      if (business === "reseller" && (line.quantity ?? 1) >= 6) {
+        return decision("inventory", "medium", "The quantity suggests stock for resale.");
+      }
+      return decision("inventory", "low", REASON.stockSingle);
     }
     // Bin bags keep a shop clean, whatever kind of shop it is.
     if (cls === "household" && /\b(trash|garbage) bags?\b/.test(text)) {
@@ -870,6 +1012,66 @@ function decideFromVendor(
   }
 }
 
+// Counters, readings and loyalty totals often appear next to a strongly suggestive vendor.
+function isReceiptMetadata(words: string): boolean {
+  if (/\b(?:fees?|charges?|repair|refill|replacement|installation|processing|renewal|printing|services?|rent|penalty|labor|labour)\b/.test(words)) return false;
+  if (/\b(?:printer|copier|photocopier|scanner|machine|appliance|equipment|device)\b/.test(words)
+    && /\b(?:serial (?:no|number)|asset (?:id|tag)|meter (?:reading|count)|(?:page|copy|print|cycle) (?:count|counter|total)|counter reading|test page|status report)\b/.test(words)) return true;
+  const label = words.replace(/(?: (?:p|php))? (?:\d+ )*\d+(?: ?(?:km|kms|kwh|liters?|l|pts?|points?|items?|pcs))?$/, "");
+  if (/^(?:pump|lane|register|cash register|counter|till|shift|terminal|island|nozzle|machine|queue|ticket|table|room|station|store|branch|pos|pump island|vehicle|vehicle plate|plate|driver|employee|member|membership|loyalty|cardholder|cashier|operator|patient|student|guest|customer|client|account|meter|reference|trace|batch|transaction|invoice|order|waybill|tracking|booking|parcel|delivery)(?: (?:id|code|number|no|ref|reference|plate|num|sequence|seq))? (?:[a-z]{1,5} )?[a-z0-9-]*\d[a-z0-9-]*(?: \d+)?$/.test(words)) return true;
+  if (/^(?:(?:gcash|maya|transfer|payment|bank|instapay|pesonet|cashier|online|ewallet|credit card|debit card|transaction|authorization|pos) )?(?:ref|reference|trace|approval|auth|confirmation|transaction|txn|trans)(?: (?:id|code|number|no|ref))? [a-z0-9 ]*\d[a-z0-9 ]*$/.test(words)) return true;
+  if (/^(?:(?:previous|prev|last|current|new|present|opening|closing) )?(?:odometer|mileage|meter|electric meter|water meter|odo)(?: (?:reading|readings|read|km))?$/.test(label)) return true;
+  if (/^(?:(?:loyalty|reward|rewards|membership|card|bonus|total|available|remaining|earned|redeemed|points) )?(?:points?|pts?)(?: (?:earned|awarded|redeemed|balance|available|used|this|on|transaction|sale|purchase|today|total|remaining|from))*$/.test(label)) return true;
+  if (/^(?:(?:previous|prev|current|opening|remaining|closing|total|outstanding|wallet|card|new|cash|available|unpaid|running|prior) )?balance(?: (?:due|forward|forwarded|brought forward|carried forward|as of|bf))?$/.test(label)) return true;
+  if (/^(?:(?:total|less|promo|member|loyalty|senior|senior citizen|pwd|item|special|cash|vat) )?(?:discount|disc|savings|rebate)(?: (?:total|amount|applied|availed))?$/.test(label)) return true;
+  if (/^(?:reprint of receipt|receipt reprint|duplicate copy|reprint|copy only|end of receipt|end of transaction|thank you(?: for (?:shopping|your purchase|shopping with us))?|please come again|salamat po|no return no exchange)$/.test(words)) return true;
+  return /^(?:timbang (?:sa|ng) (?:ani|harvest)|(?:harvest|yield|output|production) (?:total|weight|count)|(?:ibinalik|giuli|uli|binalik|returned) (?:ng|sa|by|to) (?:customer|buyer|client|supplier)|(?:returned|empty) container count)\b/.test(words);
+}
+
+function isLedgerNote(words: string): boolean {
+  if (/\b(fees?|charges?|commission|interest|penalty|expense|cost|processing|service charge|payment for)\b/.test(words)) return false;
+  const label = words.replace(/(?: (?:p|php))? ?\d+(?: \d+)?$/, "").trim();
+  return /^(?:(?:gcash|maya|cash|bank|instapay|pesonet|wallet) )?(?:cash in|cash out|cash advance|withdrawal|transfer to own account|transfer between accounts|payment received|money received|refund received|collection|collections)$/.test(label)
+    || /^(?:(?:opening|closing|beginning|ending|remaining|previous|current|available|running|cash|bank) (?:balance|stock|inventory)|cash on hand|stock on hand|balance brought forward|balance carried forward)$/.test(label)
+    || /^(?:sales revenue|(?:daily|gross|net|total|cash|credit) sales|sales (?:proceeds|collection|income)|service income|customer (?:refund|deposit|payment)|reimbursement received|payment received from .+|owner s capital|capital injection|loan principal repayment)$/.test(label)
+    || /^(?:paid (?:by|via|in|using)|payment (?:by|via|method)) (?:cash|card|credit card|debit card|bank transfer|gcash|maya|check|cheque|qr|e wallet)$/.test(label)
+    || /^(?:void(?:ed)? (?:sale|transaction|order|receipt)|(?:order|transaction|sale) (?:void|voided|cancelled|canceled|reversed|refunded)|refund issued)$/.test(label)
+    || /^(?:change(?: due)?|loyalty points|points (?:earned|redeemed|balance)|total (?:items?|quantity|qty|savings|amount|vat|discounts?|due)|vat(?:able sales| exempt sales)?|cash tendered|amount (?:due|paid|tendered))$/.test(label);
+}
+
+/** Totals and transaction identifiers can look like products, especially "REF" (refrigerator). */
+export function isNonPurchaseLine(description: string): boolean {
+  const text = description.trim();
+  if (!text) return true;
+  const words = normaliseItemText(text).trim();
+  if (isLedgerNote(words) || isReceiptMetadata(words)) return true;
+  if (/^(?:workshop |shop |office )?(?:tools?|equipment|machinery|hardware) (?:log|checklist|sign ?out|checked (?:in|out)|loaned to [a-z]+)$/.test(words)) return true;
+  if (/^(?:not valid for (?:input )?tax claim|vatable sales(?: net of tax)?|total sales? inclusive of vat|no warranty for .+)$/.test(words)) return true;
+  if (/^(?:training mode(?: no sale)?|no sale|points (?:earned|redeemed) this visit|resibo para sa (?:mamimili|customer)|free wi ?fi for (?:members|guests|customers)|(?:claim|queue) (?:stub|ticket) \d+|(?:received|processed|prepared|approved|packed|encoded|inspected) by(?: [a-z]+){0,4}|\w+ on duty(?: [a-z]+){0,3}|sukat (?:ng|sa) \w+ \d+ x \d+ (?:cm|mm|in))$/.test(words)) return true;
+  if (/^(?:total (?:no|number) of (?:items|pieces|units) \d+|order (?:no |number )?\d+ (?:dine in|take ?out|pickup|delivery)|warranty void if .+|next (?:appointment|visit|schedule) \d[\w ]*|sukat sa \w+ \d+(?: \d+)? (?:inches|in|cm))$/.test(words)) return true;
+  if (/^(?:cashier|customer|sold to|served by|received by|approved by|prepared by|checked by|printed by|attendant)\s*[:#]\s*.+$/i.test(text)) return true;
+  if (/^(?:sales invoice|delivery receipt|payment reference|transaction ref|bank transfer reference|invoice number|receipt number|tracking number|auth code|reference code|ref no|trace no|transaction number|approval code|order id|terminal id|merchant id|serial number)\b(?: (?:no|id|number))?(?: [a-z0-9]+){0,3}$/.test(words)
+    && !/\b(paper|rolls?|printer|booklets?|printing|forms?|fees?|charges?)\b/.test(words)) return true;
+  if (/^(?:acct|account|transaction|txn|pos terminal|card|bank|customer|reference|merchant|invoice|order|receipt|batch) (?:id|number|no|code|ref|reference|ending|ending in|number ending in)? ?(?:[a-z]{1,4} )?[x0-9 ]*\d$/.test(words)) return true;
+  if (/^(?:please pay exact amount|cashier copy|payment successful|payment method|mode of payment|cash sales|sales total|daily sales|net sales|amount collected|collection received|cash collected|cash received|money received|change returned|total collected|amount tendered|paid in full|refund received|bank balance|cash on hand|cash balance|carry forward|outstanding balance|petty cash replenishment)$/.test(words)) return true;
+  if (!/\b(fee|fees|charge|charges|commission|interest|penalty|expense|cost|processing|service)\b/.test(words)) {
+    if (/^(?:(?:cod|cash on delivery|sales|customer|client|daily) (?:remittance|collections?|payments? received)|(?:return|refund) (?:of |ng )?(?:cash |staff |employee )?advance|(?:trust (?:account|fund)|cash|savings|bank|security) deposit|(?:enrollment|sales?|loan|tuition|insurance) proceeds|(?:money |funds? )?(?:transfer|withdrawal|deposit) (?:to|from) (?:own|business|personal|savings|checking) account)\b/.test(words)) return true;
+    if (/^bayad ni \w+ sa (?:pag ?ayo|pag ?repair|pag ?ayos)\b/.test(words)) return false;
+    if (/^(?:balance|sukat|appointment|schedule|booking|bayad) (?:ni|of|from) \w+/.test(words) || /\b(?:nakolekta na|payment received|bayad na ni|collected from customer)\b/.test(words)) return true;
+    if (/^[a-z]+(?: [a-z]+){0,2} \d{1,2}(?: \d\d)? ?(?:am|pm)$/.test(words)
+      && !/\b(meal|lunch|breakfast|dinner|fare|delivery|transport|taxi|food|merienda|snack|overtime)\b/.test(words)) return true;
+    if (/\b(?:grooming appointment|consultation|appointment|pickup time|pick up time|reservation|booking|schedule)\b.*\b\d{1,2}(?: \d\d)? ?(?:am|pm)$/.test(words)) return true;
+  }
+  return /^(?:cash (?:in|out|withdrawal|deposit|advance repayment)|(?:opening|closing|beginning|previous|ending|running|carried forward) balance|balance (?:forward|brought forward)|owner['’]?s? (?:draw|withdrawal|contribution|capital)|loan (?:proceeds|principal|disbursement)|capital contribution|stock transfer|(?:bank |funds? |internal |account )?transfer between accounts|deposit to (?:business|bank|savings) account|payment received|sales proceeds|change fund|not for resale)[\s.]*$/i.test(text)
+    || /^(?:others?|unknown|n\/?a|unspecified|none|no details|no item|(?:misc(?:ellaneous)?|unknown|other|general|unnamed|unidentified) (?:item|product|purchase|expense|goods?)s?|for resale|to resell|pang ?benta|for personal use|for (?:staff|home|store use|shop use)|customer copy|merchant copy|official receipt|thank you|no description|not applicable|uncategori[sz]ed|[-.\s\d,]+)$/i.test(text)
+    || /^(?:tin|vat reg(?:istered)? tin|tax id|vat reg|card no|invoice no|reference no|serial no|transaction id)\b[\s:#.-]*[\d*x./ -]*$/i.test(text)
+    || /^(?:(?:php|₱)\s*[\d.,]+|\d{1,4}[-/:]\d{1,2}(?:[-/:]\d{1,4})?(?:\s*[ap]m)?)$/i.test(text)
+    || /^(?:cashier|terminal|account|card|customer|merchant|pos|branch|batch|approval|auth)(?:\s*(?:id|number|no\.?|code|#))?\s*[:#-]?\s*[\d*x.-]*$/i.test(text)
+    || /^(?:vat[- ]?exempt sales|zero[- ]rated sales|total (?:vat|discount|due|sales)|vat amount|amount (?:due|paid)|cash (?:payment|received)|balance due|change|vatable amount|net of vat|less vat|discount)\s*[:#-]?\s*(?:php|₱)?\s*[\d.,-]*$/i.test(text)
+    || /^(?:sub\s*total|grand total|total(?: items?| amount)?|change(?: due)?|vatable sales|cash tendered)\s*[:#-]?\s*[\d.,]*$/i.test(text)
+    || /^(?:ref(?:erence)?|invoice|receipt|sku|(?:unknown )?item(?: code)?|barcode|product code|serial|order|transaction|txn|o\.?r\.?)(?=[\s:#.\d-])\s*(?:no\.?|number|id|#)?[\s:#.-]*[\w./-]*\d[\w./-]*$/i.test(text);
+}
+
 /**
  * Decides a category for every line of one receipt, or null for a line
  * nothing on the receipt explains — that line stays Uncategorized for the
@@ -878,27 +1080,77 @@ function decideFromVendor(
 export function categoriseReceiptLines(lines: CategorisableLine[], context: ReceiptContext): (CategoryDecision | null)[] {
   const profile = businessUseOf(context.businessType);
   const vendor = vendorTypeOf(context.vendor);
-  const read = lines.map((line) => classify(line.name));
-  const classes = read.map((line) => line.cls);
+  const supplier = businessText(context.vendor ?? "");
+  const wholesale = /\b(wholesale(?:r|rs)?|distributors?|cash and carry|food depot|grocery depot|bulk suppliers?)\b/.test(supplier);
+  const read = lines.map((line) => isNonPurchaseLine(line.name) ? null : classify(line.name));
+  const classes = read.map((line) => line?.cls ?? null);
   // Judged on what the vocabulary read: a guess below must not turn the rest of the receipt into stock.
   const restock = isRestock(classes, lines);
   return lines.map((line, index) => {
-    const event = expenseEventOf(line.name);
+    if (!read[index]) return null;
+    const text = withoutNegatedPurposes(normaliseItemText(line.name));
+    const home = HOME_USE.test(text);
+    const explicitUse = home || RESALE.test(text);
+    const intent = expenseIntent(text.trim());
+    if (intent && purchasePurposes(line.name, classes[index] ?? null).length < 2) {
+      const entry = taxonomyEntry(intent);
+      return decision(intent, entry.kind === "personal" ? "low" : "medium", categoryDescription(entry));
+    }
+    const event = explicitUse ? null : expenseEventOf(text.trim(), classes[index] ?? null);
     if (event) return event;
     // A meal line at a restaurant rarely names itself ("C1 2PC"); the shop does.
-    const fromShop = classes[index] ? null : decideFromVendor(vendor, profile.context, restock);
+    const vague = /^(?:supplies|items?|assorted|various|misc|goods|purchase|general|order|product|service|others?) $/.test(text);
+    const fromShop = classes[index] || explicitUse || vague ? null : decideFromVendor(vendor, profile.context, restock);
     // Failing both, the class of the most similar known line, if one is close and clear.
-    const guessed = classes[index] || fromShop ? null : neighbourClassOf(line.name);
+    const guessed = classes[index] || fromShop || explicitUse || vague ? null : neighbourClassOf(line.name);
     const known = classes[index] ?? guessed;
     const purposes = purchasePurposes(line.name, known ?? null);
     if (purposes.length > 1) return null;
+    if (home && purposes[0]?.key === "inventory") return null;
+    if (purposes.length === 1) {
+      const selected = purposes[0]!;
+      if (guessed && selected.key !== "inventory") {
+        return { ...selected, confidence: "low" as const, reason: REASON.similar, guessed: true as const };
+      }
+      return selected;
+    }
+    if (home) {
+      if (/\b(merienda|meryenda|dinner|lunch|breakfast|meal|hapunan|tanghalian)\b/.test(text)) return decision("food_dining", "low", REASON.personal);
+      if (/\b(groceries|grocery|palengke)\b/.test(text)) return decision("groceries", "low", REASON.groceries);
+      if (/\b(unan|pillow|bedding|bedsheet|kumot)\b/.test(text)) return decision("household", "low", REASON.personal);
+      if (/\b(shampoo|toiletries|sunscreen|conditioner)\b/.test(text)) return decision("personal_care", "low", REASON.personal);
+      return null;
+    }
+    const use = productUse(text.trim(), profile, supplier.trim());
+    if (use && !(use.key === "inventory" && NO_RESALE.test(normaliseItemText(line.name)))) {
+      return decision(use.key, use.confidence, categoryDescription(taxonomyEntry(use.key)));
+    }
+    const supplied = supplierConcept(text, supplier, profile.context);
+    if (supplied && (!classes[index] || supplied === "telecom" || supplied === "packaging_materials"
+        || (supplied === "raw_materials" && (known === "staple_food" || known === "snack_drink" || known === "restaurant_meal")))) {
+      return decision(supplied, "medium", categoryDescription(taxonomyEntry(supplied)));
+    }
+    const supply = supplyConcept(text, profile);
+    if (supply) return decision(supply, "medium", categoryDescription(taxonomyEntry(supply)));
     const cls = vendor === "restaurant" && (known === "staple_food" || known === "snack_drink")
       ? "restaurant_meal"
       : known;
+    const stocked = cls && (context.stocksGoods === true || (context.stocksGoods && context.stocksGoods.has(cls)));
+    const decided = cls ? decideForClass(cls, line, profile, restock, !!stocked, wholesale) : null;
+    if (!explicitUse && !stocked && !vague && !restock && profile.context !== "unknown" && vendor !== "restaurant"
+      && !/\b(?:not|hindi|di|dili|never|wala|no)\b/.test(normaliseItemText(line.name))) {
+      const model = categoryFromMeaning(text, profile, supplier);
+      const different = model && decided && model.key !== decided.key;
+      if (different && decided.confidence === "medium" && !guessed && model.confidence === "medium" && model.share >= 0.9) {
+        return { ...decided, confidence: "low", semantic: true, competingKey: model.key,
+          reason: "The item and its likely use point to different categories. Check which fits." };
+      }
+      if (model && (!decided || guessed || (different && model.confidence === "medium" && decided.confidence === "low"))) {
+        return { ...decision(model.key, model.confidence, "Similar purchases suggest this category. Check how you will use the item."), semantic: true };
+      }
+    }
     if (cls) {
-      const stocked = context.stocksGoods === true || (context.stocksGoods && context.stocksGoods.has(cls));
-      const decided = purposes[0] ?? decideForClass(cls, line, profile, restock, !!stocked);
-      if (!decided) return null;
+      if (!decided || (decided.key === "inventory" && NO_RESALE.test(normaliseItemText(line.name)))) return null;
       if (guessed) return { ...decided, confidence: "low" as const, reason: REASON.similar, guessed: true as const };
       return read[index]!.tolerant && decided.confidence === "medium"
         ? { ...decided, confidence: "low" as const, reason: REASON.misread }

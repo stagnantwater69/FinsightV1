@@ -25,7 +25,7 @@ const SearchPalette = lazy(() => import("./SearchPalette").then((m) => ({ defaul
  * arrow keys, so you can type, arrow to a result and press Enter.
  */
 
-export function GlobalSearch({ className = "" }: { className?: string }) {
+export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const presence = usePresence(open);
@@ -66,12 +66,12 @@ export function GlobalSearch({ className = "" }: { className?: string }) {
         aria-expanded={open}
         aria-label="Search"
         aria-keyshortcuts="Control+K Meta+K /"
-        className={`tap h-11 min-h-0 gap-2.5 rounded-xl border border-paper-200/70 bg-paper/70 text-sm text-ink-500 shadow-sm backdrop-blur transition hover:bg-paper hover:text-ink-900 max-md:w-11 md:justify-start md:pl-3 md:pr-2 ${className}`}
+        className="workspace-search tap h-11 w-11 gap-2.5 rounded-[10px] text-sm text-ink-600 transition hover:bg-paper-100 md:mr-1 md:w-40 md:justify-start md:pl-3 md:pr-2 xl:w-64 2xl:w-80"
       >
         <Search aria-hidden className="h-[18px] w-[18px] shrink-0 text-ink-500" />
-        <span className="hidden flex-1 truncate text-left md:block">Search records, categories, pages…</span>
-        <kbd className="hidden rounded-md border border-paper-200 bg-paper px-1.5 py-0.5 font-sans text-xs font-semibold text-ink-500 lg:block">
-          ⌘K
+        <span className="hidden flex-1 truncate text-left md:block">Search FinSight</span>
+        <kbd className="hidden rounded-md border border-paper-200 bg-paper px-1.5 py-0.5 font-sans text-xs font-medium text-ink-600 xl:block">
+          {/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}
         </kbd>
       </button>
       {presence.mounted

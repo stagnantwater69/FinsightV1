@@ -3,7 +3,9 @@ import type { DashboardExpenseOverview, ExpenseOverviewPanel } from "../../lib/e
 import { periodParams, type PeriodSelection } from "../../lib/reportingPeriod";
 import { useCachedFeed, type FeedState } from "./useDashboardFeeds";
 
-function panelState<T>(feed: FeedState<DashboardExpenseOverview>, panel: ExpenseOverviewPanel<T> | undefined) {
+type PanelState = "ready" | "loading" | "error";
+
+function panelState<T>(feed: FeedState<DashboardExpenseOverview>, panel: ExpenseOverviewPanel<T> | undefined): PanelState {
   if (panel) return panel.status === "available" ? "ready" : "error";
   return feed.status === "loading" ? "loading" : "error";
 }
@@ -24,6 +26,8 @@ export function useDashboardOverview(businessProfileId: number | null, selection
   const opportunityPanel = overview?.topOpportunity;
   const top = opportunityPanel?.status === "available" ? opportunityPanel.data : null;
   const hasUsableDetails = comparisonPanel?.status === "available" || opportunityPanel?.status === "available";
+  const comparisonState: PanelState = expenseEnabled ? panelState(expenseFeed.state, comparisonPanel) : "ready";
+  const opportunityState: PanelState = expenseEnabled ? panelState(expenseFeed.state, opportunityPanel) : "ready";
 
   return {
     summary: summaryFeed.state.data,
@@ -32,9 +36,9 @@ export function useDashboardOverview(businessProfileId: number | null, selection
     error: summaryFeed.error,
     reload: summaryFeed.reload,
     comparison: comparisonPanel?.status === "available" ? comparisonPanel.data : null,
-    comparisonState: expenseEnabled ? panelState(expenseFeed.state, comparisonPanel) : "ready",
+    comparisonState,
     topOpportunity: top && top.confidence !== "limited" ? top : null,
-    opportunityState: expenseEnabled ? panelState(expenseFeed.state, opportunityPanel) : "ready",
+    opportunityState,
     overviewRefreshError: expenseFeed.state.status === "error" && hasUsableDetails ? expenseFeed.error : null,
     reloadExpenseOverview: expenseFeed.reload,
   };

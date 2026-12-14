@@ -138,6 +138,15 @@ describe("admin portal gate", () => {
     expect(await screen.findByText("SECRETKEY")).toBeInTheDocument();
   });
 
+  it("offers one page search in the top bar", async () => {
+    mocks.role = "ADMIN";
+    mocks.aal = { currentLevel: "aal2", nextLevel: "aal2" };
+    renderAdmin();
+    const search = await screen.findByRole("button", { name: "Search pages" });
+    expect(search.closest("header")).not.toBeNull();
+    expect(search).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
+  });
+
   it("opens straight away for a session that already passed MFA", async () => {
     mocks.role = "ADMIN";
     mocks.aal = { currentLevel: "aal2", nextLevel: "aal2" };

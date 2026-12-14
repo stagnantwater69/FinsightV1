@@ -270,6 +270,7 @@ export function invalidateServerStateForMutation(
     /^\/records\/(expenses|sales)(\/|$)/.test(path) ||
     path === "/records/duplicates/resolve" ||
     path === "/records/csv-imports/confirm" ||
+    /^\/records\/csv-imports\/batches\/[^/]+\/undo$/.test(path) ||
     /^\/records\/receipts\/[^/]+\/confirm$/.test(path);
   const processingStatus =
     response && typeof response === "object"
@@ -285,7 +286,7 @@ export function invalidateServerStateForMutation(
   }
 
   if (path.startsWith("/records/categories")) {
-    invalidateServerState({ businessProfileId, pathPrefixes: ["/dashboard", "/insights", "/ai/starters"] });
+    invalidateServerState({ businessProfileId, pathPrefixes: ["/records/search", "/dashboard", "/insights", "/ai/starters"] });
     return;
   }
 
@@ -300,8 +301,13 @@ export function invalidateServerStateForMutation(
   if (path.startsWith("/insights/recurring-")) {
     invalidateServerState({
       businessProfileId,
-      pathPrefixes: ["/insights/recurring-", "/insights/findings", "/notifications", "/dashboard", "/ai/starters"],
+      pathPrefixes: ["/insights/recurring-", "/insights/findings", "/insights/budget", "/notifications", "/dashboard", "/ai/starters"],
     });
+    return;
+  }
+
+  if (path === "/insights/budget/alerts") {
+    invalidateServerState({ businessProfileId, pathPrefixes: [path] });
     return;
   }
 

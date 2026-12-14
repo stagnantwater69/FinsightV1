@@ -60,6 +60,8 @@ import {
   RecordSourceDetailsScreen,
   FlagDetailScreen,
   ImportCsvScreen,
+  ImportHistoryScreen,
+  ImportReviewScreen,
   RecordsScreen,
   ScanReceiptScreen,
 } from "./src/screens/records";
@@ -235,6 +237,8 @@ function RecordsStack() {
         keeps its header, because those do have somewhere to go back to.
       */}
       <RecordsNav.Screen name="RecordsList" component={RecordsScreen} options={{ headerShown: false }} />
+      <RecordsNav.Screen name="ImportHistory" component={ImportHistoryScreen} options={{ title: "Import history" }} />
+      <RecordsNav.Screen name="ImportReview" component={ImportReviewScreen} options={{ title: "Review" }} />
       <RecordsNav.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: "Add expense" }} />
       <RecordsNav.Screen name="AddSales" component={AddSalesScreen} options={{ title: "Add sale" }} />
       {/*

@@ -188,6 +188,12 @@ describe("API mutation cache invalidation", () => {
       tags: ["recurring-schedules", "financial"],
     };
     const otherBusiness = { ...recurringScope, businessProfileId: 2 };
+    const budget = { ...recurringScope, resource: "/insights/budget" };
+    const otherBudget = { ...budget, businessProfileId: 2 };
+    const impact = { ...recurringScope, resource: "/insights/spending-impact" };
+    await queryServerState(budget, async () => ({ dailyAmount: 400 }));
+    await queryServerState(otherBudget, async () => ({ dailyAmount: 800 }));
+    await queryServerState(impact, async () => ({ reserved: 1000 }));
     await queryServerState(recurringScope, async () => ["rent"]);
     await queryServerState(otherBusiness, async () => ["utilities"]);
 
@@ -197,6 +203,9 @@ describe("API mutation cache invalidation", () => {
 
     expect(peekServerState(recurringScope)).toBeNull();
     expect(peekServerState(otherBusiness)?.data).toEqual(["utilities"]);
+    expect(peekServerState(budget)).toBeNull();
+    expect(peekServerState(impact)).toBeNull();
+    expect(peekServerState(otherBudget)?.data).toEqual({ dailyAmount: 800 });
   });
 
   it("invalidates finding-derived insight reads but keeps the records list", async () => {

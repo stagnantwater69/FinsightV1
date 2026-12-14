@@ -1,21 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { InfoTip } from "../components/InfoTip";
 import { SpendingChecksGuide } from "../lib/figureGuides";
 import { IconTile } from "../components/IconTile";
-import { Link } from "react-router-dom";
 import {
   ArrowDownRight,
+  ArrowLeftRight,
   ArrowUpRight,
   Boxes,
   ChartPie,
   Flag,
-  Lightbulb,
   Repeat,
   ShieldCheck,
   TrendingUp,
 } from "lucide-react";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
-import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
 import { expenseOverviewDetailRequest } from "../lib/screenRequests";
 import { getErrorMessage } from "../lib/errors";
@@ -24,6 +23,7 @@ import { AskFinSightButton, useAskFinSight } from "../components/AskFinSightButt
 import { DailySpendChart } from "../components/DailySpendChart";
 import { SkeletonPanel, SkeletonStatTile } from "../components/Skeleton";
 import { EmptyState } from "../components/EmptyState";
+import { FinancialPositionDisclosure } from "../components/FinancialPositionPanel";
 import { SectionNav, type SectionNavItem } from "../components/SectionNav";
 import { Button, ButtonLink } from "../components/Button";
 import { useAddRecordPopups } from "../components/useAddRecordPopups";
@@ -63,11 +63,8 @@ import type {
   ExpenseBehavior as ExpenseInsightData,
   FinancialPosition,
   FlaggedRecordCounts,
-  FlaggedRecordPage,
-  RecordItem,
   RecurringPattern,
   RecurringSchedule,
-  ReductionOpportunityResponse,
 } from "../lib/types";
 import type { DetailExpenseOverview } from "../lib/expenseOverview";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
@@ -78,16 +75,13 @@ import {
   loadPanel,
   type SupplementState,
   failedSupplementState,
-  combinedSupplementState,
   isDefinitiveScheduleUnavailable,
 } from "./expenseInsight/supplement";
 import { CategorySummary } from "./expenseInsight/CategorySummary";
+import { CashFlowSection } from "./expenseInsight/CashFlowSection";
+import { SupplementNotice } from "./expenseInsight/ExpenseReview";
 import { ReductionOpportunitiesPanel } from "./expenseInsight/ReductionOpportunities";
-import {
-  SupplementNotice,
-  FlaggedExpensesPanel,
-  UnusualExpensesPanel,
-} from "./expenseInsight/ExpenseReview";
+import type { NetOpportunityHandoff } from "./dashboard/NetImprovementDialog";
 
 // The donut colours categories by rank, so the largest one is always slot 1.
 // Slot 1 is byte-identical in the light and dark palettes (see the table in
@@ -102,9 +96,8 @@ const TOP_CATEGORY_COLOR = CATEGORICAL_PALETTE[0]!;
  *
  *   1. How much did I spend, and is that a lot?      — the KPI row
  *   2-4. Where did it go, what changed, exactly      — Category summary table
- *   5. Anything I should act on?                     — Large expense flags + FinSight's own read of the panel
+ *   5. Anything I should act on?                     — Summary and review status
  *   6. When did it leave?                            — Daily spending
- *   7. Anything odd, statistically?                  — Unusual expenses (Z-score)
  *
  * No panel assumes a term the reader might not have. The funds share uses the
  * server's recorded balance; increases lead with pesos before percentages.
@@ -121,26 +114,12 @@ const TOP_CATEGORY_COLOR = CATEGORICAL_PALETTE[0]!;
  * compact index stays ordinary document navigation (real anchors, no hidden
  * state), so it works with keyboard, browser history, and reduced motion.
  */
-function ExpenseSectionNav({
-  showOpportunities,
-  showRecurring,
-}: {
-  showOpportunities: boolean;
-  showRecurring: boolean;
-}) {
+function ExpenseSectionNav({ showReview, showRecurring }: { showReview: boolean; showRecurring: boolean }) {
   const items: SectionNavItem[] = [
     { href: "#expense-overview", label: "Overview", icon: ChartPie },
+    { href: "#expense-cashflow", label: "Cash flow", icon: ArrowLeftRight },
     { href: "#expense-categories", label: "Categories", icon: Boxes },
-    ...(showOpportunities
-      ? [
-          {
-            href: "#expense-opportunities",
-            label: "Opportunities",
-            icon: Lightbulb,
-          },
-        ]
-      : []),
-    { href: "#expense-review", label: "Review", icon: Flag },
+    ...(showReview ? [{ href: "#expense-review", label: "Review", icon: Flag }] : []),
     ...(showRecurring
       ? [{ href: "#expense-recurring", label: "Recurring", icon: Repeat }]
       : []),
@@ -148,24 +127,6 @@ function ExpenseSectionNav({
 
   return <SectionNav ariaLabel="Expense insight sections" items={items} />;
 }
-
-// The panel is a summary, not the full review queue — FlaggedRecords already
-// owns that job. Capped the same way the AI context builder caps it
-// server-side (aiContext.service.ts: `take: 5`), so the two surfaces never
-// disagree about what "a short list" means.
-const MAX_FLAGGED_SHOWN = 5;
-
-
-/**
- * How many flagged records this panel's short list asks the server for.
- *
- * It only ever shows five expenses, but the flagged list is expenses and sales
- * interleaved by date, so it asks for one page and filters. What it must NOT
- * do is what it did before — send no bound and take the whole flagged history
- * of the business (megabytes, on a re-imported spreadsheet) to render five
- * rows and a count. The count comes from /records/flagged/count now.
- */
-const FLAGGED_PANEL_PAGE_SIZE = 100;
 
 export function ExpenseInsight() {
   return (
@@ -177,15 +138,21 @@ export function ExpenseInsight() {
 
 function ExpenseInsightPage() {
   const { selected, getFinancialPosition } = useBusinessProfiles();
-  const { categories } = useExpenseCategories();
+  const location = useLocation();
   const {
     selection: sharedSelection,
     setSelection,
-    ready: periodReady,
+    ready: sharedPeriodReady,
   } = useReportingPeriod();
+  const [appliedNetHandoff, setAppliedNetHandoff] = useState<string | null>(null);
+  const opportunityAnchor = useRef<HTMLDivElement>(null);
+  const handoff = (location.state as { netOpportunity?: NetOpportunityHandoff } | null)?.netOpportunity;
+  const showNetOpportunities = location.hash === "#expense-opportunities" && !!selected &&
+    (!handoff || handoff.businessProfileId === selected.id);
+  const handoffPeriod = showNetOpportunities && appliedNetHandoff !== location.key ? handoff?.period : undefined;
   // Normalize unsupported All time before this page builds a request.
-  const selection: PeriodSelection =
-    sharedSelection.kind === "all" ? THIS_WEEK : sharedSelection;
+  const selection: PeriodSelection = handoffPeriod ?? (sharedSelection.kind === "all" ? THIS_WEEK : sharedSelection);
+  const periodReady = sharedPeriodReady || !!handoffPeriod;
   const periodKey = JSON.stringify(selection);
   const allTime = selection.kind === "all";
   const expenseScopeKey = JSON.stringify({
@@ -196,21 +163,29 @@ function ExpenseInsightPage() {
   const activeExpenseScopeRef = useRef(expenseScopeKey);
   activeExpenseScopeRef.current = expenseScopeKey;
 
-  useEffect(() => {
-    if (sharedSelection.kind === "all") setSelection(THIS_WEEK);
-  }, [setSelection, sharedSelection]);
+  useLayoutEffect(() => {
+    if (handoffPeriod) {
+      setSelection(handoffPeriod);
+      setAppliedNetHandoff(location.key);
+    } else if (sharedSelection.kind === "all") {
+      setSelection(THIS_WEEK);
+    }
+  }, [handoffPeriod, location.key, setSelection, sharedSelection.kind]);
+
+  useLayoutEffect(() => {
+    if (!showNetOpportunities) return;
+    opportunityAnchor.current?.scrollIntoView?.({ block: "start" });
+    opportunityAnchor.current?.focus({ preventScroll: true });
+  }, [location.key, showNetOpportunities]);
+
   const [data, setData] = useState<ExpenseInsightData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const [flaggedExpenses, setFlaggedExpenses] = useState<RecordItem[]>([]);
-  const [flaggedListState, setFlaggedListState] = useState<SupplementState>("loading");
-  /**
-   * How many flagged expenses exist, as opposed to how many are on screen.
-   * `null` means the count request didn't answer, in which case the panel
-   * falls back to counting what it managed to load rather than claiming a
-   * number it doesn't have.
-   */
+  const [opportunitySnapshot, setOpportunitySnapshot] = useState<{
+    scope: string;
+    panel: DetailExpenseOverview["opportunities"];
+  } | null>(null);
   const [flaggedExpenseCount, setFlaggedExpenseCount] = useState<number | null>(null);
   const [flaggedCountState, setFlaggedCountState] = useState<SupplementState>("loading");
   const [findings, setFindings] = useState<AnomalyFinding[]>([]);
@@ -235,17 +210,6 @@ function ExpenseInsightPage() {
     RecurringSchedule[] | null
   >(null);
   const [schedulesState, setSchedulesState] = useState<SupplementState>("loading");
-  /**
-   * Reduction opportunities — a self-contained panel with its own error/retry
-   * state (plan §10.3), unlike the supplements above that fail silently into
-   * "unavailable". A deterministic review prompt is useful enough on its own
-   * that a transient failure here deserves an explicit retry, not a quiet
-   * disappearance.
-   */
-  const [reductionOpportunities, setReductionOpportunities] =
-    useState<ReductionOpportunityResponse | null>(null);
-  const [reductionLoading, setReductionLoading] = useState(true);
-  const [reductionError, setReductionError] = useState<string | null>(null);
   const [financialPosition, setFinancialPosition] =
     useState<FinancialPosition | null>(null);
   const [financialPositionProfileId, setFinancialPositionProfileId] =
@@ -308,6 +272,9 @@ function ExpenseInsightPage() {
 
   function applyExpenseOverview(overview: DetailExpenseOverview) {
     setRefreshError(null);
+    if (overview.opportunities) {
+      setOpportunitySnapshot({ scope: expenseScopeKey, panel: overview.opportunities });
+    }
     if (overview.behavior.status === "available") {
       setData(overview.behavior.data);
       setError(null);
@@ -315,17 +282,8 @@ function ExpenseInsightPage() {
       setData(null);
       setError("The expense behavior panel is temporarily unavailable.");
     }
-
-    if (overview.opportunities.status === "available") {
-      setReductionOpportunities(overview.opportunities.data);
-      setReductionError(null);
-    } else {
-      setReductionOpportunities(null);
-      setReductionError("Please try again.");
-    }
   }
 
-  /** One owned-context computation supplies the two core panels independently. */
   async function loadExpenseOverview(signal?: AbortSignal, force = false) {
     const requestScopeKey = expenseScopeKey;
     if (activeExpenseScopeRef.current !== requestScopeKey) return;
@@ -339,11 +297,8 @@ function ExpenseInsightPage() {
       setData(null);
       setError(null);
       setRefreshError(null);
-      setReductionOpportunities(null);
-      setReductionError(null);
     }
     setLoading(!cached || cached.stale || force);
-    setReductionLoading(!cached || cached.stale || force);
 
     try {
       const { data: overview } = await cachedApiGet<DetailExpenseOverview>(
@@ -366,13 +321,10 @@ function ExpenseInsightPage() {
       } else if (!cached) {
         setData(null);
         setError(message);
-        setReductionOpportunities(null);
-        setReductionError(message);
       }
     } finally {
       if (!signal?.aborted && activeExpenseScopeRef.current === requestScopeKey) {
         setLoading(false);
-        setReductionLoading(false);
       }
     }
   }
@@ -382,13 +334,6 @@ function ExpenseInsightPage() {
     if (activeExpenseScopeRef.current !== requestScopeKey) return;
     if (!selected || !periodReady) return;
     const businessProfileId = selected.id;
-    const flaggedParams = { businessProfileId, limit: FLAGGED_PANEL_PAGE_SIZE };
-    const flaggedScope = {
-      businessProfileId,
-      filters: { flagged: true, type: "all" },
-      pagination: { cursor: null, limit: FLAGGED_PANEL_PAGE_SIZE },
-      tags: ["records", "financial"],
-    };
     const flaggedCountParams = { businessProfileId };
     const flaggedCountScope = {
       businessProfileId,
@@ -397,18 +342,6 @@ function ExpenseInsightPage() {
     };
     const { params: findingsParams, scope: findingsScope } =
       openFindingsRequest(businessProfileId);
-    const applyFlaggedPage = (page: FlaggedRecordPage) =>
-      setFlaggedExpenses(
-        page.items
-          .filter((record) => record.type === "expense")
-          .sort((left, right) => (left.date < right.date ? 1 : -1)),
-      );
-
-    const cachedFlagged = peekCachedApiData<FlaggedRecordPage>(
-      "/records/flagged",
-      { params: flaggedParams },
-      flaggedScope,
-    );
     const cachedFlaggedCount = peekCachedApiData<FlaggedRecordCounts>(
       "/records/flagged/count",
       { params: flaggedCountParams },
@@ -419,13 +352,6 @@ function ExpenseInsightPage() {
       { params: findingsParams },
       findingsScope,
     );
-    if (cachedFlagged) {
-      applyFlaggedPage(cachedFlagged.data);
-      setFlaggedListState("ready");
-    } else if (!force) {
-      setFlaggedExpenses([]);
-      setFlaggedListState("loading");
-    }
     if (cachedFlaggedCount) {
       setFlaggedExpenseCount(cachedFlaggedCount.data.expenses);
       setFlaggedCountState("ready");
@@ -443,26 +369,6 @@ function ExpenseInsightPage() {
 
     // Fired together; each supplement still settles independently.
     await Promise.all([
-      loadPanel(
-        cachedApiGet<FlaggedRecordPage>(
-          "/records/flagged",
-          { signal, params: flaggedParams },
-          flaggedScope,
-          { force },
-        ),
-        (page) => {
-          if (activeExpenseScopeRef.current === requestScopeKey) {
-            applyFlaggedPage(page);
-            setFlaggedListState("ready");
-          }
-        },
-        () => {
-          if (activeExpenseScopeRef.current === requestScopeKey) {
-            setFlaggedListState(failedSupplementState);
-          }
-        },
-        signal,
-      ),
       loadPanel(
         cachedApiGet<FlaggedRecordCounts>(
           "/records/flagged/count",
@@ -519,15 +425,10 @@ function ExpenseInsightPage() {
       setError(null);
       setRefreshError(null);
       setLoading(false);
-      setReductionOpportunities(null);
-      setReductionError(null);
-      setReductionLoading(false);
-      setFlaggedExpenses([]);
       setFlaggedExpenseCount(null);
       setFindings([]);
       setRecurringPatterns([]);
       setRecurringSchedules(null);
-      setFlaggedListState("ready");
       setFlaggedCountState("ready");
       setFindingsState("ready");
       setPatternsState("ready");
@@ -540,15 +441,10 @@ function ExpenseInsightPage() {
       setError(null);
       setRefreshError(null);
       setLoading(true);
-      setReductionOpportunities(null);
-      setReductionError(null);
-      setReductionLoading(true);
-      setFlaggedExpenses([]);
       setFlaggedExpenseCount(null);
       setFindings([]);
       setRecurringPatterns([]);
       setRecurringSchedules(null);
-      setFlaggedListState("loading");
       setFlaggedCountState("loading");
       setFindingsState("loading");
       setPatternsState("loading");
@@ -735,11 +631,6 @@ function ExpenseInsightPage() {
   useServerStateRefresh(
     [
       {
-        resource: "/records/flagged",
-        businessProfileId: selected?.id ?? null,
-        tags: ["records", "financial"],
-      },
-      {
         resource: "/records/flagged/count",
         businessProfileId: selected?.id ?? null,
         tags: ["records", "financial"],
@@ -818,11 +709,6 @@ function ExpenseInsightPage() {
   });
   // Saving refreshes this page through its server-state subscriptions.
   const addRecord = useAddRecordPopups();
-  const flaggedDisclosure = useListDisclosure({
-    total: flaggedExpenses.length,
-    limit: MAX_FLAGGED_SHOWN,
-    resetKey: expenseScopeKey,
-  });
   // With no agenda and no candidates the whole block is an empty container.
   const showRecurringBlock =
     recurringSchedules !== null ||
@@ -830,28 +716,12 @@ function ExpenseInsightPage() {
     patternsState === "stale" ||
     patternsState === "unavailable";
 
-  /*
-   * The flags panel counts with the server's number and lists with its own
-   * page. `flaggedExpenses.length` used to be both, which was only ever right
-   * because the request was unbounded — now the list is one page of at most a
-   * hundred and the count is a count, so "3 more — review all" stays honest
-   * for a business with three thousand.
-   */
-  const flaggedTotal = flaggedExpenseCount ?? flaggedExpenses.length;
-  const hasFlaggedRecordLink =
-    flaggedTotal > Math.min(flaggedExpenses.length, MAX_FLAGGED_SHOWN);
-  const flaggedState = combinedSupplementState([flaggedListState, flaggedCountState]);
-  const showFlaggedPanel = flaggedState !== "ready" || flaggedTotal > 0;
-  const showFindingsPanel = findingsState !== "ready" || findings.length > 0;
-  const reductionHasOpportunities =
-    (reductionOpportunities?.opportunities.length ?? 0) > 0;
-  const showReductionPanel =
-    reductionLoading ||
-    !!reductionError ||
-    !!refreshError ||
-    reductionHasOpportunities;
-  const showUnusualPanel =
-    isRefreshing || !!refreshError || (data?.unusualExpenses.length ?? 0) > 0;
+  const flaggedTotal = flaggedExpenseCount ?? 0;
+  const unusualCount = data?.unusualExpenses.length ?? 0;
+  const showAllClear =
+    flaggedCountState === "ready" && flaggedTotal === 0 && unusualCount === 0 &&
+    findingsState === "ready" && findings.length === 0 && !refreshError;
+  const showReview = showAllClear || flaggedCountState === "stale" || flaggedCountState === "unavailable";
 
   // ---- headline figures, all from one denominator ----
   const summary = useMemo(() => {
@@ -902,20 +772,12 @@ function ExpenseInsightPage() {
    * and narrows `selected` for everything after it.
    */
 
-  // Findings belong to the period page, so the pointer shows only when that page does.
-  const showPeriodFindings =
-    !!selected && !!summary && summary.total !== 0 && showFindingsPanel;
   const lowerRowCount =
     Number(showRecurringBlock && recurringSchedules !== null) +
     Number(
       showRecurringBlock &&
         (hasCandidates || patternsState === "stale" || patternsState === "unavailable"),
     );
-
-  function categoryName(categoryId?: number) {
-    return categories.find((c) => c.id === categoryId)?.name ?? "—";
-  }
-
 
   // Names the exact category and figure the card above just named — a much
   // more useful starting point in the drawer than a generic "why did my
@@ -925,6 +787,8 @@ function ExpenseInsightPage() {
     : summary?.top
       ? `Why is ${summary.top.categoryName} my highest expense category ${periodText}?`
       : undefined;
+  const opportunityPanel = opportunitySnapshot?.scope === expenseScopeKey ? opportunitySnapshot.panel : null;
+  const opportunities = opportunityPanel?.status === "available" ? opportunityPanel.data : null;
 
   return (
     <div>
@@ -940,6 +804,21 @@ function ExpenseInsightPage() {
       />
 
       <InsightsTabs />
+
+      {showNetOpportunities && selected ? (
+        <div ref={opportunityAnchor} tabIndex={-1} role="region" aria-label="Reduction opportunities" className="mb-6 scroll-mt-6">
+          <ReductionOpportunitiesPanel
+            reductionOpportunities={opportunities}
+            reductionLoading={loading}
+            reductionError={!opportunities && !loading ? "Try loading the expense details again." : null}
+            reductionHasOpportunities={(opportunities?.opportunities.length ?? 0) > 0}
+            refreshError={refreshError}
+            onRetry={() => void loadExpenseOverview(undefined, true)}
+            businessProfileId={selected.id}
+            period={selection}
+          />
+        </div>
+      ) : null}
 
       {error ? (
         <div
@@ -1258,10 +1137,7 @@ function ExpenseInsightPage() {
             )}
           </section>
 
-          <ExpenseSectionNav
-            showOpportunities={showReductionPanel}
-            showRecurring={showRecurringBlock}
-          />
+          <ExpenseSectionNav showReview={showReview} showRecurring={showRecurringBlock} />
 
           {/* A plain-language warning, only when it is actually warranted. The
               KPI above states the number; this says what to do about it. */}
@@ -1292,8 +1168,8 @@ function ExpenseInsightPage() {
               comparedWith={comparedWith}
               allTime={allTime}
               categoryColor={TOP_CATEGORY_COLOR}
-              flaggedCount={flaggedState === "ready" || flaggedState === "stale" ? flaggedTotal : 0}
-              unusualCount={data.unusualExpenses.length}
+              flaggedCount={flaggedTotal}
+              unusualCount={unusualCount}
               expandQuestion={expandQuestion}
               onAsk={askFinSight}
             />
@@ -1311,6 +1187,8 @@ function ExpenseInsightPage() {
             </Panel>
           </div>
 
+          <CashFlowSection key={selected.id} businessProfileId={selected.id} timeZone={selected.timezone} />
+
           <CategorySummary
             data={data}
             summary={summary}
@@ -1322,80 +1200,37 @@ function ExpenseInsightPage() {
             allTime={allTime}
           />
 
-          {/* ============ 4.5 REDUCTION OPPORTUNITIES — the next step ============
-              Placed right after "what changed" and before the lower-priority
-              analytical detail below (plan §10.1): understanding the numbers
-              naturally leads to "so what should I check first?", and this
-              panel is the deterministic answer to that question. */}
-          {showReductionPanel ? (
-            <ReductionOpportunitiesPanel
-              reductionOpportunities={reductionOpportunities}
-              reductionLoading={reductionLoading}
-              reductionError={reductionError}
-              reductionHasOpportunities={reductionHasOpportunities}
-              refreshError={refreshError}
-              onRetry={() => void loadExpenseOverview(undefined, true)}
-              businessProfileId={selected.id}
-              period={selection}
-            />
-          ) : null}
-
-          {/* ===================== 5. FLAGS + AI ===================== */}
-          {/* ===================== 5. REVIEW ===================== */}
-          <section
-            id="expense-review"
-            aria-label="Expenses to review"
-            className="scroll-mt-6 space-y-5"
-          >
-            {!showFlaggedPanel && !showUnusualPanel && !showFindingsPanel ? (
-              <div className="flex items-center gap-3 card rounded-2xl bg-paper px-5 py-4">
-                <IconTile icon={ShieldCheck} />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-ink-900">All clear</p>
-                  <p className="text-xs text-ink-500">
-                    No large, unusual or open findings {periodText}.
-                  </p>
+          {showReview ? (
+            <section
+              id="expense-review"
+              aria-label="Expense review status"
+              className="scroll-mt-6"
+            >
+              {showAllClear ? (
+                <div className="flex items-center gap-3 card rounded-2xl bg-paper px-5 py-4">
+                  <IconTile icon={ShieldCheck} />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink-900">All clear</p>
+                    <p className="text-xs text-ink-500">
+                      No large, unusual or open findings {periodText}.
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ) : null}
-            {showFlaggedPanel || showUnusualPanel ? (
-              <div
-                className={`grid gap-5 ${showFlaggedPanel && showUnusualPanel ? "lg:grid-cols-2" : ""}`}
-              >
-              {showFlaggedPanel ? (
-                <FlaggedExpensesPanel
-                  flaggedState={flaggedState}
-                  flaggedTotal={flaggedTotal}
-                  flaggedExpenses={flaggedExpenses}
-                  disclosure={flaggedDisclosure}
-                  categoryName={categoryName}
-                  profile={selected}
-                  hasFlaggedRecordLink={hasFlaggedRecordLink}
-                />
-              ) : null}
-            {/* ===================== 7. ANYTHING ODD (statistical) ===================== */}
-            {showUnusualPanel ? (
-              <UnusualExpensesPanel
-                data={data}
-                isRefreshing={isRefreshing}
-                refreshError={refreshError}
-              />
-            ) : null}
-
-              </div>
-            ) : null}
-            {/* Findings are reviewed in the Needs review queue; this page only points there. */}
-            {showPeriodFindings && findings.length > 0 ? (
-              <p className="text-sm text-ink-600">
-                {findings.length} open {findings.length === 1 ? "finding" : "findings"} about spending patterns.{" "}
-                <Link to="/records/flagged" className="tap-inline link-action">
-                  Go to Needs review
-                </Link>
-              </p>
-            ) : null}
-          </section>
+              ) : (
+                <SupplementNotice state={flaggedCountState} label="flagged expense counts" />
+              )}
+            </section>
+          ) : null}
         </div>
       )}
+
+      {selected ? (
+        <FinancialPositionDisclosure
+          key={location.hash === "#financial-position" ? `${selected.id}:${location.key}` : selected.id}
+          profile={selected}
+          initiallyOpen={location.hash === "#financial-position"}
+        />
+      ) : null}
 
       {/*
         THE RECURRING BLOCK SITS OUTSIDE THE PERIOD-SCOPED PAGE ABOVE, on
@@ -1408,7 +1243,7 @@ function ExpenseInsightPage() {
         Agenda first, candidates second. The agenda is what the owner asked
         FinSight to watch; the candidates are FinSight asking a question back.
       */}
-      {isInitialLoad || (!showPeriodFindings && !showRecurringBlock) ? null : (
+      {isInitialLoad || !showRecurringBlock ? null : (
         <div className="mt-6 space-y-5">
           {showRecurringBlock && schedulesState === "stale" ? (
             <Callout tone="warn">

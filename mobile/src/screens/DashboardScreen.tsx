@@ -1,11 +1,12 @@
 import { ContentScrollView } from "../components/ContentScrollView";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, View } from "react-native";
 import { Button, Callout, EmptyState, ErrorNote, ListCardRow, Screen, SetupProgress } from "../components/ui";
 import { HomeHeader } from "../components/HomeHeader";
 import { RecentRecords, UpcomingExpenses } from "../components/DashboardFeeds";
 import { MoneyFlowPanel, SpendingSplitCard } from "../components/HomeVisuals";
 import { BudgetSummaryCard } from "../components/BudgetVisuals";
+import { NetImprovementSheet } from "../components/NetImprovementSheet";
 import { SectionTitle } from "../components/CoachKit";
 import { FutureDatedNotice } from "../components/FutureDatedNotice";
 import { PlusReminder } from "../components/PlusReminder";
@@ -84,6 +85,14 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
   const overviewFailure = overviewState.rawError ? toLoadFailure(overviewState.rawError) : null;
   const clock = Date.now();
   const [askOpen, setAskOpen] = useState(false);
+  const [netSheetScope, setNetSheetScope] = useState<string | null>(null);
+  const netDates = selection.kind !== "all" && summary
+    ? [summary.period?.start ?? summary.periodStart, summary.period?.end ?? summary.periodEnd]
+    : null;
+  const netScope = JSON.stringify([selected?.id, periodKeyValue, netDates]);
+  useEffect(() => {
+    setNetSheetScope((scope) => scope === netScope ? scope : null);
+  }, [netScope]);
 
   /*
    * The product tour's start gate.
@@ -355,6 +364,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                 netDelta={summaryDelta(summary.periodComparison, "net")}
                 against={summary.periodComparison ? previousRangeShort(summary.periodComparison) : null}
                 periodControl={<PeriodPill />}
+                onImproveNet={() => setNetSheetScope(netScope)}
               />
             </View>
 
@@ -463,6 +473,28 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
         on the same axis would read as one control.
       */}
       <AskFinSightFab onPress={() => setAskOpen(true)} />
+
+      {summary && netSheetScope === netScope ? (
+        <NetImprovementSheet
+          key={netScope}
+          businessName={selected.name}
+          selection={selection}
+          summary={summary}
+          overview={overviewState.data}
+          loading={refreshing || overviewState.loading || overviewState.refreshing}
+          failed={overviewFailure !== null}
+          onRetry={() => void onRefresh()}
+          onClose={() => setNetSheetScope(null)}
+          onOpenOpportunities={() => {
+            if (selection.kind !== "all") {
+              openInTab(navigation, "Insights", "ExpenseBehavior", {
+                opportunities: { businessProfileId: selected.id, period: selection },
+              });
+            }
+          }}
+          onOpenChat={() => setAskOpen(true)}
+        />
+      ) : null}
 
       <AskFinSight visible={askOpen} onClose={() => setAskOpen(false)} module="Dashboard" />
     </Screen>

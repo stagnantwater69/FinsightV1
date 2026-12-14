@@ -14,6 +14,7 @@ import { assessReceiptLikelihood } from "../lib/receiptLikelihood";
 import { ApiError } from "../middleware/error.middleware";
 import { transformReceiptPerspective } from "../lib/receiptPerspective";
 import { moneyAmountSchema } from "../lib/money";
+import { pageOffsetSchema } from "../lib/datePagination";
 import {
   inspectReceiptUpload,
   receiptUploadByteLength,
@@ -32,7 +33,9 @@ import {
   requestReceiptScanDeletion,
 } from "../services/receiptPurge.service";
 import { listReceiptDuplicateCandidates } from "../services/receiptDuplicate.service";
+import { getReceiptScanReview, receiptReviewSummaries } from "../services/importReview.service";
 import { RECEIPT_CAPTURE_BATCH_MAX_RECEIPTS } from "../services/receiptCaptureBatch.service";
+import { deleteConfirmedReceiptRecords } from "../services/expenseRecord.service";
 
 const uploadSchema = z
   .object({
@@ -254,8 +257,13 @@ const receiptHistorySchema = z.object({
   businessProfileId: z.coerce.number().int().positive().max(2147483647),
   status: z.enum(RECEIPT_HISTORY_STATUSES).default("active"),
   cursor: z.string().min(1).max(500).optional(),
-  take: z.coerce.number().int().min(1).max(50).default(20),
-}).strict();
+  offset: pageOffsetSchema.optional(),
+  take: z.coerce.number().int().min(1).max(100).default(20),
+}).strict().refine(({ offset, cursor }) => offset === undefined || cursor === undefined, {
+  path: ["cursor"], message: "Choose an offset or a cursor",
+}).refine(({ offset, take }) => offset !== undefined || take <= 50, {
+  path: ["take"], message: "Cursor pages can contain at most 50 receipts",
+});
 
 const purgeIdempotencyKeySchema = z.string().trim().min(8).max(100);
 
@@ -381,7 +389,24 @@ export async function upload(req: Request, res: Response) {
 
 export async function index(req: Request, res: Response) {
   const input = receiptHistorySchema.parse(req.query);
-  res.json(await listReceiptScans(req.user!.id, input));
+  const page = await listReceiptScans(req.user!.id, input);
+  if (input.offset === undefined) {
+    res.json(page);
+    return;
+  }
+  // History pages only: the reason line beside each scan that needs review.
+  const reviews = await receiptReviewSummaries(req.user!.id, input.businessProfileId, page.items.map((item) => item.id));
+  res.json({ ...page, items: page.items.map((item) => ({ ...item, review: reviews.get(item.id) ?? null })) });
+}
+
+const reviewQuerySchema = z.object({
+  businessProfileId: z.coerce.number().int().positive().max(2147483647),
+});
+
+export async function review(req: Request, res: Response) {
+  const id = parseId(req.params.id!);
+  const { businessProfileId } = reviewQuerySchema.parse(req.query);
+  res.json(await getReceiptScanReview(req.user!.id, businessProfileId, id));
 }
 
 /** One scan as it currently stands — what the client polls after uploading. */
@@ -428,6 +453,12 @@ export async function remove(req: Request, res: Response) {
     purgeIdempotencyKey(req),
   );
   res.status(202).json(job);
+}
+
+export async function removeConfirmedRecords(req: Request, res: Response) {
+  const id = parseId(req.params.id!);
+  const { businessProfileId } = reviewQuerySchema.parse(req.query);
+  res.json(await deleteConfirmedReceiptRecords(req.user!.id, businessProfileId, id));
 }
 
 export async function removeImages(req: Request, res: Response) {

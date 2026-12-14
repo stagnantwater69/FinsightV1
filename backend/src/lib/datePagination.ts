@@ -7,6 +7,8 @@ export const datePageQuerySchema = z.object({
   cursor: z.string().min(1).max(2000).optional(),
 });
 
+export const pageOffsetSchema = z.coerce.number().int().min(0).max(10_000_000);
+
 export interface DatePageInput {
   pageSize?: number;
   cursor?: string;

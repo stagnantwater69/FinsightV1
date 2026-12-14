@@ -7,6 +7,7 @@ import { nonnegativeMoneyAmountSchema } from "../lib/money";
 import { starterCategoriesFor } from "../lib/starterCategories";
 import { MONTH_KEY_PATTERN } from "../lib/reportingPeriod";
 import * as budgetDataService from "../services/budgetData.service";
+import { budgetPlanSchema } from "../services/budgetPlan.service";
 
 /*
  * EXPORTED for the contract tests, the same reason auth.controller.ts exports
@@ -177,6 +178,9 @@ export async function uploadLogo(req: Request, res: Response) {
 
 export const putBudgetsSchema = z
   .object({
+    plan: budgetPlanSchema.optional(),
+    expectedRevision: z.number().int().min(0).max(2147483647).optional(),
+    requestId: z.string().trim().min(8).max(100).optional(),
     categories: z
       .array(
         z.object({
@@ -194,6 +198,13 @@ export async function putBudgets(req: Request, res: Response) {
   const month = req.params.month!;
   if (!MONTH_KEY_PATTERN.test(month)) throw new ApiError(400, "month must be YYYY-MM");
   const body = putBudgetsSchema.parse(req.body);
-  await budgetDataService.saveBudgets(req.user!.id, id, month, body.categories);
+  const { plan, expectedRevision, requestId } = body;
+  if (plan && (expectedRevision === undefined || !requestId)) {
+    throw new ApiError(400, "Preview your changes before saving the budget.");
+  }
+  await budgetDataService.saveBudgets(req.user!.id, id, month, body.categories, {
+    operation: plan?.kind === "transfer" ? "transfer" : plan ? "goal" : "edit",
+    expectedRevision, requestId, plan,
+  });
   res.status(200).json(await budgetDataService.getBudget(req.user!.id, id));
 }

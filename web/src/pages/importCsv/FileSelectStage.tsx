@@ -1,9 +1,10 @@
 import { useEffect, useRef, type FormEvent } from "react";
-import { Button } from "../../components/Button";
+import { Button, ButtonLink } from "../../components/Button";
 import { PageTip } from "../../components/PageTip";
 import { FileInput, FormError } from "../../components/Field";
 import { SkeletonLine } from "../../components/Skeleton";
 import { Card, PageHead } from "../../components/ui";
+import { CSV_IMPORT_HISTORY_PATH } from "../../lib/importHistory";
 import { CsvFileSummary, CsvImportBreadcrumbs, CsvImportStepper } from "./CsvImportStepper";
 
 export function FileSelectStage({
@@ -35,11 +36,15 @@ export function FileSelectStage({
   return (
     <div>
       <CsvImportBreadcrumbs />
-      <div ref={heading} tabIndex={-1} className="outline-none">
-        <PageHead title="Import CSV" subtitle="Expenses or sales from a spreadsheet or POS export." />
+      <div ref={heading} tabIndex={-1} className="outline-none focus-visible:ring-0 focus-visible:ring-offset-0">
+        <PageHead
+          title="Import CSV"
+          subtitle="Expenses or sales from a spreadsheet or POS export."
+          actions={<ButtonLink to={CSV_IMPORT_HISTORY_PATH} variant="secondary" size="sm">View past imports</ButtonLink>}
+        />
       </div>
 
-      <div className="mx-auto w-full max-w-5xl space-y-5 2xl:max-w-6xl">
+      <div className="w-full max-w-6xl space-y-5">
         <CsvImportStepper current={1} />
 
         <PageTip id="csv-import" title="You see every row before it is saved">

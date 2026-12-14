@@ -81,7 +81,7 @@ export function Notifications() {
                 type="button"
                 aria-pressed={filter === option.key}
                 onClick={() => setFilter(option.key)}
-                className={`flex min-h-tap items-center whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition ${filter === option.key ? "bg-paper text-tone-brand" : "text-ink-600 hover:text-tone-brand"}`}
+                className={`flex min-h-tap items-center whitespace-nowrap border-b-2 px-3 py-1 text-sm font-semibold transition ${filter === option.key ? "border-control text-ink-900" : "border-transparent text-ink-600 hover:text-tone-brand"}`}
               >
                 {option.label}
               </button>

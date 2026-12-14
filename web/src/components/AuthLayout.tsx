@@ -129,7 +129,7 @@ export function AuthLayout({
     document.title = `${title} · FinSight`;
   }, [title]);
   const backButtonClass =
-    "h-11 w-11 items-center justify-center rounded-full border border-paper-200 bg-paper text-ink-500 shadow-sm transition duration-250 ease-shell hover:scale-105 hover:border-paper-300 hover:bg-paper-100 hover:text-ink-800 hover:shadow-md active:scale-95";
+    "h-11 w-11 items-center justify-center rounded-[10px] border border-paper-200 bg-paper text-ink-600 shadow-sm transition duration-250 ease-shell hover:border-paper-300 hover:bg-paper-100 hover:text-ink-800 hover:shadow-md active:scale-95";
   return (
     // Pinned to Classic for the same reason the landing page is: these are
     // signed-out pages, and the app theme is a preference about the PRODUCT,
@@ -139,16 +139,6 @@ export function AuthLayout({
       data-theme="classic"
       className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-paper-50 px-4 py-6 sm:px-6 sm:py-10 short:py-3"
     >
-      {/* A soft brand-tinted glow behind the card — the one decorative touch
-          borrowed from the landing page's layered backgrounds, kept to brand
-          tokens (not the landing-only palette) since this shell lives outside
-          web/src/components/landing/. Purely a light wash: no shape reads as
-          a distinct element on its own. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[36rem] w-[36rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-100/60 blur-3xl"
-      />
-
       {/* Pinned to the page corner only when the viewport is wide enough
           for it to sit clear of the card (the card is max-w-5xl, so below
           `xl` it fills the width and a fixed button would land on top of
@@ -169,14 +159,14 @@ export function AuthLayout({
           so assistive navigation can jump to it here too (WEB-F02). */}
       <main
         id="main-content"
-        className="relative w-full max-w-5xl animate-rise overflow-hidden rounded-2xl border border-paper-200 bg-paper shadow-lg"
+        className="relative w-full max-w-5xl animate-rise overflow-hidden rounded-2xl border border-paper-200 bg-paper shadow-md"
       >
         {/* `lg:grid-cols-2` with min-w-0 tracks: without the minmax(0,...) a
             long unbroken string in a field could force a column wider than its
             share and push the card into a horizontal scroll. */}
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {/* ------------------------------ form ------------------------------ */}
-          <div className="px-5 py-8 sm:px-9 sm:py-10 short:py-5">
+          <div className="px-4 py-6 sm:px-9 sm:py-9 short:py-5">
             {showBack ? (
               <button
                 type="button"
@@ -199,15 +189,15 @@ export function AuthLayout({
                   {eyebrow}
                 </span>
               ) : null}
-              <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-ink-900">{title}</h1>
-              {subtitle ? <p className="mt-1.5 text-sm text-ink-500">{subtitle}</p> : null}
+              <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-[1.75rem] sm:leading-9">{title}</h1>
+              {subtitle ? <p className="mt-1.5 text-sm leading-relaxed text-ink-600">{subtitle}</p> : null}
             </div>
 
             <div className="mt-6 animate-rise [animation-delay:160ms] short:mt-4">{children}</div>
           </div>
 
           {/* --------------------------- context panel --------------------------- */}
-          <aside className="hidden flex-col justify-center gap-6 border-l border-paper-200 bg-paper-100/60 p-9 lg:flex">
+          <aside className="hidden flex-col justify-center gap-6 border-l border-paper-200 bg-paper-50 p-9 lg:flex">
             <div className="flex animate-rise justify-center [animation-delay:140ms]">
               <PanelArt />
             </div>

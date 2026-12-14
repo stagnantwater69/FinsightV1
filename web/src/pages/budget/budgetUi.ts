@@ -2,7 +2,7 @@ import { CircleAlert, CircleCheck, CircleMinus, TriangleAlert, type LucideIcon }
 import type { PillTone } from "../../components/ui";
 import { formatMoney } from "../../components/Money";
 import { monthLabel } from "../../lib/reportingPeriod";
-import type { BudgetStatus, BudgetTarget } from "../../lib/types";
+import type { BudgetAvailability, BudgetCategoryLine, BudgetStatus, BudgetTarget } from "../../lib/types";
 
 export const BUDGET_STATUS: Record<BudgetStatus, { label: string; tone: PillTone }> = {
   over: { label: "Over budget", tone: "danger" },
@@ -80,15 +80,25 @@ export function statusCounts(lines: readonly { status: BudgetStatus }[]) {
   return counts;
 }
 
-/** What is left for an everyday category, spread over the days left, rounded down so it never invites overspending. */
-export function perDay(line: { costBehavior: string; remaining: number }, daysLeft: number): number | null {
-  if (line.costBehavior !== "VARIABLE" || daysLeft <= 0 || line.remaining <= 0) return null;
-  return Math.floor((line.remaining / daysLeft) * 100) / 100;
+/** Same rule as mobile perDay: an on-track everyday category's room per day, never above the business-wide daily amount. */
+export function categoryDaily(line: BudgetCategoryLine, availability?: BudgetAvailability | null): number | null {
+  if (line.status !== "on_track" || line.costBehavior !== "VARIABLE" || availability?.status !== "ready" ||
+      availability.daysRemaining <= 0 || availability.dailyAmount == null || availability.dailyAmount <= 0) return null;
+  const protectedAmount = availability.protectedByCategory.find((c) => c.categoryId === line.categoryId)?.amount ?? 0;
+  const left = Math.round(line.remaining * 100) - Math.round(protectedAmount * 100);
+  const daily = Math.floor(left / availability.daysRemaining) / 100;
+  return daily > 0 ? Math.min(availability.dailyAmount, daily) : null;
 }
 
-/** The same for every everyday category together: "about ₱X a day". */
-export function dailyAllowance(lines: readonly { costBehavior: string; remaining: number }[], daysLeft: number): number | null {
-  if (daysLeft <= 0) return null;
-  const left = lines.reduce((sum, l) => sum + (l.costBehavior === "VARIABLE" && l.remaining > 0 ? l.remaining : 0), 0);
-  return left > 0 ? Math.floor((left / daysLeft) * 100) / 100 : null;
+export function budgetRecordsPath({ month, asOf }: BudgetTarget, categoryId: number) {
+  return `/records?type=expense&categoryId=${categoryId}&dateFrom=${month}-01&dateTo=${asOf}`;
+}
+
+export function budgetHeadline({ total, availability }: BudgetTarget) {
+  if (availability?.available != null) {
+    return availability.shortfall && availability.shortfall > 0
+      ? { amount: availability.shortfall, label: "short of planned costs", negative: true }
+      : { amount: availability.available, label: "for everyday expenses", negative: false };
+  }
+  return { amount: Math.abs(total.remaining), label: total.remaining < 0 ? "over budget" : "budget remaining", negative: total.remaining < 0 };
 }

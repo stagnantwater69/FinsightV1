@@ -103,11 +103,11 @@ async function budgetSignals(userId: number, businessProfileId: number): Promise
     id,
     text: STARTER_TEXT[id],
   });
-  if (b.total.budget <= 0) return [s("budget-setup")];
+  if (b.total.budget <= 0 && !b.categories.some(c => c.overridden)) return [s("budget-setup")];
   const out: Starter[] = [];
   if (b.categories.some((c) => c.status === "over")) out.push(s("budget-over"));
-  if (b.categories.some((c) => c.status === "at_risk")) out.push(s("budget-at-risk"));
-  if (out.length === 0) out.push(s("budget-on-track"));
+  if (b.availability?.shortfall || b.categories.some((c) => c.status === "at_risk")) out.push(s("budget-at-risk"));
+  if (out.length === 0 && (!b.availability || b.availability.status === "ready")) out.push(s("budget-on-track"));
   if (b.nextMonth.total > 0) out.push(s("budget-next-month"));
   return out;
 }

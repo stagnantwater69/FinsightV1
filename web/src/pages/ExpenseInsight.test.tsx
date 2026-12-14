@@ -9,7 +9,6 @@ import type {
   BusinessProfile,
   ExpenseBehavior,
   FinancialPosition,
-  RecordItem,
   ReductionOpportunity,
   ReductionOpportunityResponse,
   ReductionSimulation,
@@ -326,15 +325,20 @@ vi.mock("../context/AiChatContext", () => ({
   useAiChat: () => ({ openChat }),
 }));
 
+// Reduction opportunities open only from the dashboard link, which carries this hash.
+const OPPORTUNITIES_ENTRY = "/insights/expense-behavior#expense-opportunities";
+let entry = "/insights/expense-behavior";
+
 function renderPage() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <ExpenseInsight />
     </MemoryRouter>,
   );
 }
 
 beforeEach(() => {
+  entry = "/insights/expense-behavior";
   selectedProfile = profile;
   getFinancialPosition.mockReset();
   getFinancialPosition.mockResolvedValue(financialPosition());
@@ -530,58 +534,6 @@ describe("ExpenseInsight resilience", () => {
     expect(screen.queryByText("No findings to review")).not.toBeInTheDocument();
   });
 
-  it("keeps last-known supplemental data and labels a failed mounted refresh", async () => {
-    const flagged = {
-      id: 41,
-      type: "expense",
-      businessProfileId: profile.id,
-      date: "2026-01-20T00:00:00.000Z",
-      description: "Emergency freezer repair",
-      amount: 8_500,
-      categoryId: 1,
-      categoryName: "Inventory",
-      largeExpenseFlag: true,
-      reviewStatus: "Needs Review",
-      duplicateStatus: "Not Checked",
-      source: "MANUAL_ENTRY",
-    } as unknown as RecordItem;
-    const finding = {
-      id: 52,
-      expenseRecordId: flagged.id,
-      type: "AMOUNT_OUTLIER",
-      severity: "HIGH",
-      score: 3.2,
-      title: "Repair cost is higher than usual",
-      reasons: ["Higher than recent repairs"],
-      status: "OPEN",
-      detectedAt: "2026-01-20T00:00:00.000Z",
-    } as AnomalyFinding;
-    handlers["/records/flagged"] = ok({ items: [flagged], nextCursor: null });
-    handlers["/records/flagged/count"] = ok({ expenses: 1, sales: 0, total: 1 });
-    handlers["/insights/findings"] = ok({ items: [finding], nextCursor: null });
-    renderPage();
-
-    expect(await screen.findByText("Emergency freezer repair")).toBeInTheDocument();
-    expect(await screen.findByText(/1 open finding about spending patterns/)).toBeInTheDocument();
-    expect(await screen.findAllByText("Warehouse rent")).not.toHaveLength(0);
-
-    handlers["/records/flagged"] = failing();
-    handlers["/records/flagged/count"] = failing();
-    handlers["/insights/findings"] = failing();
-    handlers["/insights/recurring-patterns"] = failing();
-    await act(async () => {
-      invalidateServerState({ businessProfileId: profile.id, tags: ["financial"] });
-      await Promise.resolve();
-    });
-
-    expect(await screen.findByText(/Showing recently loaded flagged record details/)).toBeInTheDocument();
-    expect(screen.getByText(/Showing recently loaded recurring expense suggestions/)).toBeInTheDocument();
-    expect(screen.getByText("Emergency freezer repair")).toBeInTheDocument();
-    expect(screen.getByText(/1 open finding about spending patterns/)).toBeInTheDocument();
-    expect(screen.getAllByText("Warehouse rent")).not.toHaveLength(0);
-    expect(screen.queryByText("Nothing flagged")).not.toBeInTheDocument();
-    expect(screen.queryByText("No findings to review")).not.toBeInTheDocument();
-  });
 
   it("keeps cached schedules visible after a transient refresh failure and retries", async () => {
     renderPage();
@@ -735,170 +687,16 @@ describe("ExpenseInsight resilience", () => {
     );
   });
 
-  it("keeps populated passive panels, with flags and unusual expenses side by side", async () => {
-    const flagged = {
-      id: 61,
-      type: "expense",
-      businessProfileId: profile.id,
-      date: "2026-01-21T00:00:00.000Z",
-      description: "Replacement compressor",
-      amount: 9_000,
-      categoryId: 1,
-      categoryName: "Inventory",
-      largeExpenseFlag: true,
-      reviewStatus: "Needs Review",
-      duplicateStatus: "Not Checked",
-      source: "MANUAL_ENTRY",
-    } as unknown as RecordItem;
-    const finding = {
-      id: 62,
-      expenseRecordId: flagged.id,
-      type: "AMOUNT_OUTLIER",
-      severity: "HIGH",
-      score: 3.4,
-      title: "Compressor cost is higher than usual",
-      reasons: ["Higher than recent equipment expenses"],
-      status: "OPEN",
-      detectedAt: "2026-01-21T00:00:00.000Z",
-    } as AnomalyFinding;
-    setOverview({
-      ...behavior,
-      unusualExpenses: [
-        {
-          id: 63,
-          description: "Rush inventory delivery",
-          amount: 6_000,
-          date: "2026-01-22T00:00:00.000Z",
-          categoryId: 1,
-          categoryName: "Inventory",
-          zScore: 3.1,
-          categoryMean: 1_500,
-          categoryStdDev: 900,
-        },
-      ],
-    });
-    handlers["/records/flagged"] = ok({ items: [flagged], nextCursor: null });
-    handlers["/records/flagged/count"] = ok({
-      expenses: 1,
-      sales: 0,
-      total: 1,
-    });
-    handlers["/insights/findings"] = ok({
-      items: [finding],
-      nextCursor: null,
-    });
 
-    renderPage();
 
-    expect(await screen.findByText("Replacement compressor")).toBeInTheDocument();
-    expect(screen.getByText("Rush inventory delivery")).toBeInTheDocument();
-    expect(screen.getByText(/1 open finding about spending patterns/)).toBeInTheDocument();
-    // The summary now leads the page body; inside Review, flags and unusual
-    // expenses share the two-column row.
-    const review = document.getElementById("expense-review")!;
-    expect(review.querySelector(".lg\\:grid-cols-2")).not.toBeNull();
-    expect(
-      within(review).getByRole("heading", { name: "Large expense flags" }),
-    ).toBeInTheDocument();
-    expect(
-      within(review).getByRole("heading", { name: "Unusual expenses" }),
-    ).toBeInTheDocument();
-  });
 
-  it("points open findings to the Needs review queue instead of listing them here", async () => {
-    const findingsList = Array.from({ length: 7 }, (_, i) => ({
-      id: 100 + i,
-      expenseRecordId: 200 + i,
-      type: "AMOUNT_OUTLIER",
-      severity: "MEDIUM",
-      score: 2,
-      title: `Finding number ${i + 1}`,
-      reasons: ["Higher than usual"],
-      status: "OPEN",
-      detectedAt: "2026-01-20T00:00:00.000Z",
-    })) as AnomalyFinding[];
-    handlers["/insights/findings"] = ok({ items: findingsList, nextCursor: null });
-    renderPage();
-
-    expect(await screen.findByText(/7 open findings about spending patterns/)).toBeInTheDocument();
-    expect(screen.queryByText("Finding number 1")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to Needs review" })).toHaveAttribute(
-      "href",
-      "/records/flagged",
-    );
-  });
-
-  it("restores empty supplemental panels when a refresh fails", async () => {
-    renderPage();
-    await screen.findByText("Total expenses");
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("heading", { name: "Large expense flags" }),
-      ).not.toBeInTheDocument();
-    });
-
-    handlers["/records/flagged"] = failing();
-    handlers["/records/flagged/count"] = failing();
-    handlers["/insights/findings"] = failing();
-    await act(async () => {
-      invalidateServerState({
-        businessProfileId: profile.id,
-        tags: ["records", "insights-findings"],
-      });
-      await Promise.resolve();
-    });
-
-    expect(
-      await screen.findByText(/Showing recently loaded flagged record details/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Large expense flags" }),
-    ).toBeInTheDocument();
-  });
-
-  it("keeps empty overview supplements visible while their refresh is stale", async () => {
-    renderPage();
-    await screen.findByText("Total expenses");
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("heading", { name: "Reduction opportunities" }),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole("heading", { name: "Unusual expenses" }),
-      ).not.toBeInTheDocument();
-    });
-
-    handlers["/insights/expense-overview"] = failing();
-    await act(async () => {
-      invalidateServerState({
-        businessProfileId: profile.id,
-        resourcePrefix: "/insights/expense-overview",
-      });
-      await Promise.resolve();
-    });
-
-    expect(
-      await screen.findByText("Expense insight couldn’t refresh"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Reduction opportunities" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Unusual expenses" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/recently loaded opportunity data/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/recently loaded unusual-expense results/),
-    ).toBeInTheDocument();
-  });
 });
 
 /**
  * Reduction opportunities — plan §10.3 required states and §14.3 test list.
  */
 describe("ExpenseInsight reduction opportunities", () => {
+  beforeEach(() => { entry = OPPORTUNITIES_ENTRY; });
   it("shows a loading skeleton, then keeps extra cards in the same scrolling row when four are returned", async () => {
     // Controlled rather than timer-delayed: a transient loading node can be
     // returned by `findByText` and then detached before the following
@@ -1032,21 +830,17 @@ describe("ExpenseInsight reduction opportunities", () => {
     expect(openChat.mock.calls[0][2].id).toBe("opp-7");
   });
 
-  it("omits the panel when the list is empty and history is sufficient", async () => {
+  // Opened from the dashboard link, the panel stays and says nothing was found.
+  it("says none were found when the list is empty and history is sufficient", async () => {
     setOpportunities(
       reductionResponse({ opportunities: [] }),
     );
     renderPage();
 
-    await screen.findByText("Total expenses");
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("heading", { name: "Reduction opportunities" }),
-      ).not.toBeInTheDocument();
-    });
+    expect(await screen.findByText("No reduction opportunities were found for this period.")).toBeInTheDocument();
   });
 
-  it("omits the panel when dataQuality says history is insufficient", async () => {
+  it("says none were found, without the history message, when history is insufficient", async () => {
     setOpportunities(
       reductionResponse({
         opportunities: [],
@@ -1061,12 +855,7 @@ describe("ExpenseInsight reduction opportunities", () => {
     );
     renderPage();
 
-    await screen.findByText("Total expenses");
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("heading", { name: "Reduction opportunities" }),
-      ).not.toBeInTheDocument();
-    });
+    expect(await screen.findByText("No reduction opportunities were found for this period.")).toBeInTheDocument();
     expect(
       screen.queryByText(
         "Record a few more expenses before FinSight can suggest anything here.",
@@ -1092,11 +881,8 @@ describe("ExpenseInsight reduction opportunities", () => {
       await screen.findByRole("heading", { name: "Reduction opportunities" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Suggestions are based on limited history."),
+      await screen.findByText("Suggestions are based on limited history."),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Opportunities" }),
-    ).toHaveAttribute("href", "#expense-opportunities");
   });
 
   it("shows an API error with a retry action, and recovers on retry", async () => {
@@ -1157,7 +943,7 @@ describe("ExpenseInsight reduction opportunities", () => {
     }, reductionResponse({ opportunities: [] }));
 
     rerender(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}>
         <ExpenseInsight />
       </MemoryRouter>,
     );
@@ -1176,6 +962,7 @@ describe("ExpenseInsight reduction opportunities", () => {
  * Cost-behavior badge and caution note — plan §5.2/§10.2/§15 Phase 5.
  */
 describe("ExpenseInsight reduction opportunities — cost behavior", () => {
+  beforeEach(() => { entry = OPPORTUNITIES_ENTRY; });
   it("shows no cost-behavior badge or note for an unclassified category", async () => {
     setOpportunities(
       reductionResponse({
@@ -1219,6 +1006,7 @@ describe("ExpenseInsight reduction opportunities — cost behavior", () => {
  * Helpful / Not relevant feedback — plan §15 Phase 5.
  */
 describe("ExpenseInsight reduction opportunities — feedback", () => {
+  beforeEach(() => { entry = OPPORTUNITIES_ENTRY; });
   beforeEach(() => {
     setOpportunities(
       reductionResponse({
@@ -1339,6 +1127,7 @@ function openSimulationDialog(): HTMLElement {
 }
 
 describe("ExpenseInsight simulate reduction", () => {
+  beforeEach(() => { entry = OPPORTUNITIES_ENTRY; });
   beforeEach(() => {
     setOpportunities(
       reductionResponse({
@@ -1753,34 +1542,10 @@ describe("ExpenseInsight long-data previews", () => {
     expect(summary.queryByText("Category 7")).not.toBeInTheDocument();
   });
 
-  it("previews three unusual expenses and links to the full list on its own page", async () => {
-    setOverview(highVolumeBehavior());
-    renderPage();
-    await screen.findByRole("heading", { name: "Unusual expenses" });
-    const unusual = within(panel("Unusual expenses"));
-    expect(unusual.getByText("13 flagged")).toBeInTheDocument();
-    expect(unusual.getByText("Unusual purchase 3")).toBeInTheDocument();
-    expect(unusual.queryByText("Unusual purchase 4")).not.toBeInTheDocument();
-    expect(unusual.getByText("Showing 3 of 13 unusual expenses")).toBeInTheDocument();
-    expect(unusual.queryByRole("button", { name: /Show all .* unusual expenses/ })).not.toBeInTheDocument();
-    expect(unusual.getByRole("link", { name: /See all 13\s*unusual expenses/ })).toHaveAttribute(
-      "href",
-      "/insights/expense-behavior/unusual",
-    );
-  });
 
-  it("keeps the unusual-expense preview at three when the reporting period changes", async () => {
-    const user = userEvent.setup();
-    setOverview(highVolumeBehavior());
-    renderPage();
-    await screen.findByRole("heading", { name: "Unusual expenses" });
-    await user.click(screen.getByRole("combobox", { name: "Month" }));
-    await user.click(screen.getByRole("option", { name: "September 2026" }));
-    await waitFor(() => expect(within(panel("Unusual expenses")).getByText("Unusual purchase 3")).toBeInTheDocument());
-    expect(within(panel("Unusual expenses")).queryByText("Unusual purchase 4")).not.toBeInTheDocument();
-  });
 
   it("lists every reduction opportunity in one horizontal row with their actions available", async () => {
+    entry = OPPORTUNITIES_ENTRY;
     const user = userEvent.setup();
     setOverview(behavior, reductionResponse({
       opportunities: Array.from({ length: 6 }, (_, index) => makeOpportunity({
@@ -1802,6 +1567,7 @@ describe("ExpenseInsight long-data previews", () => {
   });
 
   it("opens an opportunity's full details in a popup instead of expanding the card", async () => {
+    entry = OPPORTUNITIES_ENTRY;
     const user = userEvent.setup();
     setOverview(behavior, reductionResponse({
       opportunities: [makeOpportunity({ id: "opp-1", categoryName: "Office Supplies" })],
@@ -1835,12 +1601,147 @@ describe("ExpenseInsight opening on the navigation's warm-up", () => {
     renderPage();
 
     await screen.findByText("Share of recorded available funds", undefined, { timeout: 10_000 });
-    await waitFor(() => expect(getCalls.some((call) => call.url === "/records/flagged")).toBe(true));
+    await waitFor(() => expect(getCalls.some((call) => call.url === "/records/flagged/count")).toBe(true));
     // A key that differed in any field would have sent a second overview here.
     expect(getCalls.filter((call) => call.url === "/insights/expense-overview")).toHaveLength(1);
   }, 20_000);
 
   it("waits for the month list before guessing a month", () => {
     expect(routeDataRequests("/insights/expense-behavior", profile.id, [], "loading")).toEqual([]);
+  });
+
+  it("keeps open findings out of the expense overview", async () => {
+    const findingsList = Array.from({ length: 7 }, (_, i) => ({
+      id: 100 + i,
+      expenseRecordId: 200 + i,
+      type: "AMOUNT_OUTLIER",
+      severity: "MEDIUM",
+      score: 2,
+      title: `Finding number ${i + 1}`,
+      reasons: ["Higher than usual"],
+      status: "OPEN",
+      detectedAt: "2026-01-20T00:00:00.000Z",
+    })) as AnomalyFinding[];
+    handlers["/insights/findings"] = ok({ items: findingsList, nextCursor: null });
+    renderPage();
+
+    expect(await screen.findByText("Total expenses")).toBeInTheDocument();
+    await waitFor(() => expect(getCalls.some(({ url }) => url === "/insights/findings")).toBe(true));
+    expect(screen.queryByText(/7 open findings about spending patterns/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Finding number 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("All clear")).not.toBeInTheDocument();
+  });
+  it("keeps the overview visible without restoring removed cards after a refresh fails", async () => {
+    renderPage();
+    await screen.findByText("Total expenses");
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "Reduction opportunities" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", { name: "Unusual expenses" }),
+      ).not.toBeInTheDocument();
+    });
+
+    handlers["/insights/expense-overview"] = failing();
+    await act(async () => {
+      invalidateServerState({
+        businessProfileId: profile.id,
+        resourcePrefix: "/insights/expense-overview",
+      });
+      await Promise.resolve();
+    });
+
+    expect(
+      await screen.findByText("Expense insight couldn’t refresh"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Reduction opportunities" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Unusual expenses" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Total expenses")).toBeInTheDocument();
+  });
+  it("omits review links and cards even when review data exists", async () => {
+    const finding = {
+      id: 62,
+      expenseRecordId: 61,
+      type: "AMOUNT_OUTLIER",
+      severity: "HIGH",
+      score: 3.4,
+      title: "Compressor cost is higher than usual",
+      reasons: ["Higher than recent equipment expenses"],
+      status: "OPEN",
+      detectedAt: "2026-01-21T00:00:00.000Z",
+    } as AnomalyFinding;
+    setOverview({
+      ...behavior,
+      unusualExpenses: [
+        {
+          id: 63,
+          description: "Rush inventory delivery",
+          amount: 6_000,
+          date: "2026-01-22T00:00:00.000Z",
+          categoryId: 1,
+          categoryName: "Inventory",
+          zScore: 3.1,
+          categoryMean: 1_500,
+          categoryStdDev: 900,
+        },
+      ],
+    }, reductionResponse());
+    handlers["/records/flagged/count"] = ok({
+      expenses: 1,
+      sales: 0,
+      total: 1,
+    });
+    handlers["/insights/findings"] = ok({
+      items: [finding],
+      nextCursor: null,
+    });
+
+    renderPage();
+
+    expect(await screen.findByText(/large expense flagged/)).toBeInTheDocument();
+    expect(screen.getByText(/unusual for its category/)).toBeInTheDocument();
+    for (const title of ["Reduction opportunities", "Large expense flags", "Unusual expenses"]) {
+      expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole("link", { name: "Opportunities" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/open findings? about spending patterns/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to Needs review" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Review flagged expenses" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View unusual expenses" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Review" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Review below/)).not.toBeInTheDocument();
+    expect(document.getElementById("expense-review")).toBeNull();
+    expect(getCalls.some(({ url }) => url === "/records/flagged")).toBe(false);
+  });
+  it("shows a stale count without restoring the large expense flags card", async () => {
+    renderPage();
+    await screen.findByText("Total expenses");
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "Large expense flags" }),
+      ).not.toBeInTheDocument();
+    });
+
+    handlers["/records/flagged/count"] = failing();
+    handlers["/insights/findings"] = failing();
+    await act(async () => {
+      invalidateServerState({
+        businessProfileId: profile.id,
+        tags: ["records", "insights-findings"],
+      });
+      await Promise.resolve();
+    });
+
+    expect(
+      await screen.findByText(/Showing recently loaded flagged expense counts/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Large expense flags" }),
+    ).not.toBeInTheDocument();
   });
 });

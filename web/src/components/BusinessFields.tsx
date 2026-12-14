@@ -30,6 +30,7 @@ import {
   thresholdDisplayValue,
   type BusinessFieldErrors,
   type BusinessProfileDraft,
+  type BusinessSetupDraft,
   type BusinessTextField,
 } from "../lib/businessProfileDraft";
 
@@ -123,7 +124,10 @@ export function BusinessBasicsFields({
   autoFocus = true,
   settings = false,
   brief = false,
-}: GroupProps) {
+}: Omit<GroupProps, "draft" | "update"> & {
+  draft: Pick<BusinessSetupDraft, "name" | "type">;
+  update: (key: "name" | "type", value: string) => void;
+}) {
   /*
    * A type that is not on the list can only have come from "Other" — either
    * typed just now, or loaded from a profile created before the picker existed.
@@ -205,6 +209,26 @@ export function BusinessBasicsFields({
         </Field>
       ) : null}
     </>
+  );
+}
+
+export function BusinessOperatingDaysField({ draft, errors, update }: {
+  draft: BusinessSetupDraft;
+  errors: BusinessFieldErrors;
+  update: (key: "operatingDays", value: string) => void;
+}) {
+  return (
+    <Field label="Operating days per month" hint="How many days you usually open each month." required error={errors.operatingDays}>
+      <TextInput
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={31}
+        value={draft.operatingDays}
+        onChange={(event) => update("operatingDays", event.currentTarget.value)}
+        onWheel={(event) => event.currentTarget.blur()}
+      />
+    </Field>
   );
 }
 

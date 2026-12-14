@@ -1,0 +1,296 @@
+[
+  {
+    "businessType": "Sari-sari Store",
+    "vendor": "Puregold",
+    "name": "Kape 3-in-1 pangtinda",
+    "quantity": 48,
+    "expected": "inventory"
+  },
+  {
+    "businessType": "Online Retail",
+    "vendor": "Divisoria",
+    "name": "Phone chargers for resale",
+    "quantity": 20,
+    "expected": "inventory"
+  },
+  {
+    "businessType": "Grocery Store",
+    "vendor": "Mandaue Market",
+    "name": "Sabon panlaba para ibaligya",
+    "quantity": 36,
+    "expected": "inventory"
+  },
+  {
+    "businessType": "Bakery",
+    "vendor": "Cebu Baking Depot",
+    "name": "Harina para sa pandesal",
+    "quantity": 5,
+    "expected": "raw_materials"
+  },
+  {
+    "businessType": "Carinderia",
+    "vendor": "Carbon Market",
+    "name": "Manok pang adobo sa karinderya",
+    "quantity": 3,
+    "expected": "raw_materials"
+  },
+  {
+    "businessType": "Milk Tea Shop",
+    "vendor": null,
+    "name": "Tapioca pearls for milk tea orders",
+    "quantity": 2,
+    "expected": "raw_materials"
+  },
+  {
+    "businessType": "Coffee Shop",
+    "vendor": "Metro",
+    "name": "Takeout cups with lids",
+    "quantity": 100,
+    "expected": "packaging_materials"
+  },
+  {
+    "businessType": "Online Seller",
+    "vendor": "Packwise",
+    "name": "Bubble wrap pangbalot ng orders",
+    "quantity": 2,
+    "expected": "packaging_materials"
+  },
+  {
+    "businessType": "Bakery",
+    "vendor": "Baker's Hub",
+    "name": "Stand mixer for bakery use",
+    "quantity": 1,
+    "expected": "equipment"
+  },
+  {
+    "businessType": "Laundry Shop",
+    "vendor": null,
+    "name": "Bag-ong washing machine para sa laundry shop",
+    "quantity": 1,
+    "expected": "equipment"
+  },
+  {
+    "businessType": "Salon",
+    "vendor": "Mandaue Foam",
+    "name": "Waiting area sofa",
+    "quantity": 1,
+    "expected": "furniture"
+  },
+  {
+    "businessType": "Motorcycle Repair Shop",
+    "vendor": "Ace Hardware",
+    "name": "Torque wrench pang-ayos ng motor",
+    "quantity": 1,
+    "expected": "tools"
+  },
+  {
+    "businessType": "Online Seller",
+    "vendor": "Octagon",
+    "name": "Phone charger for shop cellphone",
+    "quantity": 1,
+    "expected": "electronics"
+  },
+  {
+    "businessType": "Accounting Office",
+    "vendor": "PC Express",
+    "name": "Laser printer for office use",
+    "quantity": 1,
+    "expected": "office_equipment"
+  },
+  {
+    "businessType": "Bookkeeping Services",
+    "vendor": "National Book Store",
+    "name": "Folders at paper clips para sa opisina",
+    "quantity": 10,
+    "expected": "office_supplies"
+  },
+  {
+    "businessType": "Print Shop",
+    "vendor": "Ink Station",
+    "name": "Cyan ink refill for printer",
+    "quantity": 4,
+    "expected": "printing_supplies"
+  },
+  {
+    "businessType": "Clothing Boutique",
+    "vendor": null,
+    "name": "Price tags para sa display",
+    "quantity": 200,
+    "expected": "store_supplies"
+  },
+  {
+    "businessType": "Carinderia",
+    "vendor": "Puregold",
+    "name": "Dishwashing liquid panghugas sa kusina",
+    "quantity": 2,
+    "expected": "cleaning_supplies"
+  },
+  {
+    "businessType": "Delivery Service",
+    "vendor": "Petron",
+    "name": "Gasolina sa delivery motor",
+    "quantity": 1,
+    "expected": "fuel"
+  },
+  {
+    "businessType": "Construction Services",
+    "vendor": "Mang Inasal",
+    "name": "Lunch for project meeting with client",
+    "quantity": 4,
+    "expected": "business_meals"
+  },
+  {
+    "businessType": "Salon",
+    "vendor": null,
+    "name": "Upa sa pwesto ngayong buwan",
+    "quantity": 1,
+    "expected": "rent"
+  },
+  {
+    "businessType": "Bakery",
+    "vendor": "VECO",
+    "name": "Bayad sa kuryente sa panaderya",
+    "quantity": 1,
+    "expected": "electricity"
+  },
+  {
+    "businessType": "Laundry Shop",
+    "vendor": "Maynilad",
+    "name": "Water bill ng shop",
+    "quantity": 1,
+    "expected": "water"
+  },
+  {
+    "businessType": "Internet Cafe",
+    "vendor": "PLDT",
+    "name": "Monthly fiber internet bill",
+    "quantity": 1,
+    "expected": "telecom"
+  },
+  {
+    "businessType": "Flower Shop",
+    "vendor": null,
+    "name": "Pamasahe sa jeep papuntang bagsakan",
+    "quantity": 1,
+    "expected": "transport"
+  },
+  {
+    "businessType": "Online Seller",
+    "vendor": "Meta",
+    "name": "FB ads para sa bagong produkto",
+    "quantity": 1,
+    "expected": "advertising"
+  },
+  {
+    "businessType": "Design Studio",
+    "vendor": "Canva",
+    "name": "Canva Pro monthly subscription",
+    "quantity": 1,
+    "expected": "software"
+  },
+  {
+    "businessType": "Restaurant",
+    "vendor": null,
+    "name": "Bayad sa accountant sa pag-file ng tax",
+    "quantity": 1,
+    "expected": "professional_services"
+  },
+  {
+    "businessType": "Online Seller",
+    "vendor": "BDO",
+    "name": "InstaPay transfer fee",
+    "quantity": 1,
+    "expected": "bank_fees"
+  },
+  {
+    "businessType": "Sari-sari Store",
+    "vendor": "City Hall",
+    "name": "Business permit renewal fee",
+    "quantity": 1,
+    "expected": "licenses"
+  },
+  {
+    "businessType": "Laundry Shop",
+    "vendor": null,
+    "name": "Paayo sa guba nga washing machine",
+    "quantity": 1,
+    "expected": "repairs"
+  },
+  {
+    "businessType": "Sari-sari Store",
+    "vendor": "Puregold",
+    "name": "Kape 3-in-1 pangkonsumo sa bahay",
+    "quantity": 12,
+    "expected": "groceries"
+  },
+  {
+    "businessType": "Grocery Store",
+    "vendor": "Mandaue Market",
+    "name": "Sabon panlaba para sa balay",
+    "quantity": 2,
+    "expected": "household"
+  },
+  {
+    "businessType": "Construction Services",
+    "vendor": "Mang Inasal",
+    "name": "Sariling tanghalian ko",
+    "quantity": 1,
+    "expected": "food_dining"
+  },
+  {
+    "businessType": "Salon",
+    "vendor": "Watsons",
+    "name": "Shampoo for my own hair",
+    "quantity": 1,
+    "expected": "personal_care"
+  },
+  {
+    "businessType": "Bakery",
+    "vendor": null,
+    "name": "Pandesal wrappers para sa mga customer",
+    "quantity": 80,
+    "expected": "packaging_materials"
+  },
+  {
+    "businessType": "Sari-sari Store",
+    "vendor": null,
+    "name": "Bayad",
+    "quantity": 1,
+    "expected": null
+  },
+  {
+    "businessType": "Online Seller",
+    "vendor": "Shopee",
+    "name": "Order #8461",
+    "quantity": 1,
+    "expected": null
+  },
+  {
+    "businessType": "Carinderia",
+    "vendor": null,
+    "name": "Utan",
+    "quantity": 1,
+    "expected": null
+  },
+  {
+    "businessType": "Laundry Shop",
+    "vendor": null,
+    "name": "Received payment from customer",
+    "quantity": 1,
+    "expected": null
+  },
+  {
+    "businessType": "Coffee Shop",
+    "vendor": null,
+    "name": "Puhunan galing sa may-ari",
+    "quantity": 1,
+    "expected": null
+  },
+  {
+    "businessType": "General Merchandise",
+    "vendor": "GCash",
+    "name": "Balhin kwarta sa akong laing account",
+    "quantity": 1,
+    "expected": null
+  }
+]

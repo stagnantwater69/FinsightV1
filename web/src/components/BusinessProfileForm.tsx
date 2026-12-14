@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } 
 import { Pencil, Store, Wallet, type LucideIcon } from "lucide-react";
 import type { BusinessProfileInput } from "../lib/types";
 import { Button } from "./Button";
+import { StarterCategories } from "./StarterCategories";
 import { FormError } from "./Field";
 import { BusinessBasicsFields, BusinessNumbersFields, DetailRow } from "./BusinessFields";
 import { Card } from "./ui";
@@ -125,6 +126,7 @@ export function BusinessProfileForm({
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [starterCategoryKeys, setStarterCategoryKeys] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [resetVersion, setResetVersion] = useState(0);
   // Settings only: which card is open for editing; the rest show saved values.
@@ -153,6 +155,7 @@ export function BusinessProfileForm({
   }
 
   function update(key: BusinessTextField, value: string) {
+    if (key === "type" && value.trim() !== draft.type.trim()) setStarterCategoryKeys([]);
     const next = applyFieldUpdate(draft, key, value);
     const nextDirty = !sameDraft(next, baseline);
     setDraft(next);
@@ -190,7 +193,9 @@ export function BusinessProfileForm({
 
     setSubmitting(true);
     try {
-      await onSubmit(toBusinessProfileInput(draft));
+      const input = toBusinessProfileInput(draft);
+      if (!initialValues && !profileId && starterCategoryKeys.length) input.starterCategoryKeys = starterCategoryKeys;
+      await onSubmit(input);
       setBaseline(draft);
       setDirty(false);
       if (editing) finishEditing();
@@ -207,6 +212,7 @@ export function BusinessProfileForm({
   }
 
   function handleCancel() {
+    setStarterCategoryKeys([]);
     setDraft(baseline);
     setFieldErrors({});
     setError(null);
@@ -360,6 +366,15 @@ export function BusinessProfileForm({
           compact={compact}
           brief={!compact}
         />
+        {!initialValues && !profileId && draft.type.trim() ? (
+          <StarterCategories
+            key={draft.type.trim()}
+            businessType={draft.type.trim()}
+            selected={starterCategoryKeys}
+            onChange={setStarterCategoryKeys}
+            disabled={submitting}
+          />
+        ) : null}
       </Section>
 
       <Section

@@ -92,12 +92,12 @@ describe("Unusual expenses subpage", () => {
     expect(overviewCalls[0]).toMatchObject({ businessProfileId: 1, view: "detail" });
   });
 
-  it("links back to the review section of Expense insight", async () => {
+  it("links back to Expense insight", async () => {
     renderPage();
     await screen.findByText("Unusual purchase 1");
     expect(screen.getAllByRole("link", { name: /Back to Expense insight/ })[0]).toHaveAttribute(
       "href",
-      "/insights/expense-behavior#expense-review",
+      "/insights/expense-behavior",
     );
   });
 

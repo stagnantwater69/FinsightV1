@@ -8,7 +8,7 @@ import type { ImportBatchPage, ImportBatchSummary } from "./types";
 export function useImportBatchPages(businessProfileId: number | undefined, enabled: boolean) {
   const [items, setItems] = useState<ImportBatchSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(enabled && businessProfileId !== undefined);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");

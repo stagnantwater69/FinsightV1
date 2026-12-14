@@ -2,7 +2,7 @@ import { ContentScrollView } from "../components/ContentScrollView";
 import { InfoTip } from "../components/InfoTip";
 import { RecurringExpensesGuide, ReviewChecksGuide } from "../lib/figureGuides";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import { ExpensePagination } from "../components/ExpensePagination";
 import { useCursorCollection } from "../lib/useCursorCollection";
 import { LargeExpenseFlags } from "../components/LargeExpenseFlags";
@@ -23,6 +23,8 @@ import { ExpenseAlertsSection } from "../components/ExpenseAlertsSection";
 import { ReductionOpportunitiesSection } from "../components/ReductionOpportunitiesSection";
 import { ReductionSimulationSheet } from "../components/ReductionSimulationSheet";
 import { ExpenseRecurringSection } from "../components/ExpenseRecurringSection";
+import { CashFlowCard } from "../components/CashFlowCard";
+import { FinancialPositionCard } from "../components/FinancialPositionCard";
 import { SkeletonBox, SkeletonCard } from "../components/Skeleton";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useAiChat } from "../context/AiChatContext";
@@ -49,6 +51,7 @@ import {
   periodParams,
   periodPhrase,
   previousLabel as describePrevious,
+  samePeriod,
 } from "../lib/reportingPeriod";
 import type {
   AnomalyFinding,
@@ -60,7 +63,7 @@ import type {
   RecurringPattern,
   RecurringSchedule,
 } from "../lib/types";
-import type { InsightsScreenProps } from "../navigation/types";
+import type { InsightsScreenProps, InsightsStackParamList } from "../navigation/types";
 import { Reveal } from "../components/Reveal";
 import { openInTab } from "../navigation/openInTab";
 
@@ -77,6 +80,7 @@ const EMPTY_EXPENSE_BEHAVIOR: ExpenseBehavior = {
   insufficientHistoryCategories: [],
 };
 
+type OpportunitiesRequest = NonNullable<InsightsStackParamList["ExpenseBehavior"]>["opportunities"];
 
 // ---------------------------------------------------------------- Expense insight
 
@@ -133,12 +137,14 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
   const fabClearance = useFabClearance();
   const { fontScale } = useWindowDimensions();
   const { brand } = t;
-  const { selected, categories } = useBusinessProfiles();
+  const { selected, categories, refresh: refreshProfiles } = useBusinessProfiles();
   const { selection: sharedSelection, setSelection } = useReportingPeriod();
-  const selection = sharedSelection.kind === "all" ? THIS_WEEK : sharedSelection;
+  const requestedOpportunities = route?.params?.opportunities;
+  const opportunityRequest = requestedOpportunities?.businessProfileId === selected?.id ? requestedOpportunities : undefined;
+  const selection = opportunityRequest?.period ?? (sharedSelection.kind === "all" ? THIS_WEEK : sharedSelection);
   useFocusEffect(useCallback(() => {
-    if (sharedSelection.kind === "all") setSelection(THIS_WEEK);
-  }, [sharedSelection.kind, setSelection]));
+    if (!opportunityRequest && sharedSelection.kind === "all") setSelection(THIS_WEEK);
+  }, [opportunityRequest, sharedSelection.kind, setSelection]));
   const periodKeyValue = JSON.stringify(selection);
   const [askOpen, setAskOpen] = useState(false);
   const chat = useAiChat();
@@ -168,6 +174,19 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
     navigation.setParams({ section: undefined });
   }, [requestedSection, navigation]);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const reductionAnchorRef = useRef<ComponentRef<typeof View>>(null);
+  const [opportunityJump, setOpportunityJump] = useState<OpportunitiesRequest>(undefined);
+  useEffect(() => {
+    if (!requestedOpportunities) return;
+    if (opportunityRequest) {
+      setSection("overview");
+      if (!samePeriod(sharedSelection, opportunityRequest.period)) {
+        setSelection(opportunityRequest.period);
+      }
+      setOpportunityJump(opportunityRequest);
+    }
+    navigation.setParams({ opportunities: undefined });
+  }, [navigation, opportunityRequest, requestedOpportunities, setSelection, sharedSelection]);
   // Where each overview part sits inside the overview container, for the jump chips.
   const overviewState = useInsight<DetailExpenseOverview>(
     "/insights/expense-overview",
@@ -607,6 +626,26 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
     const frame = requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: 0, animated: false }));
     return () => cancelAnimationFrame(frame);
   }, [activeSection]);
+  const jumpToOpportunities = useCallback(() => {
+    if (!opportunityJump) return;
+    if (opportunityJump.businessProfileId !== selected?.id ||
+        !samePeriod(opportunityJump.period, selection) || activeSection !== "overview") {
+      setOpportunityJump(undefined);
+      return;
+    }
+    const scroll = scrollRef.current;
+    const container = scroll?.getInnerViewRef();
+    if (!scroll || !container) return;
+    reductionAnchorRef.current?.measureLayout(container, (_x, y) => {
+      scroll.scrollTo({ y: Math.max(0, y - space.md), animated: false });
+      setOpportunityJump((pending) => pending === opportunityJump ? undefined : pending);
+    });
+  }, [activeSection, opportunityJump, selected?.id, selection]);
+  useEffect(() => {
+    if (!opportunityJump) return;
+    const frame = requestAnimationFrame(jumpToOpportunities);
+    return () => cancelAnimationFrame(frame);
+  }, [jumpToOpportunities, opportunityJump]);
 
   if (!selected) return null;
 
@@ -708,14 +747,16 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
               />
             </View> : null}
             {overviewState.data ? (
-              <ReductionOpportunitiesSection
-                state={reductionState}
-                businessProfileId={selected.id}
-                onViewRecords={openCategoryRecords}
-                onAskAboutThis={askAboutOpportunity}
-                onSimulate={simulateOpportunity}
-                historical={false}
-              />
+              <View ref={reductionAnchorRef} collapsable={false} onLayout={jumpToOpportunities}>
+                <ReductionOpportunitiesSection
+                  state={reductionState}
+                  businessProfileId={selected.id}
+                  onViewRecords={openCategoryRecords}
+                  onAskAboutThis={askAboutOpportunity}
+                  onSimulate={simulateOpportunity}
+                  historical={false}
+                />
+              </View>
             ) : null}
           </View>
         ) : (
@@ -798,6 +839,21 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
                 />
               </View>
 
+              <CashFlowCard
+                key={`cashflow:${selected.id}`}
+                businessProfileId={selected.id}
+                timezone={selected.timezone}
+                schedules={scheduleState.data}
+                onOpenCalendar={() => openInTab(navigation, "Dashboard", "PaymentCalendar")}
+              />
+
+              <FinancialPositionCard
+                key={selected.id}
+                businessProfileId={selected.id}
+                positionState={positionState}
+                onProfileRefresh={refreshProfiles}
+              />
+
               <View>
                 <CategoryBars
                   key={`categories:${selected.id}:${periodKeyValue}`}
@@ -809,7 +865,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
                 />
               </View>
 
-              <View>
+              <View ref={reductionAnchorRef} collapsable={false} onLayout={jumpToOpportunities}>
                 <ReductionOpportunitiesSection
                   state={reductionState}
                   businessProfileId={selected.id}

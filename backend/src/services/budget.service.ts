@@ -2,6 +2,9 @@
 // so every rule can be unit tested. See plan/BUDGET-TARGET-PLAN-2026-12-13.md.
 // budgetData.service.ts loads the inputs and saves owner overrides.
 
+import { formatPhpAmount } from "../lib/money";
+import type { BudgetAvailability } from "./budgetAvailability.service";
+
 export type CostBehavior = "FIXED" | "VARIABLE" | "MIXED" | "UNCLASSIFIED";
 export type BudgetStatus = "over" | "at_risk" | "on_track" | "no_budget";
 
@@ -12,6 +15,8 @@ export interface BudgetCategoryInput {
 }
 
 export interface BudgetInput {
+  /** Leave out the per-day cut; availabilityAdvice adds it once the operating calendar is known. */
+  deferDailyAdvice?: boolean;
   /** YYYY-MM of the month being budgeted. */
   month: string;
   /** The business's own today, YYYY-MM-DD. */
@@ -79,6 +84,7 @@ export interface BudgetBasis {
 }
 
 export interface BudgetResult {
+  availability?: BudgetAvailability | null;
   month: string;
   asOf: string;
   daysElapsed: number;
@@ -165,8 +171,8 @@ export function recommend(
   return { perCategory, basis: { months: baseMonths, avgSales, capped } };
 }
 
-export function statusOf(budget: number, spent: number, projected: number): BudgetStatus {
-  if (budget === 0 && spent === 0) return "no_budget";
+export function statusOf(budget: number, spent: number, projected: number, explicitlySet = false): BudgetStatus {
+  if (!explicitlySet && budget === 0 && spent === 0) return "no_budget";
   if (spent > budget) return "over";
   if (projected > budget) return "at_risk";
   return "on_track";
@@ -211,7 +217,7 @@ export function computeBudget(input: BudgetInput): BudgetResult {
       projected,
       // Spending in a category with no history is new, not overspending: it
       // has no budget until the owner sets one (an owner's 0 still counts).
-      status: !overridden && budget === 0 ? "no_budget" : statusOf(budget, spent, projected),
+      status: !overridden && budget === 0 ? "no_budget" : statusOf(budget, spent, projected, overridden),
     };
   });
   lines.sort((a, b) => b.budget - a.budget || b.spent - a.spent || a.name.localeCompare(b.name));
@@ -225,7 +231,10 @@ export function computeBudget(input: BudgetInput): BudgetResult {
     spent: totalSpent,
     remaining: round2(totalBudget - totalSpent),
     projected: totalProjected,
-    status: statusOf(totalBudget, totalSpent, totalProjected),
+    // Same rule as a line: no budget anywhere and nothing owner-set means "no budget", not "over".
+    status: totalBudget === 0 && !lines.some(l => l.overridden)
+      ? "no_budget"
+      : statusOf(totalBudget, totalSpent, totalProjected, lines.some(l => l.overridden)),
   };
 
   // Next month: this month joins as the newest base month. Its overspend is not
@@ -273,9 +282,11 @@ export function computeBudget(input: BudgetInput): BudgetResult {
     advice: buildAdvice({
       lines,
       total,
-      daysLeft,
+      daysLeft: input.deferDailyAdvice ? 0 : daysLeft,
       daysElapsed,
       salesThisMonth: input.salesThisMonth,
+      projectedSales: daysElapsed >= 7 && daysLeft > 0 && input.salesThisMonth > 0
+        ? round2(input.salesThisMonth / daysElapsed * daysInMonth) : null,
       salesPaceVsAverage: basis.avgSales > 0 && daysElapsed > 0
         ? (input.salesThisMonth / daysElapsed) * daysInMonth / basis.avgSales - 1
         : null,
@@ -291,10 +302,22 @@ interface AdviceInput {
   daysLeft: number;
   daysElapsed: number;
   salesThisMonth: number;
+  projectedSales?: number | null;
   /** Sales on pace for this month against the base months' average, as a fraction (0.2 = 20% above); null without sales history. */
   salesPaceVsAverage?: number | null;
   tracksSales: boolean;
   largestRecords: { categoryId: number; amount: number; date: string }[];
+}
+
+/** The per-day cut for an over or at-risk flexible line, or "" when cutting per day can't help. */
+export function dailyCutAdvice(l: BudgetCategoryLine, daysElapsed: number, daysLeft: number): string {
+  // Already over with no pace ahead (one payment): cutting per day can't undo it.
+  if (daysLeft <= 0 || daysElapsed <= 0 || (l.status === "over" && l.projected <= l.spent)) return "";
+  const dailyRate = l.spent / daysElapsed;
+  const cut = Math.min(dailyRate, (l.projected - l.budget) / daysLeft);
+  return cut >= dailyRate
+    ? ` Hold off on it for the ${daysLeft} days left.`
+    : ` Spend about ${peso(cut)}/day less on it for the ${daysLeft} days left.`;
 }
 
 /** Ranked by rule order, then by amount, at most MAX_ADVICE tips. */
@@ -318,14 +341,7 @@ export function buildAdvice(a: AdviceInput): BudgetAdvice[] {
     if (salesUp >= SALES_UP_SHARE) {
       tail += ` Your sales are also on pace to be ${Math.round(salesUp * 100)}% above average, so some of this is expected.`;
     }
-    // Already over with no pace ahead (one payment): cutting per day can't undo it.
-    if (a.daysLeft > 0 && !(over && l.projected <= l.spent)) {
-      const dailyRate = l.spent / a.daysElapsed;
-      const cut = Math.min(dailyRate, (l.projected - l.budget) / a.daysLeft);
-      tail += cut >= dailyRate
-        ? ` Hold off on it for the ${a.daysLeft} days left.`
-        : ` Spend about ${peso(cut)}/day less on it for the ${a.daysLeft} days left.`;
-    }
+    tail += dailyCutAdvice(l, a.daysElapsed, a.daysLeft);
     variable.push({ kind: over ? "variable_over" : "variable_at_risk", message: head + tail, categoryId: l.categoryId, amount });
   }
   tips.push(...variable.sort(byAmount));
@@ -384,6 +400,15 @@ export function buildAdvice(a: AdviceInput): BudgetAdvice[] {
       message: `This month's spending (${peso(a.total.spent)}) is above your sales so far (${peso(a.salesThisMonth)}).`,
       categoryId: null,
       amount: round2(a.total.spent - a.salesThisMonth),
+    });
+  } else if (a.projectedSales != null && (a.salesPaceVsAverage ?? 0) < 0 && a.projectedSales < a.total.budget) {
+    const gap = round2(a.total.budget - a.projectedSales);
+    tips.push({
+      kind: "above_sales",
+      // Centavos on purpose: a small gap would otherwise read "₱0 below".
+      message: `At the current pace, recorded sales could finish ${formatPhpAmount(gap)} below your monthly budget. Check for missing sales before adjusting spending.`,
+      categoryId: null,
+      amount: gap,
     });
   }
 

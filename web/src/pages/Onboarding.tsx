@@ -1,44 +1,24 @@
-/**
- * The three-step business setup a new owner lands in after their first login.
- *
- * WHY A WIZARD RATHER THAN THE FORM THAT ALREADY EXISTED. The single screen
- * asked six questions at once, four of them financial, before showing anything
- * of value. That is a wall, and it arrives at the exact moment someone is least
- * invested. Split three ways, each screen asks two or three related things and
- * says what they are for.
- *
- * WHAT COUNTS AS "NOT SET UP" is deliberately not a new flag: it is having no
- * business profiles. See lib/onboardingDraft.ts for why that derivation is the
- * whole mechanism, and why existing owners can never be dragged back in here.
- *
- * THE PROFILE IS CREATED AT THE END OF STEP 2, not at the end of step 3. Step 3
- * imports records, and records need a business to belong to. It also means an
- * owner who closes the tab on step 3 keeps everything they entered: they have
- * a working business profile and simply skipped an optional import.
- */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, FileSpreadsheet, ShieldCheck } from "lucide-react";
+import { Check, FileSpreadsheet } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Button } from "../components/Button";
+import { StarterCategories } from "../components/StarterCategories";
 import { FormError } from "../components/Field";
 import { Wordmark } from "../components/Wordmark";
-import { formatMoney } from "../components/Money";
-import { BusinessBasicsFields, BusinessNumbersFields } from "../components/BusinessFields";
+import { BusinessBasicsFields, BusinessOperatingDaysField, DetailRow } from "../components/BusinessFields";
 import { getErrorMessage } from "../lib/errors";
 import {
   EMPTY_DRAFT,
-  applyExpensesUnsure,
-  applyFieldUpdate,
+  businessOwnerName,
   hasErrors,
-  toBusinessProfileInput,
-  validateBasics,
-  validateNumbers,
+  toBusinessProfileDetails,
+  toNewBusinessProfileInput,
+  validateSetupDetails,
   type BusinessFieldErrors,
-  type BusinessProfileDraft,
-  type BusinessTextField,
+  type BusinessSetupDraft,
 } from "../lib/businessProfileDraft";
 import {
   clearOnboarding,
@@ -48,8 +28,7 @@ import {
 } from "../lib/onboardingDraft";
 
 const STEPS = [
-  { title: "Your business", detail: "Name and type" },
-  { title: "Starting figures", detail: "Balance and monthly expenses" },
+  { title: "Your business", detail: "Business details" },
   { title: "Past records", detail: "Optional CSV import" },
 ] as const;
 const TOTAL_STEPS = STEPS.length;
@@ -125,56 +104,6 @@ function CompactProgress({ step }: { step: number }) {
   );
 }
 
-/**
- * What the owner has entered so far, filled in as they type. It answers the
- * question every setup screen raises ("what is this for?") with their own
- * numbers: the daily target is the first thing FinSight works out for them.
- */
-function DraftSummary({ draft }: { draft: BusinessProfileDraft }) {
-  const funds = Number(draft.availableFunds);
-  const expenses = Number(draft.expectedMonthlyExpenses);
-  const days = Number(draft.operatingDays);
-  const rows: { label: string; value: string | null; figure?: boolean }[] = [
-    { label: "Business", value: draft.name.trim() || null },
-    { label: "Type", value: draft.type.trim() || null },
-    {
-      label: "Opening balance",
-      value: draft.availableFunds !== "" && Number.isFinite(funds) ? formatMoney(funds) : null,
-      figure: true,
-    },
-    {
-      label: "Daily sales target",
-      value: draft.expensesUnsure
-        ? "Not set yet"
-        : expenses > 0 && Number.isInteger(days) && days > 0 ? formatMoney(expenses / days) : null,
-      figure: true,
-    },
-  ];
-  return (
-    <div className="rounded-xl border border-paper-200 bg-paper p-4 shadow-sm">
-      <p className="text-xs font-semibold text-ink-700">Your business so far</p>
-      <dl className="mt-3 space-y-2.5">
-        {rows.map((r) => (
-          <div key={r.label} className="flex items-baseline justify-between gap-3 text-sm">
-            <dt className="shrink-0 text-ink-600">{r.label}</dt>
-            <dd
-              className={`min-w-0 truncate text-right ${r.value ? `font-semibold text-ink-900 ${r.figure ? "figure" : ""}` : "text-ink-600"}`}
-              title={r.value ?? undefined}
-            >
-              {r.value ?? (
-                <>
-                  <span aria-hidden className="inline-block h-2 w-14 rounded-full bg-paper-200 align-middle" />
-                  <span className="sr-only">Not set</span>
-                </>
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-
 export function Onboarding() {
   const { profile: user } = useAuth();
   const { profiles, createProfile, loading } = useBusinessProfiles();
@@ -184,31 +113,19 @@ export function Onboarding() {
   const userId = user?.id ?? 0;
   const stored = useMemo(() => (userId ? readOnboarding(userId) : {}), [userId]);
 
-  const [step, setStepState] = useState(1);
-  // Which way the step changed, so the new screen slides in from the side the owner is heading.
-  const [direction, setDirection] = useState<"next" | "back">("next");
-  const [draft, setDraft] = useState<BusinessProfileDraft>(() => ({
-    ...EMPTY_DRAFT,
-    ...(stored.draft ?? {}),
+  const [draft, setDraft] = useState<BusinessSetupDraft>(() => ({
+    name: stored.draft?.name ?? EMPTY_DRAFT.name,
+    type: stored.draft?.type ?? EMPTY_DRAFT.type,
+    operatingDays: stored.draft?.operatingDays ?? EMPTY_DRAFT.operatingDays,
   }));
+  const [starterCategoryKeys, setStarterCategoryKeys] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  /** The business created at the end of step 2. Step 3 imports into it. */
   const [createdProfileId, setCreatedProfileId] = useState<number | null>(null);
+  const step = createdProfileId === null ? 1 : 2;
+  const formRef = useRef<HTMLFormElement>(null);
 
-  function goTo(next: number) {
-    setDirection(next > step ? "next" : "back");
-    setStepState(next);
-  }
-
-  /*
-   * Someone who already has a business does not belong here. This catches the
-   * back button and a hand-typed /onboarding as well as the ordinary case, and
-   * it deliberately does not fire while `createdProfileId` is set: finishing
-   * step 2 makes `profiles` non-empty, and without that guard the wizard would
-   * eject the owner the instant it created their business, skipping step 3.
-   */
   useEffect(() => {
     if (loading || createdProfileId !== null) return;
     if (profiles.length > 0) navigate("/dashboard", { replace: true });
@@ -224,30 +141,16 @@ export function Onboarding() {
     document.title = `Set up FinSight · Step ${step} of ${TOTAL_STEPS}`;
   }, [step]);
 
-  function update(key: BusinessTextField, value: string) {
-    setDraft((d) => applyFieldUpdate(d, key, value));
+  function update(key: keyof BusinessSetupDraft, value: string) {
+    if (key === "type" && value.trim() !== draft.type.trim()) setStarterCategoryKeys([]);
+    setDraft((d) => ({ ...d, [key]: value }));
     setFieldErrors((e) => (key in e ? { ...e, [key]: undefined } : e));
   }
 
-  function setExpensesUnsure(unsure: boolean) {
-    setDraft((d) => applyExpensesUnsure(d, unsure));
-    setFieldErrors((e) => ({ ...e, expectedMonthlyExpenses: undefined }));
-  }
-
   async function handleSkip() {
-    /*
-     * Only steps 1 and 2 warrant a confirmation. By step 3 the business exists
-     * and skipping costs nothing but an optional import.
-     */
     const ok = await confirm({
       title: "Skip setup for now?",
-      body: (
-        <>
-          Without your business details FinSight can't work out your sales target or flag large
-          expenses. Anything you've typed is kept, and you can pick up where you left off from your
-          dashboard.
-        </>
-      ),
+      body: "You can finish setting up your business later from the dashboard. We’ll keep your draft.",
       confirmLabel: "Skip for now",
       cancelLabel: "Keep setting up",
       tone: "brand",
@@ -257,29 +160,23 @@ export function Onboarding() {
     navigate("/dashboard", { replace: true });
   }
 
-  function handleContinueFromBasics() {
-    const errors = validateBasics(draft);
-    if (hasErrors(errors)) {
-      setFieldErrors(errors);
-      return;
-    }
-    goTo(2);
-  }
-
   async function handleCreate() {
-    const errors = validateNumbers(draft);
+    if (submitting) return;
+    const errors = validateSetupDetails(draft);
     if (hasErrors(errors)) {
       setFieldErrors(errors);
+      requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
 
     setError(null);
     setSubmitting(true);
     try {
-      const created = await createProfile(toBusinessProfileInput(draft));
+      const input = toNewBusinessProfileInput(toBusinessProfileDetails(draft));
+      if (starterCategoryKeys.length) input.starterCategoryKeys = starterCategoryKeys;
+      const created = await createProfile(input);
       if (userId) clearOnboarding(userId);
       setCreatedProfileId(created.id);
-      goTo(3);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -290,16 +187,11 @@ export function Onboarding() {
   const businessName = draft.name.trim();
   const heading =
     step === 1
-      ? { title: "Tell us about your business", subtitle: "Name it and pick the closest fit." }
-      : step === 2
-        ? {
-            title: "Your starting figures",
-            subtitle: "Rough numbers are fine. You can change them later.",
-          }
-        : {
-            title: businessName ? `${businessName} is set up` : "Your business is set up",
-            subtitle: "Your dashboard is ready.",
-          };
+      ? { title: "Tell us about your business" }
+      : {
+          title: businessName ? `${businessName} is set up` : "Your business is set up",
+          subtitle: "Your dashboard is ready.",
+        };
 
   return (
     <div className="app-canvas min-h-dvh px-4 py-5 sm:px-6 sm:py-8">
@@ -314,7 +206,7 @@ export function Onboarding() {
             cannot leave a setup screen is trapped), but the quieter of the two
             actions should be the one that abandons the task.
           */}
-          {step < 3 ? (
+          {step === 1 ? (
             <Button type="button" variant="ghost" size="sm" onClick={handleSkip} className="shrink-0">
               Skip for now
             </Button>
@@ -323,24 +215,14 @@ export function Onboarding() {
 
         <main
           id="main-content"
-          className="animate-rise overflow-hidden rounded-2xl border border-paper-200 bg-paper shadow-lg lg:grid lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]"
+          className="animate-rise overflow-hidden rounded-2xl border border-paper-200 bg-paper shadow-md lg:grid lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]"
         >
-          <aside className="hidden flex-col gap-7 border-r border-paper-200 bg-paper-100/60 p-7 lg:flex">
-            <div>
-              <p className="eyebrow">Set up FinSight</p>
-              <p className="mt-1 text-sm text-ink-600">About two minutes.</p>
-            </div>
+          <aside className="hidden flex-col gap-7 border-r border-paper-200 bg-paper-50 p-6 lg:flex">
+            <p className="eyebrow">Set up FinSight</p>
             <StepList step={step} />
-            <div className="mt-auto space-y-4">
-              <DraftSummary draft={draft} />
-              <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-600">
-                <ShieldCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" />
-                Private to you. No bank connection.
-              </p>
-            </div>
           </aside>
 
-          <div className="min-w-0 px-5 py-7 sm:px-9 sm:py-9">
+          <div className="min-w-0 px-4 py-6 sm:px-8 sm:py-8">
             <CompactProgress step={step} />
 
             {/*
@@ -348,8 +230,8 @@ export function Onboarding() {
               the previous step's DOM. That lets autoFocus land on the first
               field of each step, and the slide follows the button pressed.
             */}
-            <div key={step} className={direction === "next" ? "animate-step-next" : "animate-step-back"}>
-              {step === 3 ? (
+            <div key={step} className="animate-step-next">
+              {step === 2 ? (
                 <div className="mb-6 flex items-center gap-4">
                   <span className="relative flex h-14 w-14 shrink-0 animate-pop-in items-center justify-center text-ink-500">
                     <span aria-hidden className="absolute inset-0 animate-soft-pulse rounded-full ring-4 ring-edge-brand" />
@@ -365,30 +247,12 @@ export function Onboarding() {
               ) : (
                 <div className="mb-6">
                   <h1 className="font-display text-xl font-bold text-ink-900 sm:text-2xl">{heading.title}</h1>
-                  <p className="mt-1 max-w-[62ch] text-sm text-ink-600">{heading.subtitle}</p>
                 </div>
               )}
 
               {step === 1 ? (
                 <form
-                  className="space-y-4"
-                  noValidate
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    handleContinueFromBasics();
-                  }}
-                >
-                  <BusinessBasicsFields draft={draft} errors={fieldErrors} update={update} brief />
-                  <div className="flex justify-end border-t border-paper-200 pt-5">
-                    <Button type="submit" variant="primary">
-                      Continue
-                    </Button>
-                  </div>
-                </form>
-              ) : null}
-
-              {step === 2 ? (
-                <form
+                  ref={formRef}
                   className="space-y-4"
                   noValidate
                   onSubmit={(e) => {
@@ -396,14 +260,24 @@ export function Onboarding() {
                     void handleCreate();
                   }}
                 >
-                  <BusinessNumbersFields draft={draft} errors={fieldErrors} update={update} setExpensesUnsure={setExpensesUnsure} brief />
+                  <dl><DetailRow label="Owner">{businessOwnerName(user)}</DetailRow></dl>
+                  <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2" disabled={submitting}>
+                    <BusinessBasicsFields draft={draft} errors={fieldErrors} update={update} autoFocus={false} brief />
+                    <BusinessOperatingDaysField draft={draft} errors={fieldErrors} update={update} />
+                    {draft.type.trim() ? (
+                      <StarterCategories
+                        key={draft.type.trim()}
+                        businessType={draft.type.trim()}
+                        selected={starterCategoryKeys}
+                        onChange={setStarterCategoryKeys}
+                        disabled={submitting}
+                      />
+                    ) : null}
+                  </fieldset>
 
                   {error ? <FormError>{error}</FormError> : null}
 
-                  <div className="flex items-center justify-between gap-3 border-t border-paper-200 pt-5">
-                    <Button type="button" variant="secondary" onClick={() => goTo(1)} disabled={submitting}>
-                      Back
-                    </Button>
+                  <div className="flex items-center justify-end gap-3 border-t border-paper-200 pt-5">
                     <Button type="submit" variant="primary" disabled={submitting}>
                       {submitting ? "Saving…" : "Create my business"}
                     </Button>
@@ -411,7 +285,7 @@ export function Onboarding() {
                 </form>
               ) : null}
 
-              {step === 3 ? (
+              {step === 2 ? (
                 <div className="space-y-5">
                   {/* The profile already exists here (see the file header), so this
                       is the completion moment even though one optional step remains. */}

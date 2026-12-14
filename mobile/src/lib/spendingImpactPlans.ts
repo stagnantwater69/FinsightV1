@@ -1,0 +1,108 @@
+export interface PaymentBudgetPreview {
+  dueThisMonth: number;
+  dueLater: number;
+  before: number;
+  after: number;
+  dailyBefore: number | null;
+  dailyAfter: number | null;
+  dayBasis: "operating" | "calendar";
+  billCoverage: "included" | "disabled" | "review" | "unavailable";
+  category: { name: string; before: number | null; after: number | null } | null;
+}
+
+export interface SpendingPaymentPlanInput {
+  businessProfileId: number;
+  categoryId?: number;
+  purchaseAmount: number;
+  installment?: {
+    downPayment: number;
+    paymentAmount: number;
+    paymentCount: number;
+    firstDueDate: string;
+    upfrontFee: number;
+  };
+  /** Instead of a quote: equal monthly parts of the price, as an estimate. */
+  installmentTerm?: InstallmentTerm;
+  /** Flat monthly interest on a term estimate, in percent of the price. */
+  monthlyRate?: number;
+  laterDate?: string;
+  monthlyInflow?: number;
+  /** Cash in every 7 days, e.g. the accepted suggestion from recorded sales. */
+  weeklyInflow?: number;
+  minimumReserve?: number;
+}
+
+export interface SpendingPaymentPlanComparison {
+  asOfDate: string;
+  /** The last day the projection covers. */
+  projectedThrough: string;
+  startingFunds: number;
+  monthlyInflow: number | null;
+  weeklyInflow: number | null;
+  monthlyRate: number;
+  minimumReserve: number;
+  recommendation: SpendingRecommendation;
+  /** First day paying in full avoids the shortfall, given the expected inflow. Null without inflow. */
+  suggestedLaterDate: string | null;
+  scheduledBillCount: number;
+  recurringBillsIncluded: boolean;
+  /** Up to 20 bills in date order, named so a shortfall can say which bill causes it. */
+  upcomingBills: { date: string; amount: number; label: string }[];
+  /** Cash over the same days if nothing is bought. */
+  baseline: { date: string; funds: number }[];
+  scenarios: {
+    kind: "cash" | "installments" | "later";
+    budgetPreview?: PaymentBudgetPreview | null;
+    /** True for a term split with no lender quote: no fees or interest included. */
+    estimated: boolean;
+    totalCost: number;
+    dueToday: number;
+  /** Cash left right after paying what is due today, before any bills. */
+  fundsAfterDueToday: number;
+    additionalCost: number;
+    lowestFunds: number;
+    firstShortfall: { date: string; amount: number } | null;
+    firstBelowReserve: { date: string; amount: number } | null;
+    payments: { date: string; amount: number }[];
+    months: {
+      month: string;
+      openingFunds: number;
+      scheduledBills: number;
+      purchasePayments: number;
+      expectedInflow: number;
+      closingFunds: number;
+      lowestFunds: number;
+    }[];
+    /** Cash after each day something changed, starting with today's recorded cash. */
+    timeline: { date: string; funds: number }[];
+  }[];
+}
+
+/** A cautious weekly inflow from the last 8 weeks of records, for the owner to accept or edit. */
+export type InflowSuggestion = {
+  from: string;
+  to: string;
+  weeks: number;
+  weeksWithRecords: number;
+} & (
+  | { available: true; averageWeekly: number; suggestedWeekly: number }
+  | { available: false; reason: "limited_history" }
+  | { available: false; reason: "no_net_inflow"; averageWeekly: number }
+);
+
+export type InstallmentTerm = 1 | 3 | 6 | 9 | 12 | 18 | 24;
+
+/** A way of paying that makes cash run short, or dip under the reserve, sooner than the bills alone would. */
+type SpendingProblem = { kind: "shortfall" | "reserve"; date: string; amount: number };
+
+/** The answer to "what should I do?", worked out from the same projection. */
+export type SpendingRecommendation = {
+  payToday: SpendingProblem | null;
+  shorterTerm: (SpendingProblem & { term: number }) | null;
+  billsAloneShort: { date: string; amount: number } | null;
+} & (
+  | { kind: "cash" }
+  | { kind: "installments"; term: number; monthlyPayment: number; totalInterest: number }
+  | { kind: "later"; date: string }
+  | { kind: "none" }
+);

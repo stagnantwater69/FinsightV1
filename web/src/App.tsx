@@ -48,6 +48,7 @@ const CreateBusinessProfile = lazy(() => route.loadCreateBusinessProfileRoute().
 const EditBusinessProfile = lazy(() => route.loadEditBusinessProfileRoute().then((m) => ({ default: m.EditBusinessProfile })));
 const OperatingSchedule = lazy(() => route.loadOperatingScheduleRoute().then((m) => ({ default: m.OperatingSchedule })));
 const Records = lazy(() => route.loadRecordsRoute().then((m) => ({ default: m.Records })));
+const ImportHistory = lazy(() => route.loadImportHistoryRoute().then((m) => ({ default: m.ImportHistory })));
 const AddExpense = lazy(() => route.loadAddExpenseRoute().then((m) => ({ default: m.AddExpense })));
 const AddSalesRecord = lazy(() => route.loadAddSalesRecordRoute().then((m) => ({ default: m.AddSalesRecord })));
 const EditExpense = lazy(() => route.loadEditExpenseRoute().then((m) => ({ default: m.EditExpense })));
@@ -164,6 +165,7 @@ function App() {
 
                   <Route path="/records" element={<Records />} />
                   <Route path="/records/source/:businessId/:type/:id" element={<RecordSource />} />
+                  <Route path="/records/history" element={<ImportHistory />} />
                   <Route path="/records/categories" element={<Categories />} />
                   <Route path="/records/expenses/new" element={<AddExpense />} />
                   <Route path="/records/expenses/:id/edit" element={<EditExpense />} />

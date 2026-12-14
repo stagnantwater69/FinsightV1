@@ -61,3 +61,14 @@ csvImportRouter.get(
 csvImportRouter.get("/batches/:batchId/status", asyncHandler(csvImportController.batchStatus));
 csvImportRouter.get("/batches/:batchId/undo", rateLimit(LIMITS.CSV_PREVIEW_BURST), asyncHandler(csvImportController.undoPreview));
 csvImportRouter.post("/batches/:batchId/undo", rateLimit(LIMITS.CSV_CONFIRM_BURST), asyncHandler(csvImportController.undo));
+csvImportRouter.get("/batches/:batchId/review", rateLimit(LIMITS.CSV_PREVIEW_BURST), asyncHandler(csvImportController.review));
+csvImportRouter.post(
+  "/batches/:batchId/skipped-rows/:row/retry",
+  rateLimit(LIMITS.CSV_CONFIRM_BURST),
+  asyncHandler(csvImportController.retrySkippedRow),
+);
+csvImportRouter.delete(
+  "/batches/:batchId/skipped-rows/:row",
+  rateLimit(LIMITS.CSV_CONFIRM_BURST),
+  asyncHandler(csvImportController.dismissSkippedRow),
+);

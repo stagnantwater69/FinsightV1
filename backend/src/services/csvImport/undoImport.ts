@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../../config/prisma";
 import { ApiError } from "../../middleware/error.middleware";
 import { deleteImportedExpenses } from "../expenseRecord.service";
+import { evaluateBudgetAlerts } from "../budgetAlerts.service";
 import { deleteImportedSales } from "../salesRecord.service";
 import { enqueueCsvSourcePurgeForTerminalBatch } from "../csvSourcePurge.service";
 
@@ -50,7 +51,7 @@ export async function previewImportUndo(userId: number, batchId: number) {
 }
 
 export async function undoImport(userId: number, batchId: number, includeEdited: boolean) {
-  return prisma.$transaction(async (tx) => {
+  const { businessProfileId, ...result } = await prisma.$transaction(async (tx) => {
     const batch = await ownedFinishedBatch(tx, userId, batchId);
     // Expenses then sales: the same lock order as every other record delete.
     const deleted =
@@ -62,6 +63,8 @@ export async function undoImport(userId: number, batchId: number, includeEdited:
     // Nothing left needs the file; purge it but keep the batch row as history.
     // (Deleting a record one by one removes an emptied batch entirely.)
     if (kept === 0) await enqueueCsvSourcePurgeForTerminalBatch(tx, batch.id);
-    return { batchId: batch.id, deleted, kept, status };
+    return { businessProfileId: batch.businessProfileId, batchId: batch.id, deleted, kept, status };
   }, { timeout: 60_000 });
+  if (result.deleted) await evaluateBudgetAlerts(userId, businessProfileId);
+  return result;
 }

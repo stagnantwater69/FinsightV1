@@ -144,7 +144,7 @@ const MIB = 1024 * 1024;
  * Its own supporting types, poll helper and capture-session conversions live
  * in ./scanReceipt/ — this file is the screen itself.
  */
-export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceipt">) {
+export function ScanReceiptScreen({ navigation, route }: RecordsScreenProps<"ScanReceipt">) {
   const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const stackedFigures = width < 390 || fontScale > 1.2;
@@ -157,6 +157,16 @@ export function ScanReceiptScreen({ navigation }: RecordsScreenProps<"ScanReceip
   const [phase, setPhase] = useState("Uploading receipt…");
   const [picking, setPicking] = useState(false);
   const operation = useImportOperation(selected?.id);
+  // History's "Review scan" hands over the stored scan to open, once.
+  const historyResume = useRef(route?.params?.resumeScan ?? null);
+  useEffect(() => {
+    const target = historyResume.current;
+    if (!target || !selected || target.businessProfileId !== selected.id) return;
+    historyResume.current = null;
+    navigation.setParams({ resumeScan: undefined });
+    void resumeStoredReceipt(target, target.processingStatus === "Failed" ? "retry" : target.processingStatus === "Complete" ? "review" : "wait");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per hand-over
+  }, [selected]);
   const uploadAttempt = useRef<{ signature: string; key: string; accepted: ReceiptScanResult | null } | null>(null);
   const receiptBatchAttempt = useRef<{ signature: string; key: string; batch: ReceiptCaptureBatch | null } | null>(null);
   const batchChildAttempts = useRef(new Map<string, { signature: string; key: string; accepted: ReceiptScanResult | null }>());

@@ -51,6 +51,7 @@ app.use((req, _res, next) => {
 app.get("/business/:id", asyncHandler(business.getOne));
 app.patch("/categories/:id", asyncHandler(categories.update));
 app.get("/categories", asyncHandler(categories.list));
+app.post("/categories/suggestions/accept", asyncHandler(categories.acceptSuggestion));
 app.patch("/notifications/:id/read", asyncHandler(notifications.markRead));
 app.get("/notifications", asyncHandler(notifications.list));
 app.post("/expenses", asyncHandler(expenses.create));
@@ -69,6 +70,9 @@ beforeEach(() => mocks.calls.mockClear());
 const endpoints = [
   { label: "business path", method: "get", path: (id: number) => `/business/${id}` },
   { label: "category path", method: "patch", path: (id: number) => `/categories/${id}`, body: () => ({ name: "Supplies" }) },
+  { label: "category proposal business body", method: "post", path: () => "/categories/suggestions/accept", body: (id: number) => ({
+    businessProfileId: id, categoryKey: "water",
+  }) },
   { label: "category business query", method: "get", path: (id: number) => `/categories?businessProfileId=${id}` },
   { label: "notification path", method: "patch", path: (id: number) => `/notifications/${id}/read` },
   { label: "notification business query", method: "get", path: (id: number) => `/notifications?businessProfileId=${id}` },

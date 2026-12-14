@@ -162,6 +162,106 @@ describe("advice", () => {
     ]);
     expect(res.body.advice.length).toBeLessThanOrEqual(4);
   });
+
+  it("names the earliest of the tied largest counted records behind an overspend", async () => {
+    await expense(ctx, "Ingredients", ago(2), 1000);
+    await expense(ctx, "Ingredients", ago(1), 6000, "20");
+    await expense(ctx, "Ingredients", ago(1), 6000, "05");
+    await expense(ctx, "Ingredients", ago(1), 500, "10");
+    await expense(ctx, "Ingredients", ago(1), 9000, "07", { reviewStatus: "Needs Review" });
+    const res = await getBudget(ctx, ctx.profile.id, ago(1));
+    const day = new Date(`${ago(1)}-05T00:00:00.000Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    expect(res.body.advice).toContainEqual(expect.objectContaining({
+      kind: "spike", categoryId: ctx.categories.Ingredients, amount: 6000,
+      message: `One ₱6,000 Ingredients purchase on ${day} caused most of this.`,
+    }));
+  });
+});
+
+describe("budget planning", () => {
+  const preview = (plan: object, businessProfileId = ctx.profile.id) => request(app)
+    .post("/api/v1/insights/budget/preview").set(...as(ctx)).send({ businessProfileId, plan });
+  const approve = (body: object) => request(app)
+    .put(`/api/v1/business-profiles/${ctx.profile.id}/budgets/${THIS_MONTH}`).set(...as(ctx)).send(body);
+
+  it("keeps one complete edit when web and mobile submit the same revision, then accepts a refreshed edit", async () => {
+    const edit = (requestId: string, amount: number) => ({
+      requestId, expectedRevision: 0,
+      categories: [
+        { categoryId: ctx.categories.Ingredients!, amount },
+        { categoryId: ctx.categories.Supplies!, amount: 5000 - amount },
+      ],
+    });
+    const web = edit("web-save-01", 3200);
+    const mobile = edit("mobile-save-01", 2600);
+    const responses = await Promise.all([approve(web), approve(mobile)]);
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
+    const [winner, loser] = responses[0].status === 200 ? [web, mobile] : [mobile, web];
+    const current = await getBudget(ctx);
+    expect(current.body).toMatchObject({ revision: 1, total: { budget: 5000 } });
+    for (const { categoryId, amount } of winner.categories) {
+      expect(current.body.categories).toContainEqual(expect.objectContaining({ categoryId, budget: amount }));
+    }
+    const refreshed = await approve({ ...loser, expectedRevision: current.body.revision, requestId: "refreshed-save" });
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.revision).toBe(2);
+    for (const { categoryId, amount } of loser.categories) {
+      expect(refreshed.body.categories).toContainEqual(expect.objectContaining({ categoryId, budget: amount }));
+    }
+  });
+
+  it("applies simultaneous retries once and rejects a changed payload with the same ID", async () => {
+    const edit = { requestId: "retry-same-save", expectedRevision: 0,
+      categories: [{ categoryId: ctx.categories.Ingredients!, amount: 4500.75 }] };
+    const responses = await Promise.all([approve(edit), approve(edit)]);
+    for (const response of responses) {
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ revision: 1, total: { budget: 4500.75 } });
+    }
+    const changed = await approve({ ...edit, expectedRevision: 1,
+      categories: [{ categoryId: ctx.categories.Ingredients!, amount: 4500.76 }] });
+    expect(changed.status).toBe(409);
+    expect(await prisma.budgetRevision.count({ where: { businessProfileId: ctx.profile.id } })).toBe(1);
+    expect((await getBudget(ctx)).body.total.budget).toBe(4500.75);
+  });
+
+  it("previews without writing, rejects tampered approvals and applies a single reduction", async () => {
+    await expense(ctx, "Rent", ago(1), 10000);
+    await expense(ctx, "Ingredients", ago(1), 40000);
+    const plan = { kind: "reduce", percent: 10 };
+    const proposed = await preview(plan);
+    expect(proposed.status).toBe(200);
+    expect(proposed.body).toMatchObject({ month: THIS_MONTH, revision: 0, feasible: true, total: 45000 });
+    expect(await prisma.budgetRevision.count()).toBe(0);
+    const body = { plan, expectedRevision: 0, requestId: "budget-reduce-1", categories: proposed.body.categories };
+    expect((await approve({ ...body, categories: [{ categoryId: ctx.categories.Rent, amount: 2 }] })).status).toBe(409);
+    expect(await prisma.categoryBudget.count()).toBe(0);
+    const result = await approve(body);
+    expect(result.status).toBe(200);
+    expect(result.body.total.budget).toBe(45000);
+    expect(result.body.availability).toMatchObject({ protectedAmount: 10000, available: 35000 });
+    expect((await approve(body)).body.revision).toBe(1);
+    expect(await prisma.budgetRevision.count()).toBe(1);
+  });
+
+  it("checks funds again after an expense is recorded between preview and approval", async () => {
+    await expense(ctx, "Ingredients", ago(1), 5000);
+    const plan = { kind: "transfer", fromCategoryId: ctx.categories.Ingredients, toCategoryId: ctx.categories.Supplies, amount: 2000 };
+    const proposed = await preview(plan);
+    expect(proposed.status).toBe(200);
+    expect(proposed.body.total).toBe(5000);
+    await expense(ctx, "Ingredients", THIS_MONTH, 3000.01, TODAY.slice(-2));
+    const result = await approve({ plan, expectedRevision: 0, requestId: "transfer-1", categories: proposed.body.categories });
+    expect([400, 409]).toContain(result.status);
+    expect(await prisma.categoryBudget.count()).toBe(0);
+  });
+
+  it("rejects access to another business and malformed goals", async () => {
+    expect((await preview({ kind: "maintain" }, other.profile.id)).status).toBe(404);
+    expect((await preview({ kind: "transfer", fromCategoryId: ctx.categories.Ingredients, toCategoryId: other.categories.Rent, amount: 1 })).status).toBe(404);
+    expect((await preview({ kind: "reduce", percent: 100.01 })).status).toBe(400);
+    expect((await preview({ kind: "cap", amount: 1.001 })).status).toBe(400);
+  });
 });
 
 describe("PUT /business-profiles/:id/budgets/:month", () => {

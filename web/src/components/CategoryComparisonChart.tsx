@@ -69,13 +69,13 @@ export function CategoryComparisonChart({
               onBlur={() => setHovered(null)}
               tabIndex={0}
             >
-              <span className="truncate text-[12.5px] font-medium text-ink-700" title={t.categoryName}>
+              <span className="truncate text-[13px] font-medium text-ink-700" title={t.categoryName}>
                 {t.categoryName}
               </span>
 
-              <span aria-hidden className="relative h-3 min-w-0 rounded-full bg-paper-200">
+              <span aria-hidden className="relative h-2.5 min-w-0 rounded bg-paper-200">
                 <span
-                  className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
+                  className="absolute inset-y-0 left-0 rounded transition-[width] duration-500 ease-out motion-reduce:transition-none"
                   style={{
                     width: `${width(t.current)}%`,
                     background: "linear-gradient(90deg, rgb(var(--chart-emphasis) / 0.55), rgb(var(--chart-emphasis)))",
@@ -91,7 +91,7 @@ export function CategoryComparisonChart({
               </span>
 
               <span className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:justify-end">
-                <span className="figure whitespace-nowrap text-[12.5px] font-semibold text-ink-900">{formatMoney(t.current)}</span>
+                <span className="figure whitespace-nowrap text-[13px] font-semibold text-ink-900">{formatMoney(t.current)}</span>
                 <span
                   className={`figure inline-flex min-w-[3.25rem] justify-center rounded-md px-1.5 py-0.5 text-xs font-semibold ${
                     isUp ? "bg-tint-danger text-tone-danger" : isDown ? "bg-tint-brand text-tone-brand" : "bg-tint-neutral text-tone-neutral"

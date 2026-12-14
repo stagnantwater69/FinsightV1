@@ -52,12 +52,12 @@ export const FAQS: Faq[] = [
   {
     topic: "Getting started",
     q: "How do I start?",
-    a: "Sign up with an email and password, or with Google. Add your business, enter how much cash you have now, and give a rough monthly expense estimate. Then record your sales and expenses as they happen.",
+    a: "Sign up with an email and password, or with Google. Add your business name, type, and typical operating days per month. Then record sales and expenses as they happen.",
   },
   {
     topic: "Getting started",
     q: "What if I don't know my monthly expenses yet?",
-    a: "Choose \"I'm not sure yet\" during setup. FinSight leaves the estimate blank instead of guessing, and it won't build a sales target or a large-expense limit on it. Once you mark a full month of records complete, that month's confirmed expenses take over.",
+    a: "You can start recording expenses right away. When last month's records are complete, mark the month complete under Insights, then Expenses. FinSight uses that month's confirmed expenses as your monthly basis.",
   },
   {
     topic: "Getting started",
@@ -168,7 +168,7 @@ export const TUTORIALS: Tutorial[] = [
   {
     n: 1,
     title: "Setting up your business",
-    body: "Create your account, add a business profile, and enter an opening balance plus a monthly expense estimate. FinSight uses confirmed records to update current funds. Once you confirm a complete past month, its recorded expenses replace the starting estimate as your monthly basis.",
+    body: "Create your account, then add a business with its name, type, and operating days per month. FinSight uses your account as the owner. You can start recording sales and expenses as soon as the business is set up.",
   },
   {
     n: 2,

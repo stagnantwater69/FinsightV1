@@ -49,7 +49,7 @@ export interface ConfirmOptions {
 
 type Resolver = (confirmed: boolean) => void;
 
-const ConfirmContext = createContext<((options: ConfirmOptions) => Promise<boolean>) | null>(null);
+const ConfirmContext = createContext<((options: ConfirmOptions, signal?: AbortSignal) => Promise<boolean>) | null>(null);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<ConfirmOptions | null>(null);
@@ -57,12 +57,29 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const resolverRef = useRef<Resolver | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
-  const confirm = useCallback((options: ConfirmOptions) => {
-    setRequest(options);
-    return new Promise<boolean>((resolve) => {
-      resolverRef.current = resolve;
-    });
+  const settle = useCallback((confirmed: boolean) => {
+    resolverRef.current?.(confirmed);
+    resolverRef.current = null;
+    dialogRef.current?.close();
+    setRequest(null);
   }, []);
+
+  const confirm = useCallback((options: ConfirmOptions, signal?: AbortSignal) => {
+    if (signal?.aborted) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      const onAbort = () => {
+        if (resolverRef.current === finish) settle(false);
+      };
+      const finish: Resolver = (confirmed) => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve(confirmed);
+      };
+      resolverRef.current?.(false);
+      resolverRef.current = finish;
+      signal?.addEventListener("abort", onAbort, { once: true });
+      setRequest(options);
+    });
+  }, [settle]);
 
   // showModal() has to run after the <dialog> is in the DOM, which is why this
   // is an effect on `request` rather than part of the confirm() call.
@@ -75,13 +92,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     // the one a hurried Enter keypress lands on.
     if (request.tone !== "brand") cancelRef.current?.focus();
   }, [request]);
-
-  const settle = useCallback((confirmed: boolean) => {
-    resolverRef.current?.(confirmed);
-    resolverRef.current = null;
-    dialogRef.current?.close();
-    setRequest(null);
-  }, []);
 
   const value = useMemo(() => confirm, [confirm]);
 
@@ -99,17 +109,17 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             e.preventDefault();
             settle(false);
           }}
-          className="confirm-dialog w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-paper-200 bg-paper p-0 text-ink-900 shadow-lg"
+          className="confirm-dialog scroll-slim max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-paper-200 bg-paper p-0 text-ink-900 shadow-lg"
         >
-          <div className="p-5">
-            <h2 id="confirm-title" className="text-lg font-semibold text-ink-900">
+          <div className="p-5 sm:p-6">
+            <h2 id="confirm-title" className="text-lg font-bold tracking-tight text-ink-900">
               {request.title}
             </h2>
             {request.body ? (
               <div className="mt-2 text-sm leading-relaxed text-ink-600">{request.body}</div>
             ) : null}
 
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <div className="-mx-5 -mb-5 mt-5 flex flex-wrap justify-end gap-2 border-t border-paper-200 bg-paper-50 px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
               <Button ref={cancelRef} type="button" variant="secondary" onClick={() => settle(false)}>
                 {request.cancelLabel ?? "Cancel"}
               </Button>

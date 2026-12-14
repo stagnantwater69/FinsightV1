@@ -30,7 +30,7 @@ export function PlanUsage() {
     return (
       <div>
         {head}
-        <Card className="mx-auto w-full max-w-3xl p-5">
+        <Card className="w-full max-w-3xl p-5">
           <p className="text-sm text-ink-700">{error}</p>
           <Button variant="secondary" className="mt-3" onClick={load}>
             Try again
@@ -43,7 +43,7 @@ export function PlanUsage() {
     return (
       <div aria-busy="true">
         {head}
-        <div className="mx-auto w-full max-w-3xl">
+        <div className="w-full max-w-3xl">
           <SkeletonPanel lines={6} />
         </div>
       </div>
@@ -56,28 +56,28 @@ export function PlanUsage() {
   return (
     <div>
       {head}
-      <div className={`mx-auto w-full space-y-6 ${sandbox ? "max-w-6xl" : "max-w-3xl"}`}>
+      <div className={`w-full ${sandbox ? "max-w-6xl space-y-5" : "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"}`}>
         {sandbox && <SandboxPlanCheckout summary={summary} features={PLAN_FEATURES} onChange={setSummary} />}
-        {!sandbox && <Card className="p-5">
+        {!sandbox && <Card className="min-w-0 p-4 sm:p-5">
           <h2 className="text-lg font-bold text-ink-900">Free and Plus</h2>
-          <div className="scroll-slim mt-3 overflow-x-auto">
+          <div className="scroll-slim mt-4 overflow-x-auto rounded-xl border border-paper-200">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-paper-200 text-left text-ink-500">
-                  <th className="py-2 pr-3 font-semibold">Each month</th>
+                <tr className="border-b border-paper-200 bg-paper-50 text-left text-[13px] text-ink-700">
+                  <th className="py-3 px-3 font-semibold">Each month</th>
                   <th className="py-2 pr-3 text-right font-semibold">Free</th>
-                  <th className="py-2 text-right font-semibold">Plus</th>
+                  <th className="py-3 pr-3 text-right font-semibold">Plus</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-paper-200">
                 {PLAN_FEATURES.map((feature) => (
                   <tr key={feature}>
-                    <td className="py-2 pr-3 text-ink-700">
+                    <td className="px-3 py-3 text-ink-700">
                       {FEATURE_LABEL[feature]}
                       {feature === "BUSINESS_PROFILES" ? " (in total)" : ""}
                     </td>
                     <td className="figure py-2 pr-3 text-right text-ink-900">{catalogue.limits.FREE[feature]}</td>
-                    <td className="figure py-2 text-right text-ink-900">{catalogue.limits.PLUS[feature]}</td>
+                    <td className="figure py-2 pr-3 text-right font-bold text-tone-brand">{catalogue.limits.PLUS[feature]}</td>
                   </tr>
                 ))}
               </tbody>
