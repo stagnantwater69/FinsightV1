@@ -7,25 +7,18 @@ import type { useManualRecordCreate } from "../lib/useManualRecordCreate";
 export function ManualCreateRecovery({ recovery }: { recovery: ReturnType<typeof useManualRecordCreate> }) {
   if (!recovery.pending && !recovery.corrupt) return recovery.error ? <FormError>{recovery.error}</FormError> : null;
   const confirmed = Boolean(recovery.pending?.confirmedRecord);
+  if (confirmed) {
+    return <Callout tone="brand"><p role="status">Saved. Press Finish recovery to close this; nothing is sent again.</p></Callout>;
+  }
   return (
-    <Callout tone={confirmed ? "brand" : "warn"}>
-      <p role="status">{confirmed
-        ? "Your record is saved. Finish recovery below; this will not send another save."
-        : recovery.corrupt ? "This business has unreadable save recovery. Check its records before resolving it below. Other businesses' recovery will stay stored."
-          : "This save has not been confirmed. The original details are kept below. Retrying uses the same save request."}</p>
-      {recovery.deferredDraft ? <p className="mt-2">Your separate draft will return when you resolve this earlier save.</p> : null}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Link to="/records" target="_blank" rel="noopener noreferrer" className="tap-inline link-action">Check records in a new tab</Link>
-      </div>
-      {!confirmed ? (
-        <>
-          <label className="tap mt-2 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={recovery.checkedRecords} onChange={(event) => recovery.setCheckedRecords(event.target.checked)} disabled={recovery.busy} />
-            I checked the records and want to resolve this save before making a separate entry.
-          </label>
-          <Button type="button" variant="secondary" disabled={!recovery.checkedRecords || recovery.busy} onClick={() => void recovery.resolveAfterChecking()}>Resolve this save and enable editing</Button>
-        </>
-      ) : null}
+    <Callout tone="warn">
+      <p role="status">
+        {recovery.corrupt ? "A save here couldn't be read." : "We couldn't confirm this was saved."}{" "}
+        <Link to="/records" target="_blank" rel="noopener noreferrer" className="link-action">Check your records</Link>
+        {recovery.corrupt ? ", then start over." : ", then try again or start over."}
+      </p>
+      {recovery.deferredDraft ? <p className="mt-1">Your other draft comes back after this.</p> : null}
+      <Button type="button" variant="secondary" size="sm" className="mt-2" disabled={recovery.busy} onClick={() => void recovery.resolveAfterChecking()}>Start over</Button>
       {recovery.error ? <p role="alert" className="mt-2 text-sm">{recovery.error}</p> : null}
     </Callout>
   );

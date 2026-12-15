@@ -1,5 +1,5 @@
 import { SlidingIndicator } from "./SlidingIndicator";
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Crown } from "lucide-react";
 import { useLocation, useMatch, useNavigate, useNavigationType } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
@@ -13,7 +13,11 @@ import { SetupPrompt } from "./SetupPrompt";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import { AccountMenu } from "./AccountMenu";
 import { PrefetchLink as Link } from "./PrefetchLink";
-import { prefetchPrimaryRoutes } from "../lib/routeLoaders";
+import { loadPlanUsageRoute, prefetchPrimaryRoutes } from "../lib/routeLoaders";
+import { Modal } from "./Modal";
+import { SkeletonPanel } from "./Skeleton";
+
+const PlanDetails = lazy(() => loadPlanUsageRoute().then((m) => ({ default: m.PlanDetails })));
 import { RECORD_SOURCE_PATH } from "../lib/recordSource";
 import {
   IconBusiness,
@@ -245,13 +249,13 @@ function HistoryButtons() {
   );
 }
 
-function SidebarUpgrade({ collapsed }: { collapsed: boolean }) {
+function SidebarUpgrade({ collapsed, onOpen }: { collapsed: boolean; onOpen: () => void }) {
   if (collapsed) {
     return (
       <div className="group relative mt-3">
-        <Link to="/settings/plan" aria-label="Upgrade to Plus" className="tap w-full rounded-lg text-sidebar-ink hover:bg-sidebar-fg/10">
+        <button type="button" onClick={onOpen} aria-label="Upgrade to Plus" aria-haspopup="dialog" className="tap w-full rounded-lg text-sidebar-ink hover:bg-sidebar-fg/10">
           <Crown size={19} aria-hidden />
-        </Link>
+        </button>
         <RailTip>Upgrade to Plus</RailTip>
       </div>
     );
@@ -262,9 +266,9 @@ function SidebarUpgrade({ collapsed }: { collapsed: boolean }) {
         FinSight Plus <Crown size={16} className="text-tone-brand" aria-hidden />
       </p>
       <p className="mt-1 text-[13px] leading-5 text-ink-600">Get more receipt scans, AI credits and CSV imports.</p>
-      <Link to="/settings/plan" className="mt-3 flex min-h-tap items-center justify-between gap-2 rounded-lg bg-control px-3 text-sm font-semibold text-on-control transition hover:opacity-90">
+      <button type="button" onClick={onOpen} aria-haspopup="dialog" className="mt-3 flex min-h-tap w-full items-center justify-between gap-2 rounded-lg bg-control px-3 text-sm font-semibold text-on-control transition hover:opacity-90">
         Upgrade to Plus <ArrowUpRight size={16} aria-hidden />
-      </Link>
+      </button>
     </div>
   );
 }
@@ -276,6 +280,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const [collapsed, setCollapsed] = usePersistentState("finsight.sidebarCollapsed", false, isBool);
   const plan = useAccountPlan();
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(location.pathname.startsWith("/insights"));
   // The topbar floats on the canvas at rest; once content scrolls under it,
   // a blur keeps the breadcrumb legible over cards.
@@ -608,9 +613,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
         {plan?.plan === "FREE" && !plan.unlimited && location.pathname !== "/settings/plan" && (
-          <SidebarUpgrade collapsed={railCollapsed} />
+          <SidebarUpgrade collapsed={railCollapsed} onOpen={() => setUpgradeOpen(true)} />
         )}
       </aside>
+      {/* Here, not in the card: upgrading hides the card, and the popup must stay to show the result. */}
+      <Modal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} title="FinSight Plus" size="wide">
+        {upgradeOpen ? (
+          <Suspense fallback={<SkeletonPanel lines={6} />}>
+            <PlanDetails />
+          </Suspense>
+        ) : null}
+      </Modal>
 
       {/* ============================= MAIN ============================== */}
       <div className="flex min-w-0 flex-col">

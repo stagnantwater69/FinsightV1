@@ -19,7 +19,6 @@ export function useManualRecordCreate(businessProfileId: number | undefined, kin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [storageReady, setStorageReady] = useState(false);
-  const [checkedRecords, setCheckedRecords] = useState(false);
   const [deferredDraft, setDeferredDraft] = useState<ManualCreatePayload | null>(null);
   const [corruptFingerprint, setCorruptFingerprint] = useState<string | null>(null);
   const operation = useRef<{ controller: AbortController; scopeKey: string } | null>(null);
@@ -38,7 +37,7 @@ export function useManualRecordCreate(businessProfileId: number | undefined, kin
     operation.current?.controller.abort();
     operation.current = null;
     pendingRef.current = null;
-    setPending(null); setError(null); setBusy(false); setCheckedRecords(false); setStorageReady(false);
+    setPending(null); setError(null); setBusy(false); setStorageReady(false);
     setDeferredDraft(null);
     setCorruptFingerprint(null);
     setSnapshotScopeKey(scopeKey);
@@ -117,7 +116,7 @@ export function useManualRecordCreate(businessProfileId: number | undefined, kin
   }
 
   async function resolveAfterChecking(): Promise<boolean> {
-    if (!scope || !scopeKey || !checkedRecords || operation.current || (!pendingRef.current && corruptFingerprint === null) || pendingRef.current?.confirmedRecord) return false;
+    if (!scope || !scopeKey || operation.current || (!pendingRef.current && corruptFingerprint === null) || pendingRef.current?.confirmedRecord) return false;
     const key = pendingRef.current?.body.idempotencyKey;
     const task = { controller: new AbortController(), scopeKey };
     operation.current = task;
@@ -126,7 +125,7 @@ export function useManualRecordCreate(businessProfileId: number | undefined, kin
       if (corruptFingerprint !== null) await repairCorruptManualCreate(scope, corruptFingerprint);
       else if (key) await clearPendingManualCreate(scope, key);
       if (!mounted.current || currentScope.current !== scopeKey) return false;
-      pendingRef.current = null; setPending(null); setCheckedRecords(false); setError(null);
+      pendingRef.current = null; setPending(null); setError(null);
       setCorruptFingerprint(null); setStorageReady(true);
       return true;
     } catch (errorValue) { if (currentScope.current === scopeKey) setError(getErrorMessage(errorValue)); return false; }
@@ -143,7 +142,7 @@ export function useManualRecordCreate(businessProfileId: number | undefined, kin
   const corrupt = currentSnapshot && corruptFingerprint !== null;
   return { pending: visiblePending, loading: !currentSnapshot || loading, busy: currentSnapshot && busy,
     error: currentSnapshot ? error : null, storageReady: currentSnapshot && storageReady,
-    checkedRecords: currentSnapshot && checkedRecords, setCheckedRecords, save, resolveAfterChecking,
+    save, resolveAfterChecking,
     frozen: Boolean(visiblePending) || corrupt, ownerId: profile?.id,
     deferredDraft: currentSnapshot ? deferredDraft : null, corrupt,
   };

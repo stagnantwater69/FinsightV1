@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
+import { invalidateServerState } from "../lib/serverStateCache";
 import { formatMoney } from "../lib/money";
 import { FEATURE_LABEL, PLAN_FEATURES } from "../lib/planLimit";
 import type { SubscriptionSummary } from "../lib/types";
@@ -12,19 +13,29 @@ import { PlusPayment } from "../components/PlusPayment";
 import { SandboxPlanCheckout } from "../components/SandboxPlanCheckout";
 
 export function PlanUsage() {
-  const [summary, setSummary] = useState<SubscriptionSummary | null>(null);
+  return <PlanDetails page />;
+}
+
+/** The plan comparison and checkout; the Subscription page and the sidebar's upgrade popup share it. */
+export function PlanDetails({ page = false }: { page?: boolean }) {
+  const [summary, setSummaryState] = useState<SubscriptionSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setError(null);
     api.get<SubscriptionSummary>("/subscription").then(
-      (response) => setSummary(response.data),
+      (response) => setSummaryState(response.data),
       (err: unknown) => setError(getErrorMessage(err)),
     );
   }, []);
   useEffect(load, [load]);
+  // A plan change made here also updates the sidebar card and account menu.
+  const setSummary = (next: SubscriptionSummary) => {
+    setSummaryState(next);
+    invalidateServerState({ resourcePrefix: "/subscription" });
+  };
 
-  const head = <PageHead title="Subscription" info={summary?.billingMode === "sandbox" ? <Pill tone="info">Sandbox</Pill> : undefined} />;
+  const head = page ? <PageHead title="Subscription" info={summary?.billingMode === "sandbox" ? <Pill tone="info">Sandbox</Pill> : undefined} /> : null;
 
   if (error) {
     return (
@@ -56,7 +67,7 @@ export function PlanUsage() {
   return (
     <div>
       {head}
-      <div className={`w-full ${sandbox ? "max-w-6xl space-y-5" : "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"}`}>
+      <div className={`w-full ${sandbox ? "max-w-6xl space-y-5" : page ? "grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" : "space-y-5"}`}>
         {sandbox && <SandboxPlanCheckout summary={summary} features={PLAN_FEATURES} onChange={setSummary} />}
         {!sandbox && <Card className="min-w-0 p-4 sm:p-5">
           <h2 className="text-lg font-bold text-ink-900">Free and Plus</h2>

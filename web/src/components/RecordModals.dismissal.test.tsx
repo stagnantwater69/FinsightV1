@@ -30,8 +30,8 @@ const TODAY = todayIso(TZ);
 
 type Recovery = {
   loading: boolean; busy: boolean; frozen: boolean; corrupt: boolean; pending: unknown; deferredDraft: unknown;
-  error: string | null; ownerId: number; checkedRecords: boolean;
-  save: ReturnType<typeof vi.fn>; setCheckedRecords: () => void; resolveAfterChecking: () => void;
+  error: string | null; ownerId: number;
+  save: ReturnType<typeof vi.fn>; resolveAfterChecking: () => void;
 };
 
 const mocks = vi.hoisted(() => ({
@@ -70,8 +70,8 @@ beforeEach(() => {
   mocks.selected = { id: 1, timezone: TZ };
   mocks.recovery = {
     loading: false, busy: false, frozen: false, corrupt: false, pending: null, deferredDraft: null,
-    error: null, ownerId: 17, checkedRecords: false,
-    save: vi.fn(async () => SAVED_RECORD), setCheckedRecords: () => {}, resolveAfterChecking: () => {},
+    error: null, ownerId: 17,
+    save: vi.fn(async () => SAVED_RECORD), resolveAfterChecking: () => {},
   };
 });
 

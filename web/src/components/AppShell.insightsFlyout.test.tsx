@@ -22,6 +22,7 @@ vi.mock("./ThemeSwitcher", () => ({ ThemeSwitcher: () => null }));
 vi.mock("./AccountMenu", () => ({ AccountMenu: () => null, initials: () => "AC" }));
 vi.mock("./GlobalSearch", () => ({ GlobalSearch: () => <button>Search</button> }));
 vi.mock("./NotificationBell", () => ({ NotificationBell: () => null }));
+vi.mock("../pages/PlanUsage", () => ({ PlanDetails: () => <p>Plan details</p> }));
 
 beforeEach(() => {
   localStorage.clear();
@@ -85,16 +86,19 @@ describe("workspace history", () => {
 describe("sidebar subscription link", () => {
   const free = { plan: "FREE", billingMode: "manual", unlimited: false, isSimulated: false, endsAt: null } as const;
 
-  it("keeps the Free upgrade link accessible after collapsing the sidebar", () => {
+  it("opens the plans in a popup, also from the collapsed sidebar", async () => {
     vi.mocked(useAccountPlan).mockReturnValue(free);
     renderShell();
     const rail = within(document.querySelector("aside")!);
-    const upgrade = () => rail.getByRole("link", { name: "Upgrade to Plus" });
-    expect(upgrade()).toHaveAttribute("href", "/settings/plan");
-    fireEvent.click(rail.getByRole("button", { name: "Collapse sidebar" }));
-    expect(upgrade()).toHaveAttribute("href", "/settings/plan");
+    const upgrade = () => rail.getByRole("button", { name: "Upgrade to Plus" });
     fireEvent.click(upgrade());
-    expect(rail.queryByRole("link", { name: "Upgrade to Plus" })).toBeNull();
+    const dialog = await screen.findByRole("dialog", { name: "FinSight Plus" });
+    expect(await within(dialog).findByText("Plan details")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "FinSight Plus" })).toBeNull();
+    fireEvent.click(rail.getByRole("button", { name: "Collapse sidebar" }));
+    fireEvent.click(upgrade());
+    expect(await screen.findByRole("dialog", { name: "FinSight Plus" })).toBeInTheDocument();
   });
 
   it.each([null, { ...free, plan: "PLUS" as const }, { ...free, unlimited: true }])(
@@ -102,7 +106,7 @@ describe("sidebar subscription link", () => {
     (plan) => {
       vi.mocked(useAccountPlan).mockReturnValue(plan);
       renderShell();
-      expect(screen.queryByRole("link", { name: "Upgrade to Plus" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Upgrade to Plus" })).toBeNull();
     },
   );
 });
