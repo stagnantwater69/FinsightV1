@@ -33,9 +33,13 @@ describe("owner-approved budget plans", () => {
     expect(suggestBudgetTransfer({ ...budget, availability })).toBeNull();
   });
 
-  it("preserves rent, applies a proportional reduction and reconciles centavos exactly", () => {
+  it("rejects percentage reduction plans", () => {
+    expect(budgetPlanSchema.safeParse({ kind: "reduce", percent: 10 }).success).toBe(false);
+  });
+
+  it("preserves rent, allocates a monthly cap proportionally and reconciles centavos exactly", () => {
     const budget = example();
-    const plan = buildBudgetPlan(budget, { kind: "reduce", percent: 10 });
+    const plan = buildBudgetPlan(budget, { kind: "cap", amount: 45000 });
     expect(plan).toMatchObject({ total: 45000, minimum: 30000, feasible: true });
     expect(plan.categories.map(c => c.amount)).toEqual([30000, 11250, 3750]);
     expect(buildBudgetPlan(budget, { kind: "reserve", amount: 5000 })).toEqual(plan);
@@ -78,7 +82,7 @@ describe("owner-approved budget plans", () => {
 
   it("requires reliable bill data and uses strict inputs", () => {
     expect(() => buildBudgetPlan({ ...example(), availability: { status: "review", protectedByCategory: [] } }, { kind: "maintain" })).toThrow();
-    for (const invalid of [{ kind: "reserve", amount: 1.001 }, { kind: "reduce", percent: 101 }, { kind: "maintain", amount: 5 }]) {
+    for (const invalid of [{ kind: "reserve", amount: 1.001 }, { kind: "maintain", amount: 5 }]) {
       expect(budgetPlanSchema.safeParse(invalid).success).toBe(false);
     }
   });

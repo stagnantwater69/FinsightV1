@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useAskFinSight } from "../../components/AskFinSightButton";
-import { Button, ButtonLink } from "../../components/Button";
+import { Button } from "../../components/Button";
 import { Field, MoneyInput, TextInput } from "../../components/Field";
 import { IconChevronDown } from "../../components/icons";
 import { Modal } from "../../components/Modal";
@@ -12,13 +12,8 @@ import type { DashboardExpenseComparison } from "../../lib/expenseOverview";
 import { MAX_AMOUNT } from "../../lib/recordFormValidation";
 import { EMPTY_MARGIN_DRAFT, marginAdvice, marginQuestion, marginResult, readMarginDraft, type MarginDraft, type MarginResult } from "../../lib/netMargin";
 import { periodLabel, periodPhrase, type PeriodSelection } from "../../lib/reportingPeriod";
-import type { DashboardSummary, ReductionOpportunity } from "../../lib/types";
+import type { DashboardSummary } from "../../lib/types";
 import { GrossMarginExample, GrossMarginPreview } from "./GrossMarginPreview";
-
-export interface NetOpportunityHandoff {
-  businessProfileId: number;
-  period: Exclude<PeriodSelection, { kind: "all" }>;
-}
 
 interface Props {
   businessProfileId: number;
@@ -29,8 +24,6 @@ interface Props {
   previousPeriodLabel: string | null;
   comparison: DashboardExpenseComparison | null;
   comparisonState: "ready" | "loading" | "error";
-  opportunity: ReductionOpportunity | null;
-  opportunityState: "ready" | "loading" | "error";
   retryDetails: () => void;
 }
 
@@ -186,7 +179,7 @@ export function NetImprovementAction(props: Props) {
   );
 }
 
-function NetImprovementDialog({ open, onClose, businessProfileId, businessName, period, summary, net, previousPeriodLabel, comparison, comparisonState, opportunity, opportunityState, retryDetails }: Props & { open: boolean; onClose: () => void }) {
+function NetImprovementDialog({ open, onClose, businessProfileId, businessName, period, summary, net, previousPeriodLabel, comparison, comparisonState, retryDetails }: Props & { open: boolean; onClose: () => void }) {
   const askFinSight = useAskFinSight("Dashboard");
   const { newChat } = useAiChat();
   // Typed costs belong to one business and period; another scope starts blank.
@@ -310,28 +303,8 @@ function NetImprovementDialog({ open, onClose, businessProfileId, businessName, 
             </section>
           </div>
 
-          {!allTime && !outdatedDetails && opportunity ? (
-            <section className="space-y-2 border-t border-paper-200 pt-3">
-              <h3 className={sectionHeading}>Reduction opportunity</h3>
-              <p className="break-words text-sm text-ink-700">{opportunity.observation}</p>
-              <ButtonLink
-                to="/insights/expense-behavior#expense-opportunities"
-                state={{ netOpportunity: { businessProfileId, period } satisfies NetOpportunityHandoff }}
-                size="sm"
-                variant="secondary"
-              >
-                Review reduction opportunities
-              </ButtonLink>
-            </section>
-          ) : !allTime && !outdatedDetails && opportunityState === "error" && comparisonState !== "error" ? (
-            <div className="flex flex-wrap items-center justify-between gap-x-2">
-              <p className="text-sm text-ink-600" role="status">Reduction opportunities couldn’t load.</p>
-              <Button type="button" variant="ghost" size="sm" onClick={retryDetails}>Retry opportunities</Button>
-            </div>
-          ) : null}
-
           {allTime ? (
-            <p className="text-sm text-ink-600">Choose a week or month to calculate gross margin or see reduction opportunities.</p>
+            <p className="text-sm text-ink-600">Choose a week or month to calculate gross margin.</p>
           ) : <MarginCalculator sales={sales} draft={draft} onDraft={(next) => setTyped({ scope, draft: next })} result={margin} />}
         </div>
       ) : null}

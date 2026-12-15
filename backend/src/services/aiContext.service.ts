@@ -614,7 +614,6 @@ export function budgetContextLines(b: BudgetResult & Pick<Awaited<ReturnType<typ
   if (b.nextMonth.total > 0) {
     lines.push(`Suggested budget for ${b.nextMonth.month}${b.nextMonth.estimate ? " (an estimate while this month is still running)" : ""}: ${peso(b.nextMonth.total)}`);
   }
-  lines.push("Base spending-cut suggestions on variable categories. For fixed costs, suggest checking the bill or rate instead of cutting.");
   lines.push("FinSight calculated these figures. Use them as given; do not add or subtract them yourself.");
   return lines;
 }
@@ -1786,7 +1785,10 @@ function steeringLine(module: InteractionModule, hasReductionOpportunity: boolea
       "you may still use the rest of this context (their broader expense behaviour) if they ask something wider."
     );
   }
-  return `The owner is currently looking at the ${module} screen. Stay scoped to that unless they clearly ask about something else in this context.`;
+  const scope = `The owner is currently looking at the ${module} screen. Stay scoped to that unless they clearly ask about something else in this context.`;
+  return module === "Budget Target"
+    ? scope + " Explain recorded spending, limits and projections. Do not recommend spending cuts, delaying purchases or switching to cheaper alternatives."
+    : scope;
 }
 
 // ============================================================
@@ -2228,7 +2230,7 @@ export async function buildModuleContext(
       ? Promise.resolve<string[]>([])
       : amountFilterLines(profile, question, today, period, refs),
     askedWhatIf ? spendingImpactLines(userId, profile, extracted) : Promise.resolve<string[]>([]),
-    reductionIf ? reductionWhatIfLines(userId, profile, question, reductionIf, period) : Promise.resolve<string[]>([]),
+    reductionIf && module !== "Budget Target" ? reductionWhatIfLines(userId, profile, question, reductionIf, period) : Promise.resolve<string[]>([]),
     comparedMonths ? monthComparisonLines(profile, today, comparedMonths) : Promise.resolve<string[]>([]),
     topVendorLines(profile, today, period),
     checksCompleteness ? completenessLines(profile, today) : Promise.resolve<string[]>([]),

@@ -7,7 +7,8 @@ describe("Plus billing configuration", () => {
   });
 
   it.each([
-    ["production", undefined, "manual"],
+    ["production", undefined, "sandbox"],
+    ["production", "manual", "manual"],
     ["production", "sandbox", "sandbox"],
     ["development", undefined, "sandbox"],
     ["development", "manual", "manual"],

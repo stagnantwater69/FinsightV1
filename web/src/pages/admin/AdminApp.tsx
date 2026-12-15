@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowRight, BarChart3, Bell, ChevronRight, LayoutDashboard, LifeBuoy, ListChecks, LogOut, Menu, Moon, ReceiptText, ScrollText, Search, Settings, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
+import { Activity, ArrowRight, Bell, ChevronRight, LayoutDashboard, LifeBuoy, ListChecks, LogOut, Menu, Search, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { ConfirmProvider } from "../../components/ConfirmDialog";
 import { TextInput } from "../../components/Field";
 import { LoadingRows, SkeletonLine } from "../../components/Skeleton";
+import { SlidingIndicator } from "../../components/SlidingIndicator";
+import { ThemeSwitcher } from "../../components/ThemeSwitcher";
 import { useAuth } from "../../context/AuthContext";
 import { MfaGate } from "./MfaGate";
 import { adminApi, fullName } from "./adminApi";
@@ -20,85 +22,61 @@ const adminSections: Record<string, SectionLoader> = {
   usage: () => import("./AdminUsagePage").then((page) => page.AdminUsagePage),
   support: () => import("./AdminSupportPage").then((page) => page.AdminSupportPage),
   security: () => import("./AdminSecurityPage").then((page) => page.AdminSecurityPage),
-  payments: () => import("./AdminPaymentsPage").then((page) => page.AdminPaymentsPage),
   plans: () => import("./AdminPlansPage").then((page) => page.AdminPlansPage),
-  settings: () => import("./AdminPlansPage").then((page) => page.AdminSettingsPage),
   account: () => import("./AdminAccountPage").then((page) => page.AdminAccountPage),
 };
 const loadedSections = new Map<SectionLoader, ComponentType>();
 
-const NAV = [
+type NavItem = { to: string; label: string; icon: typeof Users; sections?: { to: string; label: string }[] };
+
+// Six destinations; Monitoring and Security & audit hold their pages as tabs, each still its own URL.
+const NAV: NavItem[] = [
+  { to: "/admin", label: "Overview", icon: LayoutDashboard },
+  { to: "/admin/users", label: "Users", icon: Users },
+  { to: "/admin/plans", label: "Plans", icon: ListChecks },
+  { to: "/admin/support", label: "Support", icon: LifeBuoy },
   {
-    label: "Operate",
-    items: [
-      { to: "/admin", label: "Overview", icon: LayoutDashboard },
-      { to: "/admin/payments", label: "Payments", icon: ReceiptText },
-      { to: "/admin/users", label: "Users", icon: Users },
-      { to: "/admin/plans", label: "Plans", icon: ListChecks },
-      { to: "/admin/support", label: "Support", icon: LifeBuoy },
+    to: "/admin/usage", label: "Monitoring", icon: Activity,
+    sections: [
+      { to: "/admin/usage", label: "Usage & AI" },
+      { to: "/admin/system", label: "System status" },
     ],
   },
   {
-    label: "Monitor",
-    items: [
-      { to: "/admin/usage", label: "Usage & AI", icon: BarChart3 },
-      { to: "/admin/system", label: "System status", icon: Activity },
-      { to: "/admin/security", label: "Security", icon: ShieldCheck },
-    ],
-  },
-  {
-    label: "Govern",
-    items: [
-      { to: "/admin/audit-log", label: "Audit log", icon: ScrollText },
-      { to: "/admin/settings", label: "Settings", icon: Settings },
+    to: "/admin/security", label: "Security & audit", icon: ShieldCheck,
+    sections: [
+      { to: "/admin/security", label: "Security" },
+      { to: "/admin/audit-log", label: "Audit log" },
     ],
   },
 ];
 
-const NAV_ITEMS = NAV.flatMap((group) => group.items);
-const SEARCH_ITEMS = [...NAV_ITEMS, { to: "/admin/account", label: "My account", icon: UserRound }];
-const MOBILE_ITEMS = NAV_ITEMS.filter(({ to }) => ["/admin", "/admin/payments", "/admin/users", "/admin/support"].includes(to));
+const SEARCH_ITEMS = [
+  ...NAV.flatMap(({ to, label, icon, sections }) => sections ? sections.map((section) => ({ ...section, icon })) : [{ to, label, icon }]),
+  { to: "/admin/account", label: "My account", icon: UserRound },
+];
+const MOBILE_ITEMS = NAV.filter(({ to }) => ["/admin", "/admin/users", "/admin/plans", "/admin/support"].includes(to));
 
-const THEME_KEY = "finsight.adminTheme";
-type AdminTheme = "light" | "dark";
-
-function readAdminTheme(): AdminTheme {
-  try {
-    const stored = localStorage.getItem(THEME_KEY);
-    if (stored === "light" || stored === "dark") return stored;
-  } catch {
-    // Storage can be unavailable in private browsing.
-  }
-  return "dark";
+function navOwner(path: string) {
+  return NAV.find(({ to, sections }) => to === path || sections?.some((section) => section.to === path));
 }
 
 export function AdminApp() {
   const { profile } = useAuth();
-  const [theme, setTheme] = useState(readAdminTheme);
   if (profile?.role !== "ADMIN") return <Navigate to="/dashboard" replace />;
 
-  function toggleTheme() {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      // The current session can still change themes.
-    }
-  }
-
   return (
-    <div className="admin-console" data-admin-theme={theme}>
+    <div className="admin-console app-canvas">
       <MfaGate key={profile.id}>
         <ConfirmProvider>
-          <AdminLayout theme={theme} onThemeChange={toggleTheme} />
+          <AdminLayout />
         </ConfirmProvider>
       </MfaGate>
     </div>
   );
 }
 
-function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChange: () => void }) {
+function AdminLayout() {
   const { profile, logout } = useAuth();
   const { pathname } = useLocation();
   const support = useAdminSnapshot("/admin/support/summary", adminApi.supportSummary, pathname);
@@ -110,6 +88,11 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
   const accountName = profile ? fullName(profile) : "";
   const sectionPath = pathname.replace(/\/+$/, "");
   const currentSection = SEARCH_ITEMS.find(({ to }) => to === sectionPath)?.label;
+  const owner = navOwner(sectionPath);
+
+  useEffect(() => {
+    document.title = currentSection ? `${currentSection} · FinSight admin` : "FinSight admin";
+  }, [currentSection]);
 
   useEffect(() => {
     content.current?.focus({ preventScroll: true });
@@ -139,7 +122,6 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
     menuButton.current?.focus();
   }
 
-  const ThemeIcon = theme === "dark" ? Sun : Moon;
   return (
     <div className="admin-shell">
       <a href="#admin-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded focus:bg-paper focus:p-3">
@@ -154,6 +136,7 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
         <div className="admin-mobile-brand"><AdminBrand /></div>
         <div className="admin-location">
           <span>Admin console</span>
+          {owner && owner.label !== currentSection ? <><ChevronRight size={14} aria-hidden /><span>{owner.label}</span></> : null}
           {currentSection ? <><ChevronRight size={14} aria-hidden /><strong>{currentSection}</strong></> : null}
         </div>
         <div className="admin-topbar-actions">
@@ -164,14 +147,7 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
             <Bell size={17} aria-hidden />
             {supportUnread > 0 ? <span className="admin-unread-dot" aria-hidden /> : null}
           </NavLink>
-          <button
-            type="button"
-            onClick={onThemeChange}
-            className="admin-rail-button"
-            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          >
-            <ThemeIcon size={18} aria-hidden />
-          </button>
+          <ThemeSwitcher className="admin-theme-button" />
           <NavLink
             to="/admin/account"
             aria-label={accountName ? `${accountName}, my account` : "My account"}
@@ -187,12 +163,12 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
         if (event.key === "Escape" && menuOpen) dismissMenu();
       }}>
         {MOBILE_ITEMS.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === "/admin"} onClick={closeMenu}>
+          <Link key={to} to={to} aria-current={owner?.to === to ? "page" : undefined} onClick={closeMenu}>
             <Icon size={18} aria-hidden />{label}
             {to === "/admin/support" && supportUnread > 0 ? (
               <><span className="admin-mobile-unread admin-unread-dot" aria-hidden /><span className="sr-only">{supportUnread} unread</span></>
             ) : null}
-          </NavLink>
+          </Link>
         ))}
         <button ref={menuButton} type="button" onClick={() => setMenuOpen((open) => !open)} aria-controls="admin-rail-content" aria-expanded={menuOpen}>
           {menuOpen ? <X size={18} aria-hidden /> : <Menu size={18} aria-hidden />}More
@@ -204,26 +180,21 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
         <AdminBrand />
         <div id="admin-rail-content" className="admin-rail-body" data-open={menuOpen}>
           <nav aria-label="Admin" className="admin-nav">
-            {NAV.map((group) => (
-              <div key={group.label}>
-                <p className="admin-nav-label">{group.label}</p>
-                <ul aria-label={group.label}>
-                  {group.items.map(({ to, label, icon: Icon }) => (
-                    <li key={to}>
-                      <NavLink to={to} end={to === "/admin"} className="admin-nav-link" title={label} onClick={closeMenu}>
-                        <Icon aria-hidden />
-                        <span className="admin-nav-text">{label}</span>
-                        {to === "/admin/support" && supportUnread > 0 ? (
-                          <span className="admin-nav-unread">
-                            {supportUnread}<span className="sr-only"> unread</span>
-                          </span>
-                        ) : null}
-                      </NavLink>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+            <ul>
+              {NAV.map(({ to, label, icon: Icon }) => (
+                <li key={to}>
+                  <Link to={to} aria-current={owner?.to === to ? "page" : undefined} className="admin-nav-link" title={label} onClick={closeMenu}>
+                    <Icon aria-hidden />
+                    <span className="admin-nav-text">{label}</span>
+                    {to === "/admin/support" && supportUnread > 0 ? (
+                      <span className="admin-nav-unread">
+                        {supportUnread}<span className="sr-only"> unread</span>
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </nav>
           <div className="admin-rail-footer">
             <button type="button" onClick={() => void logout()} className="admin-rail-button" title="Sign out">
@@ -234,6 +205,7 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
       </aside>
       <main id="admin-content" ref={content} tabIndex={-1} className="admin-content">
         <div className="admin-workspace">
+          {owner?.sections ? <AdminSectionTabs label={owner.label} sections={owner.sections} /> : null}
           <Routes>
             <Route index element={<AdminOverviewPage support={support} />} />
             {Object.entries(adminSections).map(([path, load]) => (
@@ -245,6 +217,31 @@ function AdminLayout({ theme, onThemeChange }: { theme: AdminTheme; onThemeChang
       </main>
       {searchOpen ? <AdminPageSearch onClose={() => setSearchOpen(false)} /> : null}
     </div>
+  );
+}
+
+function AdminSectionTabs({ label, sections }: { label: string; sections: NonNullable<NavItem["sections"]> }) {
+  const { pathname } = useLocation();
+  return (
+    <nav aria-label={`${label} pages`} className="scroll-slim -mx-1 mb-4 overflow-x-auto px-1">
+      <div className="relative flex min-w-max gap-1 border-b border-paper-200">
+        <SlidingIndicator activeKey={pathname} className="border-b-2 border-ink-900" />
+        {sections.map((section) => (
+          <NavLink
+            key={section.to}
+            to={section.to}
+            end
+            className={({ isActive }) =>
+              `relative z-10 flex min-h-tap items-center px-3.5 text-[13.5px] font-semibold transition-colors ${
+                isActive ? "text-ink-900" : "text-ink-500 hover:text-ink-900"
+              }`
+            }
+          >
+            {section.label}
+          </NavLink>
+        ))}
+      </div>
+    </nav>
   );
 }
 

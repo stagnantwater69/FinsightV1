@@ -2,7 +2,6 @@ import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { CompositeScreenProps, NavigationProp, NavigatorScreenParams, ParamListBase } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AnomalyFinding, BusinessProfile, RecordItem, UnusualExpense } from "../lib/types";
-import type { PeriodSelection } from "../lib/reportingPeriod";
 import type { ReceiptHistoryItem } from "../screens/records/scanReceipt/types";
 import { openInTab } from "./openInTab";
 
@@ -72,7 +71,6 @@ export type InsightsStackParamList = {
   /** `section` opens a tab other than Overview; "alerts" is Review. Cleared once used. */
   ExpenseBehavior: {
     section?: "alerts";
-    opportunities?: { businessProfileId: number; period: Exclude<PeriodSelection, { kind: "all" }> };
   } | undefined;
   /** Prefilled from an Ask FinSight answer; validated by the screen, so typed loosely. */
   SpendingImpact: { plannedAmount?: unknown } | undefined;

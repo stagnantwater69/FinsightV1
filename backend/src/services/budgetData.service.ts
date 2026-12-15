@@ -122,7 +122,6 @@ async function loadBudget(
   const budget = computeBudget({
     month: target,
     today: now.today,
-    deferDailyAdvice: true,
     categories: [...effective.values()],
     pastExpenses: [...byMonth].map(([key, amount]) => {
       const [m, id] = key.split("|");

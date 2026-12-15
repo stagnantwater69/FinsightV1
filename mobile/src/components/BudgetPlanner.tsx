@@ -11,7 +11,6 @@ import { Button, Callout, CategorySelect, Checkbox, ErrorNote, Field, SelectChip
 
 const goals = [
   { kind: "maintain", label: "Use suggested budget" },
-  { kind: "reduce", label: "Reduce by %" },
   { kind: "cap", label: "Spending limit" },
   { kind: "reserve", label: "Set aside" },
 ] as const;
@@ -53,7 +52,7 @@ export function BudgetPlanner({ businessProfileId, data, onRefresh }: Props) {
   const recipient = categories.find((c) => c.id === proposed?.toCategoryId);
   const suggestion = proposed && donor && recipient && proposed.amount <= donor.room / 100 && data.availability?.status === "ready"
     ? { donor, recipient, amount: proposed.amount } : null;
-  const label = kind === "reduce" ? "Reduction (%)" : transfer ? "Transfer amount (PHP)" :
+  const label = transfer ? "Transfer amount (PHP)" :
     kind === "reserve" ? "Amount to set aside (PHP)" : "Spending limit (PHP)";
 
   function choose(next: typeof kind) {
@@ -74,9 +73,8 @@ export function BudgetPlanner({ businessProfileId, data, onRefresh }: Props) {
     else {
       const amount = parseAmountInput(raw);
       if (amount === null || amount < 0 || (amount === 0 && kind !== "cap") ||
-          amount > MAX_AMOUNT || (raw.trim().split(".")[1]?.length ?? 0) > 2 || (kind === "reduce" && amount > 100)) {
-        setError(kind === "reduce" ? "Enter a percentage from 0.01 to 100." :
-          kind === "cap" ? "Enter a limit of zero or more, with up to two decimal places." : "Enter a positive amount with up to two decimal places.");
+          amount > MAX_AMOUNT || (raw.trim().split(".")[1]?.length ?? 0) > 2) {
+        setError(kind === "cap" ? "Enter a limit of zero or more, with up to two decimal places." : "Enter a positive amount with up to two decimal places.");
         return;
       }
       if (kind === "reserve" && amount > data.total.recommended) {
@@ -93,7 +91,7 @@ export function BudgetPlanner({ businessProfileId, data, onRefresh }: Props) {
           return;
         }
         plan = { kind, fromCategoryId: source.id, toCategoryId: to, amount };
-      } else plan = kind === "reduce" ? { kind, percent: amount } : { kind, amount };
+      } else plan = { kind, amount };
     }
     setBusy(true);
     setError(null);
@@ -201,7 +199,7 @@ export function BudgetPlanner({ businessProfileId, data, onRefresh }: Props) {
                 {goals.map((g) => <SelectChip key={g.kind} label={g.label} selected={kind === g.kind} disabled={busy} onPress={() => choose(g.kind)} />)}
               </View>
               <T variant="caption">{kind === "reserve" ? "This lowers the suggested budget without moving cash." :
-                kind === "reduce" ? "Apply a percentage cut to the suggested budget." : "For custom amounts, edit individual categories below."}</T>
+                "For custom amounts, edit individual categories below."}</T>
             </>
           )}
           {kind !== "maintain" && (!transfer || sources.length > 0) ? (

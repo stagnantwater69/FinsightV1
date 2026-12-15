@@ -23,6 +23,12 @@ function snapshot() {
 }
 
 describe("Budget Target context for Ask FinSight", () => {
+  it("reports the overrun without prompting expense cuts", () => {
+    const text = budgetContextLines(snapshot()).join("\n");
+    expect(text).toContain("Materials is ₱3,000 over budget.");
+    expect(text).not.toMatch(/Base spending-cut suggestions|Hold off on it|\/day less on it/i);
+  });
+
   it("distinguishes the headline budget from everyday spending and suggests a transfer without promising a save", () => {
     const text = budgetContextLines(snapshot()).join("\n");
     expect(text).toContain("Budget left before reservations: PHP 22,000.00");

@@ -141,6 +141,13 @@ describe("the other modules stay narrow", () => {
     expect(context).not.toContain(DASHBOARD_SECTION);
   });
 
+  it("keeps expense reduction simulations out of Budget Target", async () => {
+    const context = await contextFor("Budget Target", "What if I cut Inventory by 10%?");
+    expect(context).toContain(BUDGET_SECTION);
+    expect(context).not.toContain("=== COST-CUT WHAT-IF");
+    expect(context).toContain("Do not recommend spending cuts");
+  });
+
   it("gives the budget block one amount per line, each naming what it is", async () => {
     await prisma.categoryBudget.create({
       data: {

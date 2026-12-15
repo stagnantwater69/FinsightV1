@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ThemeProvider } from "../../context/ThemeContext";
 import { AdminAccountPage } from "./AdminAccountPage";
 
 vi.mock("../../context/AuthContext", () => ({
@@ -22,11 +23,12 @@ vi.mock("./adminApi", async (importOriginal) => ({
 
 describe("admin My account", () => {
   it("shows the signed-in admin's own authenticator, password and sign-out controls", async () => {
-    render(<AdminAccountPage />);
+    render(<AdminAccountPage />, { wrapper: ThemeProvider });
     expect(screen.getByText("admin@example.com")).toBeInTheDocument();
     expect(await screen.findByText("Set up")).toBeInTheDocument();
     expect(screen.queryByText("Not set up yet")).toBeNull();
     expect(screen.getByRole("heading", { name: "Password" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Log out on all devices" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Theme" })).toHaveValue("classic");
   });
 });

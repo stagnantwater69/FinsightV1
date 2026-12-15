@@ -70,7 +70,7 @@ const BUDGET: BudgetTarget = {
       { categoryId: 2, name: 'Ingredients', recommended: 3100, budget: 3100, overridden: false },
     ],
   },
-  advice: [{ kind: 'variable_over', categoryId: 2, amount: 900, message: 'Ingredients is ₱900 over budget. Hold off on it for the 21 days left.' }],
+  advice: [{ kind: 'variable_over', categoryId: 2, amount: 900, message: 'Ingredients is ₱900 over budget.' }],
 };
 
 const CURRENT: BudgetTarget = {
@@ -113,13 +113,13 @@ describe('BudgetTargetScreen', () => {
     expect(screen.getByText('₱900.00 over')).toBeTruthy();
     expect(screen.getByText(/Based on 3 months/)).toBeTruthy();
     expect(screen.getAllByText('Over budget').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Hold off on it for the 21 days left/)).toBeTruthy();
+    expect(screen.getByText(/Ingredients is ₱900 over budget/)).toBeTruthy();
   });
 
   it('opens Ask FinSight with a question about the category that is over', async () => {
     const screen = await renderScreen();
-    await fireEvent.press(await screen.findByLabelText('Ask how to cut Ingredients'));
-    expect(prepareQuestion).toHaveBeenCalledWith('How can I cut my Ingredients spending this month?', undefined, undefined, 'Budget Target');
+    await fireEvent.press(await screen.findByLabelText('Ask FinSight about Ingredients spending'));
+    expect(prepareQuestion).toHaveBeenCalledWith('What does my Ingredients spending look like this month?', undefined, undefined, 'Budget Target');
   });
 
   it('opens the expenses behind an over-budget tip for the displayed month to date', async () => {
@@ -274,6 +274,7 @@ describe('BudgetTargetScreen', () => {
     apiPost.mockResolvedValue({ categories, total: 15000, minimum: 12000, feasible: true, revision: 3, month: CURRENT.month });
     apiPut.mockResolvedValue(CURRENT);
     await fireEvent.press(await screen.findByText('Set a goal'));
+    expect(screen.queryByText('Reduce by %')).toBeNull();
     await fireEvent.press(screen.getByText('Spending limit'));
     await fireEvent.changeText(screen.getByLabelText('Spending limit (PHP)'), '15000');
     await fireEvent.press(screen.getByText('Spending limit'));

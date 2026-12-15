@@ -80,8 +80,6 @@ import {
 import { CategorySummary } from "./expenseInsight/CategorySummary";
 import { CashFlowSection } from "./expenseInsight/CashFlowSection";
 import { SupplementNotice } from "./expenseInsight/ExpenseReview";
-import { ReductionOpportunitiesPanel } from "./expenseInsight/ReductionOpportunities";
-import type { NetOpportunityHandoff } from "./dashboard/NetImprovementDialog";
 
 // The donut colours categories by rank, so the largest one is always slot 1.
 // Slot 1 is byte-identical in the light and dark palettes (see the table in
@@ -144,15 +142,9 @@ function ExpenseInsightPage() {
     setSelection,
     ready: sharedPeriodReady,
   } = useReportingPeriod();
-  const [appliedNetHandoff, setAppliedNetHandoff] = useState<string | null>(null);
-  const opportunityAnchor = useRef<HTMLDivElement>(null);
-  const handoff = (location.state as { netOpportunity?: NetOpportunityHandoff } | null)?.netOpportunity;
-  const showNetOpportunities = location.hash === "#expense-opportunities" && !!selected &&
-    (!handoff || handoff.businessProfileId === selected.id);
-  const handoffPeriod = showNetOpportunities && appliedNetHandoff !== location.key ? handoff?.period : undefined;
   // Normalize unsupported All time before this page builds a request.
-  const selection: PeriodSelection = handoffPeriod ?? (sharedSelection.kind === "all" ? THIS_WEEK : sharedSelection);
-  const periodReady = sharedPeriodReady || !!handoffPeriod;
+  const selection: PeriodSelection = sharedSelection.kind === "all" ? THIS_WEEK : sharedSelection;
+  const periodReady = sharedPeriodReady;
   const periodKey = JSON.stringify(selection);
   const allTime = selection.kind === "all";
   const expenseScopeKey = JSON.stringify({
@@ -164,28 +156,13 @@ function ExpenseInsightPage() {
   activeExpenseScopeRef.current = expenseScopeKey;
 
   useLayoutEffect(() => {
-    if (handoffPeriod) {
-      setSelection(handoffPeriod);
-      setAppliedNetHandoff(location.key);
-    } else if (sharedSelection.kind === "all") {
-      setSelection(THIS_WEEK);
-    }
-  }, [handoffPeriod, location.key, setSelection, sharedSelection.kind]);
-
-  useLayoutEffect(() => {
-    if (!showNetOpportunities) return;
-    opportunityAnchor.current?.scrollIntoView?.({ block: "start" });
-    opportunityAnchor.current?.focus({ preventScroll: true });
-  }, [location.key, showNetOpportunities]);
+    if (sharedSelection.kind === "all") setSelection(THIS_WEEK);
+  }, [setSelection, sharedSelection.kind]);
 
   const [data, setData] = useState<ExpenseInsightData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const [opportunitySnapshot, setOpportunitySnapshot] = useState<{
-    scope: string;
-    panel: DetailExpenseOverview["opportunities"];
-  } | null>(null);
   const [flaggedExpenseCount, setFlaggedExpenseCount] = useState<number | null>(null);
   const [flaggedCountState, setFlaggedCountState] = useState<SupplementState>("loading");
   const [findings, setFindings] = useState<AnomalyFinding[]>([]);
@@ -272,9 +249,6 @@ function ExpenseInsightPage() {
 
   function applyExpenseOverview(overview: DetailExpenseOverview) {
     setRefreshError(null);
-    if (overview.opportunities) {
-      setOpportunitySnapshot({ scope: expenseScopeKey, panel: overview.opportunities });
-    }
     if (overview.behavior.status === "available") {
       setData(overview.behavior.data);
       setError(null);
@@ -787,8 +761,6 @@ function ExpenseInsightPage() {
     : summary?.top
       ? `Why is ${summary.top.categoryName} my highest expense category ${periodText}?`
       : undefined;
-  const opportunityPanel = opportunitySnapshot?.scope === expenseScopeKey ? opportunitySnapshot.panel : null;
-  const opportunities = opportunityPanel?.status === "available" ? opportunityPanel.data : null;
 
   return (
     <div>
@@ -804,21 +776,6 @@ function ExpenseInsightPage() {
       />
 
       <InsightsTabs />
-
-      {showNetOpportunities && selected ? (
-        <div ref={opportunityAnchor} tabIndex={-1} role="region" aria-label="Reduction opportunities" className="mb-6 scroll-mt-6">
-          <ReductionOpportunitiesPanel
-            reductionOpportunities={opportunities}
-            reductionLoading={loading}
-            reductionError={!opportunities && !loading ? "Try loading the expense details again." : null}
-            reductionHasOpportunities={(opportunities?.opportunities.length ?? 0) > 0}
-            refreshError={refreshError}
-            onRetry={() => void loadExpenseOverview(undefined, true)}
-            businessProfileId={selected.id}
-            period={selection}
-          />
-        </div>
-      ) : null}
 
       {error ? (
         <div

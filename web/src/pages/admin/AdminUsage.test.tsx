@@ -2,6 +2,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
+import { ThemeProvider } from "../../context/ThemeContext";
 import { AdminUsagePage } from "./AdminUsagePage";
 
 vi.mock("./adminApi", async (importOriginal) => ({
@@ -31,7 +32,7 @@ vi.mock("./adminApi", async (importOriginal) => ({
 
 describe("admin usage page", () => {
   it("shows this month's totals with estimates as ranges, and says when no budget is recorded", async () => {
-    render(<AdminUsagePage />);
+    render(<AdminUsagePage />, { wrapper: ThemeProvider });
     const scans = (await screen.findByRole("rowheader", { name: "Receipt scans" })).closest("tr")!;
     expect(within(scans).getByText("29")).toBeInTheDocument();
     expect(within(scans).getByText("₱3.77")).toBeInTheDocument();
@@ -41,7 +42,7 @@ describe("admin usage page", () => {
   });
 
   it("offers the daily chart values in an accessible table", async () => {
-    render(<AdminUsagePage />);
+    render(<AdminUsagePage />, { wrapper: ThemeProvider });
     const user = userEvent.setup();
     await user.click(await screen.findByText("View daily token table"));
     const table = screen.getByRole("table", { name: "Daily Gemini usage by feature" });
@@ -53,7 +54,7 @@ describe("admin usage page", () => {
   });
 
   it("shows monthly model counts and marks missing prices", async () => {
-    render(<AdminUsagePage />);
+    render(<AdminUsagePage />, { wrapper: ThemeProvider });
     const model = (await screen.findByRole("rowheader", { name: "gemini-2.5-flash-lite" })).closest("tr")!;
     expect(within(model).getByRole("cell", { name: "950" })).toBeInTheDocument();
     expect(within(model).getByRole("cell", { name: "Price not set" })).toBeInTheDocument();

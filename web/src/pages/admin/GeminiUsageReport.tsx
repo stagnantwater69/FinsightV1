@@ -1,15 +1,17 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { pesos } from "../../lib/planLimit";
+import { useCategoricalPalette } from "../../lib/useChartPalette";
 import { AdminTable } from "./AdminPageParts";
 import type { GeminiCostEstimate, GeminiTokenTotals, GeminiUsage, GeminiUsageFeature } from "./adminApi";
 
+// Fixed palette slots so a feature keeps its colour as others come and go.
 const SERIES = {
-  RECEIPT_SCAN: { label: "Receipt extraction", color: "rgb(var(--console-chart-receipt))" },
-  CHAT: { label: "Ask FinSight chat", color: "rgb(var(--console-chart-chat))" },
-  CHAT_LOOKUP: { label: "Chat lookups", color: "rgb(var(--console-chart-lookup))" },
-  CATEGORY_SUGGESTION: { label: "Category suggestions", color: "rgb(var(--console-chart-category))" },
-  PURCHASE_REVIEW: { label: "Purchase reviews", color: "rgb(var(--console-chart-review))" },
-} satisfies Record<GeminiUsageFeature, { label: string; color: string }>;
+  RECEIPT_SCAN: { label: "Receipt extraction", slot: 0 },
+  CHAT: { label: "Ask FinSight chat", slot: 1 },
+  CHAT_LOOKUP: { label: "Chat lookups", slot: 2 },
+  CATEGORY_SUGGESTION: { label: "Category suggestions", slot: 3 },
+  PURCHASE_REVIEW: { label: "Purchase reviews", slot: 4 },
+} satisfies Record<GeminiUsageFeature, { label: string; slot: number }>;
 
 const FEATURES = Object.keys(SERIES) as GeminiUsageFeature[];
 const NUMBER = new Intl.NumberFormat("en-PH");
@@ -40,6 +42,7 @@ function TotalsCells({ totals }: { totals: GeminiTokenTotals }) {
 const ZERO: GeminiTokenTotals = { inputTokens: 0, outputTokens: 0, thinkingTokens: 0, calls: 0 };
 
 function DailyUsage({ daily }: Pick<GeminiUsage, "daily">) {
+  const palette = useCategoricalPalette();
   const recorded = new Set(daily.flatMap((day) => day.features.map((row) => row.feature)));
   const series = FEATURES.filter((feature) => recorded.has(feature));
   const chart = daily.map(({ date, features }) => ({
@@ -58,7 +61,7 @@ function DailyUsage({ daily }: Pick<GeminiUsage, "daily">) {
           <ul aria-label="Chart legend" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-600">
             {series.map((feature) => (
               <li key={feature} className="flex items-center gap-1.5">
-                <span aria-hidden className="size-2.5 shrink-0" style={{ backgroundColor: SERIES[feature].color }} />
+                <span aria-hidden className="size-2.5 shrink-0" style={{ backgroundColor: palette[SERIES[feature].slot] }} />
                 {SERIES[feature].label}
               </li>
             ))}
@@ -100,7 +103,7 @@ function DailyUsage({ daily }: Pick<GeminiUsage, "daily">) {
                     key={feature}
                     dataKey={feature}
                     name={SERIES[feature].label}
-                    fill={SERIES[feature].color}
+                    fill={palette[SERIES[feature].slot]}
                     stackId="tokens"
                     isAnimationActive={false}
                   />

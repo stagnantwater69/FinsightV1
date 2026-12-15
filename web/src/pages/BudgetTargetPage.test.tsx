@@ -47,7 +47,7 @@ const budget: BudgetTarget = {
     ],
   },
   advice: [
-    { kind: "variable_over", categoryId: 2, amount: 900, message: "Ingredients is ₱900 over budget (29% above your 3-month average). Hold off on it for the 21 days left." },
+    { kind: "variable_over", categoryId: 2, amount: 900, message: "Ingredients is ₱900 over budget (29% above your 3-month average)." },
   ],
 };
 
@@ -93,17 +93,17 @@ describe("Budget target page", () => {
     expect(screen.getByText(/Based on 3 months/)).toBeInTheDocument();
     const ingredients = screen.getByRole("heading", { name: "Ingredients" }).closest("li")!;
     expect(within(ingredients).getByText("Over budget")).toBeInTheDocument();
-    expect(screen.getByText(/Hold off on it for the 21 days left/)).toBeInTheDocument();
+    expect(screen.getByText(/Ingredients is ₱900 over budget/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "See Ingredients records" })).toHaveAttribute("href", "/records?type=expense&categoryId=2&dateFrom=2026-12-01&dateTo=2026-12-10");
   });
 
   it("asks FinSight about the category that is over", async () => {
     renderPage();
-    await userEvent.click(await screen.findByRole("button", { name: "Ask FinSight how to cut Ingredients spending" }));
-    expect(openChat).toHaveBeenCalledWith("Budget Target", "How can I cut my Ingredients spending this month?", undefined, undefined, undefined);
+    await userEvent.click(await screen.findByRole("button", { name: "Ask FinSight about Ingredients spending" }));
+    expect(openChat).toHaveBeenCalledWith("Budget Target", "What does my Ingredients spending look like this month?", undefined, undefined, undefined);
   });
 
-  it("never asks the owner to set cost types, and offers no cut prompt for a fixed cost", async () => {
+  it("never asks the owner to set cost types, and offers no category prompt for a fixed cost", async () => {
     current = {
       ...budget,
       categories: [budget.categories[0]!, { ...budget.categories[1]!, costBehavior: "FIXED", remaining: 2100 }],
@@ -112,7 +112,7 @@ describe("Budget target page", () => {
     renderPage();
     expect((await screen.findAllByText("Ingredients")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: "Set category cost types" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Ask FinSight how to cut Ingredients spending" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask FinSight about Ingredients spending" })).toBeNull();
     expect(screen.queryByText(/a day on everyday costs/)).toBeNull();
     await user.click(screen.getAllByRole("button", { name: "Ask FinSight" })[0]!);
     expect(openChat).toHaveBeenCalledWith("Budget Target", "How is my budget looking this month?", undefined, undefined, undefined);
@@ -327,6 +327,7 @@ describe("Budget target page", () => {
     post.mockResolvedValue({ data: { month: budget.month, revision: 3, feasible: false, total: 8000, minimum: 12000, categories: [] } });
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Set a goal" }));
+    expect(screen.queryByText(/Reduce spending by a percentage/i)).toBeNull();
     await userEvent.type(screen.getByLabelText("Monthly limit"), "8000");
     await userEvent.click(screen.getByRole("button", { name: "Preview changes" }));
     expect(await screen.findByText(/The minimum budget/)).toHaveTextContent("Increase your target by ₱4,000.00");

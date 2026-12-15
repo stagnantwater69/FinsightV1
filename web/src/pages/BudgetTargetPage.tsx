@@ -41,6 +41,10 @@ export function BudgetTargetPage() {
   return <BusinessBudget key={selected.id} profileId={selected.id} />;
 }
 
+function categoryQuestion(category: BudgetCategoryLine) {
+  return `What does my ${category.name} spending look like this month?`;
+}
+
 function BusinessBudget({ profileId }: { profileId: number }) {
   const { data, error, loading, reload, replace } = useBudget(profileId);
   const ask = useAskFinSight("Budget Target");
@@ -89,7 +93,7 @@ function BusinessBudget({ profileId }: { profileId: number }) {
         title="Budget target"
         subtitle={data ? <>{monthLabel(data.month)}{data.basis.months.length ? ` · ${basisText(data.basis)}` : null}</> : "What to spend this month, by category."}
         actions={
-          <Button variant="secondary" size="sm" onClick={() => ask(worst ? `How can I cut my ${worst.name} spending this month?` : "How is my budget looking this month?")}>
+          <Button variant="secondary" size="sm" onClick={() => ask(worst ? categoryQuestion(worst) : "How is my budget looking this month?")}>
             <MessageCircle aria-hidden size={16} />
             Ask FinSight
           </Button>
@@ -258,7 +262,7 @@ function AdvicePanel({ data, onAsk }: { data: BudgetTarget; onAsk: (question: st
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold">
                     <Link to={budgetRecordsPath(data, category.categoryId)} className="tap-inline link" aria-label={`See ${category.name} records`}>Records</Link>
                     {category.costBehavior === "VARIABLE" ? (
-                      <button type="button" className="tap-inline link" aria-label={`Ask FinSight how to cut ${category.name} spending`} onClick={() => onAsk(`How can I cut my ${category.name} spending this month?`)}>
+                      <button type="button" className="tap-inline link" aria-label={`Ask FinSight about ${category.name} spending`} onClick={() => onAsk(categoryQuestion(category))}>
                         Ask FinSight
                       </button>
                     ) : null}

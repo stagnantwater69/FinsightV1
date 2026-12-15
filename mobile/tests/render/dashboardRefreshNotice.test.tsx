@@ -211,14 +211,14 @@ describe('Dashboard cached overview refresh', () => {
     expect(navigation.navigate).toHaveBeenLastCalledWith('Insights', { initial: false, screen: 'ExpenseBehavior', params: { section: 'alerts' } });
   });
 
-  it('keeps the opportunity visible and names the failed refresh', async () => {
+  it('keeps the cached overview visible and names the failed refresh', async () => {
     beginServerStateSession('dashboard-refresh');
     let failOverview = false;
     apiGet.mockImplementation((path: string) => {
       if (path === '/dashboard/summary') return Promise.resolve(summary);
       if (path === '/insights/expense-overview') {
         return failOverview
-          ? Promise.reject(new Error('Could not refresh expense opportunities.'))
+          ? Promise.reject(new Error('Could not refresh expense details.'))
           : Promise.resolve(overview);
       }
       return Promise.reject(new Error(`unexpected path ${path}`));
@@ -230,15 +230,13 @@ describe('Dashboard cached overview refresh', () => {
       </ThemeProvider>,
     );
 
-    const opportunityCard = await queries.findByRole('button', {
-      name: 'Save on Stock',
-    });
+    await queries.findByText('Where it went');
     failOverview = true;
     invalidateServerState({ pathPrefixes: ['/insights/expense-overview'] });
 
     expect(await queries.findByText("Couldn't refresh")).toBeTruthy();
-    expect(opportunityCard).toBeTruthy();
-    expect(queries.getByRole('button', { name: 'Save on Stock' })).toBeTruthy();
+    expect(queries.getByText('Where it went')).toBeTruthy();
+    expect(queries.queryByRole('button', { name: 'Save on Stock' })).toBeNull();
   });
 
   it('shows one "Where it went" card in place of More charts, linking to the trend screens', async () => {
@@ -256,7 +254,7 @@ describe('Dashboard cached overview refresh', () => {
       </ThemeProvider>,
     );
 
-    await queries.findByRole('button', { name: 'Save on Stock' });
+    await queries.findByText('Where it went');
     expect(queries.queryByRole('button', { name: 'More charts' })).toBeNull();
     // Home no longer loads the cashflow series; its own screen does.
     expect(apiGet.mock.calls.some((call) => call[0] === '/dashboard/cashflow')).toBe(false);
@@ -305,7 +303,7 @@ describe('Dashboard record-derived financial figures', () => {
   });
 });
 
-it('opens Net guidance with the dashboard amounts and carries the same month into Expenses', async () => {
+it('opens Net guidance with the dashboard amounts and no reduction opportunity', async () => {
   apiGet.mockImplementation((path: string) => {
     if (path === '/dashboard/summary') {
       return Promise.resolve({
@@ -323,7 +321,8 @@ it('opens Net guidance with the dashboard amounts and carries the same month int
   await fireEvent.press(await queries.findByRole('button', { name: 'How can I improve this?' }));
   expect(await queries.findByText('Improve your Net')).toBeTruthy();
   expect(queries.getByText(/expenses exceeded sales by.*₱1,000\.00/i)).toBeTruthy();
-  expect(queries.getByText(opportunity.observation)).toBeTruthy();
+  expect(queries.queryByText(opportunity.observation)).toBeNull();
+  expect(queries.queryByRole('button', { name: /reduction opportunities/i })).toBeNull();
 
   await fireEvent.press(queries.getByRole('button', { name: 'Calculate gross margin' }));
   const cost = queries.getByLabelText('Cost of goods sold');
@@ -337,14 +336,6 @@ it('opens Net guidance with the dashboard amounts and carries the same month int
   await fireEvent.changeText(queries.getByLabelText('Cost per item'), '60');
   expect(queries.getByText('₱100.00')).toBeTruthy();
   expect(queries.getByText('35')).toBeTruthy();
-
-  await fireEvent.press(queries.getByRole('button', { name: /reduction opportunities/i }));
-  expect(navigation.navigate).toHaveBeenLastCalledWith('Insights', expect.objectContaining({
-    screen: 'ExpenseBehavior',
-    params: expect.any(Object),
-  }));
-  expect(JSON.stringify(navigation.navigate.mock.calls.at(-1))).toContain('2026-08');
-  expect(queries.queryByText('Improve your Net')).toBeNull();
 });
 
 it('binds the dashboard view to its own reporting period scope', () => {

@@ -9,7 +9,7 @@
  */
 import { expect, test } from "@playwright/test";
 import { loginViaUi, mockBackendSession, mockSupabaseAuth, skipTour, TEST_BUSINESS_PROFILE } from "./mocks";
-import type { DashboardSummary, ExpenseBehavior, ReductionOpportunity } from "../src/lib/types";
+import type { DashboardSummary, ExpenseBehavior } from "../src/lib/types";
 
 function summaryFor(period: "week" | "month" | "all"): DashboardSummary {
   // Distinct, easy-to-tell-apart totals per window so the assertions prove
@@ -202,68 +202,3 @@ test("opens Net guidance and keeps gross margin scoped to the selected period", 
   expect(chatSends).toBe(0);
 });
 
-test("opens Reduction opportunities for the month selected on the dashboard", async ({ page }) => {
-  const opportunity: ReductionOpportunity = {
-    id: "inventory-check",
-    type: "CATEGORY_PRESSURE",
-    categoryId: 100,
-    categoryName: "Inventory",
-    priority: "high",
-    confidence: "strong",
-    observation: "Inventory expenses went up.",
-    rationale: "Inventory accounts for most expenses this month.",
-    evidence: {
-      currentAmount: 18_000, previousAmount: 15_000, changeAmount: 3_000, changePercent: 20,
-      expenseSharePercent: 100, recordCount: 8, unusualRecordCount: 0, possibleDuplicateCount: 0,
-    },
-    costBehavior: "variable",
-    suggestedChecks: [],
-    relatedRecordIds: [1],
-    limitations: [],
-  };
-  await page.route("**/records/months**", (route) => route.fulfill({ json: { months: ["2026-08", "2026-07"] } }));
-  await page.route("**/records/flagged/count**", (route) => route.fulfill({ json: { expenses: 0, sales: 0, total: 0 } }));
-  await page.route("**/insights/findings**", (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
-  await page.route("**/insights/recurring-patterns**", (route) => route.fulfill({ json: [] }));
-  await page.route("**/insights/recurring-schedules**", (route) => route.fulfill({ json: [] }));
-  await page.route("**/insights/expense-overview**", (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    if (params.get("month") !== "2026-07") return route.fallback();
-    if (params.get("view") === "detail") {
-      return route.fulfill({ json: {
-        view: "detail",
-        behavior: { status: "available", data: EMPTY_BEHAVIOR },
-        opportunities: { status: "available", data: {
-          period: { days: 31, start: "2026-07-01", end: "2026-07-31" },
-          dataQuality: { status: "sufficient", currentRecordCount: 8, previousRecordCount: 9, message: null },
-          opportunities: [opportunity],
-          detectorVersion: "e2e-fixture",
-        } },
-      } });
-    }
-    return route.fulfill({ json: {
-      view: "dashboard",
-      comparison: { status: "available", data: { totals: EMPTY_BEHAVIOR.totals, categoryTrends: [] } },
-      topOpportunity: { status: "available", data: opportunity },
-    } });
-  });
-
-  await page.goto("/dashboard");
-  await page.getByRole("combobox", { name: "Month" }).click();
-  await page.getByRole("option", { name: "July 2026", exact: true }).click();
-  await page.getByRole("button", { name: "How can I improve this?" }).click();
-  const dialog = page.getByRole("dialog", { name: "Improve your Net" });
-  await expect(dialog.getByText(opportunity.observation)).toBeVisible();
-
-  const detail = page.waitForRequest((request) => {
-    const url = new URL(request.url());
-    return url.pathname.endsWith("/insights/expense-overview") && url.searchParams.get("view") === "detail" &&
-      url.searchParams.get("month") === "2026-07" && url.searchParams.get("businessProfileId") === String(TEST_BUSINESS_PROFILE.id);
-  });
-  await dialog.getByRole("link", { name: /reduction opportunities/i }).click();
-  await detail;
-  await expect(page).toHaveURL(/#expense-opportunities$/);
-  const opportunities = page.getByRole("region", { name: "Reduction opportunities" });
-  await expect(opportunities.getByRole("heading", { name: "Reduction opportunities" })).toBeVisible();
-  await expect(opportunities.getByText(opportunity.observation).filter({ visible: true })).toBeVisible();
-});

@@ -1523,7 +1523,6 @@ export interface BudgetHistory {
 
 export type BudgetPlanIntent =
   | { kind: "maintain" }
-  | { kind: "reduce"; percent: number }
   | { kind: "cap" | "reserve"; amount: number }
   | { kind: "transfer"; fromCategoryId: number; toCategoryId: number; amount: number };
 
