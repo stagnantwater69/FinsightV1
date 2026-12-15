@@ -14,7 +14,7 @@ export type ThemePreference = "light" | "dark" | "classic" | "system";
 export const THEME_PREFERENCES = ["light", "dark", "classic", "system"] as const;
 
 export const THEME_LABELS: Record<ThemePreference, { label: string; hint: string }> = {
-  light: { label: "Light", hint: "Charcoal navigation, warm white cards and orange highlights" },
+  light: { label: "Light", hint: "Charcoal navigation, warm white cards and black highlights" },
   dark: { label: "Dark", hint: "Easier on the eyes at night" },
   classic: { label: "Classic", hint: "The original green FinSight look" },
   system: { label: "System", hint: "Follows your device" },

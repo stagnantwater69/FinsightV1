@@ -280,19 +280,20 @@ it.each(["expense", "sales"] as const)("keeps the %s edit draft unchanged when v
 });
 
 describe.each(forms)("%s %s recovery flow", (kind, surface) => {
-  it("restores a pending request on remount and sends its exact body on explicit retry", async () => {
+  it("retries a lost save with its exact body, and drops it when the form reopens", async () => {
     mocks.post.mockRejectedValueOnce(new Error("Lost response"));
     const { user, q, label } = await enter(kind, surface);
     await user.click(screen.getByRole("button", { name: label }));
     await screen.findByRole("button", { name: "Retry original save" });
     const first = mocks.post.mock.calls[0]![1]; expect(screen.getByLabelText(/^Amount/)).toBeDisabled();
-    q.unmount(); render(tree(kind, surface));
-    await screen.findByRole("button", { name: "Retry original save" });
-    await waitFor(() => expect(screen.getByLabelText(/^Description/)).toHaveValue("Synthetic purchase"));
-    expect(screen.getByLabelText(/^Amount/)).toHaveValue(1234.56);
-    mocks.post.mockResolvedValueOnce({ data: dto(kind) });
+    mocks.post.mockRejectedValueOnce(new Error("Lost again"));
     await user.click(screen.getByRole("button", { name: "Retry original save" }));
     await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(2)); expect(mocks.post.mock.calls[1]![1]).toEqual(first);
+    q.unmount(); render(tree(kind, surface));
+    await waitFor(() => expect(screen.getByLabelText(/^Amount/)).toBeEnabled());
+    expect(screen.queryByRole("button", { name: "Retry original save" })).toBeNull();
+    expect(screen.getByLabelText(/^Description/)).not.toHaveValue("Synthetic purchase");
+    expect(screen.getByLabelText(/^Amount/)).not.toHaveValue(1234.56);
   });
 
   it("does not repost a known successful save when clearing recovery fails", async () => {
@@ -352,14 +353,13 @@ it("does not create another restored record when the refresh after Undo fails", 
   await act(async () => undo()); expect(mocks.post).toHaveBeenCalledTimes(1); expect(await readPendingManualCreate(scope)).toBeNull();
 });
 
-it("retains Undo recovery after leaving Records and restores it in the Add expense form", async () => {
+it("drops a failed Undo restore when the Add expense form opens", async () => {
   const { q, undo } = await deletedRecordUndo(); mocks.post.mockRejectedValueOnce(new Error("Lost restore response"));
   await act(async () => undo()); await screen.findByText(/Lost restore response/);
-  const original = mocks.post.mock.calls[0]![1]; q.unmount(); render(tree("expense", "page"));
-  await screen.findByRole("button", { name: "Retry original save" });
-  await waitFor(() => expect(screen.getByLabelText(/^Description/)).toHaveValue("Synthetic purchase"));
-  mocks.post.mockResolvedValueOnce({ data: dto() }); await userEvent.click(screen.getByRole("button", { name: "Retry original save" }));
-  await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(2)); expect(mocks.post.mock.calls[1]![1]).toEqual(original);
+  q.unmount(); render(tree("expense", "page"));
+  await waitFor(() => expect(screen.getByLabelText(/^Amount/)).toBeEnabled());
+  expect(screen.queryByRole("button", { name: "Retry original save" })).toBeNull();
+  expect(mocks.post).toHaveBeenCalledTimes(1);
 });
 
 it("refuses a stale Undo action after changing owners", async () => {

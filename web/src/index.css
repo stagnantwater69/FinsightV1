@@ -213,7 +213,7 @@
     --focus: 13 127 114;
   }
 
-  /* Light pairs warm paper with charcoal navigation and orange actions. */
+  /* Light pairs warm paper with charcoal navigation and black actions. */
   [data-theme="light"] {
     --font-ui: "Urbanist";
     --canvas-glow-a: 242 242 240;
@@ -287,7 +287,7 @@
     --sidebar-to: 20 18 17;
     --sidebar-ink: 255 254 252;
     --sidebar-muted: 203 199 194;
-    --sidebar-accent: 255 113 57;
+    --sidebar-accent: 169 169 162;
     --sidebar-fg: 255 254 252;
 
     --shadow: 22 22 20;
@@ -300,9 +300,9 @@
     --shadow-md-a: 0.06;
     --shadow-lg-a: 0.12;
 
-    --control: 255 93 27;
-    --control-strong: 255 118 61;
-    --on-control: 24 16 12;
+    --control: 22 22 22;
+    --control-strong: 51 51 46;
+    --on-control: 255 255 255;
     --focus: 22 22 22;
   }
 
