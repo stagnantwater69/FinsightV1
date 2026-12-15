@@ -1,133 +1,22 @@
-/* The console owns its reading and control surfaces, including shared components mounted here. */
-:root:has(.admin-console[data-admin-theme="dark"]) {
---admin-viewport: 27 23 21;
-  color-scheme: dark;
-}
-
-:root:has(.admin-console[data-admin-theme="light"]) {
---admin-viewport: 240 236 229;
-  color-scheme: light;
-}
-
-:root:has(.admin-console[data-admin-theme]),
-:root:has(.admin-console[data-admin-theme]) body {
-  background-color: rgb(var(--admin-viewport));
-}
-
+/* The console wears the owner theme: <html data-theme> supplies paper, ink, brand,
+   control and sidebar tokens, and .app-canvas darkens the frame in Dark. These names
+   map the console's own parts onto those tokens. */
 .admin-console {
-  color-scheme: light;
-  --font-ui: "Urbanist";
-  --font-heading: var(--font-ui);
-  --radius: 14px;
-  --density: 1;
-  --focus-ring: 2px;
-  --admin-ease: cubic-bezier(0.4, 0, 0.2, 1);
-  --paper: 255 253 249;
-  --paper-50: 240 236 229;
-  --paper-100: 248 244 237;
-  --paper-200: 218 207 194;
-  --ink-400: 126 113 101;
-  --ink-500: 83 71 61;
-  --ink-600: 71 58 50;
-  --ink-700: 62 48 39;
-  --ink-800: 48 36 30;
-  --ink-900: 38 28 22;
-  --ink-950: 27 19 16;
-  --brand-300: 74 123 120;
-  --brand-500: 29 111 103;
-  --brand-600: 23 106 98;
-  --brand-700: 17 92 84;
-  --control: 15 83 77;
-  --control-strong: 11 65 60;
-  --on-control: 255 255 255;
-  --control-edge: 110 128 148;
-  --focus: 156 67 37;
-  --tint-brand: 229 245 240;
-  --tone-brand: 20 94 77;
-  --edge-brand: 180 219 207;
-  --tint-accent: 255 244 218;
-  --tone-accent: 117 64 7;
-  --edge-accent: 218 180 117;
-  --tint-danger: 255 235 235;
-  --tone-danger: 151 35 47;
-  --edge-danger: 227 171 175;
-  --tint-neutral: 232 238 244;
-  --tone-neutral: 60 77 95;
-  --edge-neutral: 202 215 227;
-  --tint-info: 226 240 252;
-  --tone-info: 23 73 122;
-  --edge-info: 182 208 232;
-  --console-chart-receipt: 17 113 103;
-  --console-chart-chat: 43 83 147;
-  --console-chart-lookup: 113 73 137;
-  --console-chart-category: 149 85 16;
-  --console-chart-review: 157 58 75;
-  --console-rail: 21 18 17;
-  --console-rail-hover: 40 33 30;
-  --console-rail-active: 63 44 34;
-  --console-rail-ink: 244 235 227;
-  --console-rail-muted: 195 180 167;
-  --console-rail-accent: 255 184 144;
-  --console-rail-warning: 255 211 139;
-  --admin-feature: 237 159 114;
-  --admin-feature-ink: 46 26 17;
-  --admin-feature-hover: 245 176 136;
-  --admin-rail-focus: 255 184 144;
-  --overview-plot: 18 107 95;
-  --overview-plot-active: 150 60 29;
-  --overview-plot-base: 217 206 195;
+  --console-rail: var(--workspace-frame);
+  --console-rail-ink: var(--sidebar-ink);
+  --console-rail-muted: var(--sidebar-muted);
+  --console-rail-accent: var(--sidebar-ink);
+  --console-rail-warning: var(--sidebar-accent);
+  --admin-feature: var(--control);
+  --admin-feature-ink: var(--on-control);
+  --admin-feature-hover: var(--control-strong);
+  --overview-plot: var(--chart-emphasis);
+  --overview-plot-active: var(--tone-accent);
+  --overview-plot-base: var(--chart-muted);
   min-height: 100dvh;
-  background: rgb(var(--paper-50));
   color: rgb(var(--ink-900));
   font-family: var(--font-ui), system-ui, sans-serif;
   font-size: 0.875rem;
-}
-
-.admin-console[data-admin-theme="dark"] {
-  color-scheme: dark;
-  --paper: 37 31 28;
-  --paper-50: 27 23 21;
-  --paper-100: 46 38 33;
-  --paper-200: 69 56 48;
-  --ink-400: 163 143 127;
-  --ink-500: 202 183 167;
-  --ink-600: 222 203 185;
-  --ink-700: 232 215 200;
-  --ink-800: 242 226 213;
-  --ink-900: 250 237 225;
-  --ink-950: 255 246 236;
-  --brand-300: 108 192 175;
-  --brand-500: 103 204 184;
-  --brand-600: 116 219 198;
-  --brand-700: 145 231 212;
-  --control: 15 83 77;
-  --control-strong: 19 100 92;
-  --on-control: 255 255 255;
-  --control-edge: 124 149 175;
-  --focus: 255 179 130;
-  --tint-brand: 24 66 61;
-  --tone-brand: 163 235 217;
-  --edge-brand: 52 112 101;
-  --tint-accent: 69 49 25;
-  --tone-accent: 255 214 148;
-  --edge-accent: 132 102 61;
-  --tint-danger: 75 39 51;
-  --tone-danger: 255 183 193;
-  --edge-danger: 146 87 101;
-  --tint-neutral: 44 62 81;
-  --tone-neutral: 211 225 239;
-  --edge-neutral: 89 114 138;
-  --tint-info: 28 62 96;
-  --tone-info: 177 218 255;
-  --edge-info: 73 119 159;
-  --console-chart-receipt: 104 213 188;
-  --console-chart-chat: 145 187 254;
-  --console-chart-lookup: 214 171 247;
-  --console-chart-category: 236 183 113;
-  --console-chart-review: 250 163 176;
-  --overview-plot: 93 198 178;
-  --overview-plot-active: 255 172 121;
-  --overview-plot-base: 85 70 59;
 }
 
 .admin-console .admin-shell {
@@ -140,10 +29,8 @@
 }
 
 .admin-console :is(.admin-topbar, .admin-rail, .admin-mobile-nav) {
-  --focus: var(--admin-rail-focus);
   background-color: rgb(var(--console-rail));
   color: rgb(var(--console-rail-ink));
-  color-scheme: dark;
 }
 
 .admin-console .admin-topbar {
@@ -215,7 +102,7 @@
 }
 
 .admin-console :is(.admin-rail-button, .admin-nav-link, .admin-account-link):hover {
-  background: rgb(var(--console-rail-hover));
+  background: rgb(var(--sidebar-fg) / 0.1);
   color: rgb(var(--console-rail-ink));
 }
 
@@ -232,7 +119,7 @@
   display: flex;
   max-height: min(40rem, calc(100dvh - var(--bar-height) - var(--mobile-dock) - 1.25rem));
   overflow-y: auto;
-  border: 1px solid rgb(var(--console-rail-hover));
+  border: 1px solid rgb(var(--sidebar-fg) / 0.1);
   border-radius: var(--radius);
   background: rgb(var(--console-rail));
 }
@@ -263,7 +150,7 @@
 }
 
 .admin-console .admin-mobile-nav :is([aria-current="page"], [aria-expanded="true"]) {
-  background: rgb(var(--console-rail-active));
+  background: rgb(var(--sidebar-fg) / 0.15);
   color: rgb(var(--console-rail-accent));
 }
 
@@ -283,8 +170,8 @@
     justify-content: flex-start;
     min-width: 14rem;
     margin-inline-end: 0.5rem;
-    border: 1px solid rgb(var(--console-rail-active));
-    background: rgb(var(--console-rail-hover) / 0.5);
+    border: 1px solid rgb(var(--sidebar-fg) / 0.15);
+    background: rgb(var(--sidebar-fg) / 0.05);
   }
 
   .admin-console .admin-page-search :is(span, kbd) {
@@ -295,7 +182,7 @@
     margin-inline-start: auto;
     border-radius: 0.375rem;
     padding: 0.125rem 0.375rem;
-    background: rgb(var(--console-rail-hover));
+    background: rgb(var(--sidebar-fg) / 0.1);
     font: inherit;
     font-size: 0.75rem;
     white-space: nowrap;
@@ -319,13 +206,6 @@
   inset-inline-end: calc(50% - 0.875rem);
 }
 
-.admin-console .admin-nav-label {
-  margin: 0.25rem 0.75rem 0.25rem;
-  color: rgb(var(--console-rail-muted));
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
 .admin-console .admin-nav-link {
   display: flex;
   min-height: 2.75rem;
@@ -345,7 +225,7 @@
 }
 
 .admin-console :is(.admin-nav-link, .admin-account-link)[aria-current="page"] {
-  background: rgb(var(--console-rail-active));
+  background: rgb(var(--sidebar-fg) / 0.15);
   color: rgb(var(--console-rail-accent));
 }
 
@@ -362,7 +242,7 @@
 
 .admin-console .admin-rail-footer {
   margin-block-start: auto;
-  border-block-start: 1px solid rgb(var(--console-rail-hover));
+  border-block-start: 1px solid rgb(var(--sidebar-fg) / 0.1);
   padding: 0.5rem 0.75rem;
 }
 
@@ -417,12 +297,15 @@
   block-size: calc(var(--page-title-size) * 1.1);
 }
 
-.admin-console .admin-panel,
-.admin-console .card {
-  border: 1px solid rgb(var(--paper-200));
-  border-radius: var(--radius);
+.admin-console .admin-panel {
+  border: 1px solid rgb(var(--card-edge) / var(--card-edge-a));
+  border-radius: var(--radius, 16px);
   background: rgb(var(--paper));
-  box-shadow: none;
+  box-shadow:
+    0 1px 2px rgb(var(--shadow) / calc(0.04 * var(--card-depth))),
+    0 4px 12px -2px rgb(var(--shadow) / calc(0.04 * var(--card-depth))),
+    0 18px 40px -12px rgb(var(--shadow) / calc(0.08 * var(--card-depth))),
+    inset 0 1px 0 rgb(255 255 255 / var(--card-highlight-a));
 }
 
 .admin-console .admin-table {
@@ -607,7 +490,7 @@
 }
 
 @media (min-width: 760px) and (max-width: 1139px) {
-  .admin-console .admin-rail :is(.admin-brand-label, .admin-nav-text, .admin-nav-label, .admin-nav-unread) {
+  .admin-console .admin-rail :is(.admin-brand-label, .admin-nav-text, .admin-nav-unread) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -703,10 +586,6 @@
 
 .admin-console .skeleton {
   background-color: rgb(var(--paper-100));
-}
-
-.admin-console[data-admin-theme="dark"] .skeleton::after {
-  background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.06), transparent);
 }
 
 .admin-console .admin-overview,
@@ -1289,19 +1168,9 @@
   }
 }
 
-@container (min-width: 21rem) and (max-width: 37.99rem) {
+@container (min-width: 21rem) {
   .admin-console .admin-metric-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .admin-console .admin-metric[data-featured="true"] {
-    grid-column: 1 / -1;
-  }
-}
-
-@container (min-width: 38rem) {
-  .admin-console .admin-metric-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

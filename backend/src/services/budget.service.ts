@@ -15,8 +15,6 @@ export interface BudgetCategoryInput {
 }
 
 export interface BudgetInput {
-  /** Leave out the per-day cut; availabilityAdvice adds it once the operating calendar is known. */
-  deferDailyAdvice?: boolean;
   /** YYYY-MM of the month being budgeted. */
   month: string;
   /** The business's own today, YYYY-MM-DD. */
@@ -282,8 +280,6 @@ export function computeBudget(input: BudgetInput): BudgetResult {
     advice: buildAdvice({
       lines,
       total,
-      daysLeft: input.deferDailyAdvice ? 0 : daysLeft,
-      daysElapsed,
       salesThisMonth: input.salesThisMonth,
       projectedSales: daysElapsed >= 7 && daysLeft > 0 && input.salesThisMonth > 0
         ? round2(input.salesThisMonth / daysElapsed * daysInMonth) : null,
@@ -299,25 +295,12 @@ export function computeBudget(input: BudgetInput): BudgetResult {
 interface AdviceInput {
   lines: BudgetCategoryLine[];
   total: BudgetTotal;
-  daysLeft: number;
-  daysElapsed: number;
   salesThisMonth: number;
   projectedSales?: number | null;
   /** Sales on pace for this month against the base months' average, as a fraction (0.2 = 20% above); null without sales history. */
   salesPaceVsAverage?: number | null;
   tracksSales: boolean;
   largestRecords: { categoryId: number; amount: number; date: string }[];
-}
-
-/** The per-day cut for an over or at-risk flexible line, or "" when cutting per day can't help. */
-export function dailyCutAdvice(l: BudgetCategoryLine, daysElapsed: number, daysLeft: number): string {
-  // Already over with no pace ahead (one payment): cutting per day can't undo it.
-  if (daysLeft <= 0 || daysElapsed <= 0 || (l.status === "over" && l.projected <= l.spent)) return "";
-  const dailyRate = l.spent / daysElapsed;
-  const cut = Math.min(dailyRate, (l.projected - l.budget) / daysLeft);
-  return cut >= dailyRate
-    ? ` Hold off on it for the ${daysLeft} days left.`
-    : ` Spend about ${peso(cut)}/day less on it for the ${daysLeft} days left.`;
 }
 
 /** Ranked by rule order, then by amount, at most MAX_ADVICE tips. */
@@ -336,12 +319,10 @@ export function buildAdvice(a: AdviceInput): BudgetAdvice[] {
       : "";
     const head = over ? `${l.name} is ${peso(amount)} over budget${vsAverage}.` : `${l.name} is on pace to end ${peso(amount)} over budget${vsAverage}.`;
     let tail = "";
-    // A variable cost rises with sales: say so before telling the owner to cut.
     const salesUp = a.salesPaceVsAverage ?? 0;
     if (salesUp >= SALES_UP_SHARE) {
       tail += ` Your sales are also on pace to be ${Math.round(salesUp * 100)}% above average, so some of this is expected.`;
     }
-    tail += dailyCutAdvice(l, a.daysElapsed, a.daysLeft);
     variable.push({ kind: over ? "variable_over" : "variable_at_risk", message: head + tail, categoryId: l.categoryId, amount });
   }
   tips.push(...variable.sort(byAmount));

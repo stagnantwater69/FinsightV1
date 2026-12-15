@@ -75,10 +75,6 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
   );
 
   const summary = summaryState.data;
-  const topOpportunity =
-    overviewState.data?.topOpportunity.status === "available"
-      ? overviewState.data.topOpportunity.data
-      : null;
   const loading = summaryState.loading;
   const [refreshing, setRefreshing] = useState(false);
   const failure = summaryState.rawError ? toLoadFailure(summaryState.rawError) : null;
@@ -218,7 +214,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
     hasData: overviewState.data !== null,
     lastUpdatedAt: overviewState.lastUpdatedAt,
     now: clock,
-    subject: "expense opportunities",
+    subject: "expense details",
   });
 
   return (
@@ -388,15 +384,6 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                 onPress={summary.recordsNeedingReview > 0 ? () => openReviewTab(navigation) : undefined}
                 accessibilityLabel={`${summary.recordsNeedingReview} to review`}
               />
-              {topOpportunity ? (
-                <ListCardRow
-                  icon="bulb-outline"
-                  title={topOpportunity.categoryName}
-                  subtitle="Possible saving"
-                  onPress={() => openInTab(navigation, "Insights", "ExpenseBehavior")}
-                  accessibilityLabel={`Save on ${topOpportunity.categoryName}`}
-                />
-              ) : null}
               {largestCategory ? (
                 <ListCardRow
                   icon="pie-chart-outline"
@@ -485,13 +472,6 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
           failed={overviewFailure !== null}
           onRetry={() => void onRefresh()}
           onClose={() => setNetSheetScope(null)}
-          onOpenOpportunities={() => {
-            if (selection.kind !== "all") {
-              openInTab(navigation, "Insights", "ExpenseBehavior", {
-                opportunities: { businessProfileId: selected.id, period: selection },
-              });
-            }
-          }}
           onOpenChat={() => setAskOpen(true)}
         />
       ) : null}

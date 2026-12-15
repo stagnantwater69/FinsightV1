@@ -134,7 +134,7 @@ function DashboardPage() {
   const allTime = selection.kind === "all";
   const {
     summary, overviewUpdatedAt, loading, error, reload,
-    comparison, comparisonState, topOpportunity, opportunityState,
+    comparison, comparisonState,
     overviewRefreshError, reloadExpenseOverview,
   } = useDashboardOverview(selected?.id ?? null, selection, periodReady);
   const isInitialLoad = loading && !summary;
@@ -393,8 +393,6 @@ function DashboardPage() {
                   previousPeriodLabel={previousPeriodCaption}
                   comparison={comparison}
                   comparisonState={comparisonState}
-                  opportunity={topOpportunity}
-                  opportunityState={opportunityState}
                   retryDetails={reloadExpenseOverview}
                 />
               }

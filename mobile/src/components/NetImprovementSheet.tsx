@@ -39,7 +39,6 @@ export function NetImprovementSheet({
   failed,
   onRetry,
   onClose,
-  onOpenOpportunities,
   onOpenChat,
 }: {
   businessName: string;
@@ -50,7 +49,6 @@ export function NetImprovementSheet({
   failed: boolean;
   onRetry: () => void;
   onClose: () => void;
-  onOpenOpportunities: () => void;
   onOpenChat: () => void;
 }) {
   const t = useTheme();
@@ -99,11 +97,8 @@ export function NetImprovementSheet({
     .filter(({ amount }) => amount > 0)
     .sort((a, b) => b.amount - a.amount || a.categoryName.localeCompare(b.categoryName))
     .slice(0, 3);
-  const topOpportunity = overview?.topOpportunity?.status === "available" ? overview.topOpportunity.data : null;
   const mismatchedDates = Boolean(categoryWindow && !matchesCurrentDates);
-  const opportunity = !allTime && !mismatchedDates && topOpportunity?.confidence !== "limited" ? topOpportunity : null;
-  const partialFailure = !allTime && (failed || mismatchedDates || overview?.comparison?.status === "unavailable" ||
-    overview?.topOpportunity?.status === "unavailable");
+  const partialFailure = !allTime && (failed || mismatchedDates || overview?.comparison?.status === "unavailable");
 
   const { errors } = readMarginDraft(draft);
   const result = allTime ? null : marginResult(sales, expenses, draft);
@@ -208,20 +203,9 @@ export function NetImprovementSheet({
                     <Button title="Retry expense details" variant="secondary" onPress={onRetry} loading={loading} />
                   </>
                 ) : null}
-                {opportunity ? (
-                  <View style={{ gap: space.xs }}>
-                    <T variant="label">Reduction opportunity</T>
-                    <T style={{ color: t.textSecondary }}>{opportunity.observation}</T>
-                  </View>
-                ) : null}
                 {allTime ? (
-                  <T style={{ color: t.textSecondary }}>Choose a week or month to calculate gross margin or see reduction opportunities.</T>
-                ) : (
-                  <Button title="Review reduction opportunities" variant="secondary" onPress={() => {
-                    close();
-                    onOpenOpportunities();
-                  }} />
-                )}
+                  <T style={{ color: t.textSecondary }}>Choose a week or month to calculate gross margin.</T>
+                ) : null}
               </View>
 
               {!allTime ? (

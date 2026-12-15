@@ -120,6 +120,11 @@ describe("buildStarterQuestions", () => {
     expect((await texts(1, 9, "Expense Insights"))[0]).toBe("Which of my expenses look unusual?");
   });
 
+  it("keeps Budget Target fallback questions focused on spending and limits", () => {
+    expect(STATIC_STARTERS["Budget Target"]).toContain("How much is left for everyday expenses?");
+    expect(STATIC_STARTERS["Budget Target"].join(" ")).not.toMatch(/\b(cut|reduce)\b/i);
+  });
+
   it("asks how to set a budget when there is none, on Budget Target and the Dashboard", async () => {
     mocks.budget.mockResolvedValue({ total: { budget: 0 }, categories: [], nextMonth: { total: 0 } });
     expect((await texts(1, 9, "Budget Target"))[0]).toBe("How do I set my monthly budget?");

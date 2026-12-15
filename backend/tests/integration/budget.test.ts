@@ -225,15 +225,15 @@ describe("budget planning", () => {
     expect((await getBudget(ctx)).body.total.budget).toBe(4500.75);
   });
 
-  it("previews without writing, rejects tampered approvals and applies a single reduction", async () => {
+  it("previews without writing, rejects tampered approvals and applies a monthly cap once", async () => {
     await expense(ctx, "Rent", ago(1), 10000);
     await expense(ctx, "Ingredients", ago(1), 40000);
-    const plan = { kind: "reduce", percent: 10 };
+    const plan = { kind: "cap", amount: 45000 };
     const proposed = await preview(plan);
     expect(proposed.status).toBe(200);
     expect(proposed.body).toMatchObject({ month: THIS_MONTH, revision: 0, feasible: true, total: 45000 });
     expect(await prisma.budgetRevision.count()).toBe(0);
-    const body = { plan, expectedRevision: 0, requestId: "budget-reduce-1", categories: proposed.body.categories };
+    const body = { plan, expectedRevision: 0, requestId: "budget-cap-1", categories: proposed.body.categories };
     expect((await approve({ ...body, categories: [{ categoryId: ctx.categories.Rent, amount: 2 }] })).status).toBe(409);
     expect(await prisma.categoryBudget.count()).toBe(0);
     const result = await approve(body);
@@ -259,7 +259,7 @@ describe("budget planning", () => {
   it("rejects access to another business and malformed goals", async () => {
     expect((await preview({ kind: "maintain" }, other.profile.id)).status).toBe(404);
     expect((await preview({ kind: "transfer", fromCategoryId: ctx.categories.Ingredients, toCategoryId: other.categories.Rent, amount: 1 })).status).toBe(404);
-    expect((await preview({ kind: "reduce", percent: 100.01 })).status).toBe(400);
+    expect((await preview({ kind: "reduce", percent: 10 })).status).toBe(400);
     expect((await preview({ kind: "cap", amount: 1.001 })).status).toBe(400);
   });
 });

@@ -99,7 +99,7 @@ By category, most urgent first:
 - Rent left to spend: PHP 0.00
 - Rent projected by month end: PHP 8,000.00
 Worth checking (FinSight's own tips from these figures):
-- Ingredients is ₱3,000 over budget (15% above your 3-month average). Spend about ₱1,769/day less on it for the 18 days left.
+- Ingredients is ₱3,000 over budget (15% above your 3-month average).
 Suggested budget for 2027-01 (an estimate while this month is still running): PHP 62,000.00
 FinSight calculated these figures. Use them as given; do not add or subtract them yourself.`,
   monthComparison: `=== MONTH COMPARISON: December 2021 and January 2022 ===

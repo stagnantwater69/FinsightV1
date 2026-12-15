@@ -210,5 +210,6 @@ if (parsed.data.NODE_ENV === "production" && parsed.data.TRUST_PROXY_HOPS === un
 export const env = {
   ...parsed.data,
   TRUST_PROXY_HOPS: parsed.data.TRUST_PROXY_HOPS ?? 0,
-  PLUS_BILLING_MODE: parsed.data.PLUS_BILLING_MODE ?? (parsed.data.NODE_ENV === "production" ? "manual" : "sandbox"),
+  // Simulated checkout everywhere unless manual review is asked for explicitly.
+  PLUS_BILLING_MODE: parsed.data.PLUS_BILLING_MODE ?? "sandbox",
 };

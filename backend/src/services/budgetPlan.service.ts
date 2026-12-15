@@ -6,7 +6,6 @@ import type { BudgetResult } from "./budget.service";
 const id = z.number().int().positive().max(2147483647);
 export const budgetPlanSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("maintain") }).strict(),
-  z.object({ kind: z.literal("reduce"), percent: moneyAmountSchema.max(100) }).strict(),
   z.object({ kind: z.literal("cap"), amount: nonnegativeMoneyAmountSchema }).strict(),
   z.object({ kind: z.literal("reserve"), amount: moneyAmountSchema }).strict(),
   z.object({ kind: z.literal("transfer"), fromCategoryId: id, toCategoryId: id, amount: moneyAmountSchema }).strict(),
@@ -77,9 +76,6 @@ export function buildBudgetPlan(budget: PlanInput, plan: BudgetPlanIntent) {
   if (plan.kind === "reserve") {
     if (cents(plan.amount) > baseline) throw new ApiError(400, "Set aside no more than the suggested total.");
     target -= cents(plan.amount);
-  }
-  if (plan.kind === "reduce") {
-    target = Number((BigInt(baseline) * BigInt(10000 - cents(plan.percent)) + 5000n) / 10000n);
   }
   const spare = target - minimum;
   const flexible = rows.filter(row => row.flexible);

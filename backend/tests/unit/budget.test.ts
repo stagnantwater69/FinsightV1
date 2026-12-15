@@ -188,8 +188,8 @@ describe("advice", () => {
     }));
     expect(r.advice.map((a) => a.kind)).toEqual(["variable_over", "variable_at_risk", "fixed_over", "spike"]);
     expect(r.advice[0]).toMatchObject({ categoryId: 2, amount: 900 });
-    expect(r.advice[0]!.message).toBe("Ingredients is ₱900 over budget (29% above your 3-month average). Hold off on it for the 21 days left.");
-    expect(r.advice[1]!.message).toBe("Supplies is on pace to end ₱310 over budget (100% above your 3-month average). Spend about ₱15/day less on it for the 21 days left.");
+    expect(r.advice[0]!.message).toBe("Ingredients is ₱900 over budget (29% above your 3-month average).");
+    expect(r.advice[1]!.message).toBe("Supplies is on pace to end ₱310 over budget (100% above your 3-month average).");
     expect(r.advice[2]!.message).toBe("Rent is ₱1,500 above your usual ₱8,000. Check whether a bill was recorded twice or the rate went up.");
     expect(r.advice[3]!.message).toBe("One ₱3,000 Ingredients purchase on Dec 4 caused most of this.");
   });
@@ -257,15 +257,13 @@ describe("advice", () => {
       // 15,500 by the 10th is on pace for 48,050: 55% above the 31,000 average.
       salesThisMonth: 15500,
     }));
-    expect(r.advice[0]!.message).toBe("Ingredients is ₱900 over budget (29% above your 3-month average). Your sales are also on pace to be 55% above average, so some of this is expected. Hold off on it for the 21 days left.");
+    expect(r.advice[0]!.message).toBe("Ingredients is ₱900 over budget (29% above your 3-month average). Your sales are also on pace to be 55% above average, so some of this is expected.");
   });
 
   it("gives no advice when there is no budget at all", () => {
     expect(buildAdvice({
       lines: [],
       total: { budget: 0, recommended: 0, spent: 0, remaining: 0, projected: 0, status: "no_budget" },
-      daysLeft: 3,
-      daysElapsed: 28,
       salesThisMonth: 0,
       tracksSales: false,
       largestRecords: [],

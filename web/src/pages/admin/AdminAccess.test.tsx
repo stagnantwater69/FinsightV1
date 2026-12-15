@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +22,7 @@ vi.mock("../../context/AuthContext", () => ({
 }));
 vi.mock("../../context/NotificationContext", () => ({ useNotifications: () => ({ unreadCount: 0 }) }));
 vi.mock("../../context/TourContext", () => ({ useTourOptional: () => null }));
-vi.mock("../../context/ThemeContext", () => ({ THEMES: ["light"], useTheme: () => ({ theme: "light", setTheme: vi.fn() }) }));
+vi.mock("../../context/ThemeContext", () => ({ THEMES: ["light"], nextTheme: () => "dark", useTheme: () => ({ theme: "light", setTheme: vi.fn(), toggleTheme: vi.fn() }) }));
 vi.mock("../../lib/supabaseClient", () => ({
   supabase: {
     auth: {
@@ -51,9 +51,9 @@ vi.mock("./adminApi", async (importOriginal) => ({
   },
 }));
 
-function renderAdmin() {
+function renderAdmin(path = "/admin") {
   return render(
-    <MemoryRouter initialEntries={["/admin"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/admin/*" element={<AdminApp />} />
         <Route path="/dashboard" element={<p>Owner dashboard</p>} />
@@ -153,6 +153,19 @@ describe("admin portal gate", () => {
     renderAdmin();
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
     expect(await screen.findByText("All accounts")).toBeInTheDocument();
-    expect(screen.getByText("Payments to review").closest("a")).toHaveAttribute("href", "/admin/payments");
+    expect(screen.queryByText("Payments to review")).toBeNull();
+  });
+
+  it("has six sidebar destinations, and a grouped page marks its parent and shows its tabs", async () => {
+    mocks.role = "ADMIN";
+    mocks.aal = { currentLevel: "aal2", nextLevel: "aal2" };
+    renderAdmin("/admin/system");
+    const rail = await screen.findByRole("navigation", { name: "Admin" });
+    const links = within(rail).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["Overview", "Users", "Plans", "Support", "Monitoring", "Security & audit"]);
+    expect(within(rail).getByRole("link", { name: "Monitoring" })).toHaveAttribute("aria-current", "page");
+    const tabs = screen.getByRole("navigation", { name: "Monitoring pages" });
+    expect(within(tabs).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/admin/usage", "/admin/system"]);
+    expect(within(tabs).getByRole("link", { name: "System status" })).toHaveAttribute("aria-current", "page");
   });
 });

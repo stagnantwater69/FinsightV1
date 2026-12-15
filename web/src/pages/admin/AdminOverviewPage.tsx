@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, LifeBuoy, ReceiptText, RefreshCw, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, LifeBuoy, RefreshCw, Users, type LucideIcon } from "lucide-react";
 import { createSearchParams, Link, useSearchParams } from "react-router-dom";
 import { SelectInput, TextInput } from "../../components/Field";
 import { SkeletonLine } from "../../components/Skeleton";
@@ -38,8 +38,6 @@ export function AdminOverviewPage({ support }: { support: AdminSnapshot<AdminSup
       <ul className="admin-metric-list" aria-label="Account and review totals">
         <MetricLink to="/admin/users" label="All accounts" action="Manage accounts" count={data?.totalAccounts} icon={Users} loading={loading} featured
           detail={data ? `${counts.format(data.statusCounts.ACTIVE)} active` : undefined} />
-        <MetricLink to="/admin/payments" label="Payments to review" action="Review payments" count={data?.subscriptions.pendingPayments} icon={ReceiptText} loading={loading} attention={!error}
-          detail={data ? data.subscriptions.pendingPayments === 0 ? "Queue clear" : "Plus payment proofs" : undefined} />
         <MetricLink to="/admin/support" label="Unread support messages" action="Support inbox" count={support.data?.unread} icon={LifeBuoy} loading={support.loading} attention={!support.error}
           detail={support.data ? `${counts.format(support.data.open)} open ${support.data.open === 1 ? "request" : "requests"}` : undefined} />
       </ul>

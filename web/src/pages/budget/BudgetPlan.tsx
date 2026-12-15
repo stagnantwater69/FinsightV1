@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
 import { Button } from "../../components/Button";
-import { Field, MoneyInput, SelectInput, TextInput } from "../../components/Field";
+import { Field, MoneyInput, SelectInput } from "../../components/Field";
 import { formatMoney } from "../../components/Money";
 import { useToast } from "../../components/Toast";
 import { api } from "../../lib/api";
@@ -13,7 +13,6 @@ import type { BudgetToolProps } from "./BudgetTools";
 type Goal = Exclude<BudgetPlanIntent["kind"], "transfer">;
 const goalNames: Record<Goal, string> = {
   cap: "Set a monthly limit",
-  reduce: "Reduce spending by a percentage",
   reserve: "Set aside an amount",
   maintain: "Use suggested spending",
 };
@@ -48,7 +47,6 @@ export function BudgetPlan({ data, profileId, replace, reload, transfer, setSavi
     const plan: BudgetPlanIntent = transfer
       ? { kind: "transfer", fromCategoryId: Number(from), toCategoryId: Number(to), amount: value }
       : goal === "maintain" ? { kind: goal }
-      : goal === "reduce" ? { kind: goal, percent: value }
       : { kind: goal, amount: value };
     setBusy(true);
     setSaving(true);
@@ -160,11 +158,7 @@ export function BudgetPlan({ data, profileId, replace, reload, transfer, setSavi
                   </SelectInput>
                 </Field>
               )}
-              {!transfer && goal === "reduce" ? (
-                <Field label="Reduction (%)">
-                  <TextInput required type="number" min={0.01} max={100} step={0.01} value={amount} onChange={e => setAmount(e.target.value)} />
-                </Field>
-              ) : transfer || goal !== "maintain" ? (
+              {transfer || goal !== "maintain" ? (
                 <Field label={transfer ? "Amount to move" : goal === "cap" ? "Monthly limit" : "Amount to set aside"}
                   hint={transfer && limit !== undefined ? `Up to ${formatMoney(limit)} after bills.` : undefined}>
                   <MoneyInput required min={transfer || goal === "reserve" ? 0.01 : 0} max={transfer ? limit : goal === "reserve" ? data.total.recommended : undefined}
@@ -172,7 +166,7 @@ export function BudgetPlan({ data, profileId, replace, reload, transfer, setSavi
                 </Field>
               ) : null}
             </div>
-            {!transfer && (goal === "reserve" || goal === "reduce") ? (
+            {!transfer && goal === "reserve" ? (
               <p className="mt-2 text-xs text-ink-600">This lowers the suggested total. Your cash balance stays the same.</p>
             ) : null}
             <div className="mt-4 flex flex-wrap gap-2">

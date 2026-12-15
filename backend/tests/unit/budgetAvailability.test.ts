@@ -21,7 +21,6 @@ const expense = {
 };
 const budget = (lines: [BudgetCategoryLine["costBehavior"], number | null, number][]) => computeBudget({
   month: "2026-12", today: asOf, pastExpenses: [], pastSales: [], largestRecords: [], nextOverrides: [],
-  deferDailyAdvice: true,
   categories: lines.map(([costBehavior], i) => ({ id: i + 1, name: "C" + (i + 1), costBehavior })),
   overrides: lines.flatMap(([, amount], i) => amount === null ? [] : [{ categoryId: i + 1, amount }]),
   spent: lines.map(([, , amount], i) => ({ categoryId: i + 1, amount })),
@@ -29,11 +28,11 @@ const budget = (lines: [BudgetCategoryLine["costBehavior"], number | null, numbe
 });
 
 describe("everyday spending allowance", () => {
-  it("adds the per-day cut to overspend advice using the open days left", () => {
+  it("keeps the over-budget notice factual when open days are known", () => {
     const b = budget([["VARIABLE", 1000, 3000]]);
     expect(b.advice[0]?.message).not.toContain("days left");
     const advice = availabilityAdvice(b, computeBudgetAvailability(b, 9, "operating", [], "included"));
-    expect(advice[0]?.message).toMatch(/ Hold off on it for the 9 days left\.$/);
+    expect(advice[0]?.message).toBe("C1 is ₱2,000 over budget.");
   });
   it("deducts overspent and unbudgeted categories", () => {
     const b = budget([["VARIABLE", 6000, 0], ["VARIABLE", 1000, 3000]]);

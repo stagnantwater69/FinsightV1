@@ -18,10 +18,14 @@ export function budgetBasisText(basis: BudgetTarget["basis"]): string {
   return `Based on ${n === 1 ? "1 month" : `${n} months`} (${names})`;
 }
 
+export function budgetCategoryQuestion(name: string): string {
+  return `What does my ${name} spending look like this month?`;
+}
+
 /** The opening question for Ask FinSight: the worst category, or the month as a whole. */
 export function budgetAskQuestion(data: BudgetTarget): string {
   const worst = data.categories.find((c) => c.costBehavior === "VARIABLE" && (c.status === "over" || c.status === "at_risk"));
-  return worst ? `How can I cut my ${worst.name} spending this month?` : "How is my budget looking this month?";
+  return worst ? budgetCategoryQuestion(worst.name) : "How is my budget looking this month?";
 }
 
 /** The Ionicons glyph that says the same thing as the status word. */

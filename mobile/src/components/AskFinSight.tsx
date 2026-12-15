@@ -87,7 +87,7 @@ const STATIC_STARTERS: Record<InteractionModule, string[]> = {
   "Expense Insights": ["Why did my expenses increase?", "Which category is highest?", "How can I reduce my expenses?"],
   "Spending Impact": ["What if I spend ₱11,000.00 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
   "Records Review": ["Why was this flagged?", "What does FinSight compare against?", "How do I stop this being flagged again?"],
-  "Budget Target": ["Am I within my budget?", "Which category should I cut first?", "What should my budget be next month?"],
+  "Budget Target": ["Am I within my budget?", "How much is left for everyday expenses?", "What should my budget be next month?"],
 };
 
 const MODULE_ICON: Record<InteractionModule, keyof typeof Ionicons.glyphMap> = {

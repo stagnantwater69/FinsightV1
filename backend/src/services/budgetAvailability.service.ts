@@ -5,7 +5,7 @@ import { resolveBusinessToday, utcAddDays, utcDateKey, utcDaysInMonth, utcStartO
 import { RUNTIME_DETECTION_CONFIG } from "./anomalyDetection/config";
 import { normalizeComparisonText } from "./anomalyDetection/nearDuplicate.service";
 import { comparisonIdentity } from "./anomalyDetection/recurring.service";
-import { dailyCutAdvice, peso, type BudgetAdvice, type BudgetResult } from "./budget.service";
+import { peso, type BudgetAdvice, type BudgetResult } from "./budget.service";
 import { COUNTED_EXPENSE } from "./financialPosition.service";
 import { resolveOperatingCalendar } from "./operatingCalendar.service";
 import type { OwnedBusinessContext } from "./ownedBusinessContext.service";
@@ -257,12 +257,6 @@ export async function getBudgetAvailability(
 export function availabilityAdvice(budget: BudgetResult, availability: BudgetAvailability | null): BudgetAdvice[] {
   if (!availability) return budget.advice;
   return budget.advice.flatMap(tip => {
-    if (tip.kind === "variable_over" || tip.kind === "variable_at_risk") {
-      // Per-day cuts count the open days left, which only the availability knows.
-      const line = budget.categories.find(c => c.categoryId === tip.categoryId);
-      const tail = line ? dailyCutAdvice(line, budget.daysElapsed, availability.daysRemaining) : "";
-      return [{ ...tip, message: tip.message + tail }];
-    }
     if (tip.kind !== "on_track") return [tip];
     if (availability.available === null || availability.shortfall) return [];
     return [{

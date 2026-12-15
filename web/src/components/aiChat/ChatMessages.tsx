@@ -69,9 +69,9 @@ export const MODULE_COPY: Record<InteractionModule, ModuleCopy> = {
   },
   "Budget Target": {
     title: "Ask FinSight about your budget",
-    starters: ["Am I within my budget?", "Which category should I cut first?", "What should my budget be next month?"],
+    starters: ["Am I within my budget?", "How much is left for everyday expenses?", "What should my budget be next month?"],
     greeting:
-      "I can compare this month's spending with your budget, category by category, and point out where to cut. What would you like to check?",
+      "I can compare this month's spending with your budget for each category. What would you like to check?",
   },
 };
 

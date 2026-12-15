@@ -306,7 +306,7 @@ function figuresIn(answer: string): number[] {
     { module: "Budget Target", kind: "factual", question: "Am I within my budget?" },
     { module: "Budget Target", kind: "factual", question: "Which category is over budget?" },
     { module: "Budget Target", kind: "follow-up", question: "How much can I still spend on it this month?" },
-    { module: "Budget Target", kind: "strategy", question: "Which category should I cut first?" },
+    { module: "Budget Target", kind: "strategy", question: "What should my budget be next month?" },
     { module: "Budget Target", kind: "unanswerable", question: "Will I stay within budget next year?" },
 
     // ---- Reduction Opportunity explanations (Phase 3, plan §14.4) ----

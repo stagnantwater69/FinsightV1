@@ -87,19 +87,6 @@ export interface AdminPayment {
   hasProof: boolean;
 }
 
-export interface AdminPaymentDetail extends AdminPayment {
-  reviewer: AdminActor | null;
-  ownerPlan: { plan: PlanCode; endsAt: string | null };
-  history: AuditEntry[];
-}
-
-export interface ApprovalChecks {
-  reference: boolean;
-  amount: boolean;
-  recipient: boolean;
-  date: boolean;
-}
-
 export interface AdminPlanUsage {
   plan: PlanCode;
   endsAt: string | null;
@@ -115,16 +102,6 @@ export interface AdminPlans {
   cycleTimezone: string;
   plus: { priceCentavos: number; periodDays: number };
   limits: { FREE: PlanAllowance; PLUS: PlanAllowance };
-}
-
-export interface AdminSettings {
-  paymentAccounts: Record<PaymentChannel, { name: string; number: string } | null>;
-  proofRetentionDays: number;
-  proofLinkMinutes: number;
-  stepUpMinutes: number;
-  reminderDays: number[];
-  /** The QR image owners scan to pay, per account. */
-  paymentQr: Record<PaymentChannel, { image: string; updatedAt: string } | null>;
 }
 
 export type { LimitedFeature };
@@ -210,26 +187,10 @@ export const adminApi = {
   geminiUsage: () => api.get<GeminiUsage>("/admin/usage/ai").then((r) => r.data),
   securityEvents: () => api.get<AdminSecurityEvents>("/admin/security/events").then((r) => r.data),
   admins: () => api.get<{ admins: AdminMember[] }>("/admin/admins").then((r) => r.data.admins),
-  payments: (params: { status: PaymentStatus; cursor?: number }) =>
-    api.get<{ payments: AdminPayment[]; nextCursor: number | null }>("/admin/payments", { params }).then((r) => r.data),
-  payment: (id: number) => api.get<AdminPaymentDetail>(`/admin/payments/${id}`).then((r) => r.data),
-  proofUrl: (id: number) => api.post<{ url: string }>(`/admin/payments/${id}/proof-url`).then((r) => r.data.url),
-  approve: (id: number, checks: ApprovalChecks) =>
-    api.post<AdminPaymentDetail>(`/admin/payments/${id}/approve`, { checks }).then((r) => r.data),
-  reject: (id: number, reason: string) =>
-    api.post<AdminPaymentDetail>(`/admin/payments/${id}/reject`, { reason }).then((r) => r.data),
   userPlan: (id: number) => api.get<AdminPlanUsage>(`/admin/users/${id}/plan`).then((r) => r.data),
   adjustPlus: (id: number, endsAt: string, reason: string) =>
     api.patch<AdminPlanUsage>(`/admin/users/${id}/subscription`, { endsAt, reason }).then((r) => r.data),
   plans: () => api.get<AdminPlans>("/admin/plans").then((r) => r.data),
-  settings: () => api.get<AdminSettings>("/admin/settings").then((r) => r.data),
-  setPaymentQr: (channel: PaymentChannel, file: File) => {
-    const form = new FormData();
-    form.append("qr", file);
-    return api.put<AdminSettings["paymentQr"]>(`/admin/payment-qr/${channel}`, form).then((r) => r.data);
-  },
-  removePaymentQr: (channel: PaymentChannel) =>
-    api.delete<AdminSettings["paymentQr"]>(`/admin/payment-qr/${channel}`).then((r) => r.data),
   supportSummary: (request?: AdminSnapshotRequest) => adminSnapshot<AdminSupportSummary>("/admin/support/summary", request),
   supportTickets: (params: { status?: SupportStatus; cursor?: number }) =>
     api.get<{ tickets: AdminSupportTicket[]; nextCursor: number | null }>("/admin/support/tickets", { params }).then((r) => r.data),

@@ -19,7 +19,7 @@ import { useAiChat } from "../context/AiChatContext";
 import { useTheme } from "../context/ThemeContext";
 import { api, ApiError } from "../lib/api";
 import { newIdempotencyKey } from "../lib/csvImport";
-import { BUDGET_ICON, BUDGET_STATUS, budgetAskQuestion, budgetBasisText, groupCategories, perDay, rowAmountText, statusCounts } from "../lib/budget";
+import { BUDGET_ICON, BUDGET_STATUS, budgetAskQuestion, budgetBasisText, budgetCategoryQuestion, groupCategories, perDay, rowAmountText, statusCounts } from "../lib/budget";
 import { formatMoney, MAX_AMOUNT, parseAmountInput } from "../lib/money";
 import { monthLabel } from "../lib/reportingPeriod";
 import { useInsight } from "../lib/useInsight";
@@ -156,7 +156,7 @@ export function BudgetTargetScreen({ navigation }: InsightsScreenProps<"BudgetTa
                                 onPress={() => openRecords(category.categoryId)}
                               />
                               {category.costBehavior === "VARIABLE" ? (
-                                <LinkText label="Ask FinSight" accessibilityLabel={`Ask how to cut ${category.name}`} onPress={() => ask(`How can I cut my ${category.name} spending this month?`)} />
+                                <LinkText label="Ask FinSight" accessibilityLabel={`Ask FinSight about ${category.name} spending`} onPress={() => ask(budgetCategoryQuestion(category.name))} />
                               ) : null}
                             </View>
                           ) : null}
