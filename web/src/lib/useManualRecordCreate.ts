@@ -43,7 +43,23 @@ export function useManualRecordCreate(businessProfileId: number | undefined, kin
     setSnapshotScopeKey(scopeKey);
     if (!scopeKey || !scope) { setLoading(false); return; }
     setLoading(true);
-    readPendingManualCreate(scope).then((stored) => {
+    // A save left unconfirmed by an earlier visit is dropped on open, so the form starts clean.
+    // shortcut: if that save did reach the server, re-entering it makes a duplicate; the owner checks Records.
+    const dropUnconfirmed = async () => {
+      try {
+        const stored = await readPendingManualCreate(scope);
+        if (stored && !stored.confirmedRecord) {
+          await clearPendingManualCreate(scope, stored.body.idempotencyKey);
+          return null;
+        }
+        return stored;
+      } catch (errorValue) {
+        if (!(errorValue instanceof ManualCreateCorruptError)) throw errorValue;
+        await repairCorruptManualCreate(scope, errorValue.fingerprint);
+        return null;
+      }
+    };
+    dropUnconfirmed().then((stored) => {
       if (!current || currentScope.current !== scopeKey) return;
       pendingRef.current = stored; setPending(stored); setStorageReady(true);
     }).catch((errorValue: unknown) => {
