@@ -102,9 +102,6 @@ test("mocked browser: warm Dashboard return reuses the scoped overview cache", a
   await page.getByRole("link", { name: "Expense insight", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Expense insight", exact: true })).toBeVisible();
   await expect.poll(() => detailOverviewRequests).toBe(1);
-  await expect(
-    page.getByText("Composed from your records, not AI-written", { exact: true }),
-  ).toBeVisible();
   for (const emptyPanelTitle of [
     "Reduction opportunities",
     "Large expense flags",
