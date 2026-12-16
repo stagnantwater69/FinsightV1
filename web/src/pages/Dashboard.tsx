@@ -45,7 +45,6 @@ import {
 } from "lucide-react";
 import { ArrowLink, IconTile, PanelTitle } from "./dashboard/DashboardBits";
 import { CashflowChart } from "./dashboard/CashflowChart";
-import { BudgetFocus } from "./dashboard/BudgetFocus";
 import { FeedNotice } from "./dashboard/FeedNotice";
 import { NetImprovementAction } from "./dashboard/NetImprovementDialog";
 import { useDashboardOverview } from "./dashboard/useDashboardOverview";
@@ -398,8 +397,6 @@ function DashboardPage() {
               }
             />
           </section>
-
-          <BudgetFocus businessProfileId={selected.id} />
 
           <div className="lg:hidden">
             <button

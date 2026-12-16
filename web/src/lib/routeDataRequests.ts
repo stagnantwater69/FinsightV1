@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import { DEFAULT_RECORD_SORT, emptyFilters, flaggedCountRequest, recordsListRequest } from "../pages/records/filters";
 import { settlePeriodSelection, storedPeriodSelection, type MonthsState } from "./periodSelection";
 import type { cachedApiGet } from "./serverStateApi";
-import { expenseOverviewDetailRequest, budgetRequest } from "./screenRequests";
+import { expenseOverviewDetailRequest } from "./screenRequests";
 
 /*
  * Starts a screen's main read when the owner signals they are going there:
@@ -47,8 +47,6 @@ export function routeDataRequests(
       const { selection, ready } = period("expense-insight");
       return ready ? [expenseOverviewDetailRequest(businessProfileId, selection)] : [];
     }
-    case "/insights/budget":
-      return [budgetRequest(businessProfileId)];
     default:
       return [];
   }

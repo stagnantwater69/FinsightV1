@@ -33,7 +33,7 @@ export const loadUnusualExpensesRoute = () => import("../pages/UnusualExpenses")
 export const loadExpenseFindingsRoute = () => import("../pages/ExpenseFindings");
 export const loadRecurringExpensesRoute = () => import("../pages/RecurringExpenses");
 export const loadPaymentCalendarRoute = () => import("../pages/PaymentCalendar");
-export const loadBudgetTargetRoute = () => import("../pages/BudgetTargetPage");
+export const loadRecoveryTargetRoute = () => import("../pages/RecoveryTargetPage");
 export const loadSpendingImpactRoute = () => import("../pages/SpendingImpact");
 export const loadRecurringScheduleRoute = () => import("../pages/RecurringScheduleForm");
 export const loadCategoriesRoute = () => import("../pages/Categories");
@@ -72,7 +72,7 @@ const protectedRouteLoaders: Array<{
   { matches: (path) => path === "/insights/expense-behavior/recurring", load: loadRecurringExpensesRoute },
   { matches: (path) => path === "/calendar", load: loadPaymentCalendarRoute },
   { matches: (path) => path === "/insights/spending-impact", load: loadSpendingImpactRoute },
-  { matches: (path) => path === "/insights/budget", load: loadBudgetTargetRoute },
+  { matches: (path) => path === "/insights/recovery", load: loadRecoveryTargetRoute },
   { matches: (path) => /^\/insights\/recurring-schedules\/(new|[^/]+\/edit)$/.test(path), load: loadRecurringScheduleRoute },
   { matches: (path) => path === "/profile", load: loadProfileRoute },
   { matches: (path) => path === "/account-settings", load: loadAccountSettingsRoute },
@@ -139,7 +139,7 @@ const PRIMARY_ROUTES = [
   "/records",
   "/insights/expense-behavior",
   "/insights/spending-impact",
-  "/insights/budget",
+  "/insights/recovery",
   "/business-profiles",
   "/profile",
   "/notifications",

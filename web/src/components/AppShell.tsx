@@ -69,7 +69,7 @@ interface NavGroup {
 const INSIGHTS_LINKS = [
   { to: "/insights/expense-behavior", label: "Expense insight" },
   { to: "/insights/spending-impact", label: "Spending impact" },
-  { to: "/insights/budget", label: "Budget target" },
+  { to: "/insights/recovery", label: "Recovery target" },
 ];
 
 const NAV_GROUPS: NavGroup[] = [
