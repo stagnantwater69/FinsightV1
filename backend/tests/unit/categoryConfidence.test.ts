@@ -52,7 +52,7 @@ describe("evidence for a purchase", () => {
       expect(categoriseReceiptLines([{ name, quantity: 1 }], { businessType, vendor })[0]).toBeNull();
       const importer = createImportCategoriser({ businessType, history: [], categories: [] });
       expect(importer.decide(null, name, vendor).source).toBe("none");
-      expect(importer.decide("Owner's choice", name, vendor).source).toBe("file");
+      expect(importer.decide("Store Supplies", name, vendor).source).toBe("file");
     },
   );
 

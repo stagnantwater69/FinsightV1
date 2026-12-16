@@ -197,6 +197,7 @@ function mutationInvalidation(
   const withBusiness = (target: ServerStateInvalidation): ServerStateInvalidation =>
     businessProfileId === undefined ? target : { ...target, businessProfileId };
 
+  if (url === "/records/funds") return withBusiness({ tags: ["financial"] });
   const csvImportConfirm = url === "/records/csv-imports/confirm";
   const csvProcessingStatus = objectPayload(responseData)?.processingStatus;
   const csvWorkerPending =
@@ -215,13 +216,14 @@ function mutationInvalidation(
   }
   if (url.startsWith("/insights/findings")) {
     return withBusiness({
-      resourcePrefixes: ["/insights/findings", "/insights/expense-overview", "/dashboard/summary", "/ai/starters"],
+      resourcePrefixes: ["/insights/findings", "/insights/expense-overview", "/insights/recovery-target", "/dashboard/summary", "/ai/starters"],
     });
   }
   if (url.startsWith("/insights/recurring-")) {
     return withBusiness({
       resourcePrefixes: [
         "/insights/recurring-",
+        "/insights/recovery-target",
         "/insights/budget",
         "/insights/spending-impact",
         "/insights/findings",

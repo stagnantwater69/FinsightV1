@@ -267,7 +267,7 @@ export function invalidateServerStateForMutation(
     scope?.businessProfileId ?? businessProfileIdFrom(body) ?? businessProfileIdFromPath(path);
 
   const recordChanged =
-    /^\/records\/(expenses|sales)(\/|$)/.test(path) ||
+    /^\/records\/(expenses|sales|funds)(\/|$)/.test(path) ||
     path === "/records/duplicates/resolve" ||
     path === "/records/csv-imports/confirm" ||
     /^\/records\/csv-imports\/batches\/[^/]+\/undo$/.test(path) ||
@@ -293,7 +293,7 @@ export function invalidateServerStateForMutation(
   if (path.startsWith("/insights/findings")) {
     invalidateServerState({
       businessProfileId,
-      pathPrefixes: ["/insights/findings", "/dashboard/summary", "/insights/expense-overview", "/ai/starters"],
+      pathPrefixes: ["/insights/findings", "/dashboard/summary", "/insights/expense-overview", "/insights/recovery-target", "/ai/starters"],
     });
     return;
   }
@@ -301,7 +301,7 @@ export function invalidateServerStateForMutation(
   if (path.startsWith("/insights/recurring-")) {
     invalidateServerState({
       businessProfileId,
-      pathPrefixes: ["/insights/recurring-", "/insights/findings", "/insights/budget", "/notifications", "/dashboard", "/ai/starters"],
+      pathPrefixes: ["/insights/recurring-", "/insights/findings", "/insights/budget", "/insights/recovery-target", "/notifications", "/dashboard", "/ai/starters"],
     });
     return;
   }

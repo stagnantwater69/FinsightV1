@@ -658,6 +658,7 @@ model BusinessProfile {
   budgetRevisions                   BudgetRevision[]
   budgetAlertPreference             BudgetAlertPreference?
   budgetAlertEvents                 BudgetAlertEvent[]
+  activities                        BusinessActivity[]
 
   @@unique([id, userId], map: "BusinessProfile_ID_User_ID_key")
   @@index([userId])
@@ -2427,4 +2428,35 @@ model BudgetAlertEvent {
   businessProfile BusinessProfile @relation(fields: [businessProfileId, userId], references: [id, userId], onDelete: Cascade)
 
   @@unique([businessProfileId, userId, month, scope, rule], map: "BudgetAlertEvent_profile_owner_month_scope_rule_key")
+}
+
+/// The owner's Activity history: one row per meaningful change to records
+/// (added, edited, deleted, restored) and per CSV import or undo. Written in
+/// the same transaction as the change it describes. EntityId has no foreign
+/// key on purpose: deleting a record must not delete its history.
+model BusinessActivity {
+  id                Int      @id @default(autoincrement()) @map("BusinessActivity_ID")
+  businessProfileId Int      @map("BusinessProfile_ID")
+  /// EXPENSE_CREATED, SALE_UPDATED, CSV_IMPORTED, ... (see activity.service.ts).
+  action            String   @map("BusinessActivity_Action") @db.VarChar(40)
+  /// EXPENSE | SALE | CSV_IMPORT
+  entityType        String   @map("BusinessActivity_EntityType") @db.VarChar(16)
+  entityId          Int      @map("BusinessActivity_EntityID")
+  /// MANUAL_ENTRY | RECEIPT_SCAN | CSV_UPLOAD; null for an import itself.
+  source            String?  @map("BusinessActivity_Source") @db.VarChar(24)
+  /// The record's description or the import's file name at the time.
+  label             String   @map("BusinessActivity_Label") @db.VarChar(255)
+  amount            Decimal? @map("BusinessActivity_Amount") @db.Decimal(12, 2)
+  /// Allowlisted detail: changed fields for edits, a snapshot for deletes, counts for imports.
+  details           Json?    @map("BusinessActivity_Details")
+  /// A restore points at the delete it reverses; unique so a delete is restored once.
+  relatedActivityId Int?     @unique(map: "BusinessActivity_related_key") @map("BusinessActivity_RelatedActivityID")
+  createdAt         DateTime @default(now()) @map("BusinessActivity_CreatedAt")
+
+  // Owned through the business: deleting the business or the account deletes its history.
+  businessProfile BusinessProfile @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+
+  @@index([businessProfileId, createdAt(sort: Desc), id(sort: Desc)], map: "BusinessActivity_profile_created_idx")
+  @@index([businessProfileId, entityType, entityId], map: "BusinessActivity_profile_entity_idx")
+  @@map("BusinessActivity")
 }

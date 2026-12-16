@@ -76,7 +76,7 @@ describe("local concept model", () => {
     const decision = importer.decide(null, name);
     expect(taxonomyKeyForName(decision.name)).toBe(expected);
     expect(decision.confidence).not.toBe("high");
-    expect(importer.decide("Owner category", name).source).toBe("file");
+    expect(importer.decide("Store Supplies", name).source).toBe("file");
   });
 
   it.each(["NO WARRANTY FOR WATER DAMAGE", "Processed by: Nena", "Training mode no sale",

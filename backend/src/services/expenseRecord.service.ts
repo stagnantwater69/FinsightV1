@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { ExpenseCostBehavior, ExpenseRecord, ExpenseRecordSource, ReceiptScanItem } from "@prisma/client";
 import { prisma } from "../config/prisma";
+import { logRecordCreated, logRecordUpdated, logRecordsDeleted } from "./activity.service";
 import { ApiError } from "../middleware/error.middleware";
 import { assertNotFutureDate } from "../lib/transactionDate";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
@@ -484,6 +485,7 @@ export async function createExpenseRecordWithin(
       ...classification,
     },
   });
+  await logRecordCreated(db, "EXPENSE", record);
 
   const ids = { businessProfileId: record.businessProfileId, expenseRecordId: record.id, receiptScanId: record.receiptScanId };
   const runSideEffects = async () => {
@@ -1062,6 +1064,7 @@ export async function updateExpenseRecord(userId: number, id: number, input: Upd
     if (directFollowers.length > 0) {
       await repairExpenseFollowers(tx, existing.businessProfileId, directFollowers);
     }
+    await logRecordUpdated(tx, "EXPENSE", existing, record);
     if (valueFieldsChanged || input.vendor !== undefined || input.categoryId !== undefined) {
       await enqueueExpenseAnalysis(record.businessProfileId, record.id, tx);
     }
@@ -1123,7 +1126,7 @@ export async function deleteExpenseRecord(userId: number, id: number) {
     await lockExpenseDuplicateWriteGate(tx, target.businessProfileId);
     const record = await tx.expenseRecord.findFirst({
       where: { id, businessProfile: { userId } },
-      include: { businessProfile: { select: budgetAlertOptIn } },
+      include: { businessProfile: { select: budgetAlertOptIn }, category: { select: { name: true } } },
     });
     if (!record) throw new ApiError(404, "Expense record not found");
 
@@ -1133,6 +1136,7 @@ export async function deleteExpenseRecord(userId: number, id: number) {
     });
     const deleted = await tx.expenseRecord.deleteMany({ where: { id, businessProfile: { userId } } });
     if (deleted.count !== 1) throw new ApiError(404, "Expense record not found");
+    await logRecordsDeleted(tx, "EXPENSE", [record]);
     await repairExpenseFollowers(tx, record.businessProfileId, directFollowers);
     await enqueueCsvSourcePurgesIfOrphaned(tx, [record.importBatchId]);
     await enqueueReceiptPurgeIfOrphaned(record.receiptScanId, tx);
@@ -1169,16 +1173,14 @@ export async function deleteConfirmedReceiptRecords(
       FOR UPDATE OF scan
     `;
     if (!scan) throw new ApiError(404, "Receipt scan not found");
-    const records = await tx.expenseRecord.findMany({
-      where: { businessProfileId, receiptScanId },
-      select: { id: true, importBatchId: true },
-    });
+    const records = await tx.expenseRecord.findMany({ where: { businessProfileId, receiptScanId } });
     if (scan.confirmationStatus === "Deletion Pending" && records.length === 0) return { deleted: 0 };
     if (scan.confirmationStatus !== "Confirmed") {
       throw new ApiError(409, "Only a confirmed receipt can be deleted with its expense records.");
     }
 
     const deleted = await deleteExpensesAndRepairFollowers(tx, businessProfileId, records.map(({ id }) => id));
+    await logRecordsDeleted(tx, "EXPENSE", records, "receipt_deleted");
     const importBatchIds = records.flatMap(({ importBatchId }) => importBatchId === null ? [] : [importBatchId]);
     if (importBatchIds.length > 0) {
       const batches = await tx.cSVImportBatch.findMany({
@@ -1283,6 +1285,7 @@ export async function bulkResolveExpenseDuplicates(
     await tx.expenseRecord.deleteMany({
       where: { id: { in: recordIds }, businessProfileId, duplicateStatus: "Flagged" },
     });
+    await logRecordsDeleted(tx, "EXPENSE", records, "duplicate_discarded");
 
     await repairExpenseFollowers(tx, businessProfileId, affectedFollowers);
     await enqueueCsvSourcePurgesIfOrphaned(tx, records.map((record) => record.importBatchId));

@@ -25,14 +25,3 @@ export function expenseOverviewDetailRequest(businessProfileId: number, selectio
   };
 }
 
-/** Budget Target for the business's current month (page and dashboard card). */
-export function budgetRequest(businessProfileId: number) {
-  return {
-    url: "/insights/budget",
-    params: { businessProfileId },
-    scope: {
-      businessProfileId,
-      tags: ["budget", "financial"],
-    },
-  };
-}

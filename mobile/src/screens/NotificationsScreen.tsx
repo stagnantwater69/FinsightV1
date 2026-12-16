@@ -92,10 +92,10 @@ function AlertRow({ notification, clock, opening, disabled, onPress }: {
   const presentation = presentationFor(notification.type);
   const time = relativeTime(notification.dateCreated, clock);
   const hasRecord = notification.expenseRecordId !== null && notification.expenseRecordId !== undefined;
-  const action = isBudgetAlert(notification.type) ? "Open budget" : hasRecord
+  const action = isBudgetAlert(notification.type) ? "Open recovery target" : hasRecord
     ? alertKindFromType(notification.type) === "duplicate" ? "Review duplicate" : "Review record"
     : notification.readStatus ? null : "Mark as read";
-  const actionLabel = isBudgetAlert(notification.type) ? `${notification.message}. Open budget.` : hasRecord
+  const actionLabel = isBudgetAlert(notification.type) ? `${notification.message}. Open recovery target.` : hasRecord
     ? `${notification.message}. ${opening ? "Opening record." : `${action}.`}${notification.readStatus ? " Already read." : ""}`
     : notification.readStatus ? `${notification.message}. Already read.` : `${notification.message}. Tap to mark as read.`;
 
@@ -451,7 +451,7 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
 
     if (!notification.readStatus) void markRead(notification.id);
     if (isBudgetAlert(notification.type)) {
-      if (navigation) openInTab(navigation, "Insights", "BudgetTarget");
+      if (navigation) openInTab(navigation, "Insights", "RecoveryTarget");
       return;
     }
     if (notification.expenseRecordId === null || notification.expenseRecordId === undefined) return;

@@ -53,6 +53,21 @@ afterEach(async () => {
 });
 
 describe('Import history', () => {
+  it('pages through funds independently and clears the list when the active profile changes', async () => {
+    get.mockImplementation(async (path: string, query: { page: number }) => path === '/records/funds'
+      ? { items: [{ id: 1, amount: query.page * 500, date: '2026-12-17', createdAt: '2026-12-17T07:00:00Z' }],
+        totalCount: 11, page: query.page, pageSize: 10 }
+      : { items: [], totalCount: 0 });
+    const q = await render(view());
+    await fireEvent.press(q.getByLabelText('Import history, Funds'));
+    expect(await q.findByText('+₱500.00')).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/records/funds', { businessProfileId: businessProfile.id, page: 1, pageSize: 10 });
+    await fireEvent.press(q.getByRole('button', { name: 'Go to page 2' }));
+    expect(await q.findByText('+₱1,000.00')).toBeTruthy();
+    selected = { ...businessProfile, id: 911 };
+    await q.rerender(view());
+    expect(q.queryByText('+₱1,000.00')).toBeNull();
+  });
   it('loads finished and unfinished receipts and opens the linked expense source', async () => {
     get.mockResolvedValue({
       items: [receipt, { ...receipt, id: 8, extractedVendor: 'Older scan', extractedAmount: null, confirmationStatus: 'Pending', recordId: null }],

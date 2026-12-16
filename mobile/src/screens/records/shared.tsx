@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type Ref } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 import { AlertBadge, Button, CategorySelect, ErrorNote, FieldError, T } from "../../components/ui";
 import { saveFailureMessage } from "../../lib/connectionState";
-import { FIELD_LIMITS } from "../../lib/fieldLimits";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
 import { useImportOperation } from "../../lib/useImportOperation";
-import { font, radius, space, typeScale } from "../../theme/tokens";
+import { space } from "../../theme/tokens";
 import { TAP_FLOOR } from "../../components/touchTarget";
 import { SkeletonBox } from "../../components/Skeleton";
+import { CategoryCatalogPicker } from "../../components/CategoryCatalogPicker";
 import { useTheme } from "../../context/ThemeContext";
 import type { ExpenseCategory, RecordItem } from "../../lib/types";
 
@@ -61,7 +61,7 @@ export function CategoryPicker({
   error?: string | null;
 }) {
   const t = useTheme();
-  const { brand, ink } = t;
+  const { ink } = t;
   // The business is read from context rather than passed in: the write itself
   // moved to createCategory, which is already scoped to the selected business,
   // so a prop naming it here would be a second source for the same fact.
@@ -72,9 +72,6 @@ export function CategoryPicker({
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
   const [error, setError] = useState<string | null>(null);
-  /** Raw TextInput, so the focus border `Field` gives every other input is
-   *  wired here by hand rather than inherited. */
-  const [nameFocused, setNameFocused] = useState(false);
   useEffect(() => { setNewName(""); setBusy(false); setError(null); }, [selected?.id]);
 
   async function create() {
@@ -122,47 +119,20 @@ export function CategoryPicker({
         // Create-on-the-fly when the list is empty, same as web — a brand-new
         // business would otherwise hit a dead end on its very first expense.
         <T variant="caption" style={{ marginBottom: space.sm }}>
-          No categories yet. Add your first one below (e.g. Inventory, Utilities, Rent).
+          No categories yet. Add your first one from FinSight's list below.
         </T>
       )}
       {fieldError ? <View style={{ marginBottom: space.sm }}><FieldError>{fieldError}</FieldError></View> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-        <TextInput
-          editable={!disabled}
-          accessibilityState={{ disabled }}
-          value={newName}
-          accessibilityLabel="New category name"
-          maxLength={FIELD_LIMITS.categoryName}
-          onChangeText={(value) => { if (!disabledRef.current) setNewName(value); }}
-          placeholder="New category name"
-          placeholderTextColor={ink[400]}
-          // Deliberately NOT part of the surrounding form's next-field chain.
-          // This box belongs to a side errand — naming a category — and its
-          // return key does what the "Add" button beside it does. Handing the
-          // keyboard on to Description instead would abandon a half-typed
-          // category name. The guard mirrors the button's own
-          // `loading` / `disabled` so return cannot post a second time.
-          returnKeyType="done"
-          onSubmitEditing={() => {
-            if (!busy && newName.trim()) create();
-          }}
-          onFocus={() => setNameFocused(true)}
-          onBlur={() => setNameFocused(false)}
-          style={{
-            flexGrow: 1,
-            flexShrink: 1,
-            flexBasis: 160,
-            minWidth: 0,
-            minHeight: TAP_FLOOR,
-            borderWidth: 1,
-            borderColor: nameFocused ? brand[600] : ink[200],
-            borderRadius: radius.md,
-            paddingHorizontal: space.md,
-            fontFamily: font.sans,
-            fontSize: typeScale.body,
-            color: ink[900],
-          }}
-        />
+        {/* Owners add from FinSight's list; a typed name would fragment the reports. */}
+        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 }}>
+          <CategoryCatalogPicker
+            taken={categories.map((category) => category.name)}
+            value={newName}
+            onChange={(name) => { if (!disabledRef.current) setNewName(name); }}
+            disabled={disabled || busy}
+          />
+        </View>
         <Button title="Add" variant="secondary" onPress={create} loading={busy} disabled={disabled || !newName.trim()} style={{ maxWidth: "100%" }} />
       </View>
       {error ? <ErrorNote>{error}</ErrorNote> : null}

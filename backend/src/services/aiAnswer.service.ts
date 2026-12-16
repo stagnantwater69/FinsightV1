@@ -677,6 +677,20 @@ export async function groundAnswer(
   // The outage placeholder is FinSight's own sentence, not a model answer.
   if (first.provider === "unavailable") return { ...first, metadata: { ...baseMetadata, actions: [] } };
 
+  // A numerical check alone cannot catch a false "you broke even". Only the server supplies the verdict and wording.
+  if (askInput.intents?.includes("recovery")) {
+    const facts: Record<string, string> = JSON.parse(askInput.context);
+    const keys = [...new Set(first.answer.toLowerCase().split(/[^a-z]+/))].filter(
+      (key) => key !== "verdict" && key !== "check" && Object.hasOwn(facts, key),
+    );
+    const selected = keys.length ? keys.slice(0, 2) : ["costs", "records"];
+    const answer = [facts.verdict, ...selected.map((key) => facts[key]), facts.check].filter(Boolean).join(" ");
+    return {
+      answer, provider: first.provider,
+      metadata: { ...baseMetadata, ...extras, trace: ["Read the monthly Recovery Target for this business."] },
+    };
+  }
+
   let draft = splitFollowUps(first.answer);
   let provider = first.provider;
   let amountCheck: AmountCheck = "passed";

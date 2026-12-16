@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import type { SalesReferenceRecord, SalesRecordSource } from "@prisma/client";
 import { logger } from "../config/logger";
 import { prisma } from "../config/prisma";
+import { logRecordCreated, logRecordUpdated, logRecordsDeleted } from "./activity.service";
 import { ApiError } from "../middleware/error.middleware";
 import { assertNotFutureDate } from "../lib/transactionDate";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
@@ -254,6 +255,7 @@ export async function createSalesRecord(userId: number, input: CreateInput) {
       },
     });
 
+    await logRecordCreated(tx, "SALE", created);
     if (identity) await persistManualRecordRequest(tx, identity, created.id);
     return { record: created, duplicate: existing };
   }, MANUAL_RECORD_CREATE_TRANSACTION_OPTIONS);
@@ -539,6 +541,7 @@ export async function updateSalesRecord(userId: number, id: number, input: Updat
     }
 
     const record = await tx.salesReferenceRecord.findUniqueOrThrow({ where: { id } });
+    await logRecordUpdated(tx, "SALE", existing, record);
     return { existing, record, nextDate, nextAmount, nextDescription };
   });
 
@@ -569,6 +572,7 @@ export async function deleteSalesRecord(userId: number, id: number) {
 
     const deleted = await tx.salesReferenceRecord.deleteMany({ where: { id, businessProfile: { userId } } });
     if (deleted.count !== 1) throw new ApiError(404, "Sales reference record not found");
+    await logRecordsDeleted(tx, "SALE", [existing]);
     await normalizeDuplicateIdentity(tx, existing.businessProfileId, {
       date: existing.date,
       amount: existing.amount,
@@ -629,6 +633,7 @@ export async function bulkResolveSalesDuplicates(
     await tx.salesReferenceRecord.deleteMany({
       where: { id: { in: recordIds }, businessProfileId, duplicateStatus: "Flagged" },
     });
+    await logRecordsDeleted(tx, "SALE", records, "duplicate_discarded");
     const repairs = new Map<string, (typeof affectedFollowers)[number]>();
     for (const follower of affectedFollowers) {
       const key = duplicateKeyOf(follower.date, follower.amount, follower.description);

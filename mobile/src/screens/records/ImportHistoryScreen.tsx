@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import { FlatList, RefreshControl, View } from "react-native";
+import { FlatList, RefreshControl, ScrollView, View } from "react-native";
+import { FundsList } from "./BusinessFunds";
 import { CONTENT_WIDTH } from "../../components/ContentScrollView";
 import { formatDateLabel } from "../../components/DateField";
 import { useFabClearance } from "../../components/floatingTabBarLayout";
@@ -21,7 +22,7 @@ import type { RecordsScreenProps } from "../../navigation/types";
 import { space } from "../../theme/tokens";
 import type { ReceiptHistoryItem, ReceiptHistoryPage } from "./scanReceipt/types";
 
-const tabs = [{ value: "receipts", label: "Receipts" }, { value: "csv", label: "CSV imports" }] as const;
+const tabs = [{ value: "receipts", label: "Receipts" }, { value: "csv", label: "CSV imports" }, { value: "funds", label: "Funds" }] as const;
 const PAGE_SIZE = 10;
 
 type HistoryTab = (typeof tabs)[number]["value"];
@@ -111,7 +112,7 @@ function ImportHistoryList({ businessProfileId, timezone, navigation }: {
   );
   const csvFront = useInsight<ImportBatchPage>(
     "/records/csv-imports/batches", { businessProfileId, offset, pageSize: PAGE_SIZE },
-    [businessProfileId, page], { enabled: !showingReceipts },
+    [businessProfileId, page], { enabled: tab === "csv" },
   );
   const front = showingReceipts ? receiptFront : csvFront;
   const returnedCount = front.data?.totalCount;
@@ -138,12 +139,12 @@ function ImportHistoryList({ businessProfileId, timezone, navigation }: {
     void front.load();
   };
   const deletion = useDuplicateDeletion(businessProfileId, reload);
-  const loadFront = useRef(front.load);
-  loadFront.current = front.load;
+  const loadFront = useRef<typeof front.load | null>(front.load);
+  loadFront.current = tab === "funds" ? null : front.load;
   const focusedOnce = useRef(false);
   // Back from a review: show what changed there. The first focus is the mount, which already loads.
   useFocusEffect(useCallback(() => {
-    if (focusedOnce.current) void loadFront.current();
+    if (focusedOnce.current) void loadFront.current?.();
     focusedOnce.current = true;
   }, []));
 
@@ -164,7 +165,12 @@ function ImportHistoryList({ businessProfileId, timezone, navigation }: {
           }}
         />
       </View>
-      <FlatList<HistoryRow>
+      {tab === "funds" ? (
+        <ScrollView style={{ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center" }}
+          contentContainerStyle={{ padding: space.lg, paddingBottom: bottom }}>
+          <FundsList businessProfileId={businessProfileId} today={today} />
+        </ScrollView>
+      ) : <FlatList<HistoryRow>
         ref={list}
         data={rows}
         keyExtractor={(item) => `${tab}:${item.id}`}
@@ -292,7 +298,7 @@ function ImportHistoryList({ businessProfileId, timezone, navigation }: {
             onNext={() => changePage(page + 1)}
           />
         ) : undefined}
-      />
+      />}
       {deletion.sheet}
     </>
   );

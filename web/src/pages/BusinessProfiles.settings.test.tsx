@@ -98,8 +98,8 @@ vi.mock("../components/Toast", () => ({
   useToast: () => toast,
 }));
 
-function editCard(name: "Edit business identity" | "Edit starting figures") {
-  fireEvent.click(screen.getByRole("button", { name }));
+function editIdentity() {
+  fireEvent.click(screen.getByRole("button", { name: "Edit business identity" }));
 }
 
 function financialPositionView(profile: BusinessProfile = selectedProfile) {
@@ -147,40 +147,36 @@ beforeEach(() => {
 });
 
 describe("BusinessProfiles settings", () => {
-  it("shows the selected business profile without the Business tools panel", async () => {
+  it("shows business identity without displaying or loading financial cards", () => {
     renderPage();
 
     const identity = within(screen.getByRole("region", { name: "Business identity" }));
     expect(identity.getByText("Harbor Cafe")).toBeVisible();
     expect(identity.getByText("Food business")).toBeVisible();
     expect(identity.getByRole("button", { name: /change logo/i })).toBeVisible();
-    const figures = within(screen.getByRole("region", { name: "Starting figures" }));
-    expect(figures.getByText("₱60,000.00")).toBeVisible();
-    expect(figures.getByText("₱7,692.31")).toBeVisible();
-    expect(await screen.findByRole("heading", { name: "Recorded financial position" })).toBeVisible();
+    expect(screen.queryByText("Starting figures")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recorded financial position")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Business tools" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /manage schedule/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /manage notifications/i })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Business name/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
 
-    editCard("Edit starting figures");
-    expect(screen.getByLabelText(/^Opening balance/)).toHaveValue(60_000);
-    expect(screen.getByLabelText(/^Starting monthly expense estimate/)).toHaveValue(200_000);
-    expect(screen.getByLabelText(/^Operating days per month/)).toHaveValue(26);
+    editIdentity();
+    expect(screen.queryByLabelText(/^Opening balance/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Starting monthly expense estimate/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Operating days per month/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Edit business identity" })).toBeDisabled();
-    expect(getFinancialPosition).toHaveBeenCalledWith(41, expect.any(AbortSignal));
+    expect(getFinancialPosition).not.toHaveBeenCalled();
   });
 
-  it("saves starting figures against the selected profile id", async () => {
+  it("updates only the selected business identity without resubmitting financial values", async () => {
     const user = userEvent.setup();
     renderPage();
 
-    editCard("Edit starting figures");
-    fireEvent.change(screen.getByLabelText(/^Opening balance/), { target: { value: "72500" } });
-    fireEvent.change(screen.getByLabelText(/^Operating days per month/), {
-      target: { value: "24" },
+    editIdentity();
+    fireEvent.change(screen.getByLabelText(/^Business name/), {
+      target: { value: "Harbor Coffee" },
     });
 
     expect(screen.getByText("Unsaved changes")).toBeVisible();
@@ -188,23 +184,19 @@ describe("BusinessProfiles settings", () => {
 
     await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1));
     expect(updateProfile).toHaveBeenCalledWith(41, {
-      name: "Harbor Cafe",
+      name: "Harbor Coffee",
       type: "Food business",
-      availableFunds: 72_500,
-      expectedMonthlyExpenses: 200_000,
-      operatingDays: 24,
-      largeExpenseThresholdPercent: 20,
     });
     expect(toast).toHaveBeenCalledWith("Business profile updated");
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Starting figures" })).getByText("₱72,500.00")).toBeVisible();
+    expect(screen.getByText("Harbor Coffee")).toBeVisible();
   });
 
   it("marks edits as dirty and Cancel restores the saved values", async () => {
     const user = userEvent.setup();
     renderPage();
 
-    editCard("Edit business identity");
+    editIdentity();
     fireEvent.change(screen.getByLabelText(/^Business name/), {
       target: { value: "Temporary name" },
     });
@@ -226,7 +218,7 @@ describe("BusinessProfiles settings", () => {
   it("uploads a logo while keeping profile edits unsaved", async () => {
     const user = userEvent.setup();
     const { container } = renderPage();
-    editCard("Edit business identity");
+    editIdentity();
     const name = screen.getByLabelText(/^Business name/);
     fireEvent.change(name, { target: { value: "Unsaved cafe name" } });
     const file = new File(["logo"], "cafe.png", { type: "image/png" });
@@ -245,7 +237,7 @@ describe("BusinessProfiles settings", () => {
     const user = userEvent.setup();
     renderPage();
 
-    editCard("Edit business identity");
+    editIdentity();
     fireEvent.change(screen.getByLabelText(/^Business name/), {
       target: { value: "" },
     });
@@ -266,7 +258,7 @@ describe("BusinessProfiles settings", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderPage();
 
-    editCard("Edit business identity");
+    editIdentity();
     await user.clear(screen.getByLabelText(/^Business name/));
     await user.type(screen.getByLabelText(/^Business name/), "Unsaved cafe");
     expect(screen.getByText("Unsaved changes")).toBeVisible();
@@ -453,25 +445,18 @@ describe("FinancialPositionPanel", () => {
     expect(getFinancialPosition).toHaveBeenCalledTimes(2);
   });
 
-  it("retries a failed financial-position load without losing profile edits", async () => {
+  it("retries a failed financial-position load", async () => {
     const user = userEvent.setup();
     getFinancialPosition
       .mockRejectedValueOnce(new Error("Financial position unavailable"))
       .mockResolvedValueOnce(financialPosition);
-    renderPage();
+    renderFinancialPosition();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Financial position unavailable");
-    editCard("Edit business identity");
-    fireEvent.change(screen.getByLabelText(/^Business name/), {
-      target: { value: "Unsaved cafe name" },
-    });
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("₱72,500.00")).toBeVisible();
     expect(getFinancialPosition).toHaveBeenCalledTimes(2);
-    expect(screen.getByLabelText(/^Business name/)).toHaveValue("Unsaved cafe name");
-    expect(screen.getByText("Unsaved changes")).toBeVisible();
-    expect(updateProfile).not.toHaveBeenCalled();
   });
 
   it("aborts the previous business financial load and ignores its late response after a switch", async () => {

@@ -1,19 +1,19 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { CONTENT_WIDTH } from "../components/ContentScrollView";
 import { useImportOperation } from "../lib/useImportOperation";
-import { type TextInputInstance, ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, TextInput, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { errorMessage } from "../lib/api";
-import { Button, Card, EmptyState, ErrorNote, Field, Screen, SelectChip, T } from "../components/ui";
+import { Button, Card, EmptyState, ErrorNote, Screen, SelectChip, T } from "../components/ui";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { TAP_FLOOR } from "../components/touchTarget";
 import { useTheme } from "../context/ThemeContext";
 import { COST_TYPE_CHOICES, EXPENSE_COST_TYPE_LABELS, type ExpenseCategory, type ExpenseCostBehavior } from "../lib/types";
-import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { CategoryRulesCard } from "./categories/CategoryRulesCard";
+import { CategoryCatalogPicker } from "../components/CategoryCatalogPicker";
 
 /** FinSight sets every category's cost type; the owner only changes it if it is wrong. */
 const COST_BEHAVIOR_OPTIONS = COST_TYPE_CHOICES.map((value) => ({
@@ -55,7 +55,6 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
   const [searchFocused, setSearchFocused] = useState(false);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [costBehavior, setCostBehavior] = useState<ExpenseCostBehavior | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,12 +62,10 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
   const { width, fontScale } = useWindowDimensions();
   const stackedActions = width < 390 || fontScale > 1.2;
-  const descriptionRef = useRef<TextInputInstance>(null);
   useEffect(() => {
     setKeyword("");
     setAdding(false);
     setName("");
-    setDescription("");
     setCostBehavior(null);
     setSaving(false);
     setError(null);
@@ -101,12 +98,10 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
     try {
       await createCategory({
         name: trimmed,
-        description: description.trim() || undefined,
         costBehavior: costBehavior ?? undefined,
       });
       if (!operation.current(task)) return;
       setName("");
-      setDescription("");
       setCostBehavior(null);
       setAdding(false);
     } catch (err) {
@@ -141,7 +136,7 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
 
         {!adding ? (
           <Button
-            title="New category"
+            title="Add category"
             variant="primary"
             onPress={() => {
               setAdding(true);
@@ -150,27 +145,14 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
           />
         ) : (
           <Card>
-            <Field
-              label="Name"
-              value={name}
-              onChangeText={setName}
-              maxLength={FIELD_LIMITS.categoryName}
-              autoFocus
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => descriptionRef.current?.focus()}
-              placeholder="e.g. Rent, Supplies, Utilities"
-            />
-            <Field
-              ref={descriptionRef}
-              label="Description (optional)"
-              value={description}
-              onChangeText={setDescription}
-              maxLength={FIELD_LIMITS.categoryDescription}
-              placeholder="What belongs in here"
-              returnKeyType="done"
-              onSubmitEditing={() => { if (!saving) void handleCreate(); }}
-            />
+            {/* Owners add from FinSight's list rather than typing names, so reports stay comparable. */}
+            <View style={{ marginBottom: space.md }}>
+              <T variant="label" style={{ marginBottom: 6, color: t.textSecondary }}>Category</T>
+              <CategoryCatalogPicker taken={categories.map((c) => c.name)} value={name} onChange={setName} disabled={saving} />
+              <T variant="caption" style={{ marginTop: 4 }}>
+                Nothing fits? Use Other Operating Expenses, or leave the expense Uncategorized.
+              </T>
+            </View>
 
             {/* Optional: with no choice, FinSight sets the cost type. Tapping the selected chip clears it. */}
             <View style={{ marginBottom: space.md }}>
@@ -198,7 +180,7 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
             <View style={{ flexDirection: stackedActions ? "column" : "row", gap: space.sm, marginTop: space.sm }}>
               <View style={{ flex: 1 }}>
                 <Button
-                  title={saving ? "Saving…" : "Save category"}
+                  title={saving ? "Adding…" : "Add category"}
                   variant="primary"
                   disabled={saving || !name.trim()}
                   onPress={handleCreate}
@@ -212,7 +194,6 @@ export function CategoriesScreen({ navigation }: { navigation: { navigate: (scre
                   onPress={() => {
                     setAdding(false);
                     setName("");
-                    setDescription("");
                     setCostBehavior(null);
                     setError(null);
                   }}
@@ -367,6 +348,7 @@ function CategoryRow({
       >
         <View style={{ flex: 1 }}>
           <T style={{ fontSize: typeScale.body, color: ink[900], fontFamily: font.sansMedium }}>{category.name}</T>
+          <T variant="caption" style={{ marginTop: 2 }}>{category.group ?? "Other"}</T>
           {category.description ? (
             <T variant="caption" style={{ marginTop: 2 }}>
               {category.description}

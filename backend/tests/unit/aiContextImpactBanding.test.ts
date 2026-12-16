@@ -8,7 +8,7 @@ vi.mock("../../src/services/insights.service", async (importOriginal) => ({
   simulateSpendingImpact: vi.fn(async (_user: number, _profile: number, plannedAmount: number) => ({
     plannedAmount,
     funds: { before: 28467, after: 28467 - plannedAmount },
-    availableFundsCalculation: { baselineAmount: 60000, confirmedSalesAdded: 26041, confirmedExpensesDeducted: 57574 },
+    availableFundsCalculation: { baselineAmount: 55000, ownerFundsAdded: 5000, confirmedSalesAdded: 26041, confirmedExpensesDeducted: 57574 },
     percentOfFunds: (plannedAmount / 28467) * 100,
     impactBand: "Noticeable Impact",
     thresholdPercent: 50,
@@ -75,6 +75,11 @@ describe("aiContext spending-impact boundary text vs. impactBand()", () => {
       expect(impactBand(Number(expectedFloor), thresholdPercent)).toBe("Noticeable Impact");
     }
   );
+});
+
+it("keeps owner contributions separate from sales in the funds calculation", async () => {
+  const lines = await spendingImpactLines(1, fakeProfile(50), { amount: 10000, label: null, looksLikeScenario: true });
+  expect(lines.join(" ")).toContain("PHP 55,000.00 opening balance, plus PHP 5,000.00 added by the owner, plus PHP 26,041.00 confirmed sales");
 });
 
 it("gives a priced scenario the Noticeable floor the gauge shows, so a 'why noticeable' answer can cite it", async () => {

@@ -58,7 +58,7 @@ const ImportCsv = lazy(() => route.loadImportCsvRoute().then((m) => ({ default: 
 const FlaggedRecords = lazy(() => route.loadFlaggedRecordsRoute().then((m) => ({ default: m.FlaggedRecords })));
 const Dashboard = lazy(() => route.loadDashboardRoute().then((m) => ({ default: m.Dashboard })));
 const ExpenseInsight = lazy(() => route.loadExpenseInsightRoute().then((m) => ({ default: m.ExpenseInsight })));
-const BudgetTargetPage = lazy(() => route.loadBudgetTargetRoute().then((m) => ({ default: m.BudgetTargetPage })));
+const RecoveryTargetPage = lazy(() => route.loadRecoveryTargetRoute().then((m) => ({ default: m.RecoveryTargetPage })));
 const UnusualExpensesPage = lazy(() => route.loadUnusualExpensesRoute().then((m) => ({ default: m.UnusualExpensesPage })));
 const ExpenseFindingsPage = lazy(() => route.loadExpenseFindingsRoute().then((m) => ({ default: m.ExpenseFindingsPage })));
 const RecurringExpensesPage = lazy(() => route.loadRecurringExpensesRoute().then((m) => ({ default: m.RecurringExpensesPage })));
@@ -97,6 +97,12 @@ function LandingOrDashboard() {
   if (loading) return <RouteContentFallback fullPage message="Checking your session…" />;
   const target = landingRouteTarget({ hash, signedIn: !!profile });
   return target === "dashboard" ? <Navigate to="/dashboard" replace /> : <Landing />;
+}
+
+function ActivityHistoryRedirect() {
+  const { search } = useLocation();
+  // The old page opened on receipts; keep that for links without a tab.
+  return <Navigate to={{ pathname: "/activity-history", search: search || "?tab=receipts" }} replace />;
 }
 
 function App() {
@@ -165,7 +171,9 @@ function App() {
 
                   <Route path="/records" element={<Records />} />
                   <Route path="/records/source/:businessId/:type/:id" element={<RecordSource />} />
-                  <Route path="/records/history" element={<ImportHistory />} />
+                  <Route path="/activity-history" element={<ImportHistory />} />
+                  {/* History moved to its own sidebar page; old links keep their ?tab=. */}
+                  <Route path="/records/history" element={<ActivityHistoryRedirect />} />
                   <Route path="/records/categories" element={<Categories />} />
                   <Route path="/records/expenses/new" element={<AddExpense />} />
                   <Route path="/records/expenses/:id/edit" element={<EditExpense />} />
@@ -184,10 +192,10 @@ function App() {
                   <Route path="/insights/expense-behavior/findings" element={<ExpenseFindingsPage />} />
                   <Route path="/insights/expense-behavior/recurring" element={<RecurringExpensesPage />} />
                   <Route path="/calendar" element={<PaymentCalendarPage />} />
-                  <Route path="/insights/budget" element={<BudgetTargetPage />} />
-                  {/* Budget Target replaced Recovery Target; old links and bookmarks land on it. */}
-                  <Route path="/insights/recovery" element={<Navigate to="/insights/budget" replace />} />
-                  <Route path="/insights/recovery/month-end-review" element={<Navigate to="/insights/budget" replace />} />
+                  <Route path="/insights/recovery" element={<RecoveryTargetPage />} />
+                  {/* Recovery Target is back in place of Budget Target; old links and bookmarks land on it. */}
+                  <Route path="/insights/budget" element={<Navigate to="/insights/recovery" replace />} />
+                  <Route path="/insights/recovery/month-end-review" element={<Navigate to="/insights/recovery" replace />} />
                   <Route path="/insights/spending-impact" element={<SpendingImpact />} />
                   {/* The agenda itself lives on Expense insight; these are the
                       declare/edit forms behind it. */}

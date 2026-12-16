@@ -49,7 +49,7 @@ function journey() {
     screen: () => more.routes[more.index]!.name,
     tapMore: () => dispatchTabs(TabActions.jumpTo('More')),
     push: (name: string, params?: object) => dispatchMore(StackActions.push(name, params)),
-    resetToSchedule: () => dispatchMore(CommonActions.reset({ index: 0, routes: [{ name: 'OperatingSchedule', params: { from: 'BudgetTarget' } }] })),
+    resetToSchedule: () => dispatchMore(CommonActions.reset({ index: 0, routes: [{ name: 'OperatingSchedule', params: { from: 'RecoveryTarget' } }] })),
   };
 }
 
@@ -60,14 +60,14 @@ describe('Operating schedule return navigation', () => {
     for (let visit = 0; visit < 2; visit += 1) {
       openOperatingScheduleFromRecovery(j.navigation);
       expect(j.navigation.navigate).toHaveBeenLastCalledWith('More', {
-        screen: 'OperatingSchedule', initial: false, params: { from: 'BudgetTarget' },
+        screen: 'OperatingSchedule', initial: false, params: { from: 'RecoveryTarget' },
       });
       expect(j.tab()).toBe('More');
       expect(j.more().routes.map((route) => route.name)).toEqual(['MoreHome', 'OperatingSchedule']);
       expect(j.screen()).toBe('OperatingSchedule');
-      returnFromOperatingSchedule(j.navigation, 'BudgetTarget');
+      returnFromOperatingSchedule(j.navigation, 'RecoveryTarget');
       expect(j.tab()).toBe('Insights');
-      expect(j.tabs().routes[j.tabs().index]!.params).toMatchObject({ screen: 'BudgetTarget' });
+      expect(j.tabs().routes[j.tabs().index]!.params).toMatchObject({ screen: 'RecoveryTarget' });
       expect(j.more().routes.map((route) => route.name)).toEqual(['MoreHome']);
       j.tapMore();
       expect(j.tab()).toBe('More');
@@ -80,7 +80,7 @@ describe('Operating schedule return navigation', () => {
     const j = journey();
     j.tapMore();
     j.resetToSchedule();
-    returnFromOperatingSchedule(j.navigation, 'BudgetTarget');
+    returnFromOperatingSchedule(j.navigation, 'RecoveryTarget');
     expect(j.tab()).toBe('Insights');
     j.tapMore();
     expect(j.screen()).toBe('MoreHome');

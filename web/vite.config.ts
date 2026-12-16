@@ -7,6 +7,16 @@ import react from '@vitejs/plugin-react'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Keep D3 cacheable across changes to the lazy Recharts views.
+          groups: [{ name: 'chart-d3', test: /[\\/]node_modules[\\/](?:d3-[^\\/]+|internmap|victory-vendor)[\\/]/ }],
+        },
+      },
+    },
+  },
   server: {
     /*
      * Listen on every interface, not just loopback.

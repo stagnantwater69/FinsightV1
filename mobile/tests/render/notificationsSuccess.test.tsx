@@ -393,8 +393,8 @@ describe('Alerts review and business isolation', () => {
     apiGet.mockResolvedValue([alert]);
     const navigation = {navigate: vi.fn()};
     const screen = await renderScreen(navigation);
-    await fireEvent.press(await screen.findByText('Open budget'));
-    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'BudgetTarget' });
+    await fireEvent.press(await screen.findByText('Open recovery target'));
+    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'RecoveryTarget' });
     expect(apiPatch).not.toHaveBeenCalled();
   });
 

@@ -51,6 +51,43 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("keeps the activity time filter beside the title and resets it when leaving a tab", async ({ page }) => {
+  await page.route("**/activity-history?**", (route) => route.fulfill({ json: { items: [], totalCount: 0 } }));
+  await loginViaUi(page);
+  await page.goto("/activity-history");
+
+  const title = page.getByRole("heading", { name: "Activity history" });
+  const filter = page.getByRole("combobox", { name: "Activity time range" });
+  await expect(title).toBeVisible();
+  await expect(filter).toHaveValue("0");
+  await expect(page.getByText("Show", { exact: true })).toHaveCount(0);
+  const titleBox = (await title.boundingBox())!;
+  const filterBox = (await filter.boundingBox())!;
+  const tabsBox = (await page.getByRole("tablist", { name: "Activity history" }).boundingBox())!;
+  expect(filterBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
+  expect(filterBox.y).toBeLessThan(titleBox.y + titleBox.height);
+  expect(Math.abs(filterBox.x + filterBox.width - tabsBox.x - tabsBox.width)).toBeLessThanOrEqual(2);
+
+  await page.clock.setFixedTime(new Date("2026-10-20T12:00:00.000Z"));
+  const filteredRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname.endsWith("/activity-history") && url.searchParams.get("dateFrom") === "2026-10-13T12:00:00.000Z";
+  });
+  await filter.selectOption({ label: "Last 7 days" });
+  await filteredRequest;
+  await expect(page.getByText("No activity in this period")).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(filter).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("tab", { name: "Records", exact: true }).click();
+  await expect(filter).toHaveValue("0");
+  await page.getByRole("tab", { name: "Receipts", exact: true }).click();
+  await expect(filter).toHaveCount(0);
+  await page.getByRole("tab", { name: "All", exact: true }).click();
+  await expect(filter).toHaveValue("0");
+});
+
 test("compares receipt entries on a narrow screen and preserves receipt evidence and scan recovery", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const photo = "https://storage.example.test/import-history-receipt.svg";
@@ -94,7 +131,7 @@ test("compares receipt entries on a narrow screen and preserves receipt evidence
   await expect(recovery.getByText(confirmed.extractedVendor)).toHaveCount(0);
   await page.getByRole("link", { name: "View past scans" }).click();
 
-  await expect(page.getByRole("heading", { name: "Import history" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Activity history" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Receipts" })).toHaveAttribute("aria-selected", "true");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const finished = page.getByRole("row").filter({ has: page.getByText(confirmed.extractedVendor, { exact: true }) });
@@ -139,7 +176,7 @@ test("deletes an unfinished duplicate scan in two steps", async ({ page }) => {
     return route.fulfill({ status: 204 });
   });
   await loginViaUi(page);
-  await page.goto("/records/history");
+  await page.goto("/activity-history?tab=receipts");
   await page.getByRole("button", { name: `Compare duplicates, ${pending.extractedVendor}` }).click();
   const review = page.getByRole("dialog", { name: `Review ${pending.extractedVendor}` });
   await review.getByRole("button", { name: "Confirm duplicate", exact: true }).click();
@@ -200,7 +237,9 @@ test("opens filtered records and the CSV source before deleting a confirmed dupl
   });
   await loginViaUi(page);
   await page.goto("/records");
-  await page.getByRole("link", { name: "History", exact: true }).click();
+  await page.getByRole("link", { name: "Activity history" }).first().click();
+  await expect(page).toHaveURL(/\/activity-history$/);
+  await expect(page.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Receipts" }).press("ArrowRight");
   await expect(page.getByRole("tab", { name: "CSV imports" })).toBeFocused();
 
@@ -271,7 +310,7 @@ test("uses two action slots for regular receipts and imports and confirms deleti
     return route.fulfill({ json: { batchId, deleted: 2, kept: 0, status: importStatus } });
   });
   await loginViaUi(page);
-  await page.goto("/records/history");
+  await page.goto("/activity-history?tab=receipts");
   const receiptRow = page.getByRole("row").filter({ has: page.getByText(confirmed.extractedVendor, { exact: true }) });
   const pendingRow = page.getByRole("row").filter({ has: page.getByText(pending.extractedVendor, { exact: true }) });
   const actionWidth = (row: typeof receiptRow) => row.getByRole("cell").last().locator(":scope > div").evaluate((group) => group.getBoundingClientRect().width);
@@ -372,7 +411,7 @@ test("uses Records pagination on both history tabs", async ({ page }) => {
     return route.fulfill({ json: historyPage(csvImports, query, "pageSize") });
   });
   await loginViaUi(page);
-  await page.goto("/records/history");
+  await page.goto("/activity-history?tab=receipts");
 
   const receiptsTab = page.getByRole("tabpanel", { name: "Receipts" });
   const receiptRows = receiptsTab.getByRole("row").filter({ has: page.getByRole("rowheader") });
@@ -397,7 +436,7 @@ test("uses Records pagination on both history tabs", async ({ page }) => {
   await expect(csv.getByRole("link", { name: "Import 1.csv", exact: true })).toBeVisible();
 
   receiptCount = 10;
-  await page.goto("/records/history");
+  await page.goto("/activity-history?tab=receipts");
   await expect(receiptRows).toHaveCount(10);
   await expect(receiptsTab.getByLabel("Rows", { exact: true })).toBeVisible();
   await expect(receiptPages).toHaveCount(0);

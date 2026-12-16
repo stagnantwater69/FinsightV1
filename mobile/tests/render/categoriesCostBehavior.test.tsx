@@ -40,7 +40,28 @@ vi.mock('../../src/context/BusinessProfileContext', () => ({
   BusinessProfileProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
+vi.mock('../../src/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/lib/api')>();
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      get: vi.fn(async () => [
+        { key: 'rent', name: 'Rent and Lease', group: 'Operating Expenses', kind: 'business', description: '' },
+        { key: 'transport', name: 'Transportation and Delivery', group: 'Operating Expenses', kind: 'business', description: '' },
+        { key: 'electricity', name: 'Electricity', group: 'Utilities', kind: 'business', description: '' },
+      ]),
+    },
+  };
+});
+
 const navigation = { navigate: vi.fn() };
+
+/** Owners pick from FinSight's list; there is no name to type. */
+async function chooseFromList(queries: Awaited<ReturnType<typeof renderScreen>>, name: string) {
+  await fireEvent.press(await queries.findByRole('button', { name: /^Choose from FinSight's list/ }));
+  await fireEvent.press(queries.getByRole('button', { name: new RegExp(`^${name}`) }));
+}
 
 async function renderScreen() {
   const { CategoriesScreen } = await import('../../src/screens/CategoriesScreen');
@@ -79,20 +100,19 @@ describe('Category create form — cost-behavior classification', () => {
   it('offers the two cost types in plain words and lets FinSight decide when left unset', async () => {
     const queries = await renderScreen();
 
-    await fireEvent.press(queries.getByRole('button', { name: 'New category' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Add category' }));
 
     expect(queries.getByText('Cost type (optional)')).toBeTruthy();
     expect(queries.getByRole('button', { name: 'Cost type: Same every month' })).toBeTruthy();
     expect(queries.getByRole('button', { name: 'Cost type: Goes up when you sell more' })).toBeTruthy();
     expect(queries.queryByText(/Mixed/)).toBeNull();
 
-    await fireEvent.changeText(queries.getByLabelText('Name'), 'Delivery fees');
-    await fireEvent.press(queries.getByRole('button', { name: 'Save category' }));
+    await chooseFromList(queries, 'Transportation and Delivery');
+    await fireEvent.press(queries.getByRole('button', { name: 'Add category' }));
 
     await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1));
     expect(createCategory).toHaveBeenCalledWith({
-      name: 'Delivery fees',
-      description: undefined,
+      name: 'Transportation and Delivery',
       costBehavior: undefined,
     });
   });
@@ -100,15 +120,14 @@ describe('Category create form — cost-behavior classification', () => {
   it('sends the chosen classification when the owner picks one', async () => {
     const queries = await renderScreen();
 
-    await fireEvent.press(queries.getByRole('button', { name: 'New category' }));
-    await fireEvent.changeText(queries.getByLabelText('Name'), 'Rent');
+    await fireEvent.press(queries.getByRole('button', { name: 'Add category' }));
+    await chooseFromList(queries, 'Rent and Lease');
     await fireEvent.press(queries.getByRole('button', { name: 'Cost type: Same every month' }));
-    await fireEvent.press(queries.getByRole('button', { name: 'Save category' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Add category' }));
 
     await waitFor(() => expect(createCategory).toHaveBeenCalledTimes(1));
     expect(createCategory).toHaveBeenCalledWith({
-      name: 'Rent',
-      description: undefined,
+      name: 'Rent and Lease',
       costBehavior: 'FIXED',
     });
   });
@@ -116,7 +135,7 @@ describe('Category create form — cost-behavior classification', () => {
   it('deselects on a second tap of the same chip, back to letting FinSight decide', async () => {
     const queries = await renderScreen();
 
-    await fireEvent.press(queries.getByRole('button', { name: 'New category' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'Add category' }));
     const fixedChip = queries.getByRole('button', { name: 'Cost type: Same every month' });
     await fireEvent.press(fixedChip);
     expect(fixedChip.props.accessibilityState?.selected).toBe(true);

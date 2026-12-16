@@ -8,7 +8,7 @@ function journey() {
   const recordsOptions = { routeNames: ['RecordsList', 'FlagDetail', 'ImportCsv'], routeParamList: {}, routeGetIdList: {} };
   let records = recordsRouter.getInitialState(recordsOptions);
   const insightsRouter = StackRouter({ initialRouteName: 'ExpenseBehavior' });
-  const insightsOptions = { routeNames: ['ExpenseBehavior', 'BudgetTarget'], routeParamList: {}, routeGetIdList: {} };
+  const insightsOptions = { routeNames: ['ExpenseBehavior', 'RecoveryTarget'], routeParamList: {}, routeGetIdList: {} };
   let insights = insightsRouter.getInitialState(insightsOptions);
   const tabsRouter = TabRouter({ initialRouteName: 'Insights', backBehavior: 'history' });
   const tabsOptions = { routeNames: ['Dashboard', 'Records', 'Insights', 'More'], routeParamList: {}, routeGetIdList: {} };

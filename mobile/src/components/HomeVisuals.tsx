@@ -135,6 +135,7 @@ export function MoneyFlowPanel({
       </View>
       {provenance ? (
         <InfoSheet visible={showHow} onClose={() => setShowHow(false)} title="Available funds">
+          <T variant="body">Available funds are the money you set aside for your business.</T>
           <T variant="body">{provenance}</T>
         </InfoSheet>
       ) : null}

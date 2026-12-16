@@ -2,7 +2,10 @@ import { prisma } from "../config/prisma";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { ApiError } from "../middleware/error.middleware";
 import type { ExpenseCategory, ExpenseCostBehavior } from "@prisma/client";
-import { categoryDescription, categoryKind, EXPENSE_TAXONOMY, findExistingCategory } from "../lib/expenseTaxonomy";
+import {
+  categoryDescription, categoryKind, EXPENSE_TAXONOMY, findExistingCategory, taxonomyEntry, taxonomyKeyForName,
+  type TaxonomyCategory,
+} from "../lib/expenseTaxonomy";
 import { defaultCostBehavior, effectiveCostType } from "../lib/expenseCostBehavior";
 
 interface CreateInput {
@@ -36,7 +39,14 @@ function toDTO(category: ExpenseCategory, businessType: string | null) {
     costBehaviorSetBy: category.costBehaviorIsManual ? "owner" as const : "finsight" as const,
     /** "business" | "personal", read from the name — see lib/expenseTaxonomy. */
     kind: categoryKind(category.name),
+    /** The report group ("Utilities"), or null for Uncategorized and older custom categories. */
+    group: groupOf(category.name),
   };
+}
+
+function groupOf(name: string): string | null {
+  const key = taxonomyKeyForName(name);
+  return key ? taxonomyEntry(key).group : null;
 }
 
 function categoryData(input: CreateInput, businessType: string) {
@@ -50,10 +60,20 @@ function categoryData(input: CreateInput, businessType: string) {
   };
 }
 
+/**
+ * Owners pick categories from FinSight's list (lib/expenseTaxonomy); they never
+ * type new ones, so reports stay comparable and free of near-duplicates.
+ * "Adding" a category turns on the standard one, or returns the business's
+ * existing category under any of its names.
+ */
 export async function createCategory(userId: number, input: CreateInput) {
-  const profile = await requireOwnedBusinessProfile(userId, input.businessProfileId);
-  const category = await prisma.expenseCategory.create({ data: categoryData(input, profile.type) });
-  return toDTO(category, profile.type);
+  const key = taxonomyKeyForName(input.name);
+  if (!key) {
+    throw new ApiError(400, "Choose a category from FinSight's list. Anything that doesn't fit can go under Other or Uncategorized.", {
+      code: "CATEGORY_NOT_IN_LIST",
+    });
+  }
+  return activateStandardCategory(userId, input.businessProfileId, taxonomyEntry(key), input.costBehavior);
 }
 
 export async function acceptCategorySuggestion(
@@ -62,7 +82,15 @@ export async function acceptCategorySuggestion(
 ) {
   const entry = EXPENSE_TAXONOMY.find((item) => item.key === categoryKey && item.kind === "business");
   if (!entry) throw new ApiError(400, "Choose a standard business category.");
+  return activateStandardCategory(userId, businessProfileId, entry);
+}
 
+async function activateStandardCategory(
+  userId: number,
+  businessProfileId: number,
+  entry: TaxonomyCategory,
+  costBehavior?: ExpenseCostBehavior,
+) {
   return prisma.$transaction(async (tx) => {
     // Lock before looking for aliases so a second acceptance sees the first one's category.
     const [profile] = await tx.$queryRaw<Array<{ type: string }>>`
@@ -80,10 +108,16 @@ export async function acceptCategorySuggestion(
     if (existing) return toDTO(existing, profile.type);
 
     const category = await tx.expenseCategory.create({
-      data: categoryData({ businessProfileId, name: entry.name, description: categoryDescription(entry) }, profile.type),
+      data: categoryData({ businessProfileId, name: entry.name, description: categoryDescription(entry), costBehavior }, profile.type),
     });
     return toDTO(category, profile.type);
   });
+}
+
+export function categoryCatalog() {
+  return EXPENSE_TAXONOMY.map((entry) => ({
+    key: entry.key, name: entry.name, group: entry.group, kind: entry.kind, description: categoryDescription(entry),
+  }));
 }
 
 export async function listCategories(userId: number, businessProfileId: number) {
@@ -104,18 +138,20 @@ export async function updateCategory(userId: number, id: number, input: UpdateIn
     throw new ApiError(404, "Expense category not found");
   }
 
+  // Names come from FinSight's list. Older app builds resend the current name with other edits; only a change is refused.
+  if (input.name !== undefined && input.name !== existing.name) {
+    throw new ApiError(400, "Category names come from FinSight's list and can't be renamed.", { code: "CATEGORY_RENAME_NOT_ALLOWED" });
+  }
+
   const businessType = existing.businessProfile.type;
   const chosen = ownerChoice(input.costBehavior);
-  // An explicit choice sticks; "let FinSight decide", or a rename of a category
-  // FinSight classified, recomputes from the (new) name.
+  // An explicit choice sticks; "let FinSight decide" recomputes from the name.
   const automatic = input.costBehavior !== undefined ? chosen === null : !existing.costBehaviorIsManual;
-  const name = input.name ?? existing.name;
   const category = await prisma.expenseCategory.update({
     where: { id },
     data: {
-      name: input.name,
       description: input.description,
-      costBehavior: chosen ?? (automatic ? defaultCostBehavior(name, businessType) : undefined),
+      costBehavior: chosen ?? (automatic ? defaultCostBehavior(existing.name, businessType) : undefined),
       costBehaviorIsManual: input.costBehavior !== undefined ? chosen !== null : undefined,
     },
   });

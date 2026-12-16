@@ -50,6 +50,17 @@ vi.mock("../context/ExpenseCategoryContext", () => ({
   }),
 }));
 
+vi.mock("../lib/api", () => ({
+  api: {
+    get: vi.fn(async () => ({
+      data: [
+        { key: "rent", name: "Rent and Lease", group: "Operating Expenses", kind: "business", description: "" },
+        { key: "store_supplies", name: "Store Supplies", group: "Business Supplies", kind: "business", description: "" },
+        { key: "electricity", name: "Electricity", group: "Utilities", kind: "business", description: "" },
+      ],
+    })),
+  },
+}));
 vi.mock("../lib/categoryRules", () => ({
   listCategoryRules: ruleApi.list,
   saveCategoryRules: ruleApi.save,
@@ -102,6 +113,13 @@ describe("item-and-shop filing rules", () => {
   });
 });
 
+/** Owners pick from FinSight's list; there is no name to type. */
+async function chooseFromList(name: string) {
+  const picker = document.querySelector<HTMLSelectElement>("#cat-name")!;
+  await waitFor(() => expect(picker).toBeEnabled());
+  await userEvent.selectOptions(picker, name);
+}
+
 describe("category error recovery", () => {
   it("shows a retryable load failure separately from a successful empty list", async () => {
     categoryRows = [];
@@ -117,12 +135,12 @@ describe("category error recovery", () => {
     loadingError = "Category list unavailable";
     createCategory.mockRejectedValueOnce(new Error("A category with that name already exists"));
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "+ New category" }));
-    await userEvent.type(screen.getByLabelText(/^Name/), "Rent");
-    await userEvent.click(screen.getByRole("button", { name: "Save category" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add category" }));
+    await chooseFromList("Rent and Lease");
+    await userEvent.click(screen.getByRole("button", { name: "Add category" }));
     expect(await screen.findByText("A category with that name already exists")).toBeVisible();
     expect(screen.getByText(/Category list unavailable/)).toBeVisible();
-    expect(screen.getByLabelText(/^Name/)).toHaveValue("Rent");
+    expect(document.querySelector("#cat-name")).toHaveValue("Rent and Lease");
   });
 
   it("reports an inline classification failure and restores the last known choice", async () => {
@@ -151,30 +169,30 @@ describe("category error recovery", () => {
 describe("Categories — cost-behavior classification", () => {
   it("lets FinSight choose the cost type when the owner creates a category without one", async () => {
     renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "+ New category" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add category" }));
 
-    await userEvent.type(screen.getByLabelText(/^Name/), "Supplies");
-    await userEvent.click(screen.getByRole("button", { name: "Save category" }));
+    await chooseFromList("Store Supplies");
+    await userEvent.click(screen.getByRole("button", { name: "Add category" }));
 
     expect(createCategory).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Supplies", costBehavior: undefined }),
+      expect.objectContaining({ name: "Store Supplies", costBehavior: undefined }),
     );
   });
 
   it("sends the chosen cost behavior when the owner picks one on create", async () => {
     const { container } = renderPage();
-    await userEvent.click(screen.getByRole("button", { name: "+ New category" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Add category" }));
 
-    await userEvent.type(screen.getByLabelText(/^Name/), "Utilities");
+    await chooseFromList("Electricity");
     // Scoped by id rather than label text: the create form's "Cost type"
     // label and each row's "Cost type for <name>" select both start with
     // the same words, so a text query would be ambiguous here.
     const select = container.querySelector<HTMLSelectElement>("#cat-cost-behavior")!;
     await userEvent.selectOptions(select, "FIXED");
-    await userEvent.click(screen.getByRole("button", { name: "Save category" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add category" }));
 
     expect(createCategory).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Utilities", costBehavior: "FIXED" }),
+      expect.objectContaining({ name: "Electricity", costBehavior: "FIXED" }),
     );
   });
 
@@ -195,5 +213,17 @@ describe("Categories — cost-behavior classification", () => {
     const select = screen.getAllByLabelText("Cost type for Rent")[0]!;
     expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Same every month", "Goes up when you sell more"]);
     expect(screen.getAllByText("Set by FinSight").length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("Categories — FinSight's list", () => {
+  it("adds from the list under report groups, with no name to type", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "+ Add category" }));
+    const picker = document.querySelector<HTMLSelectElement>("#cat-name")!;
+    await waitFor(() => expect(picker).toBeEnabled());
+    expect(picker.tagName).toBe("SELECT");
+    expect([...picker.querySelectorAll("optgroup")].map((group) => group.label)).toEqual(["Operating Expenses", "Business Supplies", "Utilities"]);
+    expect(screen.queryByPlaceholderText(/e\.g\. Rent/)).not.toBeInTheDocument();
   });
 });

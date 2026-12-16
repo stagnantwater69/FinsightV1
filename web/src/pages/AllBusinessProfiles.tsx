@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { Archive, ArrowLeft, ArrowLeftRight, Check, Pencil } from "lucide-react";
+import { Archive, ArrowLeftRight, Check, Pencil } from "lucide-react";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { getErrorMessage } from "../lib/errors";
 import { formatMoney } from "../components/Money";
-import { Button, ButtonLink } from "../components/Button";
+import { Button } from "../components/Button";
 import { Avatar } from "../components/Avatar";
 import { BusinessProfileFormModal } from "../components/BusinessProfileFormModal";
 import { EmptyState } from "../components/EmptyState";
@@ -256,11 +256,6 @@ export function AllBusinessProfiles() {
     );
   }
 
-  const totalRecords = profiles.reduce(
-    (sum, profile) => sum + profile.recordCount,
-    0,
-  );
-
   return (
     <div>
       <PageHead
@@ -268,32 +263,11 @@ export function AllBusinessProfiles() {
         title="Business Profiles"
         subtitle="One account, many businesses. Each profile keeps its own records, funds, and insights."
         actions={
-          <>
-            <ButtonLink to="/business-profiles" variant="secondary" size="sm">
-              <ArrowLeft size={16} aria-hidden />
-              Back to current business
-            </ButtonLink>
-            <Button variant="brand" size="sm" onClick={() => setAddOpen(true)}>
-              + Add Business Profile
-            </Button>
-          </>
+          <Button variant="brand" size="sm" onClick={() => setAddOpen(true)}>
+            + Add Business Profile
+          </Button>
         }
       />
-
-      <Card className="mb-6 grid divide-y divide-paper-200 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        <PortfolioStat
-          label="Active businesses"
-          value={String(profiles.length)}
-        />
-        <PortfolioStat
-          label="Business in focus"
-          value={selected?.name ?? "None selected"}
-        />
-        <PortfolioStat
-          label="Records across businesses"
-          value={String(totalRecords)}
-        />
-      </Card>
 
       {error ? (
         <p className="mb-4 rounded-xl bg-tint-danger px-3.5 py-3 text-sm text-tone-danger ring-1 ring-edge-danger">
@@ -441,17 +415,6 @@ export function AllBusinessProfiles() {
       {archivedPanel}
       {addModal}
       {editModal}
-    </div>
-  );
-}
-
-function PortfolioStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 px-5 py-4">
-      <p className="text-xs font-semibold text-ink-500">{label}</p>
-      <p className="mt-1 truncate text-base font-semibold text-ink-900">
-        {value}
-      </p>
     </div>
   );
 }

@@ -37,7 +37,7 @@ import { getExpenseBehavior, simulateSpendingImpact } from "./insights.service";
 import { NOTICEABLE_BAND_FRACTION, type ImpactBand } from "./analysis.service";
 import { resolveOperatingCalendar } from "./operatingCalendar.service";
 import { confidenceReason, SUGGESTED_CHECK_CATALOGUE, type ReductionOpportunity } from "./reductionOpportunity.service";
-import { calculateAvailableFundsForOwnedBusiness } from "./financialPosition.service";
+import { calculateAvailableFundsForOwnedBusiness, type AvailableFundsCalculation } from "./financialPosition.service";
 import type { OwnedBusinessContext } from "./ownedBusinessContext.service";
 import { extractQuestionPeriod, questionPeriodFromSelection, type QuestionPeriod } from "../lib/questionPeriod";
 import { resolveReportingWindow, windowDateFilter, type PeriodSelection } from "../lib/reportingPeriod";
@@ -47,6 +47,7 @@ import { recordTag, tagFinancialFacts, type AnswerBasis, type ChatAction, type R
 import { logger } from "../config/logger";
 import { BUDGET_HEADER, EVIDENCE_HEADER, promoteEvidence, starterSignalOf } from "../lib/askStarters";
 import { getBudget } from "./budgetData.service";
+import { getRecoveryTarget } from "./recoveryTarget.service";
 import type { BudgetResult, BudgetStatus, CostBehavior } from "./budget.service";
 
 export const INTERACTION_MODULES = [
@@ -230,6 +231,15 @@ function peso(n: number): string {
   return `PHP ${n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function fundsBreakdown({ baselineAmount, ownerFundsAdded = 0, confirmedSalesAdded, confirmedExpensesDeducted }: AvailableFundsCalculation): string {
+  return [
+    `${peso(baselineAmount)} opening balance`,
+    ownerFundsAdded > 0 ? `plus ${peso(ownerFundsAdded)} added by the owner` : null,
+    `plus ${peso(confirmedSalesAdded)} confirmed sales`,
+    `minus ${peso(confirmedExpensesDeducted)} confirmed expenses`,
+  ].filter(Boolean).join(", ");
+}
+
 function profileLines(profile: BusinessProfile): string[] {
   return [
     "=== BUSINESS PROFILE ===",
@@ -305,7 +315,7 @@ export async function buildFinancialSnapshot(
 
   lines.push(
     `Current recorded funds: ${peso(availableFunds.calculatedAmount)} as of ${availableFunds.asOfDate}`,
-    `Funds calculation: ${peso(availableFunds.baselineAmount)} opening balance + ${peso(availableFunds.confirmedSalesAdded)} confirmed sales - ${peso(availableFunds.confirmedExpensesDeducted)} confirmed expenses.`,
+    `Funds calculation: ${fundsBreakdown(availableFunds)}.`,
     // Without this, Fin set all-time profit against funds and invented a reason for the gap.
     `Current recorded funds count only records dated from the opening balance date, ${availableFunds.baselineDate}, onward. ` +
       "They are not sales minus expenses for this period or for all time, so never compare them with period totals or explain a difference between the two.",
@@ -683,7 +693,7 @@ export async function spendingImpactLines(
     `- Planned amount detected: ${peso(impact.plannedAmount)}${scenario.label ? ` (described as "${scenario.label}")` : ""}`,
     `- Available business funds before: ${peso(impact.funds.before)}`,
     `- Available business funds after: ${peso(impact.funds.after)} would remain after this purchase`,
-    `- Available funds were calculated from ${peso(impact.availableFundsCalculation.baselineAmount)} opening balance, plus ${peso(impact.availableFundsCalculation.confirmedSalesAdded)} confirmed sales, minus ${peso(impact.availableFundsCalculation.confirmedExpensesDeducted)} confirmed expenses`,
+    `- Available funds were calculated from ${fundsBreakdown(impact.availableFundsCalculation)}`,
     ...(balanceStateLine ? [balanceStateLine] : []),
     `- Share of available funds used: ${percentText}${Number.isFinite(impact.percentOfFunds) ? " of your available funds would be used by this purchase" : ""}`,
     thresholdLine,
@@ -936,7 +946,7 @@ export interface ModuleContext {
   periodSource: PeriodSource | null;
   /** A ranked list FinSight computed for this message, for the clients to draw. */
   table: AnswerTable | null;
-  basis: AnswerBasis;
+  basis: AnswerBasis | null;
   /** What the question was read as, e.g. "breakdown:expense:month" or "tool:find_records". */
   intents: string[];
 }
@@ -2104,6 +2114,64 @@ async function answerBasis(profile: BusinessProfile, today: Date, period: Questi
   };
 }
 
+const RECOVERY_QUESTION = /\b(?:recovery (?:target|progress)|break[\s-]?even|broke even|contribution margin|sales gap|bawi(?: na)? (?:ba|na)|makabawi)\b/i;
+
+async function recoveryContext(
+  userId: number, profileId: number, requested: QuestionPeriod | null, periodSource: PeriodSource | null, today: Date,
+): Promise<ModuleContext> {
+  const key = requested?.selection.kind === "month" ? requested.selection.month : null;
+  const result = await getRecoveryTarget(userId, profileId, key && key < utcDateKey(today).slice(0, 7)
+    ? { startMonth: key, endMonth: key } : 3);
+  const { month, asOf, status, costs, target, marginBasis, excluded, pending } = result;
+  const from = month + "-01";
+  const base = {
+    references: new Map<string, RecordReference>(), table: null, period: requested?.label ?? null,
+    periodSource, intents: ["recovery"],
+  };
+  if (requested && (requested.selection.kind !== "month" || requested.selection.month !== month)) {
+    const selection = requested.selection;
+    const row = selection.kind === "month" ? result.history.find((item) => item.month === selection.month) : null;
+    const verdict = row && row.target && (row.status === "below_target" || row.status === "reached")
+      ? `In ${row.month}, sales of ${peso(row.sales)} ${row.status === "reached" ? "covered" : "fell short of"} the ${peso(row.target)} break-even target.`
+      : "I can't confirm a monthly break-even result for that period. Check the monthly history in Recovery Target.";
+    return { ...base, basis: null, actions: [], context: JSON.stringify({ verdict }) };
+  }
+  const amount = target === null ? null : peso(target);
+  let verdict = "Check this month's records before relying on a break-even target.";
+  if (marginBasis === "previous_month" && amount) {
+    verdict = `This month's provisional estimate of ${amount} uses the margin from ${result.marginBasisMonth}.`;
+  } else if (status === "no_positive_margin" || result.marginWarning) {
+    verdict = "Sales leave nothing for monthly bills after supplies and sales costs. There is no break-even target at this margin.";
+  } else if (status === "no_fixed_costs") {
+    verdict = "There are no monthly bills to cover in your records yet.";
+  } else if (status === "insufficient_data") {
+    verdict = "There are too few records to calculate this month's break-even target.";
+  } else if (status === "below_target" && amount && result.remaining !== null) {
+    verdict = `You need ${peso(result.remaining)} more in sales to reach this month's target of ${amount}.`;
+  } else if ((status === "reached" || status === "exceeded") && amount && (result.marginRatio ?? 0) > 0) {
+    verdict = `Sales of ${peso(result.sales)} have covered this month's break-even target of ${amount}.`;
+  }
+  const comparable = status === "below_target" || status === "reached" || status === "exceeded";
+  const facts = {
+    verdict, check: result.reviewReasons.join(" "),
+    costs: `Monthly bills total ${peso(costs.fixed)}. Supplies and sales costs total ${peso(costs.variable)}.`,
+    sales: `Sales recorded through ${asOf} total ${peso(result.sales)}.`,
+    formula: "FinSight divides monthly bills by the share of sales left after supplies and sales costs.",
+    ...(comparable && result.progress !== null && (status !== "below_target" || result.progress < 100)
+      && { progress: `Sales cover ${result.progress}% of the monthly target.` }),
+    ...(comparable && { profit: `The estimated operating ${result.estimatedProfit < 0 ? "loss" : "profit"} is ${peso(Math.abs(result.estimatedProfit))}.` }),
+    ...(marginBasis === "this_month" && result.marginPercent && { margin: `This month's contribution margin is ${result.marginPercent}%.` }),
+    ...(costs.expectedBills > 0 && { bills: `Monthly bills already include ${peso(costs.expectedBills)} in expected payments.` }),
+    ...(excluded.count && { excluded: `FinSight left ${peso(excluded.amount)} in non-operating payments out of this target.` }),
+    ...(pending.count && { pending: `Expenses worth ${peso(pending.amount)} are waiting for review and are outside this target.` }),
+    records: "Check that Records includes this month's sales, supplies and bills, each entered only once.",
+  };
+  return {
+    ...base, context: JSON.stringify(facts), basis: { ...result.basis, from, to: asOf },
+    actions: [{ kind: "open-records", recordType: "expense", dateFrom: from, dateTo: asOf, label: "Review this month's expenses" }],
+  };
+}
+
 export async function buildModuleContext(
   userId: number,
   profile: BusinessProfile,
@@ -2173,6 +2241,10 @@ export async function buildModuleContext(
         : followUp && options.priorQuestions?.length && extractQuestionPeriod(options.priorQuestions.at(-1)!, today)
           ? "follow-up"
           : "breakdown";
+  // Recovery is always monthly. An unrelated dashboard filter or budget allowance would misstate it.
+  if (!options.focus && RECOVERY_QUESTION.test(topicText)) {
+    return recoveryContext(userId, profile.id, resolved.period, fromPage ? null : periodSource, today);
+  }
   const refs = new ReferenceRegistry();
   const intents = [
     ...(followUp ? ["follow-up"] : []),

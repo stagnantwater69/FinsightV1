@@ -12,9 +12,8 @@ export const CHAT_PAGE_ROUTES: Record<ChatPageKey, string> = {
   records: "/records",
   "review-queue": "/records/flagged",
   "expense-insights": "/insights/expense-behavior",
-  budget: "/insights/budget",
-  // Answers saved before Budget Target replaced Recovery Target.
-  recovery: "/insights/budget",
+  budget: "/insights/recovery",
+  recovery: "/insights/recovery",
   "spending-impact": "/insights/spending-impact",
   categories: "/records/categories",
   "add-expense": "/records/expenses/new",

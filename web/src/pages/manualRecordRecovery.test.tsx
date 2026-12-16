@@ -19,6 +19,8 @@ if (!HTMLDialogElement.prototype.showModal) {
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), remove: vi.fn(), confirm: vi.fn(), toast: vi.fn(), selected: { id: 1, timezone: "Asia/Manila" }, ownerId: 17, navigate: vi.fn(), saved: vi.fn(), close: vi.fn() }));
 vi.mock("../lib/api", () => ({ api: { post: mocks.post, get: mocks.get, delete: mocks.remove } }));
+const linkRestoredRecord = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../lib/restoreLink", () => ({ linkRestoredRecord }));
 vi.mock("../context/AuthContext", () => ({ useAuth: () => ({ profile: { id: mocks.ownerId, firstName: "Synthetic", lastName: "Owner", email: "synthetic@example.com", avatarUrl: null } }) }));
 vi.mock("../context/BusinessProfileContext", () => ({ useBusinessProfiles: () => ({ selected: mocks.selected, profiles: [mocks.selected], loading: false, error: null }) }));
 vi.mock("../context/ExpenseCategoryContext", () => ({ useExpenseCategories: () => ({ categories: [{ id: 10, name: "Inventory" }], loading: false, recentCategoryIds: [], rememberCategory: vi.fn() }) }));
@@ -92,6 +94,7 @@ function rejection(status: number, code?: string) {
 beforeEach(() => {
   storage = browserStorage(); vi.stubGlobal("indexedDB", storage.factory);
   mocks.ownerId = 17; mocks.selected = { id: 1, timezone: "Asia/Manila" };
+  linkRestoredRecord.mockClear();
   mocks.post.mockReset(); mocks.get.mockReset().mockResolvedValue({ data: { items: [{ id: 1 }, { id: 2 }] } });
   mocks.remove.mockReset().mockResolvedValue({ data: {} });
   beginServerStateSession(17);
@@ -344,6 +347,9 @@ it("serializes Undo taps and preserves the same request after a lost restore res
   await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(2)); expect(mocks.post.mock.calls[1]![1]).toEqual(first);
   await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("Record restored"));
   await act(async () => undo()); expect(mocks.post).toHaveBeenCalledTimes(2);
+  // Activity history hears about the restore once, with the deleted and the new record.
+  expect(linkRestoredRecord).toHaveBeenCalledTimes(1);
+  expect(linkRestoredRecord.mock.calls[0]!.slice(0, 2)).toEqual([1, expect.stringMatching(/^(expense|sales)$/)]);
 });
 
 it("does not create another restored record when the refresh after Undo fails", async () => {

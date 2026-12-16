@@ -221,8 +221,8 @@ export function SpendingImpactGuide({ thresholdPercent }: { thresholdPercent: nu
 
 /**
  * Recorded financial position (FinancialPositionPanel), as the owner's own sum.
- * Funds: calculateAvailableFundsForOwnedBusiness = baseline + counted sales -
- * counted expenses since the baseline date. Monthly expenses:
+ * Funds include owner contributions and confirmed sales less confirmed expenses.
+ * Monthly expenses:
  * resolveMonthlyExpenseBasisForOwnedBusiness (financialPosition.service.ts) -
  * the previous month's counted expenses if marked complete, else the owner estimate.
  */
@@ -241,6 +241,9 @@ export function FinancialPositionGuide({ position }: { position: FinancialPositi
         <p className="text-xs font-semibold text-ink-700">Available funds</p>
         <dl className="figure mt-2 space-y-1 text-sm">
           <SumRow label={`Opening balance · ${shortDate(funds.baselineDate)}`} value={funds.baselineAmount} />
+          {funds.ownerFundsAdded && funds.ownerFundsAdded > 0 ? (
+            <SumRow sign="+" label="Funds you added" value={funds.ownerFundsAdded} />
+          ) : null}
           <SumRow sign="+" label={`Sales · ${funds.confirmedSalesRecordCount} reviewed`} value={funds.confirmedSalesAdded} />
           <SumRow sign="−" label={`Expenses · ${funds.confirmedExpenseRecordCount} reviewed`} value={funds.confirmedExpensesDeducted} />
           <div className="border-t border-paper-300 pt-1">

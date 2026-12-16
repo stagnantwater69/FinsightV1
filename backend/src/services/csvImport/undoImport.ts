@@ -5,6 +5,7 @@ import { deleteImportedExpenses } from "../expenseRecord.service";
 import { evaluateBudgetAlerts } from "../budgetAlerts.service";
 import { deleteImportedSales } from "../salesRecord.service";
 import { enqueueCsvSourcePurgeForTerminalBatch } from "../csvSourcePurge.service";
+import { logCsvUndone } from "../activity.service";
 
 /**
  * "Undo this import": removes the records one CSV import created, for a file
@@ -24,7 +25,7 @@ async function ownedFinishedBatch(db: Db, userId: number, batchId: number) {
   // Scoped through the owner: another account's batch is "not found", never "not yours".
   const batch = await db.cSVImportBatch.findFirst({
     where: { id: batchId, businessProfile: { userId } },
-    select: { id: true, businessProfileId: true, processingStatus: true, status: true },
+    select: { id: true, businessProfileId: true, processingStatus: true, status: true, title: true },
   });
   if (!batch) throw new ApiError(404, "Import not found");
   if (batch.processingStatus !== "COMPLETE") {
@@ -60,6 +61,7 @@ export async function undoImport(userId: number, batchId: number, includeEdited:
     const { records: kept } = await countRecords(tx, batch.businessProfileId, batch.id);
     const status = kept === 0 ? UNDONE_STATUS : PARTLY_UNDONE_STATUS;
     await tx.cSVImportBatch.update({ where: { id: batch.id }, data: { status } });
+    if (deleted > 0) await logCsvUndone(tx, batch, { deleted, kept });
     // Nothing left needs the file; purge it but keep the batch row as history.
     // (Deleting a record one by one removes an emptied batch entirely.)
     if (kept === 0) await enqueueCsvSourcePurgeForTerminalBatch(tx, batch.id);

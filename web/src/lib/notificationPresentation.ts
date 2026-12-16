@@ -19,9 +19,8 @@ export function relativeTime(iso: string) {
 const TYPE_TARGETS: Record<string, { to: string; label: string }> = {
   "anomaly finding": { to: "/insights/expense-behavior/findings", label: "See findings" },
   "recurring schedule": { to: "/calendar", label: "Open calendar" },
-  "budget target": { to: "/insights/budget", label: "Open budget" },
-  // Alerts from the retired Recovery Target; Budget Target replaced that page.
-  "recovery target": { to: "/insights/budget", label: "Open budget" },
+  "budget target": { to: "/insights/recovery", label: "Open recovery target" },
+  "recovery target": { to: "/insights/recovery", label: "Open recovery target" },
   "weekly summary": { to: "/dashboard", label: "Open dashboard" },
 };
 

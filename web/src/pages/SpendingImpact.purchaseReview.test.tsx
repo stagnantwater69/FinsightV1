@@ -51,7 +51,8 @@ const impact: SpendingImpactData = {
   periodExpenses: { before: 8000, after: 19000 },
   availableFundsCalculation: {
     calculatedAmount: 50000,
-    baselineAmount: 50000,
+    baselineAmount: 46500,
+    ownerFundsAdded: 3500,
     baselineAt: "2026-01-01T00:00:00.000Z",
     baselineDate: "2026-01-01",
     confirmedSalesAdded: 8000,
@@ -173,7 +174,7 @@ describe("available funds provenance", () => {
     expect(await screen.findByText("Recorded available funds")).toBeInTheDocument();
     expect(
       screen.getByText(
-        /Opening balance ₱50,000.00, plus ₱8,000.00 sales, less ₱8,000.00 expenses/,
+        /Opening balance ₱46,500.00, plus ₱3,500.00 you added, plus ₱8,000.00 sales, less ₱8,000.00 expenses/,
       ),
     ).toBeInTheDocument();
   });

@@ -1,16 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { InfoTip } from "../components/InfoTip";
 import { SpendingChecksGuide } from "../lib/figureGuides";
 import { IconTile } from "../components/IconTile";
 import {
   ArrowDownRight,
-  ArrowLeftRight,
   ArrowUpRight,
   Boxes,
-  ChartPie,
-  Flag,
-  Repeat,
   ShieldCheck,
   TrendingUp,
 } from "lucide-react";
@@ -19,12 +15,10 @@ import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
 import { expenseOverviewDetailRequest } from "../lib/screenRequests";
 import { getErrorMessage } from "../lib/errors";
 import { InsightsTabs } from "../components/AppShell";
-import { AskFinSightButton, useAskFinSight } from "../components/AskFinSightButton";
-import { DailySpendChart } from "../components/DailySpendChart";
+import { AskFinSightButton } from "../components/AskFinSightButton";
 import { SkeletonPanel, SkeletonStatTile } from "../components/Skeleton";
 import { EmptyState } from "../components/EmptyState";
 import { FinancialPositionDisclosure } from "../components/FinancialPositionPanel";
-import { SectionNav, type SectionNavItem } from "../components/SectionNav";
 import { Button, ButtonLink } from "../components/Button";
 import { useAddRecordPopups } from "../components/useAddRecordPopups";
 import { formatMoney } from "../components/Money";
@@ -61,15 +55,13 @@ import type {
   AnomalyFinding,
   AnomalyFindingPage,
   ExpenseBehavior as ExpenseInsightData,
-  FinancialPosition,
   FlaggedRecordCounts,
   RecurringPattern,
   RecurringSchedule,
 } from "../lib/types";
 import type { DetailExpenseOverview } from "../lib/expenseOverview";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
-import { KpiTile, PairBars, ShareBar, Sparkline } from "./expenseInsight/ExpenseVisuals";
-import { ExpenseSummaryCard } from "./expenseInsight/ExpenseSummaryCard";
+import { KpiTile, PairBars, ShareBar } from "./expenseInsight/ExpenseVisuals";
 import { useListDisclosure } from "../components/ListDisclosure";
 import {
   loadPanel,
@@ -94,37 +86,16 @@ const TOP_CATEGORY_COLOR = CATEGORICAL_PALETTE[0]!;
  *
  *   1. How much did I spend, and is that a lot?      — the KPI row
  *   2-4. Where did it go, what changed, exactly      — Category summary table
- *   5. Anything I should act on?                     — Summary and review status
- *   6. When did it leave?                            — Daily spending
+ *   5. Anything I should act on?                     — Review status
  *
- * No panel assumes a term the reader might not have. The funds share uses the
- * server's recorded balance; increases lead with pesos before percentages.
+ * No panel assumes a term the reader might not have; increases lead with
+ * pesos before percentages.
  *
  * Every share percentage on this screen divides by the SAME server-computed
  * `totals.current`. That sounds obvious and is exactly what mixed-denominator
  * dashboards get wrong — a donut saying 59.6% beside a table saying 45.7% for
  * the same category destroys trust in every other number on the page.
  */
-
-/**
- * This page is intentionally comprehensive, but comprehensive should not mean
- * forcing an owner to remember where a section sits in a long scroll. The
- * compact index stays ordinary document navigation (real anchors, no hidden
- * state), so it works with keyboard, browser history, and reduced motion.
- */
-function ExpenseSectionNav({ showReview, showRecurring }: { showReview: boolean; showRecurring: boolean }) {
-  const items: SectionNavItem[] = [
-    { href: "#expense-overview", label: "Overview", icon: ChartPie },
-    { href: "#expense-cashflow", label: "Cash flow", icon: ArrowLeftRight },
-    { href: "#expense-categories", label: "Categories", icon: Boxes },
-    ...(showReview ? [{ href: "#expense-review", label: "Review", icon: Flag }] : []),
-    ...(showRecurring
-      ? [{ href: "#expense-recurring", label: "Recurring", icon: Repeat }]
-      : []),
-  ];
-
-  return <SectionNav ariaLabel="Expense insight sections" items={items} />;
-}
 
 export function ExpenseInsight() {
   return (
@@ -135,7 +106,7 @@ export function ExpenseInsight() {
 }
 
 function ExpenseInsightPage() {
-  const { selected, getFinancialPosition } = useBusinessProfiles();
+  const { selected } = useBusinessProfiles();
   const location = useLocation();
   const {
     selection: sharedSelection,
@@ -187,66 +158,6 @@ function ExpenseInsightPage() {
     RecurringSchedule[] | null
   >(null);
   const [schedulesState, setSchedulesState] = useState<SupplementState>("loading");
-  const [financialPosition, setFinancialPosition] =
-    useState<FinancialPosition | null>(null);
-  const [financialPositionProfileId, setFinancialPositionProfileId] =
-    useState<number | null>(null);
-  const [financialPositionLoading, setFinancialPositionLoading] =
-    useState(false);
-  const [financialPositionError, setFinancialPositionError] = useState<
-    string | null
-  >(null);
-  const [financialPositionReload, setFinancialPositionReload] = useState(0);
-  // Opens the Ask FinSight drawer over this page. The plain floating trigger
-  // goes with no question; the "expand on this" link below hands one through to
-  // be typed into the box for them — it is never sent on their behalf.
-  const askFinSight = useAskFinSight("Expense Insights");
-
-  useEffect(() => {
-    if (!selected) {
-      setFinancialPosition(null);
-      setFinancialPositionProfileId(null);
-      setFinancialPositionLoading(false);
-      setFinancialPositionError(null);
-      return;
-    }
-
-    const businessProfileId = selected.id;
-    const controller = new AbortController();
-    setFinancialPosition(null);
-    setFinancialPositionProfileId(businessProfileId);
-    setFinancialPositionLoading(true);
-    setFinancialPositionError(null);
-
-    void (async () => {
-      try {
-        const next = await getFinancialPosition(
-          businessProfileId,
-          controller.signal,
-        );
-        if (controller.signal.aborted) return;
-        if (!Number.isFinite(next.availableFunds?.calculatedAmount)) {
-          throw new Error("Recorded available funds are unavailable.");
-        }
-        setFinancialPosition(next);
-      } catch (err) {
-        if (controller.signal.aborted) return;
-        setFinancialPositionError(getErrorMessage(err));
-      } finally {
-        if (!controller.signal.aborted) setFinancialPositionLoading(false);
-      }
-    })();
-
-    return () => controller.abort();
-    // The provider recreates this method when its profile list changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    selected?.id,
-    selected?.availableFunds,
-    selected?.availableFundsBaselineAt,
-    financialPositionReload,
-  ]);
-
   function applyExpenseOverview(overview: DetailExpenseOverview) {
     setRefreshError(null);
     if (overview.behavior.status === "available") {
@@ -592,17 +503,6 @@ function ExpenseInsightPage() {
   );
 
   useServerStateRefresh(
-    [{
-      resource: selected
-        ? `/business-profiles/${selected.id}/financial-position`
-        : "/business-profiles/financial-position",
-      businessProfileId: selected?.id ?? null,
-      tags: ["financial"],
-    }],
-    () => setFinancialPositionReload((version) => version + 1),
-  );
-
-  useServerStateRefresh(
     [
       {
         resource: "/records/flagged/count",
@@ -643,29 +543,6 @@ function ExpenseInsightPage() {
   const periodText = periodPhrase(selection);
   /** What changes are measured against: "August 2026", or the same days of it. */
   const comparedWith = previousLabelOf(data?.period) ?? "Previous period";
-  const currentFinancialPosition =
-    financialPositionProfileId === selected?.id ? financialPosition : null;
-  const recordedAvailableFunds = Number.isFinite(
-    currentFinancialPosition?.availableFunds.calculatedAmount,
-  )
-    ? currentFinancialPosition!.availableFunds.calculatedAmount
-    : null;
-  const currentFinancialPositionError =
-    financialPositionProfileId === selected?.id
-      ? financialPositionError
-      : null;
-  const availableFundsAreLoading =
-    !!selected &&
-    (financialPositionProfileId !== selected.id || financialPositionLoading);
-  const startingFundsFallback =
-    currentFinancialPositionError && Number.isFinite(selected?.availableFunds)
-      ? selected!.availableFunds
-      : null;
-  const availableFundsDenominator =
-    recordedAvailableFunds ?? startingFundsFallback;
-  const usingStartingFundsFallback =
-    recordedAvailableFunds === null && startingFundsFallback !== null;
-
   /**
    * The schedules read doubles as the availability probe for everything that
    * WRITES a schedule — confirming a candidate creates one, and the server gates
@@ -728,15 +605,8 @@ function ExpenseInsightPage() {
       periodDelta,
       periodPercent,
       monthlyAverage: monthsCovered > 0 ? total / monthsCovered : null,
-      // All-time spending cannot be compared meaningfully with today's balance.
-      fundsShare:
-        availableFundsDenominator !== null &&
-        availableFundsDenominator > 0 &&
-        data.dailyBucket !== "month"
-          ? (total / availableFundsDenominator) * 100
-          : null,
     };
-  }, [availableFundsDenominator, data]);
+  }, [data]);
 
   /*
    * No `if (!selected) return <NoBusinessProfile />` any more. This page only
@@ -752,15 +622,6 @@ function ExpenseInsightPage() {
       showRecurringBlock &&
         (hasCandidates || patternsState === "stale" || patternsState === "unavailable"),
     );
-
-  // Names the exact category and figure the card above just named — a much
-  // more useful starting point in the drawer than a generic "why did my
-  // expenses increase?" that makes the owner retype what's already on screen.
-  const expandQuestion = summary?.biggestIncrease && !allTime
-    ? `Why did ${summary.biggestIncrease.categoryName} increase by ${formatMoney(summary.biggestIncrease.change)} compared with ${comparedWith}?`
-    : summary?.top
-      ? `Why is ${summary.top.categoryName} my highest expense category ${periodText}?`
-      : undefined;
 
   return (
     <div>
@@ -827,15 +688,10 @@ function ExpenseInsightPage() {
       {isInitialLoad ? (
         <div className="space-y-6" aria-busy="true" aria-live="polite">
           <span className="sr-only">Loading expense insights…</span>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[1.35fr_1fr_1fr_1fr]">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[1.35fr_1fr_1fr]">
             <SkeletonStatTile />
             <SkeletonStatTile />
             <SkeletonStatTile />
-            <SkeletonStatTile />
-          </div>
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-            <SkeletonPanel lines={6} />
-            <SkeletonPanel lines={6} />
           </div>
           <SkeletonPanel lines={5} />
         </div>
@@ -904,7 +760,7 @@ function ExpenseInsightPage() {
           <section
             id="expense-overview"
             aria-label="Expense summary"
-            className="grid scroll-mt-6 gap-4 sm:grid-cols-2 sm:[&>*:last-child]:col-span-2 xl:grid-cols-[1.35fr_1fr_1fr_1fr] xl:[&>*:last-child]:col-span-1"
+            className="grid scroll-mt-6 gap-4 sm:grid-cols-2 xl:grid-cols-[1.35fr_1fr_1fr]"
           >
             <h2 className="sr-only">Total expenses</h2>
             <div className="relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-brand-800 via-brand-900 to-brand-950 p-5 text-white shadow-md sm:col-span-2 xl:col-span-1">
@@ -918,77 +774,7 @@ function ExpenseInsightPage() {
                 {summary.expenseCount} {summary.expenseCount === 1 ? "expense" : "expenses"} · {summary.categoryCount}{" "}
                 {summary.categoryCount === 1 ? "category" : "categories"}
               </p>
-              <div className="mt-auto pt-4 text-brand-300">
-                <Sparkline
-                  points={data.dailyTotals}
-                  label={`Spending ${periodText}, ${data.dailyBucket === "month" ? "month" : "day"} by day`}
-                />
-              </div>
             </div>
-
-            <KpiTile
-              icon={ChartPie}
-              tone={
-                summary.fundsShare !== null && summary.fundsShare > 75
-                  ? "danger"
-                  : "brand"
-              }
-              label="Share of recorded available funds"
-              order={1}
-              visual={
-                summary.fundsShare !== null ? (
-                  <ShareBar
-                    percent={summary.fundsShare}
-                    color={
-                      summary.fundsShare > 75
-                        ? "rgb(var(--tone-danger))"
-                        : "rgb(var(--tone-brand))"
-                    }
-                    trackClassName="bg-paper"
-                  />
-                ) : undefined
-              }
-            >
-              <p className="figure mt-2 text-2xl font-bold text-ink-900">
-                {summary.fundsShare === null
-                  ? "—"
-                  : summary.fundsShare > 100
-                    ? "Over 100%"
-                    : `${summary.fundsShare.toFixed(0)}%`}
-              </p>
-              <p className="mt-1 text-xs text-ink-600">
-                {summary.fundsShare === null
-                  ? allTime
-                    ? "Shown for a week or a month"
-                    : availableFundsAreLoading
-                      ? "Loading recorded available funds…"
-                      : usingStartingFundsFallback
-                        ? (startingFundsFallback ?? 0) > 0
-                          ? `${formatMoney(summary.total)} of ${formatMoney(startingFundsFallback)} opening balance`
-                          : `Opening balance fallback: ${formatMoney(startingFundsFallback ?? 0)}`
-                        : `Recorded available funds: ${formatMoney(availableFundsDenominator ?? 0)}`
-                  : `${formatMoney(summary.total)} of ${formatMoney(availableFundsDenominator ?? 0)} recorded available funds`}
-              </p>
-              {usingStartingFundsFallback ? (
-                <div
-                  role="alert"
-                  className="mt-2 text-xs leading-relaxed text-tone-accent"
-                >
-                  <span title={currentFinancialPositionError ?? undefined}>
-                    Recorded balance couldn’t load. Using the opening balance.
-                  </span>{" "}
-                  <button
-                    type="button"
-                    className="tap-inline font-semibold underline underline-offset-2"
-                    onClick={() =>
-                      setFinancialPositionReload((version) => version + 1)
-                    }
-                  >
-                    Retry recorded balance
-                  </button>
-                </div>
-              ) : null}
-            </KpiTile>
 
             <KpiTile
               icon={Boxes}
@@ -1093,56 +879,6 @@ function ExpenseInsightPage() {
               </KpiTile>
             )}
           </section>
-
-          <ExpenseSectionNav showReview={showReview} showRecurring={showRecurringBlock} />
-
-          {/* A plain-language warning, only when it is actually warranted. The
-              KPI above states the number; this says what to do about it. */}
-          {summary.fundsShare !== null && summary.fundsShare > 75 ? (
-            <Callout tone="warn">
-              {summary.fundsShare > 100 && availableFundsDenominator ? (
-                // Past 100%, a percentage of a balance is hard to read; the two amounts are not.
-                <>
-                  Spending {periodText} (<b className="figure font-semibold">{formatMoney(summary.total)}</b>) is more than your
-                  recorded available funds (<b className="figure font-semibold">{formatMoney(availableFundsDenominator)}</b>).
-                </>
-              ) : (
-                <>
-                  Spending {periodText} is{" "}
-                  <b className="font-semibold">{summary.fundsShare.toFixed(0)}%</b>{" "}
-                  of your recorded available funds.
-                </>
-              )}
-            </Callout>
-          ) : null}
-
-          {/* What it means, beside when it happened. The summary is read
-              first, so it sits on the left at the top of the page's body. */}
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
-            <ExpenseSummaryCard
-              summary={summary}
-              periodText={periodText}
-              comparedWith={comparedWith}
-              allTime={allTime}
-              categoryColor={TOP_CATEGORY_COLOR}
-              flaggedCount={flaggedTotal}
-              unusualCount={unusualCount}
-              expandQuestion={expandQuestion}
-              onAsk={askFinSight}
-            />
-            {/* ===================== WHEN IT LEFT ===================== */}
-            <Panel
-              title="Spending over time"
-              action={<span className="text-xs text-ink-500">{periodCaption}</span>}
-              className="min-w-0"
-            >
-              <DailySpendChart
-                key={expenseScopeKey}
-                daily={data.dailyTotals}
-                bucket={data.dailyBucket ?? "day"}
-              />
-            </Panel>
-          </div>
 
           <CashFlowSection key={selected.id} businessProfileId={selected.id} timeZone={selected.timezone} />
 

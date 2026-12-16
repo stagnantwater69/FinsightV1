@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
-import { SelectInput, TextInput } from "./Field";
+import { SelectInput } from "./Field";
+import { CategoryCatalogPicker } from "./CategoryCatalogPicker";
 import { Button } from "./Button";
 import { useToast } from "./Toast";
-import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { getErrorMessage } from "../lib/errors";
 
 interface Props {
@@ -72,7 +72,7 @@ export function CategorySelect({ value, onChange, id, onBlur, proposed = [], chi
       choose(category.id);
       // Announce it: the select re-renders with the new value already chosen,
       // which is easy to miss and impossible to perceive without sight.
-      toast(`Category "${category.name}" created`);
+      toast(`Category "${category.name}" added`);
       leaveCreateMode();
       setNewName("");
     } catch (err) {
@@ -89,17 +89,15 @@ export function CategorySelect({ value, onChange, id, onBlur, proposed = [], chi
     // input and two buttons on one line left the input a few characters wide.
     return (
       <div className="space-y-2">
-        <TextInput
+        <CategoryCatalogPicker
           id={id}
           autoFocus
           value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          placeholder="New category name"
-          aria-label="New category name"
-          maxLength={FIELD_LIMITS.categoryName}
+          onChange={setNewName}
+          taken={categories.map((category) => category.name)}
+          aria-label="Category to add"
           disabled={submitting}
           onKeyDown={(event) => {
-            if (event.key === "Enter") { event.preventDefault(); void handleCreate(); }
             if (event.key === "Escape" && !submitting) { event.preventDefault(); leaveCreateMode(); }
           }}
         />
@@ -180,7 +178,7 @@ export function CategorySelect({ value, onChange, id, onBlur, proposed = [], chi
       {value !== "" && !loading && !categories.some((c) => c.id === value) && !proposed.some((p) => p.id === value) ? (
         <option value={value}>Category unavailable. Please choose</option>
       ) : null}
-      <option value="__new__">+ New category…</option>
+      <option value="__new__">+ Add a category…</option>
     </SelectInput>
     {loadingError ? (
       <div role="alert" className="mt-2 space-y-2 text-sm text-tone-danger">

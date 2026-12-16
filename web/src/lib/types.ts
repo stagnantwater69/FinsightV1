@@ -124,6 +124,7 @@ export interface AvailableFundsCalculation {
   baselineAt: string;
   baselineDate: string;
   confirmedSalesAdded: number;
+  ownerFundsAdded?: number;
   confirmedExpensesDeducted: number;
   confirmedSalesRecordCount: number;
   confirmedExpenseRecordCount: number;
@@ -208,6 +209,17 @@ export interface ExpenseCategory {
   costBehaviorSetBy?: "finsight" | "owner";
   /** Business or personal spending, read by the server from the name. Absent means business. */
   kind?: "business" | "personal";
+  /** Report group from FinSight's list ("Utilities"); null for Uncategorized and older custom categories. Absent on older servers. */
+  group?: string | null;
+}
+
+/** One entry in FinSight's category list, which owners pick from (GET /records/categories/catalog). */
+export interface CategoryCatalogEntry {
+  key: string;
+  name: string;
+  group: string;
+  kind: "business" | "personal";
+  description: string;
 }
 
 export type ReviewStatus = "Reviewed" | "Needs Review";

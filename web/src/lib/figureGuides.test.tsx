@@ -37,11 +37,22 @@ function position(basis: Partial<FinancialPosition["monthlyExpenseBasis"]>, esti
 describe("FinancialPositionGuide", () => {
   it("shows the available-funds sum in the owner's own numbers", () => {
     render(<FinancialPositionGuide position={position({})} />);
+    expect(screen.queryByText("Funds you added")).toBeNull();
     expect(screen.getByText("Sales · 7 reviewed")).toBeInTheDocument();
     expect(screen.getByText("Expenses · 3 reviewed")).toBeInTheDocument();
     for (const amount of ["50,000", "18,000", "5,500", "62,500"]) {
       expect(screen.getAllByText(new RegExp(amount)).length).toBeGreaterThan(0);
     }
+  });
+
+  it("shows funds added separately from customer sales", () => {
+    const data = position({});
+    data.availableFunds.ownerFundsAdded = 1250;
+    data.availableFunds.calculatedAmount = 63750;
+    render(<FinancialPositionGuide position={data} />);
+    expect(screen.getByText("Funds you added").parentElement).toHaveTextContent("1,250");
+    expect(screen.getByText("Sales · 7 reviewed").parentElement).toHaveTextContent("18,000");
+    expect(screen.getByText(/63,750/)).toBeInTheDocument();
   });
 
   it("names where monthly expenses came from", () => {

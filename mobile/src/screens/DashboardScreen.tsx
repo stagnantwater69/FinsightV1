@@ -1,11 +1,10 @@
 import { ContentScrollView } from "../components/ContentScrollView";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, View } from "react-native";
-import { Button, Callout, EmptyState, ErrorNote, ListCardRow, Screen, SetupProgress } from "../components/ui";
+import { Button, Callout, EmptyState, ErrorNote, ListCardRow, Screen, SetupProgress, T } from "../components/ui";
 import { HomeHeader } from "../components/HomeHeader";
 import { RecentRecords, UpcomingExpenses } from "../components/DashboardFeeds";
 import { MoneyFlowPanel, SpendingSplitCard } from "../components/HomeVisuals";
-import { BudgetSummaryCard } from "../components/BudgetVisuals";
 import { NetImprovementSheet } from "../components/NetImprovementSheet";
 import { SectionTitle } from "../components/CoachKit";
 import { FutureDatedNotice } from "../components/FutureDatedNotice";
@@ -25,12 +24,14 @@ import { useTourScrollView, useTourTarget } from "../components/tour/targets";
 import { ConnectionNotice, FreshnessStatus } from "../components/ConnectionNotice";
 import { describeLoadFailure, toLoadFailure } from "../lib/connectionState";
 import type { DashboardExpenseOverview } from "../lib/expenseOverview";
-import { ALL_TIME, periodParams, periodPhrase } from "../lib/reportingPeriod";
+import { ALL_TIME, monthLabel, periodParams, periodPhrase } from "../lib/reportingPeriod";
+import { formatMoney } from "../lib/money";
 import { previousRangeShort, summaryDelta } from "../lib/dashboardFigures";
 import { useInsight } from "../lib/useInsight";
 import { ReportingPeriodScope, useReportingPeriod } from "../context/ReportingPeriodContext";
 import { availableFundsProvenance } from "../lib/financialPosition";
-import { space } from "../theme/tokens";
+import { font, space } from "../theme/tokens";
+import type { RecoveryTarget } from "./RecoveryTargetScreen";
 import { useTheme } from "../context/ThemeContext";
 import type { DashboardSummary } from "../lib/types";
 import type { DashboardScreenProps } from "../navigation/types";
@@ -44,6 +45,17 @@ export function DashboardScreen(props: DashboardScreenProps<"DashboardHome">) {
       <DashboardContent {...props} />
     </ReportingPeriodScope>
   );
+}
+
+function recoverySummary(data: RecoveryTarget | null) {
+  if (!data) return "Target unavailable";
+  if (data.status === "needs_review") return "Review records before using the target";
+  if (data.status === "no_positive_margin") return "Variable costs equal or exceed sales";
+  if (data.status === "no_fixed_costs") return "No monthly bills recorded";
+  if (!data.target || data.progress === null || data.remaining === null) return "Record sales and costs to see a target";
+  const percent = data.status === "below_target" && data.progress >= 100 ? "<100" : data.progress;
+  const gap = data.remaining > 0 ? `${formatMoney(data.remaining)} to go` : "Break-even reached";
+  return `${percent}% of ${formatMoney(data.target)} · ${gap}`;
 }
 
 function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">) {
@@ -74,6 +86,14 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
     { enabled: Boolean(selected && periodReady && selection.kind !== "all") },
   );
 
+  const recovery = useInsight<RecoveryTarget>(
+    "/insights/recovery-target",
+    { businessProfileId: selected?.id, months: 6 },
+    [selected?.id, 6],
+    { enabled: Boolean(selected) },
+  );
+  const target = recovery.loading || recovery.refreshing ? "Loading target…" : recoverySummary(recovery.error ? null : recovery.data);
+  const targetMonth = !recovery.error && recovery.data?.month ? monthLabel(recovery.data.month) : "This month";
   const summary = summaryState.data;
   const loading = summaryState.loading;
   const [refreshing, setRefreshing] = useState(false);
@@ -108,14 +128,15 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
 
   const refreshSummary = summaryState.load;
   const refreshOverview = overviewState.load;
+  const refreshRecovery = recovery.load;
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refreshSummary(), refreshOverview()]);
+      await Promise.all([refreshSummary(), refreshOverview(), refreshRecovery()]);
     } finally {
       setRefreshing(false);
     }
-  }, [refreshOverview, refreshSummary]);
+  }, [refreshOverview, refreshSummary, refreshRecovery]);
 
   if (!selected) {
     return (
@@ -348,7 +369,7 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
               <MoneyFlowPanel
                 sales={summary.overview.totalSalesReference}
                 expenses={summary.overview.totalExpenses}
-                funds={summary.overview.availableFunds}
+                funds={summary.overview.availableFundsCalculation?.calculatedAmount ?? summary.overview.availableFunds}
                 periodPhrase={periodPhrase(selection)}
                 provenance={
                   summary.overview.availableFundsCalculation
@@ -364,7 +385,14 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
               />
             </View>
 
-            <BudgetSummaryCard businessProfileId={selected.id} onOpen={() => openInTab(navigation, "Insights", "BudgetTarget")} />
+            <ListCardRow
+              icon="locate-outline"
+              title="Recovery target"
+              subtitle={<T variant="caption" style={{ fontFamily: font.mono, fontVariant: ["tabular-nums"] }}>{targetMonth} · {target}</T>}
+              subtitleLines={4}
+              onPress={() => openInTab(navigation, "Insights", "RecoveryTarget")}
+              accessibilityLabel={`Recovery target, ${targetMonth}, ${target}`}
+            />
 
             <PlusReminder onRenew={() => openInTab(navigation, "More", "PlanUsage")} />
 

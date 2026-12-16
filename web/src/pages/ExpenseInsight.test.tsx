@@ -98,14 +98,6 @@ const profile = {
   largeExpenseThresholdPercent: 20,
 } as unknown as BusinessProfile;
 
-const profileB = {
-  id: 2,
-  name: "Second store",
-  availableFunds: 80000,
-  expectedMonthlyExpenses: 30000,
-  largeExpenseThresholdPercent: 20,
-} as unknown as BusinessProfile;
-
 /** Mutable so a test can simulate switching business profiles mid-render. */
 let selectedProfile: BusinessProfile = profile;
 
@@ -304,9 +296,6 @@ vi.mock("../components/DonutChart", () => ({ DonutChart: () => null }));
 vi.mock("../components/CategoryComparisonChart", () => ({
   CategoryComparisonChart: () => null,
 }));
-vi.mock("../components/DailySpendChart", () => ({
-  DailySpendChart: () => null,
-}));
 vi.mock("../components/AskFinSightButton", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../components/AskFinSightButton")>()),
   AskFinSightButton: () => null,
@@ -351,87 +340,14 @@ beforeEach(() => {
 });
 
 describe("ExpenseInsight resilience", () => {
-  it("uses record-derived available funds for the expense-share figure", async () => {
-    getFinancialPosition.mockResolvedValue(financialPosition(24_000));
+  it("shows no available-funds share and does not load the balance", async () => {
     renderPage();
 
     // First render in this file pays cold JIT: ~150ms idle, 963ms under 2x CPU load locally, >1s once in CI.
-    const label = await screen.findByText(
-      "Share of recorded available funds",
-      undefined,
-      { timeout: 3000 },
-    );
-    const tile = label.parentElement;
-    expect(tile).not.toBeNull();
-    expect(within(tile!).getByText("50%")).toBeInTheDocument();
-    expect(
-      within(tile!).getByText(
-        "₱12,000.00 of ₱24,000.00 recorded available funds",
-      ),
-    ).toBeInTheDocument();
-    expect(getFinancialPosition).toHaveBeenCalledWith(
-      profile.id,
-      expect.any(AbortSignal),
-    );
-  });
-
-  it("refreshes recorded funds only for a matching business invalidation", async () => {
-    getFinancialPosition
-      .mockResolvedValueOnce(financialPosition(24_000))
-      .mockResolvedValueOnce(financialPosition(30_000));
-    renderPage();
-
-    expect(
-      await screen.findByText(
-        "₱12,000.00 of ₱24,000.00 recorded available funds",
-      ),
-    ).toBeInTheDocument();
-    expect(getFinancialPosition).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      invalidateServerState({
-        businessProfileId: profileB.id,
-        tags: ["financial"],
-      });
-    });
-    expect(getFinancialPosition).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      invalidateServerState({
-        businessProfileId: profile.id,
-        tags: ["financial"],
-      });
-    });
-
-    expect(
-      await screen.findByText(
-        "₱12,000.00 of ₱30,000.00 recorded available funds",
-      ),
-    ).toBeInTheDocument();
-    expect(getFinancialPosition).toHaveBeenCalledTimes(2);
-  });
-
-  it("labels the starting-funds fallback when recorded funds cannot load", async () => {
-    getFinancialPosition.mockRejectedValue(
-      new Error("Recorded balance is temporarily unavailable."),
-    );
-    renderPage();
-
-    const warning = await screen.findByRole("alert");
-    expect(warning).toHaveTextContent(
-      "Recorded balance couldn’t load. Using the opening balance.",
-    );
-    expect(
-      screen.getByRole("button", { name: "Retry recorded balance" }),
-    ).toBeInTheDocument();
-
-    const tile = screen.getByText("Share of recorded available funds")
-      .parentElement;
-    expect(tile).not.toBeNull();
-    expect(within(tile!).getByText("24%")).toBeInTheDocument();
-    expect(
-      within(tile!).getByText("₱12,000.00 of ₱50,000.00 recorded available funds"),
-    ).toBeInTheDocument();
+    await screen.findByText("Total expenses", undefined, { timeout: 3000 });
+    expect(screen.queryByText("Share of recorded available funds")).not.toBeInTheDocument();
+    expect(screen.queryByText(/recorded available funds/)).not.toBeInTheDocument();
+    expect(getFinancialPosition).not.toHaveBeenCalled();
   });
 
   it("still renders its core content when the schedules request fails", async () => {
@@ -611,53 +527,19 @@ describe("ExpenseInsight resilience", () => {
     expect(await screen.findByText("Total expenses")).toBeInTheDocument();
   });
 
-  it("offers suggested questions in the summary that open Ask FinSight without sending", async () => {
+  it("has no section nav, summary card or spending-over-time chart", async () => {
     renderPage();
     await screen.findByText("Total expenses");
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "How can I spend less on Inventory?" }),
-    );
-    expect(openChat).toHaveBeenCalledTimes(1);
-    expect(openChat).toHaveBeenCalledWith(
-      "Expense Insights",
-      expect.stringContaining("How can I reduce my Inventory expenses"),
-      undefined,
-      undefined,
-      // The page's own period, so the drawer's starters cover what is on screen.
-      expect.objectContaining({ kind: expect.any(String) }),
-    );
-    // The same figures as the tiles, as short points rather than one paragraph.
-    expect(screen.getByText(/rose the most/)).toBeInTheDocument();
-    expect(screen.getByText(/Total spending is/)).toBeInTheDocument();
-  });
-
-  it("provides direct navigation through the long insight page", async () => {
-    renderPage();
-    await screen.findByText("Total expenses");
-
-    const nav = screen.getByRole("navigation", {
-      name: "Expense insight sections",
-    });
-    expect(nav).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
-      "href",
-      "#expense-overview",
-    );
-    expect(screen.getByRole("link", { name: "Categories" })).toHaveAttribute(
-      "href",
-      "#expense-categories",
-    );
     expect(
-      screen.queryByRole("link", { name: "Opportunities" }),
+      screen.queryByRole("navigation", { name: "Expense insight sections" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
-      "href",
-      "#expense-review",
-    );
+    expect(screen.queryByText("Summary")).not.toBeInTheDocument();
+    expect(screen.queryByText("Spending over time")).not.toBeInTheDocument();
+    expect(screen.getByText("Category summary")).toBeInTheDocument();
   });
 
-  it("omits resolved empty passive panels and lets Summary use the full review row", async () => {
+  it("omits resolved empty passive panels", async () => {
     renderPage();
     await screen.findByText("Total expenses");
 
@@ -674,7 +556,6 @@ describe("ExpenseInsight resilience", () => {
       expect(screen.queryByText(/open findings? about spending patterns/)).not.toBeInTheDocument();
     });
 
-    expect(screen.getByText("Summary")).toBeInTheDocument();
     expect(document.getElementById("expense-review")).not.toHaveClass(
       "lg:grid-cols-2",
     );
@@ -901,7 +782,7 @@ describe("ExpenseInsight opening on the navigation's warm-up", () => {
 
     renderPage();
 
-    await screen.findByText("Share of recorded available funds", undefined, { timeout: 10_000 });
+    await screen.findByText("Total expenses", undefined, { timeout: 10_000 });
     await waitFor(() => expect(getCalls.some((call) => call.url === "/records/flagged/count")).toBe(true));
     // A key that differed in any field would have sent a second overview here.
     expect(getCalls.filter((call) => call.url === "/insights/expense-overview")).toHaveLength(1);
@@ -1004,8 +885,11 @@ describe("ExpenseInsight opening on the navigation's warm-up", () => {
 
     renderPage();
 
-    expect(await screen.findByText(/large expense flagged/)).toBeInTheDocument();
-    expect(screen.getByText(/unusual for its category/)).toBeInTheDocument();
+    expect(await screen.findByText("Total expenses")).toBeInTheDocument();
+    await waitFor(() => expect(getCalls.some(({ url }) => url === "/insights/findings")).toBe(true));
+    // The summary card that listed these counts was removed (2026-12-17).
+    expect(screen.queryByText(/large expense flagged/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/unusual for its category/)).not.toBeInTheDocument();
     for (const title of ["Reduction opportunities", "Large expense flags", "Unusual expenses"]) {
       expect(screen.queryByRole("heading", { name: title })).not.toBeInTheDocument();
     }

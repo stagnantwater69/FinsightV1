@@ -89,6 +89,20 @@ describe("server state cache identity", () => {
 });
 
 describe("server state cache reads", () => {
+  it("refreshes funds and the dashboard only for the business that received a deposit", async () => {
+    beginServerStateSession(7);
+    const paths = ["/records/funds", "/dashboard/summary", "/business-profiles/1/financial-position"];
+    for (const path of paths) {
+      for (const businessProfileId of [1, 2]) {
+        await fetchServerState({ path, query: { businessProfileId }, fetcher: async () => 3000 });
+      }
+    }
+    invalidateServerStateForMutation("POST", "/records/funds", { businessProfileId: 1 });
+    for (const path of paths) {
+      expect(peekServerState(path, { businessProfileId: 1 })).toBeNull();
+      expect(peekServerState(path, { businessProfileId: 2 })?.data).toBe(3000);
+    }
+  });
   it("deduplicates concurrent reads for the same scoped key", async () => {
     beginServerStateSession(7);
     let finish!: (value: { total: number }) => void;
@@ -297,6 +311,24 @@ describe("server state mutation invalidation", () => {
       }),
     ).not.toBeNull();
   });
+
+  it.each(["/insights/recurring-schedules/9", "/insights/findings/42/review"])(
+    "refreshes only affected recovery targets after %s changes",
+    async (mutation) => {
+      beginServerStateSession(7);
+      const path = "/insights/recovery-target";
+      const queries = [
+        { businessProfileId: 1, months: 6 },
+        { businessProfileId: 1, startMonth: "2026-01", endMonth: "2026-03" },
+        { businessProfileId: 2, months: 6 },
+      ];
+      await Promise.all(queries.map((query) => fetchServerState({ path, query, fetcher: async () => ({ target: 50000 }) })));
+      invalidateServerStateForMutation("PATCH", mutation, undefined, { businessProfileId: 1 });
+      expect(peekServerState(path, queries[0])).toBeNull();
+      expect(peekServerState(path, queries[1])).toBeNull();
+      expect(peekServerState(path, queries[2])).not.toBeNull();
+    },
+  );
 
   it("uses the business id in a business-profile mutation path", async () => {
     beginServerStateSession(7);

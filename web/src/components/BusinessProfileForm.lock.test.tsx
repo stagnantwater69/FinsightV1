@@ -8,33 +8,32 @@ vi.mock("../lib/api", () => ({
   api: { get: async () => ({ data: [] }) },
 }));
 
-describe("settings cards", () => {
-  it("show saved values until Edit, one card at a time, and Escape cancels", () => {
+describe("business identity", () => {
+  it("shows saved values until Edit and restores them on Escape", () => {
     render(
       <MemoryRouter>
         <BusinessProfileForm
           initialValues={{ name: "Shop", type: "Retail", availableFunds: 1000, expectedMonthlyExpenses: 500, operatingDays: 26, largeExpenseThresholdPercent: 20 }}
           submitLabel="Save changes"
           onSubmit={vi.fn()}
-          settingsAside={<div />}
+          identityOnly
         />
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("₱1,000.00")).toBeVisible();
-    expect(screen.queryByLabelText(/^Opening balance/)).toBeNull();
+    expect(screen.getByText("Shop")).toBeVisible();
+    expect(screen.queryByLabelText(/^Business name/)).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit starting figures" }));
-    const balance = screen.getByLabelText(/^Opening balance/);
-    expect(balance).toHaveValue(1000);
-    expect(screen.queryByRole("button", { name: "Edit starting figures" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit business identity" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Edit business identity" }));
+    const name = screen.getByLabelText(/^Business name/);
+    expect(name).toHaveValue("Shop");
+    expect(screen.queryByRole("button", { name: "Edit business identity" })).toBeNull();
 
-    fireEvent.change(balance, { target: { value: "2500" } });
+    fireEvent.change(name, { target: { value: "New shop" } });
     expect(screen.getByText("Unsaved changes")).toBeVisible();
-    fireEvent.keyDown(balance, { key: "Escape" });
-    expect(screen.queryByLabelText(/^Opening balance/)).toBeNull();
-    expect(screen.getByText("₱1,000.00")).toBeVisible();
+    fireEvent.keyDown(name, { key: "Escape" });
+    expect(screen.queryByLabelText(/^Business name/)).toBeNull();
+    expect(screen.getByText("Shop")).toBeVisible();
   });
 });
 

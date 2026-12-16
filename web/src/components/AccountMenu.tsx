@@ -16,6 +16,7 @@ import {
   IconBusiness,
   IconChevronDown,
   IconHelp,
+  IconHistory,
   IconLogout,
   IconProfile,
   IconSettings,
@@ -194,6 +195,10 @@ export function AccountMenu() {
             <Link to="/business-profiles" onClick={() => setOpen(false)} className={item}>
               <IconBusiness aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
               Business profiles
+            </Link>
+            <Link to="/activity-history" onClick={() => setOpen(false)} className={item}>
+              <IconHistory aria-hidden className="h-4 w-4 shrink-0 text-ink-400" />
+              Activity history
             </Link>
           </div>
 

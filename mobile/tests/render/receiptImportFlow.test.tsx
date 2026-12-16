@@ -26,6 +26,7 @@ let renderedCameraMaxReceipts: number | undefined;
 vi.mock("../../src/lib/api", () => ({
   api: { upload, post, get, put, patch, delete: remove },
   getFieldErrors: (err: { fieldErrors?: Record<string, string> } | null) => err?.fieldErrors ?? {},
+  errorMessage: (err: unknown) => (err instanceof Error ? err.message : String(err)),
 }));
 vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: gallery }));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: document }));

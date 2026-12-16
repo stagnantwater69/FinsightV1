@@ -44,7 +44,7 @@ describe("the category list", () => {
   it("keeps business and personal categories apart", () => {
     const business = EXPENSE_TAXONOMY.filter((entry) => entry.kind === "business").map((entry) => entry.name);
     const personal = EXPENSE_TAXONOMY.filter((entry) => entry.kind === "personal").map((entry) => entry.name);
-    expect(business).toEqual(expect.arrayContaining(["Inventory / Stock", "Office Supplies", "Equipment", "Electricity and Utilities"]));
+    expect(business).toEqual(expect.arrayContaining(["Inventory / Stock", "Office Supplies", "Equipment", "Electricity"]));
     expect(personal).toEqual(expect.arrayContaining(["Groceries", "Personal Care", "Healthcare and Medicine"]));
   });
 });
@@ -203,7 +203,7 @@ describe("business first, from the receipt's own context", () => {
   it("files utilities and operating costs under their operating categories", () => {
     expect(filed([line("MERALCO BILL SEPT"), line("PLDT FIBR 1299"), line("UNLEADED 91"), line("BUSINESS PERMIT RENEWAL")], "Sari-sari store")
       .map((decision) => decision?.category)).toEqual([
-      "Electricity and Utilities", "Internet and Telecommunications", "Fuel", "Licenses and Permits",
+      "Electricity", "Internet and Telecommunications", "Fuel", "Licenses and Permits",
     ]);
   });
 

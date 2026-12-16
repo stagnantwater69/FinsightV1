@@ -9,6 +9,7 @@ import type { DashboardExpenseOverview } from '../../src/lib/expenseOverview';
 import type { DashboardSummary, ReductionOpportunity } from '../../src/lib/types';
 
 const apiGet = vi.fn();
+let selectedProfile = fixtures.businessProfile;
 
 vi.mock('@react-navigation/native', () => ({
   useFocusEffect: (effect: () => void | (() => void)) => {
@@ -28,7 +29,7 @@ vi.mock('../../src/context/AuthContext', () => ({
 
 vi.mock('../../src/context/BusinessProfileContext', () => ({
   useBusinessProfiles: () => ({
-    selected: fixtures.businessProfile,
+    selected: selectedProfile,
     profiles: [fixtures.businessProfile],
     categories: fixtures.categories,
     error: null,
@@ -104,7 +105,8 @@ const recordDerivedZeroSummary: DashboardSummary = {
     ...summary.overview,
     availableFunds: 7200,
     availableFundsCalculation: {
-      calculatedAmount: 7200,
+      calculatedAmount: 9200,
+      ownerFundsAdded: 2000,
       baselineAmount: 5000,
       baselineAt: '2026-08-01T00:00:00.000Z',
       baselineDate: '2026-08-01',
@@ -152,6 +154,7 @@ const overview: DashboardExpenseOverview = {
 };
 
 beforeEach(() => {
+  selectedProfile = fixtures.businessProfile;
   clearServerStateCache();
   apiGet.mockReset();
   navigation.navigate.mockReset();
@@ -198,6 +201,43 @@ describe('Dashboard unread badge', () => {
 });
 
 describe('Dashboard cached overview refresh', () => {
+  it('opens monthly recovery independently of period filters and hides it on a failed profile switch', async () => {
+    apiGet.mockImplementation(async (path: string, query: { businessProfileId: number }) => {
+      if (path === '/dashboard/summary') return summary;
+      if (path === '/insights/expense-overview') return overview;
+      if (path === '/insights/recovery-target' && query.businessProfileId === fixtures.businessProfile.id) {
+        return { month: '2026-12', status: 'below_target', target: 50000, progress: 65, remaining: 17500 };
+      }
+      throw new Error('offline');
+    });
+    const dashboard = () => <ThemeProvider initialMode="light"><DashboardScreen navigation={navigation} /></ThemeProvider>;
+    const queries = await render(dashboard());
+    const row = await queries.findByRole('button', { name: /Recovery target.*65% of ₱50,000.00.*₱17,500.00 to go/i });
+    expect(apiGet).toHaveBeenCalledWith('/insights/recovery-target', { businessProfileId: selectedProfile.id, months: 6 });
+    await fireEvent.press(row);
+    expect(navigation.navigate).toHaveBeenLastCalledWith('Insights', { initial: false, screen: 'RecoveryTarget' });
+    selectedProfile = { ...selectedProfile, id: selectedProfile.id + 1 };
+    await queries.rerender(dashboard());
+    expect(await queries.findByRole('button', { name: /Recovery target.*Target unavailable/i })).toBeTruthy();
+    expect(queries.queryByText(/₱17,500.00 to go/)).toBeNull();
+  });
+
+  it('withholds recovery progress while records need review', async () => {
+    apiGet.mockImplementation(async (path: string) => {
+      if (path === '/dashboard/summary') return summary;
+      if (path === '/insights/expense-overview') return overview;
+      if (path === '/insights/recovery-target') {
+        return { month: '2026-12', status: 'needs_review', target: 50000, progress: 120, remaining: 0 };
+      }
+      throw new Error('offline');
+    });
+    const queries = await render(
+      <ThemeProvider initialMode="dark"><DashboardScreen navigation={navigation} /></ThemeProvider>,
+    );
+    expect(await queries.findByRole('button', { name: /Recovery target.*Review records before using the target/i })).toBeTruthy();
+    expect(queries.queryByText(/120% of/)).toBeNull();
+  });
+
   it('opens the Expenses Review tab for records needing review', async () => {
     apiGet.mockImplementation((path: string) => {
       if (path === '/dashboard/summary') return Promise.resolve({ ...summary, recordsNeedingReview: 3 });
@@ -267,19 +307,11 @@ describe('Dashboard cached overview refresh', () => {
 });
 
 describe('Dashboard record-derived financial figures', () => {
-  it('shows the funds provenance and this month\'s budget card', async () => {
-    const budget = {
-      month: '2026-10', asOf: '2026-10-10', daysElapsed: 10, daysInMonth: 31,
-      basis: { months: ['2026-09'], avgSales: 0, capped: false },
-      total: { budget: 10000, recommended: 10000, spent: 2000, remaining: 8000, projected: 6200, status: 'on_track' },
-      categories: [], nextMonth: { month: '2026-11', estimate: true, basis: { months: [], avgSales: 0, capped: false }, total: 0, categories: [] },
-      advice: [],
-    };
+  it('shows the funds provenance and no budget card', async () => {
     beginServerStateSession('dashboard-record-derived-zero');
     apiGet.mockImplementation((path: string) => {
       if (path === '/dashboard/summary') return Promise.resolve(recordDerivedZeroSummary);
       if (path === '/insights/expense-overview') return Promise.resolve(overview);
-      if (path === '/insights/budget') return Promise.resolve(budget);
       return Promise.reject(new Error(`unexpected path ${path}`));
     });
 
@@ -289,17 +321,16 @@ describe('Dashboard record-derived financial figures', () => {
       </ThemeProvider>,
     );
 
-    // This month's budget, whatever period Home shows.
-    expect(await queries.findByText('left to spend')).toBeTruthy();
-    expect(queries.getByText('₱2,000.00 of ₱10,000.00')).toBeTruthy();
-    await fireEvent.press(queries.getByRole('button', { name: 'How available funds are worked out' }));
+    expect(await queries.findByText('₱9,200.00')).toBeTruthy();
+    await fireEvent.press(await queries.findByRole('button', { name: 'How available funds are worked out' }));
+    expect(queries.getByText('Available funds are the money you set aside for your business.')).toBeTruthy();
     expect(
       queries.getByText(
-        'Started at ₱5,000.00 on Aug 1, 2026. Added ₱3,000.00 from 2 confirmed sales. Deducted ₱800.00 from 1 confirmed expense.',
+        'Started at ₱5,000.00 on Aug 1, 2026. You added ₱2,000.00. Added ₱3,000.00 from 2 confirmed sales. Deducted ₱800.00 from 1 confirmed expense.',
       ),
     ).toBeTruthy();
-    await fireEvent.press(queries.getByRole('button', { name: 'Open budget' }));
-    expect(navigation.navigate).toHaveBeenCalledWith('Insights', { initial: false, screen: 'BudgetTarget' });
+    expect(queries.queryByRole('button', { name: 'Open budget' })).toBeNull();
+    expect(apiGet.mock.calls.some((call) => call[0] === '/insights/budget')).toBe(false);
   });
 });
 

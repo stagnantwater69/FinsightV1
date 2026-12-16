@@ -31,7 +31,7 @@ import type { InsightsScreenProps } from "../navigation/types";
  * what "spending impact" means yet.
  */
 /** The insight views the header switches between: screens in the Insights stack. */
-export type InsightScreenId = "ExpenseBehavior" | "SpendingImpact" | "BudgetTarget";
+export type InsightScreenId = "ExpenseBehavior" | "SpendingImpact" | "RecoveryTarget";
 
 const INSIGHT_SCREENS: readonly {
   id: InsightScreenId;
@@ -43,7 +43,7 @@ const INSIGHT_SCREENS: readonly {
 }[] = [
   { id: "ExpenseBehavior", name: "Expenses", detail: "Where your money goes", icon: "wallet-outline", hue: 0 },
   { id: "SpendingImpact", name: "Spending impact", detail: "How spending affects your business", icon: "bar-chart-outline", hue: 1 },
-  { id: "BudgetTarget", name: "Budget target", detail: "What to spend this month, by category", icon: "pie-chart-outline", hue: null },
+  { id: "RecoveryTarget", name: "Recovery target", detail: "Sales needed this month to cover your costs", icon: "flag-outline", hue: null },
 ];
 
 /**
@@ -172,7 +172,7 @@ export function InsightHeader({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${title}. Switch insight`}
-            accessibilityHint="Opens Expenses, Spending impact and Budget target"
+            accessibilityHint="Opens Expenses, Spending impact and Recovery target"
             onPress={() => {
               haptics.tapped();
               setSwitching(true);

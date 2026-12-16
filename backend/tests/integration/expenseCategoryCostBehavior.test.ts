@@ -119,18 +119,19 @@ describe("POST /records/categories/suggestions/accept", () => {
   });
 
   it("uses a category created under an equivalent name after the proposal appeared", async () => {
-    const existing = await createViaApi({ name: "Water Bill", costBehavior: "FIXED" });
-    expect(existing.status).toBe(201);
+    // An older business's own name for it, from before owners picked from the list.
+    const existing = await prisma.expenseCategory.create({
+      data: { businessProfileId: ctx.profile.id, name: "Water Bill", costBehavior: "FIXED", costBehaviorIsManual: true },
+    });
     const result = await accept();
     expect(result.status).toBe(200);
-    expect(result.body).toMatchObject({ id: existing.body.id, name: "Water Bill", costBehaviorSetBy: "owner", costBehavior: "FIXED" });
+    expect(result.body).toMatchObject({ id: existing.id, name: "Water Bill", costBehaviorSetBy: "owner", costBehavior: "FIXED" });
     expect(await prisma.expenseCategory.count({ where: { businessProfileId: ctx.profile.id } })).toBe(2);
   });
 
   it("learns from saving a different category without creating the rejected proposal", async () => {
     const businessProfileId = ctx.profile.id;
-    const existing = await createViaApi({ name: "Shop overhead" });
-    expect(existing.status).toBe(201);
+    const existing = { body: await prisma.expenseCategory.create({ data: { businessProfileId, name: "Shop overhead" } }) };
     expect((await suggest()).body.proposal).toMatchObject({ categoryKey: "water" });
     const saved = await request(app).post("/api/v1/records/expenses").set(...AUTH).send({
       businessProfileId, categoryId: existing.body.id, date: "2026-01-01", description, vendor, amount: 120,
@@ -194,14 +195,19 @@ describe("PATCH /records/categories/:id — update", () => {
       .toMatchObject({ costBehavior: "FIXED", costBehaviorIsManual: true });
   });
 
-  it("re-sets FinSight's type when a category it classified is renamed, but keeps an owner's choice", async () => {
-    const automatic = await createViaApi({ name: "Packaging Materials" });
-    const renamed = await request(app).patch(`${CATEGORIES_ENDPOINT}/${automatic.body.id}`).set(...AUTH).send({ name: "Rent" });
-    expect(renamed.body).toMatchObject({ costBehavior: "FIXED", costBehaviorSetBy: "finsight" });
+  it("refuses a rename and leaves the category as it was", async () => {
+    const created = await createViaApi({ name: "Packaging Materials" });
+    const renamed = await request(app).patch(`${CATEGORIES_ENDPOINT}/${created.body.id}`).set(...AUTH).send({ name: "Rent" });
+    expect(renamed.status).toBe(400);
+    expect(renamed.body.code).toBe("CATEGORY_RENAME_NOT_ALLOWED");
+    expect(await prisma.expenseCategory.findUniqueOrThrow({ where: { id: created.body.id } }))
+      .toMatchObject({ name: "Packaging Materials", costBehavior: "VARIABLE" });
+  });
 
-    const chosen = await createViaApi({ name: "Electricity", costBehavior: "FIXED" });
-    const kept = await request(app).patch(`${CATEGORIES_ENDPOINT}/${chosen.body.id}`).set(...AUTH).send({ name: "Power" });
-    expect(kept.body).toMatchObject({ name: "Power", costBehavior: "FIXED", costBehaviorSetBy: "owner" });
+  it("refuses to create a name that is not on FinSight's list", async () => {
+    const response = await createViaApi({ name: "asdfgh" });
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe("CATEGORY_NOT_IN_LIST");
   });
 
   it("hands the choice back to FinSight when an older app sends UNCLASSIFIED", async () => {

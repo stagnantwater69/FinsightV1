@@ -121,10 +121,10 @@ const COVERED: Record<string, string> = {
   "/insights/expense-behavior/unusual": "ExpenseBehavior",
   "/insights/expense-behavior/findings": "ExpenseBehavior",
   "/insights/expense-behavior/recurring": "ExpenseBehavior",
-  "/insights/budget": "BudgetTarget",
-  // Web redirects the old Recovery Target routes to Budget target.
-  "/insights/recovery": "BudgetTarget",
-  "/insights/recovery/month-end-review": "BudgetTarget",
+  "/insights/budget": "RecoveryTarget",
+  // Web sends the old Budget target route to Recovery target.
+  "/insights/recovery": "RecoveryTarget",
+  "/insights/recovery/month-end-review": "RecoveryTarget",
   "/insights/spending-impact": "SpendingImpact",
   /*
    * Web splits declaring a repeating payment from editing one; mobile serves
@@ -185,6 +185,7 @@ const COVERED: Record<string, string> = {
  * legitimate entry, but it has to be written down rather than left as silence.
  */
 const WEB_ONLY: Record<string, string> = {
+  "/activity-history": "Mobile History lists funds, receipts and CSV imports separately. The combined timeline of sales, edits and deletions is still pending on mobile.",
   "/": "The marketing landing page. The app opens to a login or the dashboard — there is no equivalent surface, and an installed app has already done the job a landing page exists to do.",
   "/blogs": "Marketing content for visitors deciding whether to sign up. A signed-in owner opening the app is past that decision, and the app is not where they would look for it.",
   "/admin/*": "The administrator portal is web-only by decision: no mobile admin, and admins work from a desktop browser with an authenticator app.",

@@ -93,9 +93,8 @@ export function ExpenseCategoryProvider({ children }: { children: ReactNode }) {
       ...input,
     });
     if (activeProfileId.current !== selected.id) throw new Error("Business changed. Choose a category for the current business.");
-    if (activeProfileId.current === selected.id) {
-      setCategories((prev) => [...prev, data].sort((a, b) => a.name.localeCompare(b.name)));
-    }
+    // The server returns the business's existing category when it already has this one.
+    setCategories((prev) => mergeCategories(prev, [data]));
     return data;
   }
 

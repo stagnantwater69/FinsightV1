@@ -1,4 +1,5 @@
 import { Router } from "express";
+import * as businessFundsController from "../controllers/businessFunds.controller";
 import * as recordsController from "../controllers/records.controller";
 import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { LIMITS, limitAuthenticatedWrites, rateLimits } from "../middleware/rateLimit.middleware";
@@ -9,6 +10,8 @@ export const recordsRouter = Router();
 recordsRouter.use(requireAuth, requireOwner);
 recordsRouter.use(limitAuthenticatedWrites);
 
+recordsRouter.get("/funds", asyncHandler(businessFundsController.listFunds));
+recordsRouter.post("/funds", asyncHandler(businessFundsController.addFunds));
 recordsRouter.get("/search", asyncHandler(recordsController.search));
 recordsRouter.get("/source", asyncHandler(recordsController.source));
 recordsRouter.get("/months", asyncHandler(recordsController.months));

@@ -195,6 +195,13 @@ function regenerateNote(previousAnswers: string[]): string {
   );
 }
 
+function chatPrompt(input: AskInput): string {
+  if (!input.intents?.includes("recovery")) return SYSTEM_PROMPT;
+  return "Choose the two facts in CONTEXT most relevant to the owner's Recovery Target question, in order of usefulness. " +
+    "The app always shows verdict and check. Return only two other available JSON keys separated by a comma, for example costs,records. " +
+    "If there are no other keys, return verdict. Never return prose, calculations, advice or numbers.";
+}
+
 function buildUserContent(input: AskInput): string {
   let content = `CONTEXT:\n${input.context}\n\nQUESTION:\n${input.question}`;
   if (input.regenerate) content += `\n\nANOTHER ANSWER:\n${regenerateNote(input.regenerate.previousAnswers)}`;
@@ -228,7 +235,7 @@ async function callGemini(input: AskInput): Promise<string> {
 
   const res = await postToGemini(
     JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      systemInstruction: { parts: [{ text: chatPrompt(input) }] },
       contents,
       generationConfig: { ...GEMINI_THINKING, temperature: input.regenerate ? REGENERATE_TEMPERATURE : CHAT_TEMPERATURE, maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS },
     }),
@@ -267,7 +274,7 @@ async function callOpenRouter(input: AskInput): Promise<string> {
     body: JSON.stringify({
       model: OPENROUTER_MODEL,
       messages: [
-        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: chatPrompt(input) },
         ...(input.priorTurns ?? []).flatMap((turn) => [
           { role: "user", content: turn.question },
           { role: "assistant", content: turn.answer },

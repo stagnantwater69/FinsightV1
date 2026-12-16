@@ -26,9 +26,12 @@ export function availableFundsProvenance(calculation: AvailableFundsCalculation)
   const expensesLabel = calculation.confirmedExpenseRecordCount === 1 ? "expense" : "expenses";
   return [
     `Started at ${formatMoney(calculation.baselineAmount)} on ${formatFinancialDate(calculation.baselineDate)}.`,
+    calculation.ownerFundsAdded && calculation.ownerFundsAdded > 0
+      ? `You added ${formatMoney(calculation.ownerFundsAdded)}.`
+      : null,
     `Added ${formatMoney(calculation.confirmedSalesAdded)} from ${calculation.confirmedSalesRecordCount} confirmed ${salesLabel}.`,
     `Deducted ${formatMoney(calculation.confirmedExpensesDeducted)} from ${calculation.confirmedExpenseRecordCount} confirmed ${expensesLabel}.`,
-  ].join(" ");
+  ].filter(Boolean).join(" ");
 }
 
 /** Where Monthly expenses came from, in one sentence. Same wording as web lib/monthlyCosts.ts. */

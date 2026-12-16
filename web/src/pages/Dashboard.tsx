@@ -45,7 +45,6 @@ import {
 } from "lucide-react";
 import { ArrowLink, IconTile, PanelTitle } from "./dashboard/DashboardBits";
 import { CashflowChart } from "./dashboard/CashflowChart";
-import { BudgetFocus } from "./dashboard/BudgetFocus";
 import { FeedNotice } from "./dashboard/FeedNotice";
 import { NetImprovementAction } from "./dashboard/NetImprovementDialog";
 import { useDashboardOverview } from "./dashboard/useDashboardOverview";
@@ -153,7 +152,14 @@ function DashboardPage() {
   const latestRecordDate = summary?.lifetime?.latestRecordDate ?? null;
   const fundsCalculation = summary?.overview.availableFundsCalculation;
   const fundsProvenance = fundsCalculation
-    ? `Starting ${formatMoney(fundsCalculation.baselineAmount)}; ${fundsCalculation.confirmedSalesRecordCount} confirmed ${fundsCalculation.confirmedSalesRecordCount === 1 ? "sale" : "sales"} and ${fundsCalculation.confirmedExpenseRecordCount} confirmed ${fundsCalculation.confirmedExpenseRecordCount === 1 ? "expense" : "expenses"} since ${formatCalendarDate(fundsCalculation.baselineDate)}.`
+    ? [
+        `Started at ${formatMoney(fundsCalculation.baselineAmount)} on ${formatCalendarDate(fundsCalculation.baselineDate)}.`,
+        fundsCalculation.ownerFundsAdded && fundsCalculation.ownerFundsAdded > 0
+          ? `You added ${formatMoney(fundsCalculation.ownerFundsAdded)}.`
+          : null,
+        `Added ${formatMoney(fundsCalculation.confirmedSalesAdded)} from ${fundsCalculation.confirmedSalesRecordCount} confirmed ${fundsCalculation.confirmedSalesRecordCount === 1 ? "sale" : "sales"}.`,
+        `Deducted ${formatMoney(fundsCalculation.confirmedExpensesDeducted)} from ${fundsCalculation.confirmedExpenseRecordCount} confirmed ${fundsCalculation.confirmedExpenseRecordCount === 1 ? "expense" : "expenses"}.`,
+      ].filter(Boolean).join(" ")
     : "From your business profile";
   const periodCaption = periodLabel(selection);
   // The dashboard stays on screen behind the popup, so it refreshes itself.
@@ -340,11 +346,11 @@ function DashboardPage() {
             className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-4 xl:grid-cols-4"
           >
             <KpiCell
-              label="Available funds"
+              label="Business funds"
               info={<FundsExplainer>{fundsProvenance}</FundsExplainer>}
               icon={Wallet}
-              value={formatMoney(summary.overview.availableFunds)}
-              caption={fundsCalculation ? <>Opening balance + confirmed records since <time dateTime={fundsCalculation.baselineDate.slice(0, 10)}>{formatCalendarDate(fundsCalculation.baselineDate)}</time></> : "From your business profile"}
+              value={formatMoney(fundsCalculation?.calculatedAmount ?? summary.overview.availableFunds)}
+              caption={fundsCalculation ? <>Balance as of <time dateTime={fundsCalculation.asOfDate.slice(0, 10)}>{formatCalendarDate(fundsCalculation.asOfDate)}</time></> : "From your business profile"}
             />
             <KpiCell
               label="Sales"
@@ -398,8 +404,6 @@ function DashboardPage() {
               }
             />
           </section>
-
-          <BudgetFocus businessProfileId={selected.id} />
 
           <div className="lg:hidden">
             <button
@@ -576,7 +580,7 @@ function FundsExplainer({ children }: { children: ReactNode }) {
         <div
           id={panelId}
           role="region"
-          aria-label="How available funds are calculated"
+          aria-label="How business funds are calculated"
           onKeyDown={(e) => {
             if (e.key === "Escape") shut();
           }}
@@ -594,7 +598,8 @@ function FundsExplainer({ children }: { children: ReactNode }) {
               <X aria-hidden className="h-4 w-4" />
             </button>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-ink-600">{children}</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-600">Available funds are the money you set aside for your business.</p>
+          <p className="figure mt-1 text-xs leading-relaxed text-ink-600">{children}</p>
         </div>
       ) : null}
     </>

@@ -24,6 +24,7 @@ import {
   IconCalendar,
   IconChevronDown,
   IconDashboard,
+  IconHistory,
   IconInsights,
   IconProfile,
   IconRecords,
@@ -69,7 +70,7 @@ interface NavGroup {
 const INSIGHTS_LINKS = [
   { to: "/insights/expense-behavior", label: "Expense insight" },
   { to: "/insights/spending-impact", label: "Spending impact" },
-  { to: "/insights/budget", label: "Budget target" },
+  { to: "/insights/recovery", label: "Recovery target" },
 ];
 
 const NAV_GROUPS: NavGroup[] = [
@@ -92,6 +93,7 @@ const NAV_GROUPS: NavGroup[] = [
     heading: "Management",
     items: [
       { to: "/business-profiles", label: "Business profile", Icon: IconBusiness },
+      { to: "/activity-history", label: "Activity history", Icon: IconHistory },
       { to: "/profile", label: "My profile", Icon: IconProfile },
     ],
   },
@@ -115,7 +117,6 @@ const EXTRA_PAGE_TITLES: Record<string, string> = {
   "/records/sales": "Edit sale",
   "/records/receipts/new": "Scan receipt",
   "/records/csv-imports/new": "Import CSV",
-  "/records/history": "Import history",
   "/records/flagged": "Needs review",
   "/records/source": "Source details",
   "/business-profiles/new": "New business",

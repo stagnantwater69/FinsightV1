@@ -63,6 +63,11 @@ export async function list(req: Request, res: Response) {
   res.status(200).json(categories);
 }
 
+/** FinSight's category list, which owners pick from. */
+export async function catalog(_req: Request, res: Response) {
+  res.status(200).json(categoryService.categoryCatalog());
+}
+
 export async function update(req: Request, res: Response) {
   const id = parseId(req.params.id!);
   const input = updateSchema.parse(req.body);

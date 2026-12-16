@@ -174,6 +174,9 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
           </p>
           <dl className="mt-4 max-w-sm space-y-2 text-sm">
             <CalculationRow label="Opening balance" amount={funds.baselineAmount} />
+            {funds.ownerFundsAdded && funds.ownerFundsAdded > 0 ? (
+              <CalculationRow label="Plus funds you added" amount={funds.ownerFundsAdded} />
+            ) : null}
             <CalculationRow label="Plus reviewed sales" amount={funds.confirmedSalesAdded} />
             <CalculationRow label="Less reviewed expenses" amount={funds.confirmedExpensesDeducted} />
           </dl>

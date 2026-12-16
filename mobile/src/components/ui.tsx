@@ -617,7 +617,7 @@ export function Checkbox({
  */
 const recentCategoryChoices = new Map<string, number[]>();
 
-export function CategorySelect<Option extends { id: number; name: string; kind?: "business" | "personal" }>({
+export function CategorySelect<Option extends { id: number; name: string; kind?: "business" | "personal"; detail?: string | null }>({
   openRef,
   options,
   value,
@@ -652,7 +652,7 @@ export function CategorySelect<Option extends { id: number; name: string; kind?:
   const personal = selected?.kind === "personal";
   // Personal categories are marked in words wherever they appear, so a
   // household purchase is never mistaken for a business cost at a glance.
-  const sheetOptions = options.map((option) => ({ ...option, detail: option.kind === "personal" ? "Personal" : null }));
+  const sheetOptions = options.map((option) => ({ ...option, detail: option.detail ?? (option.kind === "personal" ? "Personal" : null) }));
 
   return (
     <>

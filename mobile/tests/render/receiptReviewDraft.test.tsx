@@ -26,6 +26,7 @@ let ownerId = 17;
 vi.mock("../../src/lib/api", () => ({
   api: { upload, post, get, put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   getFieldErrors: () => ({}),
+  errorMessage: (err: unknown) => (err instanceof Error ? err.message : String(err)),
 }));
 vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: gallery }));
 vi.mock("../../src/lib/analysisImage", () => ({ analysisImageUri: async (uri: string) => uri }));

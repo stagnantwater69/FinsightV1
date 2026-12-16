@@ -13,13 +13,12 @@ import {
   draftFromProfile,
   hasErrors,
   toBusinessProfileInput,
+  validateBasics,
   validateDraft,
   type BusinessFieldErrors,
   type BusinessProfileDraft,
   type BusinessTextField,
 } from "../lib/businessProfileDraft";
-
-type SettingsSection = "identity" | "figures";
 
 interface Props {
   initialValues?: BusinessProfileInput;
@@ -36,8 +35,7 @@ interface Props {
   onCancel?: () => void;
   /** Condensed presentation for the wide modal; full pages retain guidance. */
   compact?: boolean;
-  /** Independent financial controls and tools shown after the settings form. */
-  settingsAside?: ReactNode;
+  identityOnly?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   /** The saved business being edited, so its operating schedule can be checked. */
   profileId?: number;
@@ -112,7 +110,7 @@ export function BusinessProfileForm({
   logo,
   onCancel,
   compact = false,
-  settingsAside,
+  identityOnly = false,
   onDirtyChange,
   profileId,
   profileTimeZone,
@@ -129,23 +127,18 @@ export function BusinessProfileForm({
   const [starterCategoryKeys, setStarterCategoryKeys] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [resetVersion, setResetVersion] = useState(0);
-  // Settings only: which card is open for editing; the rest show saved values.
-  const [editing, setEditing] = useState<SettingsSection | null>(null);
+  const [editing, setEditing] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const identityEditRef = useRef<HTMLButtonElement>(null);
-  const figuresEditRef = useRef<HTMLButtonElement>(null);
 
-  function beginEditing(section: SettingsSection) {
-    setEditing(section);
-    requestAnimationFrame(() =>
-      document.getElementById(section === "identity" ? "name" : "availableFunds")?.focus(),
-    );
+  function beginEditing() {
+    setEditing(true);
+    requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>("#name")?.focus());
   }
 
   function finishEditing() {
-    const button = editing === "identity" ? identityEditRef : figuresEditRef;
-    setEditing(null);
-    requestAnimationFrame(() => button.current?.focus());
+    setEditing(false);
+    requestAnimationFrame(() => identityEditRef.current?.focus());
   }
 
   function cancelOnEscape(e: KeyboardEvent) {
@@ -180,7 +173,7 @@ export function BusinessProfileForm({
     e.preventDefault();
     setError(null);
 
-    const errors = validateDraft(draft);
+    const errors = identityOnly ? validateBasics(draft) : validateDraft(draft);
     if (hasErrors(errors)) {
       setFieldErrors(errors);
       requestAnimationFrame(() => {
@@ -223,9 +216,7 @@ export function BusinessProfileForm({
     onCancel?.();
   }
 
-  if (settingsAside) {
-    const identityEditing = editing === "identity";
-    const figuresEditing = editing === "figures";
+  if (identityOnly) {
     const actions = (
       <div className="mt-6 flex flex-col-reverse gap-3 border-t border-paper-200 pt-5 sm:flex-row sm:items-center sm:justify-end">
         <p className="text-sm text-ink-500 sm:mr-auto" aria-live="polite">
@@ -239,107 +230,54 @@ export function BusinessProfileForm({
         </Button>
       </div>
     );
-    const editButton = (section: SettingsSection, label: string) =>
-      editing === section ? null : (
-        <Button
-          ref={section === "identity" ? identityEditRef : figuresEditRef}
-          type="button"
-          variant="secondary"
-          size="sm"
-          // One card at a time, so Save never sends half-finished edits from the other card.
-          disabled={editing !== null}
-          aria-label={label}
-          onClick={() => beginEditing(section)}
-        >
-          <Pencil size={16} aria-hidden />
-          Edit
-        </Button>
-      );
+    const editButton = editing ? null : (
+      <Button
+        ref={identityEditRef}
+        type="button"
+        variant="secondary"
+        size="sm"
+        aria-label="Edit business identity"
+        onClick={beginEditing}
+      >
+        <Pencil size={16} aria-hidden />
+        Edit
+      </Button>
+    );
 
     return (
-      <>
-        {/* Two cards, side by side once there is room for both: identity and
-            money are edited for different reasons, so they read as separate
-            groups. Each shows saved values until its own Edit is pressed, the
-            same view-then-edit pattern as My profile. */}
-        <div className="grid gap-4 xl:grid-cols-2">
-          <Card className="p-5 shadow-none sm:p-7">
-            <section aria-labelledby="business-identity-heading">
-              <SettingsSectionHeading
-                id="business-identity-heading"
-                icon={Store}
-                title="Business identity"
-                description="Name, type, and logo."
-                action={editButton("identity", "Edit business identity")}
-              />
-              {logo ? <div className="mt-6 min-w-0 rounded-xl bg-paper-50 p-4 ring-1 ring-paper-200">{logo}</div> : null}
-              {identityEditing ? (
-                <form ref={formRef} onSubmit={handleSubmit} onKeyDown={cancelOnEscape} noValidate className="mt-6">
-                  <div className="min-w-0 space-y-5">
-                    <BusinessBasicsFields
-                      key={resetVersion}
-                      draft={draft}
-                      errors={fieldErrors}
-                      update={update}
-                      autoFocus={false}
-                      settings
-                    />
-                  </div>
-                  {error ? <div className="mt-4"><FormError>{error}</FormError></div> : null}
-                  {actions}
-                </form>
-              ) : (
-                <dl className="mt-2">
-                  <DetailRow label="Business name">{draft.name}</DetailRow>
-                  <DetailRow label="Business type">{draft.type}</DetailRow>
-                </dl>
-              )}
-            </section>
-          </Card>
-
-          <Card className="p-5 shadow-none sm:p-7">
-            <section aria-labelledby="starting-figures-heading">
-              <SettingsSectionHeading
-                id="starting-figures-heading"
-                icon={Wallet}
-                title="Starting figures"
-                description="Your balance and monthly estimates."
-                action={editButton("figures", "Edit starting figures")}
-              />
-              {figuresEditing ? (
-                <form ref={formRef} onSubmit={handleSubmit} onKeyDown={cancelOnEscape} noValidate className="mt-6 space-y-5">
-                  <BusinessNumbersFields
-                    draft={draft}
-                    errors={fieldErrors}
-                    update={update}
-                    setExpensesUnsure={setExpensesUnsure}
-                    existingProfile={Boolean(initialValues)}
-                    scheduleProfileId={profileId}
-                    scheduleTimeZone={profileTimeZone}
-                    settings
-                  />
-                  {error ? <FormError>{error}</FormError> : null}
-                  {actions}
-                </form>
-              ) : (
-                <div className="mt-2 space-y-5">
-                  <BusinessNumbersFields
-                    draft={draft}
-                    errors={fieldErrors}
-                    update={update}
-                    scheduleProfileId={profileId}
-                    scheduleTimeZone={profileTimeZone}
-                    settings
-                    readOnly
-                  />
-                </div>
-              )}
-            </section>
-          </Card>
-        </div>
-
-        <div className="mt-8 min-w-0 space-y-6">{settingsAside}</div>
-      </>
+      <Card className="p-5 shadow-none sm:p-7">
+        <section aria-labelledby="business-identity-heading">
+          <SettingsSectionHeading
+            id="business-identity-heading"
+            icon={Store}
+            title="Business identity"
+            description="Name, type, and logo."
+            action={editButton}
+          />
+          {logo ? <div className="mt-6 min-w-0 rounded-xl bg-paper-50 p-4 ring-1 ring-paper-200">{logo}</div> : null}
+          {editing ? (
+            <form ref={formRef} onSubmit={handleSubmit} onKeyDown={cancelOnEscape} noValidate className="mt-6">
+              <div className="min-w-0 space-y-5">
+                <BusinessBasicsFields
+                  key={resetVersion}
+                  draft={draft}
+                  errors={fieldErrors}
+                  update={update}
+                  autoFocus={false}
+                  settings
+                />
+              </div>
+              {error ? <div className="mt-4"><FormError>{error}</FormError></div> : null}
+              {actions}
+            </form>
+          ) : (
+            <dl className="mt-2">
+              <DetailRow label="Business name">{draft.name}</DetailRow>
+              <DetailRow label="Business type">{draft.type}</DetailRow>
+            </dl>
+          )}
+        </section>
+      </Card>
     );
   }
 
