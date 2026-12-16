@@ -42,6 +42,7 @@ const TABLES = [
   "ReceiptScan",
   "ReceiptCaptureBatch",
   "ManualRecordCreateRequest",
+  "BusinessActivity",
   "SalesReferenceRecord",
   "ReductionOpportunityFeedback",
   "ExpenseRecord",

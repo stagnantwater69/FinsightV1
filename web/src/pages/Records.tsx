@@ -7,7 +7,6 @@ import { useAuth } from "../context/AuthContext";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
 import { api } from "../lib/api";
 import { useImportBatchPages } from "../lib/useImportBatchPages";
-import { IMPORT_HISTORY_PATH } from "../lib/importHistory";
 import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
 import { getErrorMessage } from "../lib/errors";
 import { Money } from "../components/Money";
@@ -19,7 +18,9 @@ import { useDismiss } from "../lib/hooks";
 import { Button, ButtonLink } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { DataTable, type Column, type SortState } from "../components/DataTable";
-import { IconDuplicate, IconEdit, IconSearch, IconTrash } from "../components/icons";
+import { IconDuplicate, IconEdit, IconHistory, IconSearch, IconTrash } from "../components/icons";
+import { RecordHistoryModal } from "./importHistory/ActivityTimeline";
+import { linkRestoredRecord } from "../lib/restoreLink";
 import {
   RECORD_SOURCE_LABELS,
   type BusinessProfile,
@@ -392,6 +393,7 @@ export function Records() {
   const [editingExpenseId, setEditingExpenseId] = useState<number | null>(null);
   const [editingSalesId, setEditingSalesId] = useState<number | null>(null);
   const [duplicateExpenseSeed, setDuplicateExpenseSeed] = useState<DuplicateExpenseSeed | null>(null);
+  const [historyRecord, setHistoryRecord] = useState<RecordItem | null>(null);
   const [duplicateSalesSeed, setDuplicateSalesSeed] = useState<DuplicateSalesSeed | null>(null);
   /**
    * The record whose duplicate flag is being decided, if any.
@@ -718,6 +720,7 @@ export function Records() {
       });
       task.confirmed = true;
       task.pending = result.cleanupPending ? result.pending : undefined;
+      void linkRestoredRecord(record.businessProfileId, record.type, record.id, result.record.id);
       if (!isCurrent()) return;
       toast("Record restored");
       if (result.cleanupPending) setError("The record is restored. Open its Add form to finish clearing recovery before adding another record.");
@@ -930,6 +933,15 @@ export function Records() {
           </button>
           <button
             type="button"
+            onClick={() => setHistoryRecord(r)}
+            title="History"
+            aria-label={`History of ${r.description}`}
+            className="tap flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-500 transition hover:bg-paper-100 hover:text-ink-800"
+          >
+            <IconHistory className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
             onClick={() => handleDelete(r)}
             title="Delete"
             aria-label={`Delete ${r.description}`}
@@ -951,7 +963,6 @@ export function Records() {
   // down the page instead of stepping across three stacked boxes.
   const fileActions = selected ? (
     <div className="ml-auto flex flex-wrap items-center gap-2">
-      <ButtonLink to={IMPORT_HISTORY_PATH} variant="secondary" size="sm">History</ButtonLink>
       <ExportCsvButton
         businessProfileId={selected.id}
         timeZone={selected.timezone}
@@ -1408,6 +1419,7 @@ export function Records() {
                         actions={[
                           { label: "Edit", onSelect: () => handleEdit(r) },
                           { label: "Duplicate", onSelect: () => handleDuplicate(r) },
+                          { label: "History", onSelect: () => setHistoryRecord(r) },
                           { label: "Delete", onSelect: () => handleDelete(r), danger: true },
                         ]}
                       />
@@ -1432,6 +1444,12 @@ export function Records() {
           either (see the empty state above). */}
       {selected ? (
         <>
+          <RecordHistoryModal
+            record={historyRecord}
+            businessProfileId={selected.id}
+            timeZone={selected.timezone}
+            onClose={() => setHistoryRecord(null)}
+          />
           <AddExpenseModal
             businessProfileId={selected.id}
             open={addExpenseOpen || editingExpenseId !== null || duplicateExpenseSeed !== null}

@@ -99,6 +99,12 @@ function LandingOrDashboard() {
   return target === "dashboard" ? <Navigate to="/dashboard" replace /> : <Landing />;
 }
 
+function ActivityHistoryRedirect() {
+  const { search } = useLocation();
+  // The old page opened on receipts; keep that for links without a tab.
+  return <Navigate to={{ pathname: "/activity-history", search: search || "?tab=receipts" }} replace />;
+}
+
 function App() {
   return (
     // Outermost, so a throw anywhere — including in a provider or the router
@@ -165,7 +171,9 @@ function App() {
 
                   <Route path="/records" element={<Records />} />
                   <Route path="/records/source/:businessId/:type/:id" element={<RecordSource />} />
-                  <Route path="/records/history" element={<ImportHistory />} />
+                  <Route path="/activity-history" element={<ImportHistory />} />
+                  {/* History moved to its own sidebar page; old links keep their ?tab=. */}
+                  <Route path="/records/history" element={<ActivityHistoryRedirect />} />
                   <Route path="/records/categories" element={<Categories />} />
                   <Route path="/records/expenses/new" element={<AddExpense />} />
                   <Route path="/records/expenses/:id/edit" element={<EditExpense />} />

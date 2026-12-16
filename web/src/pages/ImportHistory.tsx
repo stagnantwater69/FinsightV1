@@ -16,11 +16,14 @@ import { RECORD_SOURCE_PATH, type SourceKind } from "../lib/recordSource";
 import type { ImportBatchSummary } from "../lib/types";
 import { useImportHistoryPage } from "../lib/useImportHistoryPage";
 import { recoveryRowTitle } from "./scanReceipt/recoveryHistory";
+import { ActivityTimeline } from "./importHistory/ActivityTimeline";
 import type { ReceiptHistoryItem } from "./scanReceipt/types";
 import { ImportReviewDialog, type ReviewTarget } from "./importHistory/ImportReviewDialog";
 import { useDuplicateDeletion, type ConfirmedDuplicates } from "./importHistory/useDuplicateDeletion";
 
 const TABS = [
+  { id: "all", label: "All" },
+  { id: "records", label: "Records" },
   { id: "receipts", label: "Receipts" },
   { id: "csv", label: "CSV imports" },
 ] as const;
@@ -31,18 +34,20 @@ type RowStatus = { label: string; tone: PillTone };
 export function ImportHistory() {
   const { selected, loading, error, refresh } = useBusinessProfiles();
   const [params, setParams] = useSearchParams();
-  const tab: HistoryTab = params.get("tab") === "csv" ? "csv" : "receipts";
+  const tab: HistoryTab = TABS.find(({ id }) => id === params.get("tab"))?.id ?? "all";
   const buttons = useRef<Partial<Record<HistoryTab, HTMLButtonElement>>>({});
 
   function selectTab(next: HistoryTab) {
-    if (tab !== next) setParams(next === "csv" ? { tab: next } : {});
+    if (tab !== next) setParams(next === "all" ? {} : { tab: next });
   }
 
   function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, current: HistoryTab) {
+    const index = TABS.findIndex(({ id }) => id === current);
     let next: HistoryTab;
-    if (event.key === "Home") next = "receipts";
-    else if (event.key === "End") next = "csv";
-    else if (event.key === "ArrowLeft" || event.key === "ArrowRight") next = current === "csv" ? "receipts" : "csv";
+    if (event.key === "Home") next = TABS[0].id;
+    else if (event.key === "End") next = TABS[TABS.length - 1]!.id;
+    else if (event.key === "ArrowRight") next = TABS[(index + 1) % TABS.length]!.id;
+    else if (event.key === "ArrowLeft") next = TABS[(index - 1 + TABS.length) % TABS.length]!.id;
     else return;
     event.preventDefault();
     selectTab(next);
@@ -51,14 +56,14 @@ export function ImportHistory() {
 
   return (
     <div>
-      <PageHead title="Import history" subtitle={selected?.name} actions={
+      <PageHead title="Activity history" subtitle={selected?.name} actions={
         <ButtonLink to="/records" variant="ghost" size="sm">
           <ArrowLeft aria-hidden size={16} />
           Back to records
         </ButtonLink>
       } />
       <Card className="shadow-none">
-        <div role="tablist" aria-label="Import history" className="flex flex-wrap gap-4 border-b border-paper-200 px-4 sm:px-5">
+        <div role="tablist" aria-label="Activity history" className="flex flex-wrap gap-4 border-b border-paper-200 px-4 sm:px-5">
           {TABS.map(({ id, label }) => (
             <button
               key={id}
@@ -81,7 +86,7 @@ export function ImportHistory() {
         </div>
         <section role="tabpanel" id="import-history-panel" aria-labelledby={`import-history-tab-${tab}`} tabIndex={0} className="rounded-b-2xl">
           {!selected ? (
-            loading ? <LoadingRows label="Loading import history…" /> : error ? (
+            loading ? <LoadingRows label="Loading activity history…" /> : error ? (
               <div className="flex flex-wrap items-center justify-between gap-2 p-4">
                 <p role="alert" className="text-sm text-tone-danger">Your businesses couldn’t load. {error}</p>
                 <Button type="button" variant="secondary" size="sm" onClick={() => void refresh().catch(() => undefined)}>Try again</Button>
@@ -90,9 +95,11 @@ export function ImportHistory() {
               <EmptyState compact title="No business selected" action={
                 <ButtonLink to="/onboarding" variant="secondary" size="sm">Finish business setup</ButtonLink>
               }>
-                Choose a business to see its receipt scans and CSV imports.
+                Choose a business to see its activity.
               </EmptyState>
             )
+          ) : tab === "all" || tab === "records" ? (
+            <ActivityTimeline key={`${selected.id}:${tab}`} businessProfileId={selected.id} timeZone={selected.timezone} tab={tab} />
           ) : tab === "receipts" ? (
             <ReceiptHistory key={selected.id} businessProfileId={selected.id} timeZone={selected.timezone} />
           ) : (
@@ -425,7 +432,7 @@ function HistoryList({ children, empty, loadingLabel, kind, history, onRetry }: 
   children: ReactNode[];
   empty: string;
   loadingLabel: string;
-  kind: HistoryTab;
+  kind: "receipts" | "csv";
   history: HistoryControls;
   onRetry: () => void;
 }) {

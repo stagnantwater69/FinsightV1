@@ -29,6 +29,7 @@ import {
   EyeOff,
   FileSpreadsheet,
   FileText,
+  History,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -60,6 +61,7 @@ export const IconRecords = wrap(FileText);
 export const IconInsights = wrap(ChartLine);
 export const IconBusiness = wrap(Building2);
 export const IconProfile = wrap(CircleUser);
+export const IconHistory = wrap(History);
 export const IconLogout = wrap(LogOut);
 export const IconPlus = wrap(Plus);
 export const IconChevronDown = wrap(ChevronDown);

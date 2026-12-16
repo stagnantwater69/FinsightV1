@@ -14,6 +14,7 @@ import {
   ScanLine,
   Search,
   Settings,
+  History,
   Store,
   Sun,
   Tag,
@@ -67,6 +68,7 @@ const DESTINATIONS: Destination[] = [
   { label: "Needs review", to: "/records/flagged", section: "Actions", keywords: "flagged duplicates needs review large expense unusual scan issue findings queue" },
   { label: "Expense categories", to: "/records/categories", section: "Management", keywords: "category tags groups organise rent supplies" },
   { label: "Business profile", to: "/business-profiles", section: "Management", keywords: "business shop branch company funds expenses operating days threshold" },
+  { label: "Activity history", to: "/activity-history", section: "Management", keywords: "history past scans receipts csv imports uploads batch when added traceability" },
   { label: "All businesses", to: "/business-profiles/all", section: "Management", keywords: "business shop branch switch archive company list compare" },
   { label: "Add business profile", to: "/business-profiles/new", section: "Management", keywords: "new business create shop branch" },
   { label: "My profile", to: "/profile", section: "Account", keywords: "account name email phone password personal details delete account devices" },
@@ -84,6 +86,7 @@ const GO_TO: { label: string; to: string; meta: string; icon: Icon }[] = [
   { label: "Spending impact", to: "/insights/spending-impact", meta: "What-if purchases", icon: ChartLine },
   { label: "Recovery target", to: "/insights/recovery", meta: "Page", icon: ChartLine },
   { label: "Business profile", to: "/business-profiles", meta: "Business details · Operating days", icon: Store },
+  { label: "Activity history", to: "/activity-history", meta: "Receipt scans · CSV imports", icon: History },
   { label: "Settings", to: "/settings/appearance", meta: "My profile · Business profile · Account settings · Appearance", icon: Settings },
 ];
 

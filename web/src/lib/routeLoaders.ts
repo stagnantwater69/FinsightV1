@@ -56,7 +56,7 @@ const protectedRouteLoaders: Array<{
 }> = [
   { matches: (path) => path === "/dashboard", load: loadDashboardRoute },
   { matches: (path) => path === "/records", load: loadRecordsRoute },
-  { matches: (path) => path === "/records/history", load: loadImportHistoryRoute },
+  { matches: (path) => path === "/activity-history", load: loadImportHistoryRoute },
   { matches: (path) => /^\/records\/source\/[^/]+\/(expense|sales)\/[^/]+\/?$/.test(path), load: loadRecordSourceDetails },
   { matches: (path) => path === "/records/categories", load: loadCategoriesRoute },
   { matches: (path) => path === "/records/expenses/new", load: loadAddExpenseRoute },
@@ -141,6 +141,7 @@ const PRIMARY_ROUTES = [
   "/insights/spending-impact",
   "/insights/recovery",
   "/business-profiles",
+  "/activity-history",
   "/profile",
   "/notifications",
   "/records/categories",

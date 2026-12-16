@@ -4,7 +4,8 @@ import { api } from "./api";
 import { getErrorMessage } from "./errors";
 import { usePersistentState } from "./hooks";
 
-type HistoryKind = "receipts" | "csv";
+type HistoryKind = "receipts" | "csv" | "all" | "records";
+const NO_FILTERS: Record<string, string> = {};
 
 type HistoryPage<T> = { items: T[]; totalCount: number };
 type HistoryResult<T> = HistoryPage<T> & {
@@ -15,23 +16,32 @@ type HistoryResult<T> = HistoryPage<T> & {
   error: string | null;
 };
 
-export function useImportHistoryPage<T>(businessProfileId: number, kind: HistoryKind) {
+/** `filters` are extra query params (activity tabs only); a change starts again from page 1. */
+export function useImportHistoryPage<T>(businessProfileId: number, kind: HistoryKind, filters: Record<string, string> = NO_FILTERS) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = usePersistentState<PageSize>(`finsight.pageSize.importHistory.${kind}`, PAGE_SIZES[0], isPageSize);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<HistoryResult<T> | null>(null);
   const request = useRef<AbortController | null>(null);
-  const scope = `${businessProfileId}:${kind}`;
+  const filterKey = JSON.stringify(filters);
+  const scope = `${businessProfileId}:${kind}:${filterKey}`;
+  const [pageScope, setPageScope] = useState(scope);
+  if (pageScope !== scope) {
+    setPageScope(scope);
+    setPage(1);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
     const offset = (page - 1) * pageSize;
-    const url = kind === "receipts" ? "/records/receipts" : "/records/csv-imports/batches";
+    const url = kind === "receipts" ? "/records/receipts" : kind === "csv" ? "/records/csv-imports/batches" : "/activity-history";
     const params = kind === "receipts"
       ? { businessProfileId, offset, take: pageSize, status: "all" }
-      : { businessProfileId, offset, pageSize };
+      : kind === "csv"
+        ? { businessProfileId, offset, pageSize }
+        : { businessProfileId, tab: kind, page, pageSize, ...JSON.parse(filterKey) as Record<string, string> };
 
     async function load() {
       try {
@@ -53,7 +63,7 @@ export function useImportHistoryPage<T>(businessProfileId: number, kind: History
 
     void load();
     return () => controller.abort();
-  }, [businessProfileId, kind, page, pageSize, revision, scope]);
+  }, [businessProfileId, kind, page, pageSize, revision, scope, filterKey]);
 
   const scoped = result?.scope === scope ? result : null;
   const current = scoped?.page === page && scoped.pageSize === pageSize ? scoped : null;

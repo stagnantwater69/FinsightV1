@@ -16,6 +16,7 @@ import {
   deleteCsvFile,
 } from "./storage.service";
 import { bulkCreateExpenseRecords, duplicateKeyOf } from "./expenseRecord.service";
+import { logCsvImported, logRecordCreated } from "./activity.service";
 import { bulkCreateSalesRecords } from "./salesRecord.service";
 import { createNotification, NOTIFICATION_TYPES } from "./notification.service";
 import { evaluateBudgetAlerts } from "./budgetAlerts.service";
@@ -2169,6 +2170,10 @@ async function completeBatch(batchId: number, userId: number, businessProfileId:
     if (result.count === 1) {
       await tx.cSVImportStageChunk.deleteMany({ where: { importBatchId: batchId } });
       await settleCsvUsage(tx, batchId);
+      // Inside the lease-guarded transition, so a retried worker never logs an import twice.
+      await logCsvImported(tx, { id: batchId, businessProfileId, title: batch.title }, {
+        expenses: progress.importedExpenses, sales: progress.importedSales, flagged: batch.flaggedRows, skipped: batch.skippedRows,
+      });
     }
     return result;
   });
@@ -3615,6 +3620,8 @@ export async function retrySkippedCsvRow(
       }], tx)
       : await bulkCreateSalesRecords(userId, profile.id, batchId, [{ ...row.data, ...baseline }], tx);
     if (!saved) throw csvImportClosedForReview();
+    if (row.kind === "expense") await logRecordCreated(tx, "EXPENSE", await tx.expenseRecord.findUniqueOrThrow({ where: { id: saved.id } }));
+    else await logRecordCreated(tx, "SALE", await tx.salesReferenceRecord.findUniqueOrThrow({ where: { id: saved.id } }));
     const duplicate = saved.duplicateStatus === "Flagged";
     const largeExpense = "largeExpenseFlag" in saved && saved.largeExpenseFlag === true;
 

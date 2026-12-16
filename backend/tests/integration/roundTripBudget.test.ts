@@ -36,9 +36,12 @@ const BUDGET: Record<string, number> = {
   "dashboard cashflow": 4,
   "records list": 5,
   notifications: 5,
-  "expense create": 9,
-  "expense edit": 9,
-  "expense delete": 6,
+  // +1: the Activity history entry, written in the same transaction as the record.
+  "expense create": 10,
+  // +1: the Activity history entry for a real change (none for a no-op save).
+  "expense edit": 10,
+  // +1: the Activity history entry that keeps the deleted record visible.
+  "expense delete": 7,
 };
 
 const AUTH = ["Authorization", "Bearer synthetic-token"] as const;
