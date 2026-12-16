@@ -16,7 +16,7 @@ describe("profile-specific evidence", () => {
     expect(importer.decide(null, name, vendor)).toMatchObject({ source: "history", confidence: "low", name: "Drink mixes" });
     expect(importer.decide(null, name, "Market B").source).not.toBe("history");
     expect(importer.decide(null, name + " for staff", vendor).source).not.toBe("history");
-    expect(importer.decide("Owner selected", name, vendor).source).toBe("file");
+    expect(importer.decide("Store Supplies", name, vendor).source).toBe("file");
     const other = createImportCategoriser({ categories: categories.slice(1), history, businessType: "Cafe" });
     expect(other.decide(null, name, vendor).source).not.toBe("history");
   });
@@ -60,7 +60,7 @@ describe("purchase evidence before shop guesses", () => {
     expect(categoriseReceiptLines([{ name, quantity: 1 }], { businessType, vendor })[0]).toBeNull();
     const importer = createImportCategoriser({ history: [], categories, businessType });
     expect(importer.decide(null, name, vendor).source).toBe("none");
-    expect(importer.decide("Explicit", name, vendor).source).toBe("file");
+    expect(importer.decide("Store Supplies", name, vendor).source).toBe("file");
   });
 
   it.each([
@@ -86,7 +86,7 @@ describe("purchase evidence before shop guesses", () => {
 
   it.each([
     ["Bakery", "Replacement of burner with labor", "repairs"],
-    ["Coffee shop", "Gasul refill pangluto", "fuel"],
+    ["Coffee shop", "Gasul refill pangluto", "cooking_gas"],
     ["Catering", "Brand new LPG oven", "equipment"],
     ["Salon", "Blade sharpening service", "repairs"],
     ["T-shirt shop", "Sandals for my son", "clothing"],

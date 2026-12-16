@@ -119,9 +119,9 @@ describe("expense categories", () => {
 
   it("cannot create a category inside another owner's profile", async () => {
     await expect(
-      categories.createCategory(bob.user.id, { businessProfileId: alice.profile.id, name: "Injected" })
+      categories.createCategory(bob.user.id, { businessProfileId: alice.profile.id, name: "Rent and Lease" })
     ).rejects.toMatchObject(notFound);
-    expect(await prisma.expenseCategory.count({ where: { businessProfileId: alice.profile.id, name: "Injected" } })).toBe(0);
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId: alice.profile.id, name: "Rent and Lease" } })).toBe(0);
   });
 });
 

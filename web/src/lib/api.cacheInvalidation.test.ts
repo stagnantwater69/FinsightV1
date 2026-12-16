@@ -44,6 +44,15 @@ beforeEach(() => {
 afterEach(() => endServerStateSession());
 
 describe("API mutation cache invalidation", () => {
+  it("refreshes the funded business dashboard without clearing other businesses", async () => {
+    const otherBusiness = { ...cachedScope, businessProfileId: 2 };
+    await queryServerState(cachedScope, async () => 100);
+    await queryServerState(otherBusiness, async () => 300);
+    await api.post("/records/funds", { businessProfileId: 1, amount: 20 });
+    expect(peekServerState(cachedScope)).toBeNull();
+    expect(peekServerState(otherBusiness)?.data).toBe(300);
+  });
+
   it("does not apply a late manual-create response or its invalidation to another account", async () => {
     const originalAccount = captureServerStateAccount();
     let finish!: (response: AxiosResponse) => void;
@@ -190,7 +199,11 @@ describe("API mutation cache invalidation", () => {
     const otherBusiness = { ...recurringScope, businessProfileId: 2 };
     const budget = { ...recurringScope, resource: "/insights/budget" };
     const otherBudget = { ...budget, businessProfileId: 2 };
+    const recovery = { ...recurringScope, resource: "/insights/recovery-target" };
+    const otherRecovery = { ...recovery, businessProfileId: 2 };
     const impact = { ...recurringScope, resource: "/insights/spending-impact" };
+    await queryServerState(recovery, async () => ({ target: 50_000 }));
+    await queryServerState(otherRecovery, async () => ({ target: 20_000 }));
     await queryServerState(budget, async () => ({ dailyAmount: 400 }));
     await queryServerState(otherBudget, async () => ({ dailyAmount: 800 }));
     await queryServerState(impact, async () => ({ reserved: 1000 }));
@@ -204,6 +217,8 @@ describe("API mutation cache invalidation", () => {
     expect(peekServerState(recurringScope)).toBeNull();
     expect(peekServerState(otherBusiness)?.data).toEqual(["utilities"]);
     expect(peekServerState(budget)).toBeNull();
+    expect(peekServerState(recovery)).toBeNull();
+    expect(peekServerState(otherRecovery)?.data).toEqual({ target: 20_000 });
     expect(peekServerState(impact)).toBeNull();
     expect(peekServerState(otherBudget)?.data).toEqual({ dailyAmount: 800 });
   });
@@ -225,6 +240,8 @@ describe("API mutation cache invalidation", () => {
       tags: ["expense-overview", "financial"],
     };
     const otherBusinessOverview = { ...overviewScope, businessProfileId: 2 };
+    const recovery = { ...overviewScope, resource: "/insights/recovery-target" };
+    await queryServerState(recovery, async () => ({ target: 50_000 }));
     await queryServerState(cachedScope, async () => ({ total: 12_000 }));
     await queryServerState(findingsScope, async () => ["finding"]);
     await queryServerState(overviewScope, async () => ({ opportunityCount: 1 }));
@@ -240,6 +257,7 @@ describe("API mutation cache invalidation", () => {
     expect(peekServerState(cachedScope)).toBeNull();
     expect(peekServerState(findingsScope)).toBeNull();
     expect(peekServerState(overviewScope)).toBeNull();
+    expect(peekServerState(recovery)).toBeNull();
     expect(peekServerState(otherBusinessOverview)?.data).toEqual({ opportunityCount: 2 });
     expect(peekServerState(recordsScope)?.data).toEqual(["record"]);
   });

@@ -34,6 +34,8 @@ beforeEach(() => {
   get.mockReset(); post.mockReset(); recordLoading.mockReset();
   get.mockImplementation(async (path: string, query?: { businessProfileId: number }) => path === "/business-profiles"
     ? [fixtures.businessProfile, { ...fixtures.businessProfile, id: 2, name: "Second business" }]
+    : path === "/records/categories/catalog"
+    ? [{ key: "equipment", name: "Equipment", group: "Equipment and Assets", kind: "business", description: "" }]
     : query?.businessProfileId === 1 ? [{ id: 10, name: "First business stock" }] : [{ id: 20, name: "Second business rent" }]);
 });
 
@@ -180,17 +182,18 @@ describe("category isolation during business switching", () => {
     const created = vi.fn();
     const q = await render(wrap(<Probe choose={choose} created={created} />));
     await waitFor(() => expect(business.selected?.id).toBe(1));
-    await fireEvent.changeText(q.getByLabelText("New category name"), "First business equipment");
+    await fireEvent.press(await q.findByRole("button", { name: /^Choose from FinSight's list/ }));
+    await fireEvent.press(q.getByRole("button", { name: /^Equipment/ }));
     const button = q.getByRole("button", { name: "Add" });
     let fiber = button.unstable_fiber;
     while (fiber && typeof fiber.memoizedProps?.onPress !== "function") fiber = fiber.return;
     await act(() => { void fiber!.memoizedProps.onPress(); });
     await act(() => business.selectProfile(2));
     await waitFor(() => expect(q.getByText("Second business rent")).toBeTruthy());
-    await act(() => finishCreate({ id: 11, name: "First business equipment" }));
+    await act(() => finishCreate({ id: 11, name: "Equipment" }));
     expect(choose).not.toHaveBeenCalled();
     expect(created).not.toHaveBeenCalled();
-    expect(q.getByLabelText("New category name").props.value).toBe("");
+    expect(q.getByRole("button", { name: /^Choose from FinSight's list/ })).toBeTruthy();
     expect(business.categories.map((category) => category.id)).toEqual([20]);
   });
 

@@ -45,6 +45,7 @@ import { clearPendingManualCreate, performManualRecordCreate, type ManualCreateP
 import { captureServerStateAccount } from "../lib/serverStateCache";
 import { DuplicateReviewModal } from "../components/DuplicateReviewModal";
 import { RecordSourceLink } from "./records/RecordSourceLink";
+import { FundsRecords } from "./records/FundsRecords";
 import { hasRecordSource } from "../lib/recordSource";
 import {
   activeAdvancedCount,
@@ -387,6 +388,9 @@ export function Records() {
   // since only here is the list already on screen and worth staying on.
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
   const [addSalesOpen, setAddSalesOpen] = useState(false);
+  const fundsScope = selected ? `${profile?.id}:${selected.id}` : null;
+  const [fundsDialogScope, setFundsDialogScope] = useState<string | null>(null);
+  if (fundsDialogScope && fundsDialogScope !== fundsScope) setFundsDialogScope(null);
   // Edit and Duplicate reuse the same two modals as Add — see
   // AddExpenseModal/AddSalesModal — rather than the full-page /edit routes,
   // for the same "stay on the list" reason as Add above.
@@ -772,6 +776,16 @@ export function Records() {
     records.length === 0 &&
     !hasFilters;
   const recordsUnavailable = Boolean(error && records.length === 0);
+  const salesAndFunds = selected ? (
+    <>
+      <Button variant="secondary" size={isPristine ? undefined : "sm"} onClick={() => setAddSalesOpen(true)}>
+        + Add sales
+      </Button>
+      <Button variant="secondary" size={isPristine ? undefined : "sm"} onClick={() => setFundsDialogScope(fundsScope)}>
+        + Add funds
+      </Button>
+    </>
+  ) : null;
   const advancedCount = activeAdvancedCount(filters);
 
   // No confirmation: opening the form changes nothing until Save.
@@ -1161,6 +1175,12 @@ export function Records() {
       <PageHead
         eyebrow="Records management"
         title="Records"
+        info={
+          <InfoTip title="Available funds" label="What are available funds?">
+            <p>Available funds are the money you set aside for your business.</p>
+            <p>Your recovery target shows how much you need to sell this month to cover operating costs.</p>
+          </InfoTip>
+        }
         subtitle={selected ? selected.name : undefined}
         actions={
           <>
@@ -1187,10 +1207,8 @@ export function Records() {
                 the page is empty: the empty state offers every route. */}
             {isPristine ? null : (
               <>
-                <div className="hidden gap-2 lg:flex lg:border-l lg:border-paper-200 lg:pl-2">
-                  <Button variant="secondary" size="sm" onClick={() => setAddSalesOpen(true)}>
-                    + Add sales
-                  </Button>
+                <div className="hidden flex-wrap gap-2 lg:flex lg:border-l lg:border-paper-200 lg:pl-2">
+                  {salesAndFunds}
                   <ButtonLink to="/records/receipts/new" variant="secondary" size="sm">
                     Scan receipt
                   </ButtonLink>
@@ -1205,6 +1223,7 @@ export function Records() {
                     triggerClassName="tap rounded-[10px] border border-paper-200 bg-paper px-3 text-sm font-medium text-ink-700 transition hover:bg-paper-100"
                     actions={[
                       { label: "Add sales", onSelect: () => setAddSalesOpen(true) },
+                      { label: "Add funds", onSelect: () => setFundsDialogScope(fundsScope) },
                       { label: "Scan receipt", to: "/records/receipts/new" },
                       { label: "Import CSV", to: "/records/csv-imports/new" },
                     ]}
@@ -1216,6 +1235,15 @@ export function Records() {
           </>
         }
       />
+
+      {selected && fundsScope ? (
+        <FundsRecords
+          key={fundsScope}
+          businessProfileId={selected.id}
+          open={fundsDialogScope === fundsScope}
+          onClose={() => setFundsDialogScope(null)}
+        />
+      ) : null}
 
       {refreshing ? (
         <p role="status" aria-live="polite" className="sr-only">
@@ -1288,7 +1316,7 @@ export function Records() {
          */
         <EmptyState
           image="/mascot/01-onboarding/emptydashboard.webp"
-          title={selected ? "No records yet" : "Nothing to record yet"}
+          title={selected ? "No sales or expenses yet" : "Nothing to record yet"}
           action={
             /*
              * With no business, every one of these leads somewhere a record
@@ -1300,6 +1328,7 @@ export function Records() {
                 <Button variant="primary" onClick={() => setAddExpenseOpen(true)}>
                   Add your first expense
                 </Button>
+                {salesAndFunds}
                 <ButtonLink to="/records/receipts/new" variant="secondary">
                   Scan a receipt
                 </ButtonLink>
@@ -1314,7 +1343,7 @@ export function Records() {
             )
           }
         >
-          {selected ? "Add an expense, scan a receipt, or import a CSV." : "Set up your business to add records."}
+          {selected ? "Add a sale or expense to start tracking your business." : "Set up your business to add records."}
         </EmptyState>
       ) : recordsUnavailable ? null : (
         <DataTable

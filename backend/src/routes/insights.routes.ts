@@ -53,6 +53,7 @@ insightsRouter.get(
 insightsRouter.get("/reduction-opportunities", asyncHandler(insightsController.reductionOpportunities));
 insightsRouter.post("/reduction-simulation", asyncHandler(insightsController.reductionSimulation));
 insightsRouter.post("/reduction-opportunities/feedback", asyncHandler(insightsController.reductionOpportunityFeedback));
+insightsRouter.get("/recovery-target", asyncHandler(insightsController.recoveryTarget));
 insightsRouter.get("/budget", asyncHandler(insightsController.budget));
 insightsRouter.get("/budget/history", expenseAnalyticsReadLimit, asyncHandler(insightsController.budgetHistory));
 insightsRouter.post("/budget/preview", asyncHandler(insightsController.previewBudget));

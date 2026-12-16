@@ -7,6 +7,13 @@ const base: ActivityItem = {
 };
 
 describe("activity wording", () => {
+  it("shows a deposit as funds with its amount", () => {
+    const deposit: ActivityItem = { ...base, entityType: "FUND", action: "FUNDS_ADDED", label: "Business funds" };
+    expect(activityTitle(deposit)).toBe("Added funds");
+    expect(activitySummary(deposit)).toContain("850.00");
+    expect(activityKind(deposit)).toBe("added");
+  });
+
   it("names each change plainly", () => {
     expect(activityTitle(base)).toBe("Added expense");
     expect(activityTitle({ ...base, action: "SALE_RESTORED", entityType: "SALE" })).toBe("Restored sale");

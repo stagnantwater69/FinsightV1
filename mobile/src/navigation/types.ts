@@ -32,6 +32,7 @@ export type DashboardStackParamList = {
 export type RecordsStackParamList = {
   /** `dateFrom`/`dateTo`/`keyword` come from an Ask FinSight "Open … records" button. */
   RecordsList: {
+    addFunds?: boolean;
     type?: "expense" | "sales";
     categoryId?: number;
     importBatchId?: number;
@@ -74,7 +75,7 @@ export type InsightsStackParamList = {
   } | undefined;
   /** Prefilled from an Ask FinSight answer; validated by the screen, so typed loosely. */
   SpendingImpact: { plannedAmount?: unknown } | undefined;
-  BudgetTarget: undefined;
+  RecoveryTarget: undefined;
   RecurringSchedule: { scheduleId?: number } | undefined;
   /** One finding, or an unusual expense with no finding of its own, from the Review tab. */
   FindingDetail: { finding?: AnomalyFinding; expense?: UnusualExpense };
@@ -93,7 +94,7 @@ export type MoreStackParamList = {
   BusinessProfiles: undefined;
   /** No profile: create one. */
   BusinessProfileForm: { profile?: BusinessProfile } | undefined;
-  OperatingSchedule: { businessProfileId?: number; from?: "BudgetTarget" } | undefined;
+  OperatingSchedule: { businessProfileId?: number; from?: "RecoveryTarget" } | undefined;
   Notifications: undefined;
   Faqs: undefined;
   Tutorials: undefined;

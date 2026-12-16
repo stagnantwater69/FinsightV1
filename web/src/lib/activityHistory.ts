@@ -10,7 +10,7 @@ export interface ActivityChange {
 export interface ActivityItem {
   id: number;
   action: string;
-  entityType: "EXPENSE" | "SALE" | "CSV_IMPORT";
+  entityType: "EXPENSE" | "SALE" | "CSV_IMPORT" | "FUND";
   entityId: number;
   source: "MANUAL_ENTRY" | "RECEIPT_SCAN" | "CSV_UPLOAD" | null;
   label: string;
@@ -34,6 +34,7 @@ export interface ActivityItem {
 const VERB: Record<string, string> = { CREATED: "Added", UPDATED: "Edited", DELETED: "Deleted", RESTORED: "Restored" };
 
 export function activityTitle(item: ActivityItem): string {
+  if (item.action === "FUNDS_ADDED") return "Added funds";
   if (item.action === "CSV_IMPORTED") return "Imported CSV";
   if (item.action === "CSV_IMPORT_UNDONE") return "Undid CSV import";
   const verb = VERB[item.action.split("_").pop() ?? ""] ?? "Changed";

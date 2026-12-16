@@ -23,9 +23,11 @@ export type TaxonomyKey =
   | "equipment" | "office_equipment" | "furniture" | "electronics" | "tools" | "repairs"
   // Business: supplies
   | "office_supplies" | "store_supplies" | "cleaning_supplies" | "printing_supplies"
+  // Business: utilities
+  | "electricity" | "water" | "telecom" | "cooking_gas"
   // Business: operating expenses
-  | "rent" | "electricity" | "water" | "telecom" | "transport" | "fuel" | "business_meals" | "advertising"
-  | "software" | "professional_services" | "bank_fees" | "licenses" | "insurance" | "other_operating"
+  | "rent" | "transport" | "fuel" | "business_meals" | "advertising"
+  | "software" | "professional_services" | "bank_fees" | "platform_fees" | "licenses" | "insurance" | "other_operating"
   // Business: employees and administration
   | "salaries" | "employee_benefits" | "training" | "office_admin"
   // Business: taxes and financial
@@ -130,22 +132,29 @@ export const EXPENSE_TAXONOMY: readonly TaxonomyCategory[] = [
     aliases: ["Rent", "Rental", "Lease", "Stall Rent", "Space Rental", "Rent Expense"],
     description: created("Rent for the business's space."),
   },
+  // ---- Business: utilities
   {
-    key: "electricity", name: "Electricity and Utilities", kind: "business", group: "Operating Expenses",
-    aliases: ["Electricity", "Utilities", "Utility", "Electric Bill", "Power", "Utility Bills", "Light and Power"],
+    key: "electricity", name: "Electricity", kind: "business", group: "Utilities",
+    aliases: ["Electricity and Utilities", "Utilities", "Utility", "Electric Bill", "Power", "Utility Bills", "Light and Power"],
     description: created("Electricity and other utility bills."),
   },
   {
-    key: "water", name: "Water Expenses", kind: "business", group: "Operating Expenses",
+    key: "water", name: "Water Expenses", kind: "business", group: "Utilities",
     aliases: ["Water", "Water Bill", "Water Utility"],
     description: created("Water bills and water supply."),
   },
   {
-    key: "telecom", name: "Internet and Telecommunications", kind: "business", group: "Operating Expenses",
+    key: "telecom", name: "Internet and Telecommunications", kind: "business", group: "Utilities",
     aliases: ["Internet", "Telecommunications", "Telecom", "Communication", "Communications", "Phone and Internet", "Mobile Load",
       "Phone Load", "Internet and Phone"],
     description: created("Internet, phone plans and mobile load."),
   },
+  {
+    key: "cooking_gas", name: "Cooking Gas (LPG)", kind: "business", group: "Utilities",
+    aliases: ["Cooking Gas", "LPG", "LPG Gas", "LPG Refill", "Gasul", "Liquefied Petroleum Gas"],
+    description: created("LPG and cooking gas refills."),
+  },
+  // ---- Business: operating expenses
   {
     key: "transport", name: "Transportation and Delivery", kind: "business", group: "Operating Expenses",
     aliases: ["Transportation", "Transport", "Delivery", "Delivery Fees", "Shipping", "Freight", "Courier", "Logistics",
@@ -181,6 +190,12 @@ export const EXPENSE_TAXONOMY: readonly TaxonomyCategory[] = [
     key: "bank_fees", name: "Bank and Transaction Fees", kind: "business", group: "Operating Expenses",
     aliases: ["Bank Charges", "Bank Fees", "Transaction Fees", "Service Charges", "Fees and Charges"],
     description: created("Bank, transfer and payment fees."),
+  },
+  {
+    key: "platform_fees", name: "Platform and Commission Fees", kind: "business", group: "Operating Expenses",
+    aliases: ["Platform Fees", "Commission Fees", "Commissions", "Commission", "Marketplace Fees", "Seller Fees",
+      "Online Platform Fees", "Delivery App Commission"],
+    description: created("Commissions and fees charged by selling and delivery platforms."),
   },
   {
     key: "licenses", name: "Licenses and Permits", kind: "business", group: "Operating Expenses",

@@ -642,7 +642,14 @@ function SpendingImpactPage() {
     0;
   const availableFundsLabel = fundsCalculation ? "Recorded available funds" : "Available funds";
   const availableFundsProvenance = fundsCalculation
-    ? `Opening balance ${formatMoney(fundsCalculation.baselineAmount)}, plus ${formatMoney(fundsCalculation.confirmedSalesAdded)} sales, less ${formatMoney(fundsCalculation.confirmedExpensesDeducted)} expenses.`
+    ? [
+        `Opening balance ${formatMoney(fundsCalculation.baselineAmount)}`,
+        fundsCalculation.ownerFundsAdded && fundsCalculation.ownerFundsAdded > 0
+          ? `plus ${formatMoney(fundsCalculation.ownerFundsAdded)} you added`
+          : null,
+        `plus ${formatMoney(fundsCalculation.confirmedSalesAdded)} sales`,
+        `less ${formatMoney(fundsCalculation.confirmedExpensesDeducted)} expenses.`,
+      ].filter(Boolean).join(", ")
     : null;
 
   // Before the first simulation, the stored starting amount is the only v1

@@ -8,10 +8,10 @@ import { DataTable, type Column } from "../components/DataTable";
 import { EmptyState } from "../components/EmptyState";
 import { Card, PageHead } from "../components/ui";
 import { Field, FormError, SelectInput, TextInput } from "../components/Field";
+import { CategoryCatalogPicker } from "../components/CategoryCatalogPicker";
 import { IconArrowRight, IconSearch } from "../components/icons";
 import type { ExpenseCategory, ExpenseCostBehavior } from "../lib/types";
 import { COST_BEHAVIOR_LABEL, COST_BEHAVIOR_OPTIONS } from "../lib/expenseCostBehavior";
-import { FIELD_LIMITS } from "../lib/fieldLimits";
 import { CategoryRules } from "./categories/CategoryRules";
 
 /**
@@ -76,6 +76,9 @@ function CostBehaviorSelect({ category }: { category: ExpenseCategory }) {
  * Renders through the shared <DataTable>, same as Records: same header, same
  * row height, same sort affordance, same pagination. That is the point of
  * having one table.
+ *
+ * Owners add categories from FinSight's list rather than typing names, so
+ * reports stay comparable and free of near-duplicates.
  */
 export function Categories() {
   const { selected } = useBusinessProfiles();
@@ -83,7 +86,6 @@ export function Categories() {
 
   const [keyword, setKeyword] = useState("");
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   // "" lets FinSight choose, which is what most owners should do.
   const [costBehavior, setCostBehavior] = useState<"" | ExpenseCostBehavior>("");
   const [adding, setAdding] = useState(false);
@@ -108,11 +110,9 @@ export function Categories() {
     try {
       await createCategory({
         name: trimmed,
-        description: description.trim() || undefined,
         costBehavior: costBehavior || undefined,
       });
       setName("");
-      setDescription("");
       setCostBehavior("");
       setAdding(false);
     } catch (err) {
@@ -137,6 +137,13 @@ export function Categories() {
       width: "grow",
       sortValue: (c) => c.name,
       cell: (c) => <span className="font-medium text-ink-900">{c.name}</span>,
+    },
+    {
+      key: "group",
+      header: "Group",
+      width: "content",
+      sortValue: (c) => c.group ?? "Other",
+      cell: (c) => <span className="text-ink-600">{c.group ?? "Other"}</span>,
     },
     {
       key: "description",
@@ -221,7 +228,7 @@ export function Categories() {
             </ButtonLink>
           ) : !adding ? (
             <Button variant="brand" size="sm" disabled={loading || Boolean(loadingError && categories.length === 0)} onClick={() => setAdding(true)}>
-              + New category
+              + Add category
             </Button>
           ) : null
         }
@@ -230,22 +237,20 @@ export function Categories() {
       {adding ? (
         <Card as="form" onSubmit={handleCreate} className="mb-4 animate-slide-up p-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Name" htmlFor="cat-name" required>
-              <TextInput
+            <Field
+              label="Category"
+              htmlFor="cat-name"
+              required
+              hint="Nothing fits? Use Other Operating Expenses, or leave the expense Uncategorized."
+              className="sm:col-span-2"
+            >
+              <CategoryCatalogPicker
+                id="cat-name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={setName}
+                taken={categories.map((c) => c.name)}
                 required
-                maxLength={FIELD_LIMITS.categoryName}
                 autoFocus
-                placeholder="e.g. Rent, Supplies, Utilities"
-              />
-            </Field>
-            <Field label="Description" htmlFor="cat-desc" optional>
-              <TextInput
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                maxLength={FIELD_LIMITS.categoryDescription}
-                placeholder="What belongs in here"
               />
             </Field>
             <Field
@@ -278,7 +283,7 @@ export function Categories() {
 
           <div className="mt-3 flex flex-wrap gap-2">
             <Button type="submit" variant="primary" size="sm" disabled={saving || !name.trim()}>
-              {saving ? "Saving…" : "Save category"}
+              {saving ? "Adding…" : "Add category"}
             </Button>
             <Button
               type="button"
@@ -327,7 +332,7 @@ export function Categories() {
               action={
                 selected ? (
                   <Button variant="primary" onClick={() => setAdding(true)}>
-                    Create your first category
+                    Add your first category
                   </Button>
                 ) : (
                   <ButtonLink to="/onboarding" variant="primary">
@@ -344,6 +349,7 @@ export function Categories() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="font-medium text-ink-900">{c.name}</p>
+              <p className="mt-0.5 text-xs text-ink-500">{c.group ?? "Other"}</p>
               {c.description ? (
                 <p className="mt-0.5 text-sm text-ink-500">{c.description}</p>
               ) : null}

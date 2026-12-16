@@ -198,7 +198,7 @@ export function reconcileBudgetBills(schedules: Schedule[], records: Payment[], 
   return bills.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.scheduleId - b.scheduleId);
 }
 
-async function loadBills(db: Prisma.TransactionClient, context: OwnedBusinessContext, start: Date, end: Date, today: string) {
+export async function loadBills(db: Prisma.TransactionClient, context: OwnedBusinessContext, start: Date, end: Date, today: string) {
   const scope = { businessProfileId: context.profile.id, businessProfile: { userId: context.userId } };
   const schedules = await db.recurringSchedule.findMany({
     where: { ...scope, isActive: true, OR: [{ nextDueDate: { lte: end } }, { lastRecordedDate: { not: null } }] },

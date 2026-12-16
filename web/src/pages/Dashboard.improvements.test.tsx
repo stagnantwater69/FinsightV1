@@ -103,7 +103,7 @@ beforeEach(() => {
 afterEach(() => endServerStateSession());
 
 describe("Dashboard decision-first improvements", () => {
-  it("shows where the calculated available-funds figure came from", async () => {
+  it("shows where the calculated business funds figure came from", async () => {
     const user = userEvent.setup();
     summaryHandler = async () => ({
       data: {
@@ -112,7 +112,8 @@ describe("Dashboard decision-first improvements", () => {
           ...summary.overview,
           availableFunds: 61_000,
           availableFundsCalculation: {
-            calculatedAmount: 61_000,
+            calculatedAmount: 63_500,
+            ownerFundsAdded: 2_500,
             baselineAmount: 50_000,
             baselineAt: "2026-01-01T00:00:00.000Z",
             baselineDate: "2026-01-01",
@@ -128,16 +129,21 @@ describe("Dashboard decision-first improvements", () => {
 
     renderDashboard();
 
-    expect(await screen.findByText("₱61,000.00")).toBeVisible();
+    expect(await screen.findByText("₱63,500.00")).toBeVisible();
     const trigger = screen.getByRole("button", { name: "How it’s calculated" });
     await user.click(trigger);
-    expect(
-      screen.getByText(/Starting ₱50,000.00; 2 confirmed sales and 1 confirmed expense since Jan 1, 2026/),
-    ).toBeVisible();
+    expect(screen.getByRole("region", { name: "How business funds are calculated" })).toBeVisible();
+    const how = screen.getByRole("region", { name: "How business funds are calculated" });
+    expect(how).toHaveTextContent("Available funds are the money you set aside for your business.");
+    expect(how).toHaveTextContent("₱50,000.00");
+    expect(how).toHaveTextContent("Jan 1, 2026");
+    expect(how).toHaveTextContent("You added ₱2,500.00");
+    expect(how).toHaveTextContent("₱15,000.00 from 2 confirmed sales");
+    expect(how).toHaveTextContent("₱4,000.00 from 1 confirmed expense");
     // It opens over the tile, so Escape closes it and focus goes back to the trigger.
     expect(screen.getByRole("button", { name: "Close how it’s calculated" })).toHaveFocus();
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("region", { name: "How available funds are calculated" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "How business funds are calculated" })).toBeNull();
     expect(trigger).toHaveFocus();
   });
 
@@ -450,6 +456,6 @@ describe("Dashboard cash flow", () => {
     renderDashboard();
     expect(await screen.findByText("Cash flow couldn’t load.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload cash flow" })).toBeInTheDocument();
-    expect(screen.getByText("Available funds")).toBeInTheDocument();
+    expect(screen.getByText("Business funds")).toBeInTheDocument();
   });
 });

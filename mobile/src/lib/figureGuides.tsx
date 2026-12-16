@@ -144,6 +144,9 @@ export function FinancialPositionGuide({ position }: { position: FinancialPositi
       <View style={box}>
         <T variant="label" style={{ color: t.textPrimary }}>Available funds</T>
         <SumRow label={`Opening balance · ${shortDate(funds.baselineDate)}`} value={funds.baselineAmount} />
+        {funds.ownerFundsAdded && funds.ownerFundsAdded > 0 ? (
+          <SumRow sign="+" label="Funds you added" value={funds.ownerFundsAdded} />
+        ) : null}
         <SumRow sign="+" label={`Sales · ${funds.confirmedSalesRecordCount} reviewed`} value={funds.confirmedSalesAdded} />
         <SumRow sign="−" label={`Expenses · ${funds.confirmedExpenseRecordCount} reviewed`} value={funds.confirmedExpensesDeducted} />
         <View style={{ height: 1, backgroundColor: t.border }} />

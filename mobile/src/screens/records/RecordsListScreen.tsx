@@ -1,5 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UndoImportPanel } from "../../components/UndoImportPanel";
+import { InfoTip } from "../../components/InfoTip";
+import { AddFundsDialog, FundsList } from "./BusinessFunds";
+import { formatMoney } from "../../lib/money";
 import { openReviewTab } from "../../lib/flaggedRecordsNavigation";
 import { CONTENT_WIDTH } from "../../components/ContentScrollView";
 import { barAreaHeight } from "../../components/floatingTabBarLayout";
@@ -78,6 +81,7 @@ const RECORD_TYPES = [
   { label: "All", value: "all" },
   { label: "Expense", value: "expense" },
   { label: "Sales", value: "sales" },
+  { label: "Funds", value: "funds" },
 ] as const;
 
 interface RecordPage {
@@ -135,6 +139,10 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   const consumedCursors = useRef(new Set<string>());
   const [keyword, setKeyword] = useState("");
   const [type, setType] = useState<"all" | "expense" | "sales">("all");
+  const [fundsView, setFundsView] = useState<number | null>(null);
+  const [addingFunds, setAddingFunds] = useState<number | null>(null);
+  const [fundsRevision, setFundsRevision] = useState(0);
+  const showingFunds = fundsView === selected?.id;
   // The endpoint has supported these three since before mobile had any UI for
   // them, so a phone could only ever filter by type and keyword.
   const [categoryId, setCategoryId] = useState<number | null>(null);
@@ -435,7 +443,12 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   // Read from state rather than the chips: the type pills make no chip, and a stale category id can be on with no chip.
   const filtersActive = type !== "all" || activeFilters > 0;
 
-  function selectType(nextType: typeof type) {
+  function selectType(nextType: typeof type | "funds") {
+    if (nextType === "funds") {
+      setFundsView(selected?.id ?? null);
+      return;
+    }
+    setFundsView(null);
     setType(nextType);
     if (nextType === "sales") {
       setCategoryId(null);
@@ -461,7 +474,10 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
     useCallback(() => {
       if (!selected) return;
       const handed = takeSavedRecord(selected.id);
-      if (handed) setJustSaved(handed);
+      if (handed) {
+        setFundsView(null);
+        setJustSaved(handed);
+      }
     }, [selected]),
   );
 
@@ -533,6 +549,12 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   useFocusEffect(
     useCallback(() => {
       const incomingBatch = route?.params?.importBatchId;
+      if (route?.params?.addFunds && selected?.id) {
+        setAddingFunds(selected.id);
+        navigation.setParams({ addFunds: undefined });
+        navigation.getParent()?.setParams({ screen: undefined, params: undefined });
+      }
+      if (incomingBatch || route?.params?.categoryId || route?.params?.dateFrom) setFundsView(null);
       if (typeof incomingBatch === "number" && Number.isSafeInteger(incomingBatch) && incomingBatch > 0) {
         setType("all");
         setKeyword("");
@@ -583,7 +605,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
        * category filter they set once from a chart.
        */
       navigation.getParent()?.setParams({ screen: undefined, params: undefined });
-    }, [route?.params?.categoryId, route?.params?.type, route?.params?.importBatchId, route?.params?.dateFrom, route?.params?.dateTo, route?.params?.keyword, navigation]),
+    }, [route?.params?.categoryId, route?.params?.type, route?.params?.importBatchId, route?.params?.dateFrom, route?.params?.dateTo, route?.params?.keyword, route?.params?.addFunds, selected?.id, navigation]),
   );
 
   // Collected on focus rather than from a route param because the screens that
@@ -767,7 +789,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         style={{ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center" }}
         ref={scrollRef}
         testID="records-list"
-        data={visibleRecords}
+        data={showingFunds ? NO_RECORDS : visibleRecords}
         renderItem={renderRecord}
         // Each row reads its neighbours (day header above it, group edges
         // around it), so a delete or an edit to a neighbour must re-render it.
@@ -781,23 +803,33 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         contentContainerStyle={{ padding: space.lg, paddingTop: space.md, paddingBottom: space.xxl * 2 + barAreaHeight(insets.bottom, fontScale) }}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => { void load(true); }}
+            refreshing={!showingFunds && refreshing}
+            onRefresh={() => { if (showingFunds) setFundsRevision(value => value + 1); else void load(true); }}
             tintColor={brand[600]}
           />
         }
         ListHeaderComponent={
           <>
-        <T accessibilityRole="header" variant="title" numberOfLines={2} style={{ fontFamily: font.display, fontSize: typeScale.subpageTitle, lineHeight: 29, marginBottom: space.lg }}>
-          Records
-        </T>
+        <View style={{ flexDirection: "row", alignItems: "center", marginBottom: space.lg }}>
+          <T accessibilityRole="header" variant="title" numberOfLines={2} style={{ fontFamily: font.display, fontSize: typeScale.subpageTitle, lineHeight: 29 }}>
+            Records
+          </T>
+          <InfoTip title="Available funds" label="What are available funds?">
+            <T>Available funds are the money you set aside for your business.</T>
+            <T>Your recovery target shows how much you need to sell this month to cover operating costs.</T>
+          </InfoTip>
+        </View>
 
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.md }}>
+          <Button title="Add sale" variant="secondary" onPress={() => navigation.navigate("AddSales")} style={{ flexGrow: 1, flexBasis: 122 }} />
+          <Button title="Add funds" variant="secondary" onPress={() => setAddingFunds(selected.id)} style={{ flexGrow: 1, flexBasis: 122 }} />
+        </View>
         <View style={{ marginBottom: space.md }}>
           <ListCardRow
             icon="time-outline"
             title="History"
-            subtitle="Receipts and CSV imports"
-            accessibilityLabel="History, receipts and CSV imports"
+            subtitle="Receipts, CSV imports and funds"
+            accessibilityLabel="History, receipts, CSV imports and funds"
             onPress={() => navigation.navigate("ImportHistory")}
           />
         </View>
@@ -845,6 +877,10 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           </Reveal>
         ) : null}
 
+        <View style={{ marginBottom: space.md }}>
+          <FilterPills options={RECORD_TYPES} value={showingFunds ? "funds" : type} onChange={selectType} />
+        </View>
+        {!showingFunds ? <>
         <View style={{ marginBottom: space.lg, gap: space.md }}>
           <View style={{ flexDirection: "row", gap: space.sm }}>
             <View
@@ -918,9 +954,6 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
               ) : null}
             </Pressable>
           </View>
-
-          {/* Export lives in the filter sheet: this row is tapped all day, an export rarely. */}
-          <FilterPills options={RECORD_TYPES} value={type} onChange={selectType} />
 
           {/* What is filtered, each one removable, only while something is. */}
           {filterChips.length > 0 ? (
@@ -1038,16 +1071,19 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
             style={{ marginBottom: space.sm }}
           />
         ) : null}
+        </> : null}
           </>
         }
         ListEmptyComponent={
-          loading || switchingQuery ? (
+          showingFunds ? (
+            <FundsList key={`${selected.id}:${fundsRevision}`} businessProfileId={selected.id} today={businessToday(selected.timezone)} />
+          ) : loading || switchingQuery ? (
           <SkeletonList />
         ) : visibleLoadFailure ? (
           /*
             THE BUG THIS BRANCH FIXES. A search that failed left `records`
             empty, which fell through to the empty state below — so an owner
-            whose wifi dropped was told "You haven't added any records yet"
+            whose wifi dropped was told "No sales or expenses yet"
             about books that were fine. Being told your records are gone is not
             a cosmetic error; it is the sentence that makes someone re-enter a
             month of expenses. The notice above already says what happened and
@@ -1069,15 +1105,15 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
             />
           ) : (
             <EmptyState
-              title="You haven't added any records yet"
-              body="Start with what you spent today — even one entry is enough for FinSight to begin showing you something."
+              title="No sales or expenses yet"
+              body="Add a sale or expense to start tracking. You can find money set aside for your business under Funds."
               action={<Button title="Add your first expense" variant="primary" onPress={() => navigation.navigate("AddExpense")} />}
             />
           )
         )
         }
         ListFooterComponent={
-          visibleRecords.length > 0 ? (
+          !showingFunds && visibleRecords.length > 0 ? (
             <View style={{ marginTop: space.md, gap: space.sm }}>
               <NumberedPagination page={visiblePageIndex} totalPages={loadedPageCount} reachablePages={loadedPageCount} busy={loadingMore || refreshing || revalidating} available={!switchingQuery} hasNext={visiblePageIndex + 1 < loadedPageCount} onPage={changePage} onNext={() => changePage(visiblePageIndex + 1)} />
               {visibleNextCursor && failedCursor === visibleNextCursor ? <Button title="Try again" accessibilityLabel="Try loading more records again" variant="secondary" loading={loadingMore} disabled={readInFlight} onPress={() => void load(false, visibleNextCursor, true)} style={{ marginTop: space.md }} /> : null}
@@ -1085,7 +1121,17 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           ) : undefined
         }
       />
-
+      {addingFunds === selected.id ? (
+        <AddFundsDialog key={selected.id} profile={selected} onClose={() => setAddingFunds(null)}
+          onSaved={deposit => {
+            if (selectedBusinessProfileIdRef.current !== selected.id) return;
+            setAddingFunds(null);
+            setFundsView(selected.id);
+            setFundsRevision(value => value + 1);
+            setNotice(`${formatMoney(deposit.amount)} added to available funds.`);
+            scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
+          }} />
+      ) : null}
     </Screen>
   );
 }

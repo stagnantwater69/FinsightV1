@@ -51,6 +51,43 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("keeps the activity time filter beside the title and resets it when leaving a tab", async ({ page }) => {
+  await page.route("**/activity-history?**", (route) => route.fulfill({ json: { items: [], totalCount: 0 } }));
+  await loginViaUi(page);
+  await page.goto("/activity-history");
+
+  const title = page.getByRole("heading", { name: "Activity history" });
+  const filter = page.getByRole("combobox", { name: "Activity time range" });
+  await expect(title).toBeVisible();
+  await expect(filter).toHaveValue("0");
+  await expect(page.getByText("Show", { exact: true })).toHaveCount(0);
+  const titleBox = (await title.boundingBox())!;
+  const filterBox = (await filter.boundingBox())!;
+  const tabsBox = (await page.getByRole("tablist", { name: "Activity history" }).boundingBox())!;
+  expect(filterBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
+  expect(filterBox.y).toBeLessThan(titleBox.y + titleBox.height);
+  expect(Math.abs(filterBox.x + filterBox.width - tabsBox.x - tabsBox.width)).toBeLessThanOrEqual(2);
+
+  await page.clock.setFixedTime(new Date("2026-10-20T12:00:00.000Z"));
+  const filteredRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname.endsWith("/activity-history") && url.searchParams.get("dateFrom") === "2026-10-13T12:00:00.000Z";
+  });
+  await filter.selectOption({ label: "Last 7 days" });
+  await filteredRequest;
+  await expect(page.getByText("No activity in this period")).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(filter).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("tab", { name: "Records", exact: true }).click();
+  await expect(filter).toHaveValue("0");
+  await page.getByRole("tab", { name: "Receipts", exact: true }).click();
+  await expect(filter).toHaveCount(0);
+  await page.getByRole("tab", { name: "All", exact: true }).click();
+  await expect(filter).toHaveValue("0");
+});
+
 test("compares receipt entries on a narrow screen and preserves receipt evidence and scan recovery", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const photo = "https://storage.example.test/import-history-receipt.svg";

@@ -677,6 +677,9 @@ function decision(key: TaxonomyKey, confidence: CategoryConfidence, reason: stri
   return { key, kind: taxonomyEntry(key).kind, confidence, source, reason };
 }
 
+/** LPG for cooking, not vehicle "auto LPG". */
+const COOKING_GAS = /\b(?<!auto )(lpg|gasul|solane|prycegas|butane|cooking gas|gas pangluto)\b/;
+
 /** Personal-care lines that are really sanitation: rubbing alcohol, sanitiser, hand wash. */
 const SANITATION = /\b(alco|ethyl|isopropyl|sanitiz|sanitis|hand wash|disinfect)/i;
 
@@ -1086,7 +1089,14 @@ export function categoriseReceiptLines(lines: CategorisableLine[], context: Rece
   const classes = read.map((line) => line?.cls ?? null);
   // Judged on what the vocabulary read: a guess below must not turn the rest of the receipt into stock.
   const restock = isRestock(classes, lines);
-  return lines.map((line, index) => {
+  // The vocabulary and the trained model file LPG under fuel; a cooking-gas line has its own category.
+  return lines.map((line, index): CategoryDecision | null => {
+    const result = decide(line, index);
+    return result?.key === "fuel" && COOKING_GAS.test(normaliseItemText(line.name))
+      ? { ...result, key: "cooking_gas", reason: result.reason === categoryDescription(taxonomyEntry("fuel")) ? categoryDescription(taxonomyEntry("cooking_gas")) : result.reason }
+      : result;
+  });
+  function decide(line: CategorisableLine, index: number): CategoryDecision | null {
     if (!read[index]) return null;
     const text = withoutNegatedPurposes(normaliseItemText(line.name));
     const home = HOME_USE.test(text);
@@ -1157,5 +1167,5 @@ export function categoriseReceiptLines(lines: CategorisableLine[], context: Rece
         : decided;
     }
     return fromShop;
-  });
+  }
 }

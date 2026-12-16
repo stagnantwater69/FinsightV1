@@ -8,17 +8,12 @@ export function BusinessProfiles() {
 
   if (loading) {
     return (
-      <div className="max-w-6xl">
+      <div className="w-full">
         <PageHead
           title="Business profile"
           subtitle="Settings apply to the selected business only."
         />
-        <div className="space-y-6" aria-hidden>
-          <div className="skeleton h-72 rounded-2xl" />
-          <div className="skeleton h-96 rounded-2xl" />
-          <div className="skeleton h-16 rounded-xl" />
-          <div className="skeleton h-96 rounded-2xl" />
-        </div>
+        <div className="skeleton h-96 rounded-2xl" aria-hidden />
         <span className="sr-only" aria-live="polite">
           Loading your business profile…
         </span>

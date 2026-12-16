@@ -36,7 +36,7 @@ describe("purchase purpose and business context", () => {
     ["Grocery store", "Detergent para sa balay", "household"],
     ["Grocery store", "Detergent for shop cleaning", "cleaning_supplies"],
     ["Restaurant", "Commercial gas stove", "equipment"],
-    ["Restaurant", "LPG refill for kitchen", "fuel"],
+    ["Restaurant", "LPG refill for kitchen", "cooking_gas"],
     ["Laundry shop", "Annual payroll software subscription", "software"],
     ["Laundry shop", "Staff wages for November", "salaries"],
   ])("%s files %s under %s", (businessType, description, expected) => {

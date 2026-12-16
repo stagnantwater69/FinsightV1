@@ -3,6 +3,7 @@ import { z } from "zod";
 import * as insightsService from "../services/insights.service";
 import * as expenseOverviewService from "../services/expenseOverview.service";
 import * as budgetDataService from "../services/budgetData.service";
+import { getRecoveryTarget } from "../services/recoveryTarget.service";
 import { getBudgetHistory } from "../services/budgetHistory.service";
 import { getBudgetAlerts, saveBudgetAlerts } from "../services/budgetAlerts.service";
 import { budgetPlanSchema, buildBudgetPlan } from "../services/budgetPlan.service";
@@ -385,6 +386,22 @@ const budgetQuerySchema = z.object({
 export async function budget(req: Request, res: Response) {
   const query = budgetQuerySchema.parse(req.query);
   res.status(200).json(await budgetDataService.getBudget(req.user!.id, query.businessProfileId, query.month));
+}
+
+const recoveryQuery = z.object({
+  businessProfileId: z.coerce.number().int().positive().max(2147483647),
+  months: z.coerce.number().int().refine((value): value is 3 | 6 | 12 => [3, 6, 12].includes(value)).optional(),
+  startMonth: z.string().regex(MONTH_KEY_PATTERN).optional(),
+  endMonth: z.string().regex(MONTH_KEY_PATTERN).optional(),
+}).strict().refine(({ months, startMonth, endMonth }) =>
+  (!startMonth && !endMonth) || (!!startMonth && !!endMonth && months === undefined),
+  "Choose a preset or supply both startMonth and endMonth.");
+
+export async function recoveryTarget(req: Request, res: Response) {
+  const query = recoveryQuery.parse(req.query);
+  const range = query.startMonth && query.endMonth
+    ? { startMonth: query.startMonth, endMonth: query.endMonth } : query.months as 3 | 6 | 12 | undefined;
+  res.status(200).json(await getRecoveryTarget(req.user!.id, query.businessProfileId, range));
 }
 
 const historyQuery = budgetQuerySchema.extend({

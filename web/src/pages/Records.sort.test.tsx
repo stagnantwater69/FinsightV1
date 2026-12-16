@@ -129,6 +129,16 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
+it("explains available funds from the Records heading", async () => {
+  const user = userEvent.setup();
+  renderPage();
+  const help = await screen.findByRole("button", { name: "What are available funds?" });
+  await user.click(help);
+  expect(await screen.findByText(/money you set aside for your business/i)).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(help).toHaveFocus();
+});
+
 describe("Records sorting", () => {
   it("restores a cost type filter, displays the type, and drops the filter for sales", async () => {
     const user = userEvent.setup();
@@ -273,7 +283,7 @@ describe("Records sorting", () => {
     // This page renders with no filters applied, so the correct empty state is
     // the onboarding one. (It previously read "No records match these filters"
     // only because `hasFilters` was permanently true — see Records.filters.test.ts.)
-    expect(await screen.findByText(/No records yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No sales or expenses yet/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("button", { name: /Load more records/ })).toBeNull();
   });

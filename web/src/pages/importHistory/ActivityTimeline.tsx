@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { FileSpreadsheet, Pencil, Plus, RotateCcw, Trash2, Undo2, type LucideIcon } from "lucide-react";
 import { Button } from "../../components/Button";
-import { SelectInput } from "../../components/Field";
 import { Modal } from "../../components/Modal";
 import { PAGE_SIZES, Pagination } from "../../components/Pagination";
 import { LoadingRows } from "../../components/Skeleton";
@@ -40,14 +39,6 @@ const ICON_TONE: Record<ReturnType<typeof activityKind>, string> = {
   edited: "text-ink-500",
 };
 
-const RANGES = [
-  { id: "any", label: "Any time", hours: 0 },
-  { id: "24h", label: "Last 24 hours", hours: 24 },
-  { id: "7d", label: "Last 7 days", hours: 24 * 7 },
-  { id: "30d", label: "Last 30 days", hours: 24 * 30 },
-] as const;
-type RangeId = typeof RANGES[number]["id"];
-
 function timeOf(iso: string, timeZone: string | undefined) {
   return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(iso));
 }
@@ -61,13 +52,16 @@ function dayHeading(key: string, timeZone: string | undefined) {
 }
 
 /** All activity or only record changes, newest first, grouped by the day they happened. */
-export function ActivityTimeline({ businessProfileId, timeZone, tab }: { businessProfileId: number; timeZone: string | undefined; tab: "all" | "records" }) {
-  const [range, setRange] = useState<RangeId>("any");
+export function ActivityTimeline({ businessProfileId, timeZone, tab, rangeHours }: {
+  businessProfileId: number;
+  timeZone: string | undefined;
+  tab: "all" | "records";
+  rangeHours: number;
+}) {
   // Fixed when the range is picked, so paging through results keeps the same window.
   const filters = useMemo((): Record<string, string> => {
-    const hours = RANGES.find((option) => option.id === range)!.hours;
-    return hours ? { dateFrom: new Date(Date.now() - hours * 60 * 60 * 1000).toISOString() } : {};
-  }, [range]);
+    return rangeHours ? { dateFrom: new Date(Date.now() - rangeHours * 60 * 60 * 1000).toISOString() } : {};
+  }, [rangeHours]);
   const history = useImportHistoryPage<ActivityItem>(businessProfileId, tab, filters);
 
   const groups = useMemo(() => {
@@ -81,15 +75,6 @@ export function ActivityTimeline({ businessProfileId, timeZone, tab }: { busines
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-paper-200 px-4 py-3 sm:px-5">
-        <label className="flex items-center gap-2 text-sm text-ink-700">
-          <span>Show</span>
-          <SelectInput value={range} onChange={(event) => setRange(event.target.value as RangeId)} className="w-auto">
-            {RANGES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </SelectInput>
-        </label>
-      </div>
-
       {groups.map(([day, items]) => (
         <section key={day} aria-label={dayHeading(day, timeZone)}>
           <h3 className="bg-paper-50 px-4 py-2 text-xs font-semibold text-ink-600 sm:px-5">{dayHeading(day, timeZone)}</h3>
@@ -107,9 +92,9 @@ export function ActivityTimeline({ businessProfileId, timeZone, tab }: { busines
         </div>
       ) : !history.loading && history.items.length === 0 ? (
         <div className="p-5 text-sm">
-          <p className="font-semibold text-ink-900">{range === "any" ? "No activity yet" : "No activity in this period"}</p>
+          <p className="font-semibold text-ink-900">{rangeHours ? "No activity in this period" : "No activity yet"}</p>
           <p className="mt-1 text-ink-600">
-            {range === "any" ? "Changes to your records will appear here." : "Try a longer period."}
+            {rangeHours ? "Try a longer period." : "Changes to your records will appear here."}
           </p>
         </div>
       ) : null}

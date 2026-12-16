@@ -575,7 +575,7 @@ describe("asynchronous import", () => {
     // chunk reuses the updated map instead of reading every category again.
     expect(categoryReadCount).toBe(2);
     expect(await prisma.expenseCategory.count({
-      where: { businessProfileId: ctx.profile.id, name: "Transport" },
+      where: { businessProfileId: ctx.profile.id, name: "Transportation and Delivery" },
     })).toBe(1);
     expect((await getImportBatchStatus(ctx.user.id, accepted.batchId)).processingStatus).toBe(
       CsvImportProcessingStatus.COMPLETE,
@@ -645,7 +645,7 @@ describe("category creation under concurrency", () => {
   it("creates exactly one category when two imports name the same new one", async () => {
     const build = (key: string) => {
       const buffer = Buffer.from(
-        ["Date,Description,Amount,Category", `${utcDayString(0)},Bagged ice,150,Cold Storage`].join("\n"),
+        ["Date,Description,Amount,Category", `${utcDayString(0)},Bagged ice,150,Packaging`].join("\n"),
       );
       return confirmImport(ctx.user.id, confirmArgs(buffer, { idempotencyKey: key }));
     };
@@ -654,7 +654,7 @@ describe("category creation under concurrency", () => {
     await Promise.all([build("cat-race-a"), build("cat-race-b")]);
 
     const categories = await prisma.expenseCategory.findMany({
-      where: { businessProfileId: ctx.profile.id, name: "Cold Storage" },
+      where: { businessProfileId: ctx.profile.id, name: "Packaging Materials" },
     });
     expect(categories).toHaveLength(1);
   });

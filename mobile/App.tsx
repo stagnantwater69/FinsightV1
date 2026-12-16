@@ -76,7 +76,7 @@ import {
 import {
   ExpenseBehaviorScreen,
   PaymentCalendarScreen,
-  BudgetTargetScreen,
+  RecoveryTargetScreen,
   SpendingImpactScreen,
 } from "./src/screens/InsightsScreens";
 import { RecurringScheduleScreen } from "./src/screens/RecurringScheduleScreen";
@@ -311,7 +311,7 @@ function InsightsStack() {
     <InsightsNav.Navigator screenOptions={{ ...screenOptions, headerShown: false }}>
       <InsightsNav.Screen name="ExpenseBehavior" component={ExpenseBehaviorScreen} />
       <InsightsNav.Screen name="SpendingImpact" component={SpendingImpactScreen} />
-      <InsightsNav.Screen name="BudgetTarget" component={BudgetTargetScreen} />
+      <InsightsNav.Screen name="RecoveryTarget" component={RecoveryTargetScreen} />
       {/*
         The one screen in this stack that IS pushed onto something, so it is
         the one that keeps a header: it has a parent to go back to (the
@@ -608,6 +608,15 @@ function MainTabs() {
       tourTarget: "quick-add-sales",
       ...actionSurface,
       onPress: () => openInRecords("AddSales"),
+    },
+    {
+      key: "funds",
+      label: "Add funds",
+      icon: "wallet-outline",
+      ...actionSurface,
+      onPress: () => {
+        if (navigationRef.isReady()) openInTab(navigationRef, "Records", "RecordsList", { addFunds: true });
+      },
     },
     {
       key: "scan",

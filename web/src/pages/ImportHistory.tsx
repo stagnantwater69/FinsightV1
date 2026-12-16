@@ -2,11 +2,12 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { generatePath, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button, ButtonLink } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
+import { SelectInput } from "../components/Field";
 import { Money } from "../components/Money";
 import { PAGE_SIZES, Pagination } from "../components/Pagination";
 import { LoadingRows } from "../components/Skeleton";
 import { RowIconButton } from "../components/RowActionsMenu";
-import { ArrowLeft, Copy, FileText, ListChecks, Pencil, ReceiptText, RotateCcw, SearchCheck, Trash2 } from "lucide-react";
+import { Copy, FileText, ListChecks, Pencil, ReceiptText, RotateCcw, SearchCheck, Trash2 } from "lucide-react";
 import { useUndoImport } from "../components/useUndoImport";
 import { Card, PageHead, Pill, type PillTone } from "../components/ui";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
@@ -31,11 +32,23 @@ type HistoryTab = typeof TABS[number]["id"];
 type HistoryScope = { businessProfileId: number; timeZone: string | undefined };
 type RowStatus = { label: string; tone: PillTone };
 
+const ACTIVITY_RANGES = [
+  { hours: 0, label: "Any time" },
+  { hours: 24, label: "Last 24 hours" },
+  { hours: 24 * 7, label: "Last 7 days" },
+  { hours: 24 * 30, label: "Last 30 days" },
+];
+
 export function ImportHistory() {
   const { selected, loading, error, refresh } = useBusinessProfiles();
   const [params, setParams] = useSearchParams();
   const tab: HistoryTab = TABS.find(({ id }) => id === params.get("tab"))?.id ?? "all";
   const buttons = useRef<Partial<Record<HistoryTab, HTMLButtonElement>>>({});
+  const activityScope = selected && (tab === "all" || tab === "records") ? `${selected.id}:${tab}` : null;
+  const [activityRange, setActivityRange] = useState({ scope: activityScope, hours: 0 });
+  if (activityRange.scope !== activityScope) {
+    setActivityRange({ scope: activityScope, hours: 0 });
+  }
 
   function selectTab(next: HistoryTab) {
     if (tab !== next) setParams(next === "all" ? {} : { tab: next });
@@ -56,12 +69,16 @@ export function ImportHistory() {
 
   return (
     <div>
-      <PageHead title="Activity history" subtitle={selected?.name} actions={
-        <ButtonLink to="/records" variant="ghost" size="sm">
-          <ArrowLeft aria-hidden size={16} />
-          Back to records
-        </ButtonLink>
-      } />
+      <PageHead title="Activity history" subtitle={selected?.name} actions={activityScope ? (
+        <SelectInput
+          aria-label="Activity time range"
+          value={activityRange.hours}
+          onChange={(event) => setActivityRange({ scope: activityScope, hours: Number(event.target.value) })}
+          className="w-auto"
+        >
+          {ACTIVITY_RANGES.map(({ hours, label }) => <option key={hours} value={hours}>{label}</option>)}
+        </SelectInput>
+      ) : null} />
       <Card className="shadow-none">
         <div role="tablist" aria-label="Activity history" className="flex flex-wrap gap-4 border-b border-paper-200 px-4 sm:px-5">
           {TABS.map(({ id, label }) => (
@@ -99,7 +116,7 @@ export function ImportHistory() {
               </EmptyState>
             )
           ) : tab === "all" || tab === "records" ? (
-            <ActivityTimeline key={`${selected.id}:${tab}`} businessProfileId={selected.id} timeZone={selected.timezone} tab={tab} />
+            <ActivityTimeline key={`${selected.id}:${tab}`} businessProfileId={selected.id} timeZone={selected.timezone} tab={tab} rangeHours={activityRange.hours} />
           ) : tab === "receipts" ? (
             <ReceiptHistory key={selected.id} businessProfileId={selected.id} timeZone={selected.timezone} />
           ) : (

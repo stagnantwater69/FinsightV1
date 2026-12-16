@@ -350,15 +350,25 @@ describe("import of a file with a mix of valid and invalid rows", () => {
     expect(Number(record.amount)).toBe(1400);
   });
 
-  it("creates a category named only in a correction", async () => {
+  it("creates a category named only in a correction, under FinSight's standard name", async () => {
     await importExpenses(csv([`${utcDayString(-1)},Needs a category,1400,`]), "Fixed batch", {
       "2": { category: "Transport" },
     });
     const created = await prisma.expenseCategory.findFirstOrThrow({
-      where: { businessProfileId: ctx.profile.id, name: "Transport" },
+      where: { businessProfileId: ctx.profile.id, name: "Transportation and Delivery" },
     });
     const record = await prisma.expenseRecord.findFirstOrThrow({ where: { businessProfileId: ctx.profile.id } });
     expect(record.categoryId).toBe(created.id);
+  });
+
+  it("files a label that is not on FinSight's list as Uncategorised and creates no category for it", async () => {
+    await importExpenses(csv([`${utcDayString(-1)},Ice for the cooler,150,asdfgh`]));
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId: ctx.profile.id, name: "asdfgh" } })).toBe(0);
+    const record = await prisma.expenseRecord.findFirstOrThrow({
+      where: { businessProfileId: ctx.profile.id },
+      include: { category: true },
+    });
+    expect(record.category.name).toMatch(/^Uncategori[sz]ed$/);
   });
 
   it("records the batch with a stored file reference (NOT NULL in the dictionary)", async () => {

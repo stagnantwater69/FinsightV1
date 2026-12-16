@@ -18,6 +18,7 @@ export type RecordKind = "EXPENSE" | "SALE";
 export type ActivityAction =
   | `${RecordKind}_${"CREATED" | "UPDATED" | "DELETED" | "RESTORED"}`
   | "CSV_IMPORTED"
+  | "FUNDS_ADDED"
   | "CSV_IMPORT_UNDONE";
 
 /** The fields an edit may report. Anything else on the row is not history. */
@@ -205,7 +206,9 @@ function toItem(row: Prisma.BusinessActivityGetPayload<object>) {
     source: row.source,
     label: row.label,
     amount: row.amount === null ? null : Number(row.amount),
-    details: row.details,
+    details: row.entityType === "FUND"
+      ? { date: (row.details as { date?: string } | null)?.date }
+      : row.details,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -214,7 +217,7 @@ export async function listActivity(userId: number, query: ActivityQuery) {
   await requireOwnedBusinessProfile(userId, query.businessProfileId);
   const where: Prisma.BusinessActivityWhereInput = {
     businessProfileId: query.businessProfileId,
-    ...(query.tab === "records" ? { entityType: { in: ["EXPENSE", "SALE"] } } : {}),
+    ...(query.tab === "records" ? { entityType: { in: ["EXPENSE", "SALE", "FUND"] } } : {}),
     ...(query.dateFrom || query.dateTo ? { createdAt: { ...(query.dateFrom ? { gte: query.dateFrom } : {}), ...(query.dateTo ? { lt: query.dateTo } : {}) } } : {}),
   };
   const [rows, totalCount] = await Promise.all([

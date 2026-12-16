@@ -61,7 +61,7 @@ import type {
 } from "../lib/types";
 import type { DetailExpenseOverview } from "../lib/expenseOverview";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
-import { KpiTile, PairBars, ShareBar, Sparkline } from "./expenseInsight/ExpenseVisuals";
+import { KpiTile, PairBars, ShareBar } from "./expenseInsight/ExpenseVisuals";
 import { useListDisclosure } from "../components/ListDisclosure";
 import {
   loadPanel,
@@ -774,12 +774,6 @@ function ExpenseInsightPage() {
                 {summary.expenseCount} {summary.expenseCount === 1 ? "expense" : "expenses"} · {summary.categoryCount}{" "}
                 {summary.categoryCount === 1 ? "category" : "categories"}
               </p>
-              <div className="mt-auto pt-4 text-brand-300">
-                <Sparkline
-                  points={data.dailyTotals}
-                  label={`Spending ${periodText}, ${data.dailyBucket === "month" ? "month" : "day"} by day`}
-                />
-              </div>
             </div>
 
             <KpiTile

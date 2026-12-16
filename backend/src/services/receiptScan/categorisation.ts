@@ -227,7 +227,9 @@ export async function persistCategorisedItems(
   const proposalByIndex = new Map<number, string>();
   decisions.forEach((decision: CategoryDecision | null, index) => {
     if (!decision || categoryByIndex.has(index)) return;
-    const existing = findExistingCategory(assignable, decision.key);
+    // A business set up before Cooking Gas existed keeps LPG in its Fuel category.
+    const existing = findExistingCategory(assignable, decision.key)
+      ?? (decision.key === "cooking_gas" ? findExistingCategory(assignable, "fuel") : null);
     if (existing) categoryByIndex.set(index, existing.id);
     else proposalByIndex.set(index, taxonomyEntry(decision.key).name);
     categorisationByIndex.set(index, {

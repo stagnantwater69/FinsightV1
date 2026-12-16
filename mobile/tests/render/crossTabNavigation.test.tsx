@@ -35,7 +35,7 @@ const Probe = ({ navigation, route }: { navigation: { canGoBack(): boolean }; ro
 const STACKS = {
   Dashboard: ["DashboardHome", "PaymentCalendar", "Notifications"],
   Records: ["RecordsList", "AddExpense", "AddSales", "EditRecord", "ImportCsv"],
-  Insights: ["ExpenseBehavior", "SpendingImpact", "BudgetTarget", "RecurringSchedule"],
+  Insights: ["ExpenseBehavior", "SpendingImpact", "RecoveryTarget", "RecurringSchedule"],
   More: ["MoreHome", "Settings", "BusinessProfileForm", "OperatingSchedule"],
 } as const;
 type Tab = keyof typeof STACKS;
@@ -110,7 +110,7 @@ describe("the reported bug: + > Add sale, another tab, + > Add sale", () => {
 
 describe.each<[Tab, string, Tab]>([
   ["Records", "EditRecord", "Dashboard"],
-  ["Insights", "BudgetTarget", "Dashboard"],
+  ["Insights", "RecoveryTarget", "Dashboard"],
   ["Insights", "RecurringSchedule", "Dashboard"],
   ["More", "OperatingSchedule", "Insights"],
   ["Dashboard", "PaymentCalendar", "Records"],

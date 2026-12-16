@@ -7,6 +7,8 @@ import * as fixtures from './support/fixtures';
 import type { RecordItem } from '../../src/lib/types';
 
 const apiGet = vi.fn();
+const apiPost = vi.fn();
+vi.mock('expo-crypto', () => ({ randomUUID: () => globalThis.crypto.randomUUID() }));
 const apiPatch = vi.fn();
 const apiDelete = vi.fn();
 const navigate = vi.fn();
@@ -53,7 +55,7 @@ vi.mock('../../src/lib/api', () => ({
     get: (...args: unknown[]) => apiGet(...args),
     patch: (...args: unknown[]) => apiPatch(...args),
     delete: (...args: unknown[]) => apiDelete(...args),
-    post: vi.fn(),
+    post: (...args: unknown[]) => apiPost(...args),
   },
   errorMessage: (error: unknown) =>
     error instanceof Error ? error.message : 'Something went wrong.',
@@ -123,6 +125,7 @@ beforeEach(() => {
   clearServerStateCache();
   beginServerStateSession(7);
   apiGet.mockReset();
+  apiPost.mockReset();
   apiPatch.mockReset().mockResolvedValue(undefined);
   apiDelete.mockReset().mockResolvedValue(undefined);
   navigate.mockReset();
@@ -142,10 +145,70 @@ afterEach(async () => {
 });
 
 describe('Records filters', () => {
+  it('explains available funds from the Records heading', async () => {
+    const queries = await renderScreen();
+    await fireEvent.press(queries.getByRole('button', { name: 'What are available funds?' }));
+    expect(await queries.findByText(/money you set aside for your business/i)).toBeTruthy();
+    await fireEvent.press(queries.getByRole('button', { name: 'Close Available funds' }));
+    expect(queries.queryByText(/money you set aside for your business/i)).toBeNull();
+  });
+
   it('opens Import history from the Records header', async () => {
     const queries = await renderScreen();
-    await fireEvent.press(queries.getByRole('button', { name: 'History, receipts and CSV imports' }));
+    await fireEvent.press(queries.getByRole('button', { name: 'History, receipts, CSV imports and funds' }));
     expect(navigate).toHaveBeenCalledWith('ImportHistory');
+  });
+
+  it('adds funds from an empty ledger with no category, validating cents and reusing the same request after an error', async () => {
+    const item = { id: 1, amount: 800.25, date: '2026-12-17', createdAt: '2026-12-17T07:00:00Z' };
+    apiGet.mockImplementation(async (path: string) => path === '/records/funds'
+      ? { items: [item], totalCount: 1, page: 1, pageSize: 10 }
+      : { items: [], total: 0, nextCursor: null });
+    apiPost.mockRejectedValueOnce(new Error('Try again')).mockResolvedValueOnce(item);
+    const q = await renderScreen();
+    await q.findByText("No sales or expenses yet");
+    await fireEvent.press(q.getByRole('button', { name: 'Add sale' }));
+    expect(navigate).toHaveBeenCalledWith('AddSales');
+    await fireEvent.press(q.getByRole('button', { name: 'Add funds' }));
+    expect(q.getByText(/money you set aside for your business/)).toBeTruthy();
+    expect(q.queryByText('Category')).toBeNull();
+    const input = q.getByLabelText('Amount (₱)');
+    for (const invalid of ['0', '-1', '200.123', '10000000000']) {
+      await fireEvent.changeText(input, invalid);
+      await fireEvent.press(q.getByRole('button', { name: 'Save funds' }));
+    }
+    expect(apiPost).not.toHaveBeenCalled();
+    await fireEvent.changeText(input, '800.25');
+    await fireEvent.press(q.getByRole('button', { name: 'Save funds' }));
+    await q.findByText('Try again');
+    await fireEvent.press(q.getByRole('button', { name: 'Save funds' }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(2));
+    expect(apiPost.mock.calls[0]).toEqual(['/records/funds', {
+      businessProfileId: fixtures.businessProfile.id, amount: 800.25,
+      clientRequestId: expect.stringMatching(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i),
+    }]);
+    expect(apiPost.mock.calls[1]).toEqual(apiPost.mock.calls[0]);
+    expect(await q.findByText('+₱800.25')).toBeTruthy();
+    expect(q.queryByText("No sales or expenses yet")).toBeNull();
+    await fireEvent.press(q.getByRole('radio', { name: 'Sales' }));
+    expect(q.queryByText('+₱800.25')).toBeNull();
+  });
+
+  it('consumes the quick menu command once and blocks repeated saves while the first is pending', async () => {
+    const q = await render(
+      <ThemeProvider initialMode="light">
+        <RecordsScreen navigation={navigation} route={{ params: { addFunds: true } }} />
+      </ThemeProvider>,
+    );
+    expect(setParams).toHaveBeenCalledWith({ addFunds: undefined });
+    expect(setParentParams).toHaveBeenCalledWith({ screen: undefined, params: undefined });
+    apiPost.mockImplementationOnce(() => new Promise(() => {}));
+    await fireEvent.changeText(await q.findByLabelText('Amount (₱)'), '1,000.00');
+    const submit = q.getByRole('button', { name: 'Save funds' });
+    await fireEvent.press(submit);
+    await fireEvent.press(submit);
+    await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1));
+    expect(apiPost).toHaveBeenCalledWith('/records/funds', expect.objectContaining({ amount: 1000 }));
   });
 
   it('replaces the current filters with the batch selected in History', async () => {
@@ -297,26 +360,26 @@ describe('Records empty states', () => {
 
   it('shows the first-record state only when nothing narrows the list', async () => {
     const queries = await renderScreen();
-    expect(await queries.findByText("You haven't added any records yet")).toBeTruthy();
+    expect(await queries.findByText("No sales or expenses yet")).toBeTruthy();
     expect(queries.getByRole('button', { name: 'Add your first expense' })).toBeTruthy();
     expect(queries.queryByText('No records match these filters')).toBeNull();
   });
 
   it('says the type filter matched nothing, and Clear filters returns to every record', async () => {
     const queries = await renderScreen();
-    await queries.findByText("You haven't added any records yet");
+    await queries.findByText("No sales or expenses yet");
     await fireEvent.press(queries.getByRole('radio', { name: 'Sales' }));
     expect(await queries.findByText('No records match these filters')).toBeTruthy();
-    expect(queries.queryByText("You haven't added any records yet")).toBeNull();
+    expect(queries.queryByText("No sales or expenses yet")).toBeNull();
     await fireEvent.press(queries.getByRole('button', { name: 'Clear filters' }));
     // The unfiltered query is served from the cache, so the reset is read off the controls rather than a new request.
     await waitFor(() => expect(queries.getByRole('radio', { name: 'All' }).props.accessibilityState).toEqual(expect.objectContaining({ checked: true })));
-    expect(await queries.findByText("You haven't added any records yet")).toBeTruthy();
+    expect(await queries.findByText("No sales or expenses yet")).toBeTruthy();
   });
 
   it('says a sheet filter matched nothing, and Clear filters removes it and the search', async () => {
     const queries = await renderScreen();
-    await queries.findByText("You haven't added any records yet");
+    await queries.findByText("No sales or expenses yet");
     await fireEvent.changeText(queries.getByLabelText('Search descriptions'), 'rent');
     await fireEvent.press(queries.getByRole('button', { name: 'Filters' }));
     await fireEvent.press(queries.getByRole('button', { name: 'Receipt' }));
@@ -326,17 +389,17 @@ describe('Records empty states', () => {
     await waitFor(() => expect(queries.queryByRole('button', { name: 'Remove filter: Receipt' })).toBeNull());
     expect(queries.getByRole('button', { name: 'Filters' })).toBeTruthy();
     expect(queries.getByLabelText('Search descriptions').props.value).toBe('');
-    expect(await queries.findByText("You haven't added any records yet")).toBeTruthy();
+    expect(await queries.findByText("No sales or expenses yet")).toBeTruthy();
   });
 
   it('says a search alone matched nothing and offers Clear search', async () => {
     const queries = await renderScreen();
-    await queries.findByText("You haven't added any records yet");
+    await queries.findByText("No sales or expenses yet");
     await fireEvent.changeText(queries.getByLabelText('Search descriptions'), 'zzzz');
     expect(await queries.findByText('No records match that search')).toBeTruthy();
     expect(queries.queryByRole('button', { name: 'Clear filters' })).toBeNull();
     await fireEvent.press(queries.getByRole('button', { name: 'Clear search' }));
     expect(queries.getByLabelText('Search descriptions').props.value).toBe('');
-    expect(await queries.findByText("You haven't added any records yet")).toBeTruthy();
+    expect(await queries.findByText("No sales or expenses yet")).toBeTruthy();
   });
 });

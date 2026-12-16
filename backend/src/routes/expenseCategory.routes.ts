@@ -12,6 +12,7 @@ expenseCategoryRouter.use(limitAuthenticatedWrites);
 expenseCategoryRouter.post("/", asyncHandler(categoryController.create));
 expenseCategoryRouter.post("/suggestions/accept", asyncHandler(categoryController.acceptSuggestion));
 expenseCategoryRouter.get("/", asyncHandler(categoryController.list));
+expenseCategoryRouter.get("/catalog", asyncHandler(categoryController.catalog));
 expenseCategoryRouter.patch("/:id", asyncHandler(categoryController.update));
 expenseCategoryRouter.get("/rules", asyncHandler(categoryController.listRules));
 expenseCategoryRouter.post("/rules", asyncHandler(categoryController.saveRules));

@@ -3,7 +3,6 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Upload } from "lucide-react";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { BusinessProfileForm } from "../components/BusinessProfileForm";
-import { FinancialPositionPanel } from "../components/FinancialPositionPanel";
 import { AvatarUpload } from "../components/Avatar";
 import { ButtonLink } from "../components/Button";
 import { useToast } from "../components/Toast";
@@ -28,9 +27,9 @@ export function BusinessProfileEditor({
     "Leave this business profile? Your unsaved changes will be lost.",
   );
 
-  async function handleSubmit(input: BusinessProfileInput) {
+  async function handleSubmit({ name, type }: BusinessProfileInput) {
     try {
-      await updateProfile(profile.id, input);
+      await updateProfile(profile.id, { name, type });
       toast("Business profile updated");
       if (returnToSelectedProfile) {
         allowNavigation();
@@ -61,8 +60,7 @@ export function BusinessProfileEditor({
 
       <BusinessProfileForm
         key={profile.id}
-        profileId={profile.id}
-        profileTimeZone={profile.timezone}
+        identityOnly
         submitLabel="Save changes"
         onCancel={handleCancel}
         onDirtyChange={setDirty}
@@ -89,7 +87,6 @@ export function BusinessProfileEditor({
           largeExpenseThresholdPercent: profile.largeExpenseThresholdPercent,
         }}
         onSubmit={handleSubmit}
-        settingsAside={<FinancialPositionPanel profile={profile} />}
       />
     </div>
   );

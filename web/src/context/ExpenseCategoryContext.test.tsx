@@ -13,7 +13,9 @@ vi.mock("../components/Toast", () => ({ useToast: () => vi.fn() }));
 beforeEach(() => {
   mocks.selected = { id: 1 };
   mocks.get.mockReset(); mocks.post.mockReset(); mocks.change.mockReset();
-  mocks.get.mockImplementation(async () => ({ data: [{ id: mocks.selected.id, businessProfileId: mocks.selected.id, name: `Business ${mocks.selected.id} category` }] }));
+  mocks.get.mockImplementation(async (url: string) => url === "/records/categories/catalog"
+    ? { data: [{ key: "store_supplies", name: "Store Supplies", group: "Business Supplies", kind: "business", description: "" }] }
+    : { data: [{ id: mocks.selected.id, businessProfileId: mocks.selected.id, name: `Business ${mocks.selected.id} category` }] });
 });
 
 function CategoryProbe() {
@@ -95,10 +97,10 @@ it("shows the creation cooldown without losing the name or treating it as a load
   render(picker());
   await screen.findByRole("option", { name: "Business 1 category" });
   await userEvent.selectOptions(screen.getByRole("combobox"), "__new__");
-  await userEvent.type(screen.getByLabelText("New category name"), "Supplies");
+  await userEvent.selectOptions(await screen.findByLabelText("Category to add"), "Store Supplies");
   await userEvent.click(screen.getByRole("button", { name: "Add" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Try again in 6s.");
-  expect(screen.getByLabelText("New category name")).toHaveValue("Supplies");
+  expect(screen.getByLabelText("Category to add")).toHaveValue("Store Supplies");
   expect(screen.getByTestId("category-error")).toHaveTextContent("none");
   await waitFor(() => expect(screen.getByRole("button", { name: "Add" })).toBeEnabled());
 });
@@ -111,14 +113,16 @@ it("does not select a newly created category after the business changes", async 
   const view = render(tree);
   await screen.findByRole("option", { name: "Business 1 category" });
   await user.selectOptions(screen.getByRole("combobox"), "__new__");
-  await user.type(screen.getByLabelText("New category name"), "Old business category");
+  const add = await screen.findByLabelText("Category to add");
+  await waitFor(() => expect(add).toBeEnabled());
+  await user.selectOptions(add, "Store Supplies");
   await user.click(screen.getByRole("button", { name: "Add" }));
   mocks.selected = { id: 2 };
   view.rerender(<ExpenseCategoryProvider><CategorySelect id="category" value="" onChange={mocks.change} /></ExpenseCategoryProvider>);
-  await act(async () => { finish({ data: { id: 42, businessProfileId: 1, name: "Old business category" } }); });
+  await act(async () => { finish({ data: { id: 42, businessProfileId: 1, name: "Store Supplies" } }); });
   expect(mocks.change).not.toHaveBeenCalled();
   expect(screen.getByRole("alert")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.getByRole("option", { name: "Business 2 category" })).toBeInTheDocument();
-  expect(screen.queryByRole("option", { name: "Old business category" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Store Supplies" })).not.toBeInTheDocument();
 });

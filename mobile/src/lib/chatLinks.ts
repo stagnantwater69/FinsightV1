@@ -15,9 +15,9 @@ export const CHAT_PAGE_TARGETS: Record<ChatPageKey, TabScreenTarget & { params?:
   records: { tab: "Records", screen: "RecordsList" },
   "review-queue": { tab: "Insights", screen: "ExpenseBehavior", params: { section: "alerts" } },
   "expense-insights": { tab: "Insights", screen: "ExpenseBehavior" },
-  budget: { tab: "Insights", screen: "BudgetTarget" },
+  budget: { tab: "Insights", screen: "RecoveryTarget" },
   // Answers saved before Budget Target replaced Recovery Target.
-  recovery: { tab: "Insights", screen: "BudgetTarget" },
+  recovery: { tab: "Insights", screen: "RecoveryTarget" },
   "spending-impact": { tab: "Insights", screen: "SpendingImpact" },
   categories: { tab: "Records", screen: "Categories" },
   "add-expense": { tab: "Records", screen: "AddExpense" },

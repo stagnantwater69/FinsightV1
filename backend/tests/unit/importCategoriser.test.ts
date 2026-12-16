@@ -8,7 +8,7 @@ describe("importCategoriser: expenses with no category column", () => {
     const categoriser = createImportCategoriser({ categories: [], history: [], businessType: "Sari-sari store" });
     expect(categoriser.decide(undefined, "Printer Ink").name).toBe("Printing Supplies");
     expect(categoriser.decide(undefined, "Store Inventory").name).toBe("Inventory / Stock");
-    expect(categoriser.decide(undefined, "Electricity Bill").name).toBe("Electricity and Utilities");
+    expect(categoriser.decide(undefined, "Electricity Bill").name).toBe("Electricity");
     expect(categoriser.decide(undefined, "Delivery Fuel").name).toBe("Fuel");
   });
 
@@ -30,7 +30,7 @@ describe("importCategoriser: expenses with no category column", () => {
     expect(compound.decide(undefined, "Delivery Fuel")).toMatchObject({ name: "Gas / Fuel", isNew: false });
 
     const personal = createImportCategoriser({ categories: categories("Personal Bills and Utilities"), history: [], businessType: null });
-    expect(personal.decide(undefined, "Meralco electric bill")).toMatchObject({ name: "Electricity and Utilities", isNew: true });
+    expect(personal.decide(undefined, "Meralco electric bill")).toMatchObject({ name: "Electricity", isNew: true });
   });
 
   it("reads Taglish ledger words, and leaves bare water low because it is also resold", () => {
@@ -87,10 +87,16 @@ describe("importCategoriser: a category the file or the owner named", () => {
     expect(categoriser.decide("Utilities", "x")).toMatchObject({ name: "Electricity and Utilities", isNew: false });
   });
 
-  it("keeps an explicit name the business does not have, and creates it once for every spelling", () => {
+  it("turns an explicit name into FinSight's standard category, proposed once for every spelling", () => {
     const categoriser = createImportCategoriser({ categories: categories("Office Supplies"), history: [], businessType: null });
-    expect(categoriser.decide("Printing", "Ink")).toMatchObject({ name: "Printing", isNew: true, source: "file", confidence: "high" });
-    expect(categoriser.decide("printing", "Toner").name).toBe("Printing");
+    expect(categoriser.decide("Printing", "Ink")).toMatchObject({ name: "Printing Supplies", isNew: true, source: "file", confidence: "high" });
+    expect(categoriser.decide("printing", "Toner").name).toBe("Printing Supplies");
+  });
+
+  it("files a label that is not on FinSight's list as Uncategorized instead of creating it", () => {
+    const categoriser = createImportCategoriser({ categories: categories("Office Supplies"), history: [], businessType: null });
+    expect(categoriser.decide("asdfgh", "Ink")).toMatchObject({ name: "Uncategorised", source: "none", confidence: "low" });
+    expect(categoriser.decide("Bossing Snacks", "Chips")).toMatchObject({ name: "Uncategorised", source: "none" });
   });
 
   it("never replaces an explicit category with a suggestion from the description", () => {

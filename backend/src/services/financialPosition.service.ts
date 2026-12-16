@@ -47,6 +47,7 @@ export interface AvailableFundsCalculation {
   baselineAt: string;
   baselineDate: string;
   confirmedSalesAdded: number;
+  ownerFundsAdded?: number;
   confirmedExpensesDeducted: number;
   confirmedSalesRecordCount: number;
   confirmedExpenseRecordCount: number;
@@ -208,15 +209,39 @@ export const COUNTED = {
 /** The expenses every money total counts: reviewed, not a duplicate, and final. */
 export const COUNTED_EXPENSE = { ...COUNTED, ...FINAL_EXPENSE_SOURCE } satisfies Prisma.ExpenseRecordWhereInput;
 
+async function ownerDeposits(
+  db: FinancialDb,
+  profile: OwnedBusinessContext["profile"],
+  asOfDate: Date,
+) {
+  // A new opening balance already includes earlier deposits, even on the same business day.
+  const { _sum } = await db.businessActivity.aggregate({
+    where: {
+      businessProfileId: profile.id,
+      entityType: "FUND",
+      entityId: profile.id,
+      action: "FUNDS_ADDED",
+      AND: [
+        { details: { path: ["baselineAt"], equals: profile.availableFundsBaselineAt.toISOString() } },
+        { details: { path: ["date"], lte: utcDateKey(asOfDate) } },
+      ],
+    },
+    _sum: { amount: true },
+  });
+  return _sum.amount ?? new Prisma.Decimal(0);
+}
+
 function calculation(
   profile: OwnedBusinessContext["profile"],
   asOfDate: Date,
   sales: { amount: Prisma.Decimal; count: number },
   expenses: { amount: Prisma.Decimal; count: number },
+  ownerFundsAdded: Prisma.Decimal,
 ): AvailableFundsCalculation {
   const baselineAmount = new Prisma.Decimal(profile.availableFunds);
   return {
-    calculatedAmount: Number(baselineAmount.add(sales.amount).sub(expenses.amount)),
+    calculatedAmount: Number(baselineAmount.add(ownerFundsAdded).add(sales.amount).sub(expenses.amount)),
+    ...(!ownerFundsAdded.isZero() && { ownerFundsAdded: Number(ownerFundsAdded) }),
     baselineAmount: Number(baselineAmount),
     baselineAt: profile.availableFundsBaselineAt.toISOString(),
     baselineDate: utcDateKey(profile.availableFundsBaselineDate),
@@ -249,7 +274,8 @@ export async function calculateAvailableFundsForOwnedBusiness(
 ): Promise<AvailableFundsCalculation> {
   const { profile } = context;
   const baselineCounts = profile.availableFundsBaselineDate <= asOfDate;
-  const [days, baselineSales, baselineExpenses] = await Promise.all([
+  const [deposits, days, baselineSales, baselineExpenses] = await Promise.all([
+    ownerDeposits(db, profile, asOfDate),
     db.availableFundsDailyTotal.aggregate({
       where: {
         businessProfileId: profile.id,
@@ -285,6 +311,7 @@ export async function calculateAvailableFundsForOwnedBusiness(
       amount: (days._sum.expenseAmount ?? zero).add(baselineExpenses?._sum.amount ?? zero),
       count: (days._sum.expenseCount ?? 0) + (baselineExpenses?._count._all ?? 0),
     },
+    deposits,
   );
 }
 
@@ -311,7 +338,8 @@ export async function calculateAvailableFundsFromRecords(
     OR: [{ date: { gt: profile.availableFundsBaselineDate } }, baselineDayDelta(profile)],
   };
 
-  const [sales, expenses] = await Promise.all([
+  const [deposits, sales, expenses] = await Promise.all([
+    ownerDeposits(db, profile, asOfDate),
     db.salesReferenceRecord.aggregate({
       where: { ...window, AND: [deltaWindow], ...FINAL_SALES_SOURCE },
       _sum: { amount: true },
@@ -330,6 +358,7 @@ export async function calculateAvailableFundsFromRecords(
     asOfDate,
     { amount: sales._sum.amount ?? zero, count: sales._count._all },
     { amount: expenses._sum.amount ?? zero, count: expenses._count._all },
+    deposits,
   );
 }
 

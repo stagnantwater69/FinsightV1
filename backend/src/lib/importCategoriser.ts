@@ -77,6 +77,9 @@ const BROADER: Partial<Record<TaxonomyKey, TaxonomyKey[]>> = {
   water: ["electricity"],
   cleaning_supplies: ["store_supplies"],
   fuel: ["transport"],
+  // Businesses set up before these existed keep LPG in Fuel and commissions in Bank Fees.
+  cooking_gas: ["fuel"],
+  platform_fees: ["bank_fees"],
   interest: ["other_financial"],
 };
 
@@ -173,7 +176,7 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
   function fromTaxonomy(key: TaxonomyKey, confidence: CategoryConfidence): ImportCategoryDecision {
     const existing = existingFor(key);
     if (existing) {
-      const broad = !findExistingCategory(assignable, key) && key !== "water";
+      const broad = !findExistingCategory(assignable, key) && key !== "water" && key !== "cooking_gas";
       return { name: existing, source: "suggested", isNew: false, confidence: broad ? "low" : confidence };
     }
     return { name: propose(taxonomyEntry(key).name), source: "suggested", isNew: true, confidence };
@@ -189,9 +192,10 @@ export function createImportCategoriser(input: ImportCategoriserInput) {
     // for the owner's "Electricity and Utilities"). Not a broader one: an
     // explicit name is kept unless it is the same category.
     const key = taxonomyKeyForName(name);
-    const sameCategory = key ? findExistingCategory(assignable, key) : null;
+    if (!key) return uncategorised; // Categories come only from FinSight's list; a free-text label never makes one.
+    const sameCategory = findExistingCategory(assignable, key);
     if (sameCategory) return { name: sameCategory.name, source: "file", isNew: false, confidence: "high" };
-    return { name: propose(name), source: "file", isNew: true, confidence: "high" };
+    return { name: propose(taxonomyEntry(key).name), source: "file", isNew: true, confidence: "high" };
   }
 
   function fromDescription(description: string, vendor: string | undefined): ImportCategoryDecision {
