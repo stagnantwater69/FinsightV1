@@ -138,8 +138,8 @@ describe("categories on review", () => {
   it("imports the suggestions, keeps every manual edit, and creates each new category once", async () => {
     const staged = await stage(EXPENSES_WITHOUT_CATEGORY);
     const corrections = {
-      // The owner overrides a suggestion and fixes a vendor.
-      "3": { category: "Stock purchases", vendor: "Puregold Price Club" },
+      // The owner overrides a suggestion with another category from the list, and fixes a vendor.
+      "3": { category: "Store Supplies", vendor: "Puregold Price Club" },
       // And removes a row they do not want imported.
       "5": { exclude: true },
     };
@@ -159,12 +159,12 @@ describe("categories on review", () => {
     });
     expect(records.map((record) => [record.description, record.category.name, record.vendor])).toEqual([
       ["Printer Ink", "Office Supplies", "National Book Store"],
-      ["Store Inventory", "Stock purchases", "Puregold Price Club"],
+      ["Store Inventory", "Store Supplies", "Puregold Price Club"],
       ["Electricity Bill", "Utilities", "Meralco"],
     ]);
     // Nothing was created for the removed row, and nothing was created twice.
     const names = (await prisma.expenseCategory.findMany({ where: { businessProfileId: ctx.profile.id } })).map((c) => c.name).sort();
-    expect(names).toEqual(["Office Supplies", "Stock purchases", "Utilities"]);
+    expect(names).toEqual(["Office Supplies", "Store Supplies", "Utilities"]);
   });
 
   it("matches a file's own category spellings to the owner's existing category", async () => {

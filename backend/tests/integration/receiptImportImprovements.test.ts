@@ -71,7 +71,8 @@ describe("CSV complete-file preflight", () => {
     expect(corrected.rowCategories).toEqual([expect.objectContaining({ row: 2, name: "Utilities", source: "file" })]);
     const supplied = await previewCsvForProfile(owner.user.id, owner.profile.id, csv(["2026-09-01,Rice,100,New category"]), { ...options, columnMapping: mapping });
     expect(supplied.categorySuggestions).toEqual([]);
-    expect(supplied.rowCategories).toEqual([expect.objectContaining({ row: 2, name: "New category", source: "file", isNew: true })]);
+    // A label that is not on FinSight's list is never proposed as a category.
+    expect(supplied.rowCategories).toEqual([expect.objectContaining({ row: 2, name: "Uncategorised", source: "none" })]);
     expect(await prisma.expenseCategory.count()).toBe(2);
   });
 });
