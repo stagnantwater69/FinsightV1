@@ -75,57 +75,6 @@ describe('BusinessProfileFormScreen', () => {
     expect(goBack).toHaveBeenCalledOnce();
   });
 
-  const suggestions = { categories: [
-    { key: 'tools', name: 'Tools', description: 'For work supplies.' },
-    { key: 'software', name: 'Software', description: 'Subscriptions and apps.' },
-  ] };
-
-  it('loads starter categories only on request and submits the chosen keys', async () => {
-    apiGet.mockResolvedValueOnce(suggestions);
-    const screen = await form();
-    await fireEvent.changeText(screen.getByLabelText('Business name'), 'Studio');
-    await fireEvent.changeText(screen.getByLabelText('Business type'), ' Services ');
-    expect(apiGet).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
-    expect(apiGet).toHaveBeenCalledWith('/business-profiles/starter-categories', { type: 'Services' }, expect.anything());
-    await fireEvent.press(await screen.findByRole('button', { name: 'Select all' }));
-    expect(screen.getByRole('checkbox', { name: /Tools/ }).props.accessibilityState.checked).toBe(true);
-    await fireEvent.press(screen.getByRole('button', { name: 'Clear selection' }));
-    await fireEvent.press(screen.getByRole('checkbox', { name: /Software/ }));
-    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
-    expect(screen.getByText('1 selected')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Create business' }));
-    expect(createProfile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ starterCategoryKeys: ['software'] }));
-  });
-
-  it('discards stale starter responses and resets selections when the business type changes', async () => {
-    let resolve!: (response: typeof suggestions) => void;
-    apiGet.mockReturnValueOnce(new Promise((done) => { resolve = done; })).mockResolvedValueOnce(suggestions);
-    const screen = await form();
-    await fireEvent.changeText(screen.getByLabelText('Business name'), 'Market');
-    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
-    await fireEvent.changeText(screen.getByLabelText('Business type'), 'Services');
-    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
-    await fireEvent.press(await screen.findByRole('checkbox', { name: /Software/ }));
-    await act(async () => resolve({ categories: [{ key: 'inventory', name: 'Stock', description: 'For resale.' }] }));
-    expect(screen.queryByText('Stock')).toBeNull();
-    await fireEvent.changeText(screen.getByLabelText('Business type'), 'Food business');
-    await fireEvent.press(screen.getByRole('button', { name: 'Create business' }));
-    expect(createProfile).toHaveBeenCalledOnce();
-    expect(createProfile.mock.calls[0]![0]).not.toHaveProperty('starterCategoryKeys');
-  });
-
-  it('allows business creation when starter categories are unavailable', async () => {
-    apiGet.mockRejectedValueOnce(new Error('offline'));
-    const screen = await form();
-    await fireEvent.changeText(screen.getByLabelText('Business name'), 'Bakeshop');
-    await fireEvent.press(screen.getByRole('button', { name: /Starter categories/ }));
-    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Create business' }));
-    expect(createProfile).toHaveBeenCalledOnce();
-    expect(createProfile.mock.calls[0]![0]).not.toHaveProperty('starterCategoryKeys');
-  });
-
   it('creates a business with only the profile details entered', async () => {
     const screen = await form();
     await fireEvent.changeText(screen.getByLabelText('Business name'), 'New business');

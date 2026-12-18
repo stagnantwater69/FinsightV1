@@ -44,16 +44,6 @@ async function toOperatingDays() {
 }
 
 describe('business setup', () => {
-  it('adds optional starter categories to the first profile', async () => {
-    apiGet.mockResolvedValue({ categories: [{ key: 'inventory', name: 'Inventory', description: 'For resale.' }] });
-    const q = await toOperatingDays();
-    expect(apiGet).not.toHaveBeenCalled();
-    await fireEvent.press(q.getByRole('button', { name: /Starter categories/ }));
-    await fireEvent.press(await q.findByRole('checkbox', { name: /Inventory/ }));
-    await fireEvent.press(q.getByRole('button', { name: 'Create my business' }));
-    expect(createProfile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ starterCategoryKeys: ['inventory'] }));
-  });
-
   it('requires a valid number of operating days without asking for starting figures', async () => {
     const q = await toOperatingDays();
     expect(q.queryByLabelText(/opening balance|monthly expense estimate/i)).toBeNull();

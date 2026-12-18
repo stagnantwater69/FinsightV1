@@ -105,14 +105,10 @@ async function findActiveCsvImport(db: BusinessProfileDb, businessProfileId: num
 export async function createBusinessProfile(userId: number, input: CreateInput) {
   const availableFundsBaselineAt = new Date();
   const timezone = input.timezone ?? "Asia/Manila";
-  const { starterCategoryKeys, ...fields } = input;
-  const selectedKeys = new Set(starterCategoryKeys);
+  // Every new business gets the full starter set; older app builds may still send a selection, which is ignored.
+  const { starterCategoryKeys: _ignored, ...fields } = input;
   const categories = starterCategoriesFor(input.type)
-    .filter(({ key }) => selectedKeys.has(key))
     .map(({ name, description }) => ({ name, description, costBehavior: defaultCostBehavior(name, input.type) }));
-  if (categories.length !== selectedKeys.size) {
-    throw new ApiError(400, "Choose starter categories for this business type");
-  }
   const profile = await prisma.$transaction(async (tx) => {
     await assertBusinessProfileCapacity(tx, userId, "create");
     return tx.businessProfile.create({

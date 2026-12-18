@@ -5,7 +5,6 @@ import { useAuth } from "../context/AuthContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Button } from "../components/Button";
-import { StarterCategories } from "../components/StarterCategories";
 import { FormError } from "../components/Field";
 import { Wordmark } from "../components/Wordmark";
 import { BusinessBasicsFields, BusinessOperatingDaysField, DetailRow } from "../components/BusinessFields";
@@ -118,7 +117,6 @@ export function Onboarding() {
     type: stored.draft?.type ?? EMPTY_DRAFT.type,
     operatingDays: stored.draft?.operatingDays ?? EMPTY_DRAFT.operatingDays,
   }));
-  const [starterCategoryKeys, setStarterCategoryKeys] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -142,7 +140,6 @@ export function Onboarding() {
   }, [step]);
 
   function update(key: keyof BusinessSetupDraft, value: string) {
-    if (key === "type" && value.trim() !== draft.type.trim()) setStarterCategoryKeys([]);
     setDraft((d) => ({ ...d, [key]: value }));
     setFieldErrors((e) => (key in e ? { ...e, [key]: undefined } : e));
   }
@@ -173,7 +170,6 @@ export function Onboarding() {
     setSubmitting(true);
     try {
       const input = toNewBusinessProfileInput(toBusinessProfileDetails(draft));
-      if (starterCategoryKeys.length) input.starterCategoryKeys = starterCategoryKeys;
       const created = await createProfile(input);
       if (userId) clearOnboarding(userId);
       setCreatedProfileId(created.id);
@@ -264,15 +260,6 @@ export function Onboarding() {
                   <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2" disabled={submitting}>
                     <BusinessBasicsFields draft={draft} errors={fieldErrors} update={update} autoFocus={false} brief />
                     <BusinessOperatingDaysField draft={draft} errors={fieldErrors} update={update} />
-                    {draft.type.trim() ? (
-                      <StarterCategories
-                        key={draft.type.trim()}
-                        businessType={draft.type.trim()}
-                        selected={starterCategoryKeys}
-                        onChange={setStarterCategoryKeys}
-                        disabled={submitting}
-                      />
-                    ) : null}
                   </fieldset>
 
                   {error ? <FormError>{error}</FormError> : null}
