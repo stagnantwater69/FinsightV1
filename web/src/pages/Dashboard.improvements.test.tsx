@@ -260,17 +260,11 @@ describe("Dashboard decision-first improvements", () => {
     expect(within(dialog).getAllByRole("listitem").map((item) => item.firstChild?.textContent))
       .toEqual(["Inventory", "Rent", "Utilities"]);
 
-    await user.click(within(dialog).getByRole("button", { name: "Calculate gross margin" }));
-    await user.click(within(dialog).getByRole("button", { name: "Per item" }));
-    await user.type(within(dialog).getByRole("textbox", { name: /^Items sold/ }), "300");
-    await user.type(within(dialog).getByRole("spinbutton", { name: /^Cost per item/ }), "60");
-    expect(within(dialog).getByText("Average selling price").parentElement).toHaveTextContent("₱100.00");
-    expect(within(dialog).getByText("Items to break even").parentElement).toHaveTextContent("375");
-    expect(within(dialog).getByText("Your other costs are the gap")).toBeVisible();
+    expect(within(dialog).queryByText(/gross margin/i)).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Ask FinSight" }));
     expect(newChat).toHaveBeenCalledOnce();
-    expect(openChat).toHaveBeenCalledWith("Dashboard", expect.stringMatching(/\bnet\b.*I entered 300 items sold.*375 items to break even/i), undefined, undefined, { kind: "week" });
+    expect(openChat).toHaveBeenCalledWith("Dashboard", "How can I improve my Net this week?", undefined, undefined, { kind: "week" });
     expect(screen.queryByRole("dialog", { name: "Improve your Net" })).not.toBeInTheDocument();
   });
 
