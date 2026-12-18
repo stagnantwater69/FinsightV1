@@ -1,9 +1,8 @@
 // Builds the CONTEXT block that every Ask FinSight message is grounded in.
 //
 // Two rules drive the design here:
-//   1. Data is pulled fresh on every message, never cached from when the
-//      drawer opened. If the owner records an expense mid-conversation and
-//      then asks a follow-up, the follow-up sees it.
+//   1. A direct reply can be reused only within the current business selection
+//      and matching financial data revision. Model context is always rebuilt.
 //   2. The AI is never asked to compute anything. Every number in the
 //      context comes from the same deterministic services the screens use
 //      (insights.service / dashboard.service) — the model's only job is to
@@ -47,10 +46,11 @@ import { recordTag, tagFinancialFacts, type AnswerBasis, type ChatAction, type R
 import { logger } from "../config/logger";
 import { BUDGET_HEADER, EVIDENCE_HEADER, promoteEvidence, starterSignalOf } from "../lib/askStarters";
 import { getBudget } from "./budgetData.service";
-import { getRecoveryTarget } from "./recoveryTarget.service";
+import { routeChat } from "./chatRouting.service";
 import type { BudgetResult, BudgetStatus, CostBehavior } from "./budget.service";
 
 export const INTERACTION_MODULES = [
+  "Recovery Target",
   "Expense Insights",
   "Spending Impact",
   "Budget Target",
@@ -632,7 +632,7 @@ const BUDGET_COST_TYPES: Record<CostBehavior, string> = {
   FIXED: "fixed bill",
   VARIABLE: "variable cost",
   MIXED: "mixed cost",
-  UNCLASSIFIED: "cost type not set",
+  UNCLASSIFIED: "undetermined cost type",
 };
 
 const IMPACT_BAND_REASON: Record<ImpactBand, string> = {
@@ -863,14 +863,15 @@ async function dashboardNetLines(
   if (categoriesToReview.length > 0) {
     const classifications = await prisma.expenseCategory.findMany({
       where: { businessProfileId, id: { in: categoriesToReview.map(({ categoryId }) => categoryId) } },
-      select: { id: true, name: true, costBehavior: true, businessProfile: { select: { type: true } } },
+      select: { id: true, name: true, costBehavior: true, costBehaviorIsManual: true, businessProfile: { select: { type: true } } },
     });
-    const costBehavior = new Map(classifications.map((c) => [c.id, effectiveCostType(c.costBehavior, c.name, c.businessProfile.type)]));
+    const costBehavior = new Map(classifications.map((c) => [c.id, effectiveCostType(c.costBehavior, c.name, c.businessProfile.type, c.costBehaviorIsManual)]));
     lines.push(comparison ? "Largest expense category increases by amount:" : "Largest expense category totals in this period:");
     for (const { categoryId, name, amount } of categoriesToReview) {
       lines.push(`- ${name} ${comparison ? "spending increase" : "recorded spending"}: ${peso(amount)}`);
       const behavior = costBehavior.get(categoryId);
-      if (behavior) lines.push(`- ${name} is a ${behavior === "FIXED" ? "fixed cost (about the same every month)" : "variable cost (goes up when the business sells more)"}.`);
+      if (behavior === "UNCLASSIFIED") lines.push(`- ${name} has an undetermined cost type.`);
+      else if (behavior) lines.push(`- ${name} is a ${behavior === "FIXED" ? "fixed cost (about the same every month)" : "variable cost (goes up when the business sells more)"}.`);
     }
     lines.push("Worth checking: review the records in the listed categories for one-off purchases or changes in how much you pay.");
   } else if (comparison) {
@@ -882,7 +883,7 @@ async function dashboardNetLines(
 
   lines.push(
     "Use the Net and recorded sales and expense changes above when answering about Net. Category increases are leads to review, not proof of why costs changed.",
-    "Every category is either a fixed cost or a variable cost; FinSight sets this and the owner can change it in Categories. Refer to a category's cost type only as listed above, and never call a cost mixed.",
+    "Use only the listed cost type. An undetermined cost still counts as spending. Leave it out of fixed and variable totals until the owner classifies it.",
     "For a listed fixed cost, suggest reviewing charges or payment terms. For a listed variable cost, suggest checking supplier prices and quantities against invoices.",
     "Cost of goods sold, items sold, per-item costs and gross margin are not in the records. Use them only when the owner's question states them, and say they are the owner's entries (\"you entered\"). Never estimate them or expected savings.",
     "When the owner states those figures, say where the gap is: if each item earns nothing or loses money, the price or cost per item comes first and cutting fixed costs can't close it; if items make money but less than the other costs, lower fixed costs or sell more.",
@@ -933,6 +934,7 @@ function whatIfIntents(context: string, hasPurchaseAmount: boolean): string[] {
 }
 
 export interface ModuleContext {
+  localAnswer?: string;
   context: string;
   /** Present only for Spending Impact — lets the caller surface what was parsed. */
   scenario?: ExtractedScenario;
@@ -2114,64 +2116,6 @@ async function answerBasis(profile: BusinessProfile, today: Date, period: Questi
   };
 }
 
-const RECOVERY_QUESTION = /\b(?:recovery (?:target|progress)|break[\s-]?even|broke even|contribution margin|sales gap|bawi(?: na)? (?:ba|na)|makabawi)\b/i;
-
-async function recoveryContext(
-  userId: number, profileId: number, requested: QuestionPeriod | null, periodSource: PeriodSource | null, today: Date,
-): Promise<ModuleContext> {
-  const key = requested?.selection.kind === "month" ? requested.selection.month : null;
-  const result = await getRecoveryTarget(userId, profileId, key && key < utcDateKey(today).slice(0, 7)
-    ? { startMonth: key, endMonth: key } : 3);
-  const { month, asOf, status, costs, target, marginBasis, excluded, pending } = result;
-  const from = month + "-01";
-  const base = {
-    references: new Map<string, RecordReference>(), table: null, period: requested?.label ?? null,
-    periodSource, intents: ["recovery"],
-  };
-  if (requested && (requested.selection.kind !== "month" || requested.selection.month !== month)) {
-    const selection = requested.selection;
-    const row = selection.kind === "month" ? result.history.find((item) => item.month === selection.month) : null;
-    const verdict = row && row.target && (row.status === "below_target" || row.status === "reached")
-      ? `In ${row.month}, sales of ${peso(row.sales)} ${row.status === "reached" ? "covered" : "fell short of"} the ${peso(row.target)} break-even target.`
-      : "I can't confirm a monthly break-even result for that period. Check the monthly history in Recovery Target.";
-    return { ...base, basis: null, actions: [], context: JSON.stringify({ verdict }) };
-  }
-  const amount = target === null ? null : peso(target);
-  let verdict = "Check this month's records before relying on a break-even target.";
-  if (marginBasis === "previous_month" && amount) {
-    verdict = `This month's provisional estimate of ${amount} uses the margin from ${result.marginBasisMonth}.`;
-  } else if (status === "no_positive_margin" || result.marginWarning) {
-    verdict = "Sales leave nothing for monthly bills after supplies and sales costs. There is no break-even target at this margin.";
-  } else if (status === "no_fixed_costs") {
-    verdict = "There are no monthly bills to cover in your records yet.";
-  } else if (status === "insufficient_data") {
-    verdict = "There are too few records to calculate this month's break-even target.";
-  } else if (status === "below_target" && amount && result.remaining !== null) {
-    verdict = `You need ${peso(result.remaining)} more in sales to reach this month's target of ${amount}.`;
-  } else if ((status === "reached" || status === "exceeded") && amount && (result.marginRatio ?? 0) > 0) {
-    verdict = `Sales of ${peso(result.sales)} have covered this month's break-even target of ${amount}.`;
-  }
-  const comparable = status === "below_target" || status === "reached" || status === "exceeded";
-  const facts = {
-    verdict, check: result.reviewReasons.join(" "),
-    costs: `Monthly bills total ${peso(costs.fixed)}. Supplies and sales costs total ${peso(costs.variable)}.`,
-    sales: `Sales recorded through ${asOf} total ${peso(result.sales)}.`,
-    formula: "FinSight divides monthly bills by the share of sales left after supplies and sales costs.",
-    ...(comparable && result.progress !== null && (status !== "below_target" || result.progress < 100)
-      && { progress: `Sales cover ${result.progress}% of the monthly target.` }),
-    ...(comparable && { profit: `The estimated operating ${result.estimatedProfit < 0 ? "loss" : "profit"} is ${peso(Math.abs(result.estimatedProfit))}.` }),
-    ...(marginBasis === "this_month" && result.marginPercent && { margin: `This month's contribution margin is ${result.marginPercent}%.` }),
-    ...(costs.expectedBills > 0 && { bills: `Monthly bills already include ${peso(costs.expectedBills)} in expected payments.` }),
-    ...(excluded.count && { excluded: `FinSight left ${peso(excluded.amount)} in non-operating payments out of this target.` }),
-    ...(pending.count && { pending: `Expenses worth ${peso(pending.amount)} are waiting for review and are outside this target.` }),
-    records: "Check that Records includes this month's sales, supplies and bills, each entered only once.",
-  };
-  return {
-    ...base, context: JSON.stringify(facts), basis: { ...result.basis, from, to: asOf },
-    actions: [{ kind: "open-records", recordType: "expense", dateFrom: from, dateTo: asOf, label: "Review this month's expenses" }],
-  };
-}
-
 export async function buildModuleContext(
   userId: number,
   profile: BusinessProfile,
@@ -2179,6 +2123,7 @@ export async function buildModuleContext(
   question: string,
   reductionOpportunity?: ReductionOpportunity,
   options: {
+    liveChat?: boolean;
     focus?: ChatFocus | null;
     /** A focus that fails to resolve 404s (first message) rather than being dropped (later ones). */
     strictFocus?: boolean;
@@ -2186,6 +2131,7 @@ export async function buildModuleContext(
     priorQuestions?: string[];
     /** Picks extra lookups for a question the fixed blocks may not cover. Absent = none (tests, old callers). */
     planLookups?: (question: string, today: string) => Promise<ToolCall[]>;
+    beforeProvider?: () => Promise<void>;
     /**
      * The period the page's selector showed when this conversation started.
      * Used only when the question names, borrows and implies none, and only
@@ -2194,6 +2140,10 @@ export async function buildModuleContext(
     pagePeriod?: PeriodSelection | null;
   } = {}
 ): Promise<ModuleContext> {
+  const local = await routeChat(userId, profile, module, question, options.priorQuestions ?? [], options.pagePeriod,
+    Boolean(options.focus || reductionOpportunity), options.liveChat === true);
+  if (local) return local;
+  await options.beforeProvider?.();
   // Business-local, not server-UTC: the budget, the dashboard and the
   // "Today's date" line the model is given all resolve "today" this way. A raw
   // utcToday() would drift for part of every day, whenever the business's local
@@ -2241,10 +2191,6 @@ export async function buildModuleContext(
         : followUp && options.priorQuestions?.length && extractQuestionPeriod(options.priorQuestions.at(-1)!, today)
           ? "follow-up"
           : "breakdown";
-  // Recovery is always monthly. An unrelated dashboard filter or budget allowance would misstate it.
-  if (!options.focus && RECOVERY_QUESTION.test(topicText)) {
-    return recoveryContext(userId, profile.id, resolved.period, fromPage ? null : periodSource, today);
-  }
   const refs = new ReferenceRegistry();
   const intents = [
     ...(followUp ? ["follow-up"] : []),

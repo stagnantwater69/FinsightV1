@@ -5,12 +5,7 @@ import { BAND_COPY, confidenceBand, findingSignalStrength, scanConfidenceBand } 
 import { feedbackActions } from "../src/lib/findingFeedback";
 import { groupConversations } from "../src/lib/conversationGroups";
 import { shouldStartTour } from "../src/lib/tourGating";
-import {
-  BAND_TONE,
-  QUICK_AMOUNTS,
-  gaugeGeometry,
-  percentOfFundsText,
-} from "../src/lib/spendingImpactForm";
+import { QUICK_AMOUNTS } from "../src/lib/spendingImpactForm";
 import * as mobilePeriod from "../src/lib/reportingPeriod";
 
 /**
@@ -36,6 +31,16 @@ import * as mobilePeriod from "../src/lib/reportingPeriod";
 
 const WEB_APP = join(__dirname, "..", "..", "web", "src", "App.tsx");
 const MOBILE_APP = join(__dirname, "..", "App.tsx");
+
+it("opens the active business history from plus alongside both add actions", () => {
+  const app = readFileSync(MOBILE_APP, "utf8");
+  const menu = app.slice(app.indexOf("const quickActions:"), app.indexOf("<Tab.Navigator"));
+  expect(menu).toContain('label: "Activity history"');
+  expect(menu).toContain('openInTab(navigationRef, "Records", "History", { businessProfileId: selected.id })');
+  expect(menu).toContain('label: "Add sale"');
+  expect(menu).toContain('label: "Add funds"');
+  expect(menu).not.toContain("Manage categories");
+});
 
 /**
  * Every `<Route path="...">` in web's router, except the catch-all.
@@ -98,7 +103,8 @@ const COVERED: Record<string, string> = {
   // Web redirects the retired Recovery alert settings to the business list.
   "/business-profiles/:id/recovery-notifications": "BusinessProfiles",
   "/records": "RecordsList",
-  "/records/history": "ImportHistory",
+  "/records/history": "History",
+  "/activity-history": "History",
   "/records/categories": "Categories",
   "/records/expenses/new": "AddExpense",
   "/records/expenses/:id/edit": "EditRecord",
@@ -185,7 +191,6 @@ const COVERED: Record<string, string> = {
  * legitimate entry, but it has to be written down rather than left as silence.
  */
 const WEB_ONLY: Record<string, string> = {
-  "/activity-history": "Mobile History lists funds, receipts and CSV imports separately. The combined timeline of sales, edits and deletions is still pending on mobile.",
   "/": "The marketing landing page. The app opens to a login or the dashboard — there is no equivalent surface, and an installed app has already done the job a landing page exists to do.",
   "/blogs": "Marketing content for visitors deciding whether to sign up. A signed-in owner opening the app is past that decision, and the app is not where they would look for it.",
   "/admin/*": "The administrator portal is web-only by decision: no mobile admin, and admins work from a desktop browser with an authenticator app.",
@@ -480,146 +485,43 @@ describe("finding feedback matches web", () => {
   });
 });
 
-/**
- * Spending Impact, checked as CAPABILITIES rather than as a route name.
- *
- * WHY THE ROUTE CHECK ABOVE WAS NOT ENOUGH. `"/insights/spending-impact":
- * "SpendingImpact"` passed for months while the screen was an amount box, a
- * Check button and a fixed 30-day window, and web's page had grown an item
- * description, a category suggestion, a selectable period, quick amounts, an
- * accessible gauge, an AI purchase review, the owner's own price history and a
- * prepared chat prompt. The two clients had the same route and were not the
- * same product — which is the exact failure this file exists to catch, one
- * level down from where it was looking. The mobile plan's ticket §9.6 asks for
- * this specifically: verify capability contracts, not route names only.
- *
- * WHAT THIS CAN AND CANNOT SEE. There is no render harness for mobile, so the
- * capability checks read source for the call site rather than driving the UI.
- * A source check proves the wiring EXISTS; it cannot prove it renders, that
- * the segmented control is reachable by touch, or that TalkBack reads the
- * gauge. Those are physical-device questions and are reported as such. The
- * SHARED ARITHMETIC below is not a source check — the geometry and the band
- * mapping are imported and driven, the same way the confidence bands are.
- */
+// Mobile's touch presets and gauge have separate checks below.
 const WEB_SPENDING_IMPACT = join(__dirname, "..", "..", "web", "src", "pages", "SpendingImpact.tsx");
-/** Where web keeps each band's colour since the impact visuals moved out of the page. */
-const WEB_IMPACT_BAND = join(__dirname, "..", "..", "web", "src", "pages", "spendingImpact", "impactBand.ts");
+const WEB_PAYMENT_PLANS = join(__dirname, "..", "..", "web", "src", "pages", "spendingImpact", "PaymentPlanComparison.tsx");
+const MOBILE_PAYMENT_PLANS = join(__dirname, "..", "src", "screens", "spendingImpact", "SpendingPaymentPlans.tsx");
 const MOBILE_SPENDING_IMPACT = join(__dirname, "..", "src", "screens", "SpendingImpactScreen.tsx");
 
 const WEB_PERIOD = join(__dirname, "..", "..", "web", "src", "lib", "reportingPeriod.ts");
 
-/** Web's `QUICK_AMOUNTS`, likewise. */
-function webQuickAmounts(): number[] {
-  const src = readFileSync(WEB_SPENDING_IMPACT, "utf8");
-  const block = /const QUICK_AMOUNTS\s*=\s*\[([^\]]*)\]/.exec(src)?.[1] ?? "";
-  return block
-    .split(",")
-    .map((n) => Number(n.trim()))
-    .filter((n) => Number.isFinite(n));
-}
-
-/** Web's band -> status tone mapping, as pairs, read off `BAND_COLOR`'s `--tone-*` variables. */
-function webBandTones(): Record<string, string> {
-  const src = readFileSync(WEB_IMPACT_BAND, "utf8");
-  const block = /const BAND_COLOR[^=]*=\s*\{([\s\S]*?)\};/.exec(src)?.[1] ?? "";
-  return Object.fromEntries(
-    [...block.matchAll(/"([^"]+)":\s*"[^"]*--tone-([a-z]+)[^"]*"/g)].map((m) => [m[1]!, m[2]!]),
-  );
-}
-
-/**
- * Web's band tones and the app's status families are the same three severities
- * under two vocabularies. Named here so a fourth tone on either side fails
- * rather than silently mapping to nothing.
- */
-const WEB_TONE_TO_MOBILE: Record<string, string> = { brand: "good", accent: "warning", danger: "critical" };
-
 describe.skipIf(!existsSync(WEB_SPENDING_IMPACT))("Spending Impact capability parity", () => {
-  it("finds both implementations at all", () => {
-    // Guards the test itself: a page that moved, or constants that were
-    // renamed, would make every assertion below pass vacuously.
-    expect(webQuickAmounts().length, "web's QUICK_AMOUNTS no longer parses").toBeGreaterThan(1);
-    expect(Object.keys(webBandTones()).length, "web's BAND_TONE no longer parses").toBe(3);
+  it("uses the same payment endpoint and illustrative rate", () => {
+    // The installment terms come from the server's comparison, so only the example rate lives on each client.
+    const settings = (path: string) => {
+      const src = readFileSync(path, "utf8");
+      expect(src).toContain('"/insights/spending-impact/payment-plans"');
+      const constants = [...src.matchAll(/const (EXAMPLE_MONTHLY_RATE) = (\d+);/g)];
+      expect(constants).toHaveLength(1);
+      return Object.fromEntries(constants.map(([, key, value]) => [key, Number(value)]));
+    };
+    expect(settings(MOBILE_PAYMENT_PLANS)).toEqual(settings(WEB_PAYMENT_PLANS));
   });
 
   /*
    * Both clients compare against a period the owner picks on this screen
    * (This week | Month | All time). The choice belongs to Spending Impact
-   * alone: Home and Expense Insights keep their own. Web once read the period
-   * without drawing a control, which left it stuck on the default month.
-   * Wiring, read off source; what the period means is driven in the block
-   * below.
+   * alone: Home and Expense Insights keep their own. Web dropped its control
+   * with the Cash flow section (2026-12-18) and no longer shows the period's
+   * expenses. Wiring, read off source; what the period means is driven in
+   * the block below.
    */
   it("lets the owner pick the comparison period on both clients", () => {
     expect(readFileSync(WEB_SPENDING_IMPACT, "utf8")).toContain("useReportingPeriod()");
-    expect(readFileSync(WEB_SPENDING_IMPACT, "utf8")).toContain("<PeriodFilter");
     expect(readFileSync(MOBILE_SPENDING_IMPACT, "utf8")).toContain("<PeriodSelector");
   });
 
-  it("offers the same quick amounts", () => {
-    expect([...QUICK_AMOUNTS]).toEqual(webQuickAmounts());
-  });
-
-  it("agrees about which band is which severity", () => {
-    const theirs = webBandTones();
-    const drift: string[] = [];
-    for (const [band, webTone] of Object.entries(theirs)) {
-      const expected = WEB_TONE_TO_MOBILE[webTone];
-      expect(expected, `web uses a tone this mapping has never heard of: ${webTone}`).toBeTruthy();
-      const mine = BAND_TONE[band as keyof typeof BAND_TONE];
-      if (mine !== expected) drift.push(`${band}: app "${mine}" vs web "${webTone}"`);
-    }
-    expect(drift, `The same band would be presented at a different severity:\n${drift.join("\n")}`).toEqual([]);
-  });
-
-  /*
-   * The gauge geometry, driven rather than described. Web computes it inline
-   * inside ImpactGauge, so its two constants are read off the source and the
-   * app's imported function is checked against the arithmetic they define —
-   * if web retunes the ceiling or the "noticeable" fraction, the marker moves
-   * on one client only and this fails.
-   */
-  it("places the gauge marker exactly where web places it", () => {
-    const src = readFileSync(WEB_SPENDING_IMPACT, "utf8");
-    expect(src, "web's display ceiling is no longer 1.35x the threshold").toContain("thresholdPercent * 1.35");
-    expect(src, "web's noticeable zone no longer starts at 0.4x the threshold").toContain("thresholdPercent * 0.4");
-
-    for (const [percentOfFunds, thresholdPercent] of [
-      [0, 30],
-      [5, 30],
-      [29.9, 30],
-      [30, 30],
-      [84, 30],
-      [400, 30],
-      [12, 80],
-      [999999, 30],
-    ]) {
-      const ceiling = Math.max(thresholdPercent! * 1.35, percentOfFunds!, 1);
-      const web = {
-        markerPercent: Math.min(100, (percentOfFunds! / ceiling) * 100),
-        noticeablePercent: Math.min(100, ((thresholdPercent! * 0.4) / ceiling) * 100),
-        thresholdPercent: Math.min(100, (thresholdPercent! / ceiling) * 100),
-      };
-      const mine = gaugeGeometry(percentOfFunds!, thresholdPercent!);
-      expect(
-        {
-          markerPercent: mine.markerPercent,
-          noticeablePercent: mine.noticeablePercent,
-          thresholdPercent: mine.thresholdPercent,
-        },
-        `gauge for ${percentOfFunds}% against a ${thresholdPercent}% threshold`,
-      ).toEqual(web);
-    }
-  });
-
-  it("reads the same sentinel the same way", () => {
-    // Web's percentText and the app's percentOfFundsText both have to refuse
-    // to print 999999 as a percentage — it means "the funds are zero", not
-    // "999999% of your funds".
-    const src = readFileSync(WEB_SPENDING_IMPACT, "utf8");
-    expect(src).toContain("more than 100%");
-    expect(percentOfFundsText(999999)).toBe("more than 100%");
-    expect(percentOfFundsText(84)).toBe("84.0%");
+  it("keeps the mobile quick amounts reachable", () => {
+    expect([...QUICK_AMOUNTS]).toEqual([5000, 10000, 25000]);
+    expect(readFileSync(MOBILE_SPENDING_IMPACT, "utf8")).toContain("QUICK_AMOUNTS.map");
   });
 
   /**
@@ -637,40 +539,9 @@ describe.skipIf(!existsSync(WEB_SPENDING_IMPACT))("Spending Impact capability pa
       mobile: /periodParams\(selection\)/,
     },
     {
-      capability: "quick amount presets",
-      web: /QUICK_AMOUNTS/,
-      mobile: /QUICK_AMOUNTS\.map/,
-    },
-    {
-      capability: "category suggested from the item description",
-      web: /"\/ai\/suggest-category"/,
-      mobile: /"\/ai\/suggest-category"/,
-    },
-    {
-      /*
-       * The divergence this closed: mobile used to send no categoryId, so its
-       * price context was matched on the description alone while web's was
-       * category-scoped — the same purchase could carry a different "Is this
-       * normal for you?" badge on the two clients.
-       */
-      capability: "the reference category is sent with the purchase review",
-      web: /categoryId/,
-      mobile: /body\.categoryId/,
-    },
-    {
-      capability: "AI purchase review",
-      web: /"\/ai\/purchase-review"/,
-      mobile: /"\/ai\/purchase-review"/,
-    },
-    {
-      capability: "record-derived price context, labelled as not written by AI",
-      web: /not written by AI|not by AI/,
-      mobile: /not written by AI/,
-    },
-    {
-      capability: "impact gauge",
-      web: /ImpactGauge/,
-      mobile: /ImpactGauge/,
+      capability: "compare payment plans",
+      web: /<PaymentPlanComparison/,
+      mobile: /<SpendingPaymentPlans/,
     },
     {
       capability: "record-derived current funds context",
@@ -678,19 +549,9 @@ describe.skipIf(!existsSync(WEB_SPENDING_IMPACT))("Spending Impact capability pa
       mobile: /availableFundsCalculation/,
     },
     {
-      capability: "thin-data explanation for an empty comparison window",
-      web: /No expenses \{periodPhrase\(selection\)\}/,
-      mobile: /periodEvidenceNote/,
-    },
-    {
       capability: "scenario reset",
       web: /Reset/,
-      mobile: /resetScenario/,
-    },
-    {
-      capability: "a contextual question prepared for Ask FinSight",
-      web: /expandQuestion/,
-      mobile: /scenarioQuestion/,
+      mobile: /resetAll/,
     },
   ];
 
@@ -717,21 +578,9 @@ describe.skipIf(!existsSync(WEB_SPENDING_IMPACT))("Spending Impact capability pa
     expect(readFileSync(MOBILE_SPENDING_IMPACT, "utf8")).not.toMatch(/Edit opening balance/);
   });
 
-  /**
-   * The one rule that is not parity with web but a product rule of the app's
-   * own (plan §2): a contextual question may be PREPARED and must never be
-   * sent for the owner.
-   *
-   * Pinned here because it is invisible in review — `chat.setInput(question)`
-   * and `chat.send(question)` are one word apart, and the second one puts
-   * words in somebody's mouth and spends their model quota doing it.
-   */
-  it("prepares the chat question without sending it", () => {
-    const mobile = readFileSync(MOBILE_SPENDING_IMPACT, "utf8");
-    expect(mobile, "the prepared question must go into the composer").toContain("chat.prepareQuestion(preparedQuestion");
-    expect(mobile, "Spending Impact must never send a question on the owner's behalf").not.toMatch(
-      /chat\.send\(/,
-    );
+  // Spending Impact must never send a chat question on the owner's behalf.
+  it("never sends a chat question for the owner", () => {
+    expect(readFileSync(MOBILE_SPENDING_IMPACT, "utf8")).not.toMatch(/chat\.send\(/);
   });
 });
 

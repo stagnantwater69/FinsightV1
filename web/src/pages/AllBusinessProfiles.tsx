@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Archive, ArrowLeftRight, Check, Pencil } from "lucide-react";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { getErrorMessage } from "../lib/errors";
-import { formatMoney } from "../components/Money";
 import { Button } from "../components/Button";
 import { Avatar } from "../components/Avatar";
 import { BusinessProfileFormModal } from "../components/BusinessProfileFormModal";
@@ -193,13 +192,13 @@ export function AllBusinessProfiles() {
     </div>
   );
 
-  const addModal = (
+  const addModal = addOpen ? (
     <BusinessProfileFormModal
-      open={addOpen}
+      open
       onClose={() => setAddOpen(false)}
       onSaved={(p) => selectProfile(p.id)}
     />
-  );
+  ) : null;
   const editModal = editing ? (
     <BusinessProfileFormModal
       open
@@ -321,37 +320,9 @@ export function AllBusinessProfiles() {
                 </h3>
                 <p className="text-sm text-ink-500">{p.type}</p>
 
-                <dl className="mt-3 space-y-1.5 border-t border-paper-200 pt-3 text-sm">
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-                    <dt className="text-ink-500">Opening balance</dt>
-                    <dd className="figure font-medium text-ink-900">
-                      {formatMoney(p.availableFunds)}
-                    </dd>
-                  </div>
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-                    <dt className="text-ink-500">Starting monthly estimate</dt>
-                    <dd className="figure font-medium text-ink-900">
-                      {p.expectedMonthlyExpenses === null ? "Not sure yet" : formatMoney(p.expectedMonthlyExpenses)}
-                    </dd>
-                  </div>
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-                    <dt className="text-ink-500">Operating Days / Month</dt>
-                    <dd className="figure font-medium text-ink-900">
-                      {p.operatingDays}
-                    </dd>
-                  </div>
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-                    <dt className="text-ink-500">Records</dt>
-                    <dd className="figure font-medium text-ink-900">
-                      {p.recordCount}
-                    </dd>
-                  </div>
-                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
-                    <dt className="text-ink-500">Large-expense threshold</dt>
-                    <dd className="figure font-medium text-ink-900">
-                      {p.largeExpenseThresholdPercent}%
-                    </dd>
-                  </div>
+                <dl className="mt-3 flex flex-wrap justify-between gap-x-3 border-t border-paper-200 pt-3 text-sm">
+                  <dt className="text-ink-500">Records</dt>
+                  <dd className="figure font-medium text-ink-900">{p.recordCount}</dd>
                 </dl>
 
                 {/* One row for every card, so the actions line up across the
@@ -407,8 +378,7 @@ export function AllBusinessProfiles() {
       <div className="mt-6">
         <Callout>
           Switching the active profile changes which business the Dashboard,
-          Records, Insights, and FinSight explanations use. The cards above
-          show starting settings, not record-updated balances.
+          Records, Insights, and FinSight explanations use.
         </Callout>
       </div>
 

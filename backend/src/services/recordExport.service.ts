@@ -4,7 +4,7 @@ import { ApiError } from "../middleware/error.middleware";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { utcDateKey } from "../lib/dates";
 import { CSV_BOM, csvRow, csvRowWithAmount } from "../lib/csv";
-import { searchExpenseWhere } from "./expenseRecord.service";
+import { expenseCategoryFilters, searchExpenseWhere } from "./expenseRecord.service";
 import { searchSalesWhere } from "./salesRecord.service";
 
 /**
@@ -30,6 +30,7 @@ export interface ExportFilters {
   type: "expense" | "sales" | "all";
   categoryId?: number;
   costBehavior?: ExpenseCostBehavior;
+  categoryStatus?: "determined" | "undetermined";
   dateFrom?: string;
   dateTo?: string;
   keyword?: string;
@@ -94,11 +95,12 @@ export async function prepareRecordsExport(userId: number, filters: ExportFilter
 
   const includeExpenses = filters.type !== "sales";
   // Sales have no category and are never receipt scans; see records.controller search.
-  const includeSales = filters.type !== "expense" && filters.source !== "RECEIPT_SCAN" && filters.categoryId === undefined && filters.costBehavior === undefined;
+  const includeSales = filters.type !== "expense" && filters.source !== "RECEIPT_SCAN" && filters.categoryId === undefined && filters.costBehavior === undefined && !filters.categoryStatus;
   // The where-builders use AND for the date window and never OR, so the month
   // list can sit beside it as its own OR without changing what they select.
   const inMonths = filters.months?.length ? { OR: filters.months.map((month) => ({ date: monthRange(month) })) } : {};
-  const expenseWhere = { ...searchExpenseWhere(filters), ...inMonths };
+  const categoryFilters = await expenseCategoryFilters(userId, filters);
+  const expenseWhere = { ...searchExpenseWhere({ ...filters, ...categoryFilters }), ...inMonths };
   const salesWhere = {
     ...searchSalesWhere({
       ...filters,

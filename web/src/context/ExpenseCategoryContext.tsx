@@ -91,6 +91,7 @@ export function ExpenseCategoryProvider({ children }: { children: ReactNode }) {
     const { data } = await api.post<ExpenseCategory>("/records/categories", {
       businessProfileId: selected.id,
       ...input,
+      ...(input.costBehavior === "UNCLASSIFIED" ? { costBehaviorSetBy: "owner" } : {}),
     });
     if (activeProfileId.current !== selected.id) throw new Error("Business changed. Choose a category for the current business.");
     // The server returns the business's existing category when it already has this one.
@@ -115,7 +116,7 @@ export function ExpenseCategoryProvider({ children }: { children: ReactNode }) {
     id: number,
     input: { name?: string; description?: string | null; costBehavior?: ExpenseCostBehavior },
   ) {
-    const { data } = await api.patch<ExpenseCategory>(`/records/categories/${id}`, input);
+    const { data } = await api.patch<ExpenseCategory>(`/records/categories/${id}`, { ...input, ...(input.costBehavior === "UNCLASSIFIED" ? { costBehaviorSetBy: "owner" } : {}) });
     if (activeProfileId.current === selected?.id) setCategories((prev) => prev.map((c) => (c.id === id ? data : c)));
     return data;
   }

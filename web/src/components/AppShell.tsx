@@ -254,21 +254,21 @@ function SidebarUpgrade({ collapsed, onOpen }: { collapsed: boolean; onOpen: () 
   if (collapsed) {
     return (
       <div className="group relative mt-3">
-        <button type="button" onClick={onOpen} aria-label="Upgrade to Plus" aria-haspopup="dialog" className="tap w-full rounded-lg text-sidebar-ink hover:bg-sidebar-fg/10">
+        <button type="button" onClick={onOpen} aria-label="Upgrade to Pro" aria-haspopup="dialog" className="tap w-full rounded-lg text-sidebar-ink hover:bg-sidebar-fg/10">
           <Crown size={19} aria-hidden />
         </button>
-        <RailTip>Upgrade to Plus</RailTip>
+        <RailTip>Upgrade to Pro</RailTip>
       </div>
     );
   }
   return (
     <div className="sidebar-upgrade mt-3 shrink-0 rounded-2xl border border-paper-200 bg-paper text-ink-900 shadow-sm">
       <p className="flex items-center gap-2 text-sm font-bold">
-        FinSight Plus <Crown size={16} className="text-tone-brand" aria-hidden />
+        FinSight Pro <Crown size={16} className="text-tone-brand" aria-hidden />
       </p>
       <p className="mt-1 text-[13px] leading-5 text-ink-600">Get more receipt scans, AI credits and CSV imports.</p>
       <button type="button" onClick={onOpen} aria-haspopup="dialog" className="mt-3 flex min-h-tap w-full items-center justify-between gap-2 rounded-lg bg-control px-3 text-sm font-semibold text-on-control transition hover:opacity-90">
-        Upgrade to Plus <ArrowUpRight size={16} aria-hidden />
+        Upgrade to Pro <ArrowUpRight size={16} aria-hidden />
       </button>
     </div>
   );
@@ -618,7 +618,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       </aside>
       {/* Here, not in the card: upgrading hides the card, and the popup must stay to show the result. */}
-      <Modal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} title="FinSight Plus" size="wide">
+      <Modal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} title="FinSight Pro" size="wide">
         {upgradeOpen ? (
           <Suspense fallback={<SkeletonPanel lines={6} />}>
             <PlanDetails />

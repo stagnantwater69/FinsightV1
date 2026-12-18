@@ -2,6 +2,7 @@ import { prisma } from "../config/prisma";
 import { ApiError } from "../middleware/error.middleware";
 import { requireOwnedBusinessProfile } from "../lib/ownership";
 import { formatPhpAmount } from "../lib/money";
+import { dateCursorScope, decodeDateCursor, finishDatePage, type DatePageInput } from "../lib/datePagination";
 import { Prisma, type Notification } from "@prisma/client";
 
 /** Anything with the same `.notification.create(...)` shape — the default global client, or a `$transaction` callback's `tx`. */
@@ -16,6 +17,7 @@ export const NOTIFICATION_TYPES = {
   POSSIBLE_DUPLICATE: "Possible Duplicate",
   LARGE_EXPENSE_FLAG: "Large Expense Flag",
   NEEDS_REVIEW: "Needs Review",
+  NEEDS_CATEGORY: "Needs category",
   ANOMALY_FINDING: "Anomaly Finding",
   RECURRING_SCHEDULE: "Recurring Schedule",
   BUDGET_TARGET: "Budget Target",
@@ -24,16 +26,9 @@ export const NOTIFICATION_TYPES = {
   RECOVERY_TARGET: "Recovery Target",
   // [ADDED] weeklySummary.service.ts is the only writer of this type.
   WEEKLY_SUMMARY: "Weekly Summary",
+  IMPORT_COMPLETE: "Import complete",
 } as const;
 
-/**
- * The most notifications one request will return.
- *
- * Set far above what anyone reads and far below what an old account holds, so
- * it never truncates something a person was looking for and never hands a
- * client an unbounded list. If this ever starts truncating in practice, the
- * answer is pagination rather than a bigger number.
- */
 const NOTIFICATION_LIST_LIMIT = 500;
 
 function toDTO(notification: Notification) {
@@ -43,6 +38,7 @@ function toDTO(notification: Notification) {
     id: notification.id,
     businessProfileId: notification.businessProfileId,
     expenseRecordId: notification.expenseRecordId,
+    ...(notification.importBatchId != null ? { importBatchId: notification.importBatchId } : {}),
     message: recordAlert
       ? message.replace(/\(PHP (\d+(?:\.\d+)?)\)( on \d{4}-\d{2}-\d{2})$/, (_, amount: string, date: string) =>
         `(${formatPhpAmount(Number(amount))})${date}`)
@@ -58,15 +54,35 @@ export async function createNotification(
   businessProfileId: number,
   type: string,
   message: string,
-  expenseRecordId?: number,
+  source?: number | { importBatchId: number },
   // Optional so every existing caller (which passes the global `prisma`
   // implicitly) is unaffected; a caller that needs this write to commit
   // atomically with other writes passes its `tx` here instead.
   client: NotificationWriteClient = prisma
 ) {
   await client.notification.create({
-    data: { userId, businessProfileId, type, message: message.slice(0, 255), expenseRecordId },
+    data: {
+      userId, businessProfileId, type, message: message.slice(0, 255),
+      ...(typeof source === "object" ? { importBatchId: source.importBatchId } : { expenseRecordId: source }),
+    },
   });
+}
+
+// Keep the import signals used by the archive filter without sending messages or batch IDs.
+export async function notificationTypeCounts(userId: number, businessProfileId: number) {
+  await requireOwnedBusinessProfile(userId, businessProfileId);
+  return prisma.$queryRaw<Array<{
+    type: string; linkedImport: boolean; csvPrefix: boolean; total: number; unread: number;
+  }>>`
+    SELECT "Notification_Type" AS type,
+           ("ImportBatch_ID" IS NOT NULL) AS "linkedImport",
+           ("Notification_Message" ~* '^CSV import([^A-Za-z0-9_]|$)') AS "csvPrefix",
+           COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE NOT "Notification_ReadStatus")::int AS unread
+    FROM "Notification"
+    WHERE "User_ID" = ${userId} AND "BusinessProfile_ID" = ${businessProfileId}
+    GROUP BY 1, 2, 3
+  `;
 }
 
 export async function listNotifications(userId: number, businessProfileId?: number, take = NOTIFICATION_LIST_LIMIT) {
@@ -85,19 +101,6 @@ export async function listNotifications(userId: number, businessProfileId?: numb
   const notifications = await prisma.notification.findMany({
     where: { userId, businessProfileId },
     orderBy: [{ dateCreated: "desc" }, { id: "desc" }],
-    /*
-     * A CEILING, not pagination.
-     *
-     * This grows for the life of the account — every duplicate warning, every
-     * large-expense flag — and it was returning all of it, to the client, in
-     * one response. An owner three years in would have been handed thousands of
-     * rows to render a list nobody scrolls past the first screen of.
-     *
-     * Newest-first, so what is dropped is the oldest, and it is a LIST rather
-     * than a total: nothing here is summed, so a cap cannot make a figure
-     * wrong. That is the distinction that decides where these are safe — see
-     * the note in docs/DEPLOYMENT-HARDENING-PLAN.md §3.3.
-     */
     take,
   });
   return notifications.map(toDTO);
@@ -118,13 +121,31 @@ export async function countUnreadNotifications(userId: number, businessProfileId
   return prisma.notification.count({ where: { userId, businessProfileId, readStatus: false } });
 }
 
-/** The bell's request: the capped list, plus the unread total the list cannot carry. */
-export async function listNotificationsWithUnreadCount(userId: number, businessProfileId?: number) {
-  const [notifications, unreadCount] = await Promise.all([
-    listNotifications(userId, businessProfileId),
-    countUnreadNotifications(userId, businessProfileId),
+export async function listNotificationsWithUnreadCount(
+  userId: number,
+  businessProfileId?: number,
+  options: DatePageInput & { unreadOnly?: boolean } = {},
+) {
+  if (businessProfileId !== undefined) await requireOwnedBusinessProfile(userId, businessProfileId);
+  const size = options.pageSize ?? NOTIFICATION_LIST_LIMIT;
+  if (!Number.isInteger(size) || size < 1 || size > NOTIFICATION_LIST_LIMIT) throw new ApiError(400, "Invalid notification limit");
+  // Both views can continue from the last date already loaded in All.
+  const scope = dateCursorScope(["notifications", userId, businessProfileId]);
+  const before = decodeDateCursor(options.cursor, scope);
+  const [rows, unreadCount] = await Promise.all([
+    prisma.notification.findMany({
+      where: {
+        userId, businessProfileId,
+        ...(options.unreadOnly ? { readStatus: false } : {}),
+        ...(before ? { OR: [{ dateCreated: { lt: before.at } }, { dateCreated: before.at, id: { lt: before.id } }] } : {}),
+      },
+      orderBy: [{ dateCreated: "desc" }, { id: "desc" }],
+      take: size + 1,
+    }),
+    prisma.notification.count({ where: { userId, businessProfileId, readStatus: false } }),
   ]);
-  return { notifications, unreadCount };
+  const { items, nextCursor } = finishDatePage(rows, size, scope, row => row.dateCreated);
+  return { notifications: items.map(toDTO), unreadCount, nextCursor };
 }
 
 export async function markNotificationRead(userId: number, id: number) {

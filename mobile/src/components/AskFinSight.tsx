@@ -81,16 +81,18 @@ const PAGE_PERIOD_MODULES = new Set<InteractionModule>(["Dashboard", "Expense In
 /** How long the welcome cards wait for data-picked starters before settling on the fixed set. */
 const STARTER_DEADLINE_MS = 800;
 
-/** Used when the data-picked starters fail or miss the deadline. Same sets as web and the backend. */
+/** Local fallbacks for slow or unavailable starters. */
 const STATIC_STARTERS: Record<InteractionModule, string[]> = {
-  Dashboard: ["Summarise this month for me", "What needs my attention?", "How can I reduce my expenses?"],
-  "Expense Insights": ["Why did my expenses increase?", "Which category is highest?", "How can I reduce my expenses?"],
+  "Recovery Target": ["How did you calculate my recovery target?", "Which monthly bills count toward my recovery target?", "How close am I to breaking even?"],
+  Dashboard: ["Summarise this month for me", "What needs my attention?", "How are my business funds calculated?"],
+  "Expense Insights": ["Why did my expenses increase?", "Which category is highest?", "Which of my expenses look unusual?"],
   "Spending Impact": ["What if I spend ₱11,000.00 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],
   "Records Review": ["Why was this flagged?", "What does FinSight compare against?", "How do I stop this being flagged again?"],
   "Budget Target": ["Am I within my budget?", "How much is left for everyday expenses?", "What should my budget be next month?"],
 };
 
 const MODULE_ICON: Record<InteractionModule, keyof typeof Ionicons.glyphMap> = {
+  "Recovery Target": "flag-outline",
   Dashboard: "analytics-outline",
   "Expense Insights": "grid-outline",
   "Spending Impact": "calculator-outline",
@@ -126,7 +128,7 @@ export function AskFinSight({
   const chat = useAiChat();
   const { selected } = useBusinessProfiles();
   const active = chat.conversations.find((c) => c.id === chat.activeId) ?? null;
-  const currentModule = active?.originModule ?? chat.seedModule;
+  const currentModule = active?.originModule ?? module;
   const businessId = selected?.id ?? null;
 
   /*
@@ -140,14 +142,22 @@ export function AskFinSight({
    * and cleared by record writes (lib/serverStateCache).
    */
   const pagePeriod = useReportingPeriod(true)?.selection ?? null;
-  const starterPeriod = active ? null : pagePeriod;
+  const starterPeriod = active || !PAGE_PERIOD_MODULES.has(module) ? null : pagePeriod;
   // The flag a finding screen queued for the next message, so its questions come first.
   const starterFindingId = !active && chat.pendingFocus?.kind === "finding" ? chat.pendingFocus.findingId : null;
-  const starterKey = `${businessId}:${currentModule}:${starterPeriod ? periodKey(starterPeriod) : ""}:${starterFindingId ?? ""}`;
+  const recordFocus = !active && module === "Records Review" && chat.pendingFocus?.kind === "record" ? chat.pendingFocus : null;
+  const starterKey = `${businessId}:${module}:${starterPeriod ? periodKey(starterPeriod) : ""}:${starterFindingId ?? ""}`;
   const [settledStarters, setSettledStarters] = useState<{ key: string; starters: { id: string; text: string }[] | null } | null>(null);
   useEffect(() => {
     if (!visible || businessId === null) {
       setSettledStarters(null);
+      return;
+    }
+    if (recordFocus) {
+      setSettledStarters({ key: starterKey, starters: [
+        { id: "record-review", text: "Does this record need review?" },
+        { id: "record-duplicate", text: "What did the duplicate check find?" },
+      ] });
       return;
     }
     const key = starterKey;
@@ -160,7 +170,7 @@ export function AskFinSight({
     const deadline = setTimeout(() => settle(null), STARTER_DEADLINE_MS);
     const query = {
       businessProfileId: businessId,
-      module: currentModule,
+      module,
       ...(starterPeriod ? periodParams(starterPeriod) : {}),
       ...(starterFindingId ? { findingId: starterFindingId } : {}),
     };
@@ -173,14 +183,15 @@ export function AskFinSight({
         const picked = Array.isArray(data?.starters)
           ? data.starters.flatMap((s) => (typeof s?.text === "string" && s.text.length > 0 ? [{ id: String(s.id ?? "static"), text: s.text }] : []))
           : [];
-        settle(picked.length > 0 ? picked : null);
+        const contextual = picked.filter(s => s.text !== "How can I reduce my expenses?");
+        settle(contextual.length > 0 ? contextual : null);
       })
       .catch(() => settle(null));
     return () => {
       settled = true;
       clearTimeout(deadline);
     };
-  }, [visible, starterKey, businessId, currentModule, starterPeriod, starterFindingId]);
+  }, [visible, starterKey, businessId, module, starterPeriod, starterFindingId, recordFocus]);
 
   /*
    * The sheet's own animation.
@@ -366,7 +377,7 @@ export function AskFinSight({
     const preserveStarter = chosen && chosen.businessId === businessId && state.activeId === null && state.input.trim() && state.input === chosen.draft && !state.pendingFocus && !state.pendingReductionOpportunity;
     setSeedModule(preserveStarter ? chosen.module : module);
     // Typed questions in a new thread cover what this screen is showing (the server ignores it where figures don't follow it).
-    setSeedPeriod(pagePeriod);
+    setSeedPeriod(PAGE_PERIOD_MODULES.has(module) ? pagePeriod : null);
     ensureList();
     // The store's own methods are stable for its lifetime, so this effect runs
     // on open and on a module change — never on every state update, which
@@ -402,7 +413,7 @@ export function AskFinSight({
     haptics.pressed();
     pinned.current = true;
     listRef.current?.scrollToEnd({ animated: !reduceMotion });
-    const pending = retry && chat.pendingSend ? chat.retrySend() : chat.send(question);
+    const pending = retry && chat.pendingSend ? chat.retrySend() : chat.send(question, module);
     if (retry && attempt.draft !== null) chat.setInput(attempt.draft);
     await pending;
     if (attemptRef.current === attempt) attemptRef.current = null;
@@ -431,9 +442,9 @@ export function AskFinSight({
     ? `Questions cover ${starterPeriod.kind === "week" ? "this week" : starterPeriod.kind === "all" ? "all time" : periodLabel(starterPeriod)} unless you name another period.`
     : null;
   const starterItems = startersReady
-    ? settledStarters.starters ?? STATIC_STARTERS[currentModule].map((text) => ({ id: "static", text }))
+    ? settledStarters.starters ?? STATIC_STARTERS[module].map((text) => ({ id: "static", text }))
     : [];
-  const starters = starterItems.map(({ id, text }) => ({ id, module: currentModule, question: text, icon: MODULE_ICON[currentModule] }));
+  const starters = starterItems.map(({ id, text }) => ({ id, module, question: text, icon: MODULE_ICON[module] }));
   const canRetry = failedSend && failedSend.businessId === businessId && failedSend.conversationId === chat.activeId;
 
   /*
@@ -479,7 +490,8 @@ export function AskFinSight({
     chat.setSeedModule(module);
     // Clears any flag or opportunity a screen had queued: the owner chose this question instead.
     // A question about that flag ("review-…") keeps it, since the flag is what it asks about.
-    const keepFocus = id.startsWith("review-") && chat.pendingFocus?.kind === "finding" ? chat.pendingFocus : undefined;
+    const keepFocus = id.startsWith("record-") && recordFocus ? recordFocus
+      : id.startsWith("review-") && chat.pendingFocus?.kind === "finding" ? chat.pendingFocus : undefined;
     chat.prepareQuestion(question, undefined, keepFocus);
     starterDraft.current = { businessId, module, draft: question };
     void submit(question);
@@ -640,9 +652,11 @@ export function AskFinSight({
                           <FinAvatar size={64} />
                           <View style={{ flex: 1, gap: space.xs }}>
                             <T accessibilityRole="header" style={{ fontFamily: font.displayBold, fontSize: typeScale.subpageTitle, lineHeight: 28, letterSpacing: -0.3, color: HERO.ink }}>
-                              Make sense of your numbers.
+                              {recordFocus ? "Check this record" : "Make sense of your numbers."}
                             </T>
-                            <T style={{ fontSize: typeScale.bodySm, lineHeight: 20, color: HERO.muted }}>Ask about your records, a planned expense or your budget.</T>
+                            <T style={{ fontSize: typeScale.bodySm, lineHeight: 20, color: HERO.muted }}>
+                              {recordFocus ? "Ask about the saved amount, date or review status." : "Ask about your records, a planned expense or your budget."}
+                            </T>
                           </View>
                         </View>
                       </TealPanel>
@@ -738,8 +752,9 @@ export function AskFinSight({
                   {chat.sending && chat.lastArrivedId === null ? (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
                       <FinAvatar size={28} thinking />
-                      <View style={{ ...cardSurface(t, radius.lg), paddingHorizontal: space.md, paddingVertical: space.sm, borderTopLeftRadius: space.xs }}>
+                      <View style={{ ...cardSurface(t, radius.lg), flexDirection: "row", alignItems: "center", gap: space.sm, flexShrink: 1, paddingHorizontal: space.md, paddingVertical: space.sm, borderTopLeftRadius: space.xs }}>
                         <ThinkingDots />
+                        <T variant="caption" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>Preparing your answer</T>
                       </View>
                     </View>
                   ) : null}

@@ -2,7 +2,8 @@ import axios, { AxiosError, isAxiosError, type InternalAxiosRequestConfig } from
 import { announcePlanLimit, planLimitOf } from "./planLimit";
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
-import { invalidateServerState, serverStateAccountMatches, type ServerStateInvalidation } from "./serverStateCache";
+import { captureServerStateAccount, invalidateServerState, serverStateAccountMatches, type ServerStateAccount, type ServerStateInvalidation } from "./serverStateCache";
+import { randomId } from "./uuid";
 
 const baseURL = import.meta.env.VITE_API_BASE_URL as string;
 
@@ -23,6 +24,46 @@ const baseURL = import.meta.env.VITE_API_BASE_URL as string;
  */
 export const api = axios.create({ baseURL, timeout: 90_000 });
 
+const chatRoutes = /^\/ai\/(?:conversations|ask|history|starters|send-requests)(?:[/?]|$)/;
+const clientKey = randomId();
+let revision = 0;
+interface ChatSelection {
+  account: ServerStateAccount;
+  businessProfileId: number | null;
+  revision: number;
+  ready?: Promise<void>;
+  controller: AbortController;
+}
+let selection: ChatSelection | null = null;
+
+function activateChat(scope: ChatSelection) {
+  scope.ready ??= api.post("/ai/selection", {
+    clientKey, revision: scope.revision, businessProfileId: scope.businessProfileId,
+  }, { signal: scope.controller.signal }).then(() => undefined, (error) => {
+    scope.ready = undefined;
+    throw error;
+  });
+  return scope.ready;
+}
+
+export function selectChatBusiness(businessProfileId: number | null) {
+  const account = captureServerStateAccount();
+  if (selection?.businessProfileId === businessProfileId && serverStateAccountMatches(selection.account)) return;
+  selection?.controller.abort();
+  selection = account ? { account, businessProfileId, revision: ++revision, controller: new AbortController() } : null;
+  // A failed background activation is retried when the owner opens chat.
+  if (selection) void activateChat(selection).catch(() => undefined);
+}
+
+function assertChatSelection(config: InternalAxiosRequestConfig) {
+  if (!chatRoutes.test(config.url ?? "")) return;
+  if (!selection || !serverStateAccountMatches(selection.account) || selection.businessProfileId === null
+    || config.params?.clientKey !== clientKey || config.params?.revision !== selection.revision
+    || businessProfileIdFrom(config.data, config.params) !== selection.businessProfileId) {
+    throw new AxiosError("Select a business to use Ask FinSight.", AxiosError.ERR_CANCELED, config);
+  }
+}
+
 /*
  * The session token, EXCEPT where the caller brought its own.
  *
@@ -38,6 +79,21 @@ export const api = axios.create({ baseURL, timeout: 90_000 });
  */
 api.interceptors.request.use(async (config) => {
   assertManualCreateAccount(config);
+  if (chatRoutes.test(config.url ?? "")) {
+    const scope = selection;
+    if (scope && config.params?.revision === undefined) {
+      config.params = { ...config.params, clientKey, revision: scope.revision };
+    }
+    assertChatSelection(config);
+    if (scope) {
+      if (!config.signal) config.signal = scope.controller.signal;
+      else if (config.signal instanceof AbortSignal && AbortSignal.any) {
+        config.signal = AbortSignal.any([config.signal, scope.controller.signal]);
+      }
+      await activateChat(scope);
+      assertChatSelection(config);
+    }
+  }
   // Read through `get()` where axios gave us an AxiosHeaders (it matches
   // case-insensitively), and fall back to the plain-object shape a hand-built
   // config or a test double can still be carrying.
@@ -54,6 +110,7 @@ api.interceptors.request.use(async (config) => {
 
   const { data, error } = await supabase.auth.getSession();
   assertManualCreateAccount(config);
+  assertChatSelection(config);
   const token = data.session?.access_token;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -268,6 +325,7 @@ export function setSessionExpiredHandler(handler: SessionExpiredHandler | null) 
 api.interceptors.response.use(
   (response) => {
     assertManualCreateAccount(response.config);
+    assertChatSelection(response.config);
     const invalidation = mutationInvalidation(response.config, response.data);
     if (invalidation) invalidateServerState(invalidation);
     return response;
@@ -275,7 +333,16 @@ api.interceptors.response.use(
   async (error: unknown) => {
     if (!isAxiosError(error)) return Promise.reject(error);
 
-    if (error.config) assertManualCreateAccount(error.config);
+    if (error.config) {
+      assertManualCreateAccount(error.config);
+      assertChatSelection(error.config);
+      if (selection && chatRoutes.test(error.config.url ?? "") && !error.config.chatSelectionRetried
+        && error.response?.status === 404 && error.response.data?.code === "CHAT_SELECTION_INVALID") {
+        error.config.chatSelectionRetried = true;
+        selection.ready = undefined;
+        return api.request(error.config);
+      }
+    }
 
     if (error.response?.status === 401 && !isCredentialCheck(error.config)) {
       const config = error.config;

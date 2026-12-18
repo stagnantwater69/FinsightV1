@@ -1,13 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useNotifications } from "../context/NotificationContext";
 import { Button } from "../components/Button";
+import { NotificationTypeFilter } from "../components/NotificationTypeFilter";
 import {
   NotificationEmpty,
   NotificationItem,
 } from "../components/NotificationItem";
 import { PageHead } from "../components/ui";
-import { dayLabel } from "../lib/notificationPresentation";
+import { dayLabel, notificationGroup, notificationIdentity, type NotificationType } from "../lib/notificationPresentation";
 
 type FilterKey = "all" | "unread";
 
@@ -21,25 +22,48 @@ export function Notifications() {
     markRead,
     markAllRead,
     refresh,
+    allLoaded,
+    moreAvailable,
+    moreUnread,
+    loadOlder,
+    loadingOlder,
+    olderError,
   } = useNotifications();
   const [filter, setFilter] = useState<FilterKey>("all");
-  const visible = useMemo(
+  const [type, setType] = useState<NotificationType | "">("");
+  const byStatus = useMemo(
     () =>
       filter === "unread"
         ? notifications.filter((item) => !item.readStatus)
-        : notifications,
-    [notifications, filter],
+        : notifications.slice(0, allLoaded),
+    [notifications, filter, allLoaded],
   );
+  const visible = useMemo(
+    () => type ? byStatus.filter(item => notificationIdentity(item).type === type) : byStatus,
+    [byStatus, type],
+  );
+  const unreadOnly = filter === "unread";
+  const hasMore = unreadOnly ? moreUnread : moreAvailable;
+  const missingUnread = unreadOnly && unreadCount > 0 && byStatus.length === 0;
+  const needUnreadPage = missingUnread && moreUnread;
+  const empty = !visible.length && !error && !olderError && !missingUnread;
+  useEffect(() => {
+    if (needUnreadPage && !loading && !loadingOlder && !olderError && !error) void loadOlder(true);
+  }, [needUnreadPage, loading, loadingOlder, olderError, error, loadOlder]);
   const groups = useMemo(() => {
-    const result: { label: string; items: typeof visible }[] = [];
-    // Keep the server's newest-first ordering within each date group.
+    const result = {
+      "Needs attention": new Map<string, typeof visible>(),
+      Reminders: new Map<string, typeof visible>(),
+      Updates: new Map<string, typeof visible>(),
+    };
     for (const item of visible) {
       const label = dayLabel(item.dateCreated);
-      const group = result.find((entry) => entry.label === label);
-      if (group) group.items.push(item);
-      else result.push({ label, items: [item] });
+      const group = result[notificationGroup(item.type)];
+      const day = group.get(label);
+      if (day) day.push(item);
+      else group.set(label, [item]);
     }
-    return result;
+    return Object.entries(result).filter(([, days]) => days.size);
   }, [visible]);
 
   return (
@@ -57,8 +81,8 @@ export function Notifications() {
           )
         }
       />
-      <div className="card overflow-hidden rounded-2xl bg-paper">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-paper-200 px-3 sm:px-5">
+      <div className="card rounded-2xl bg-paper">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-paper-200 px-3 py-2 sm:px-5">
           <div
             role="group"
             aria-label="Filter notifications"
@@ -68,7 +92,7 @@ export function Notifications() {
               [
                 {
                   key: "all",
-                  label: `All${notifications.length ? ` (${notifications.length})` : ""}`,
+                  label: "All",
                 },
                 {
                   key: "unread",
@@ -87,11 +111,24 @@ export function Notifications() {
               </button>
             ))}
           </div>
-          {unreadCount > 0 && !loading ? (
+          <NotificationTypeFilter
+            businessProfileId={selected?.id}
+            value={type}
+            onChange={setType}
+            items={byStatus}
+            hasMore={hasMore}
+            unreadOnly={unreadOnly}
+            disabled={loading || !!error}
+          />
+          {type ? (
+            <Button variant="ghost" size="sm" className="ml-auto text-tone-brand" onClick={() => setType("")}>
+              Clear type filter
+            </Button>
+          ) : unreadCount > 0 && !loading ? (
             <Button
               variant="ghost"
               size="sm"
-              className="text-tone-brand"
+              className="ml-auto text-tone-brand"
               onClick={() => void markAllRead()}
             >
               Mark all as read
@@ -120,7 +157,16 @@ export function Notifications() {
               <div key={i} className="skeleton h-24 rounded-xl" aria-hidden />
             ))}
           </div>
-        ) : visible.length === 0 && !error ? (
+        ) : type && empty ? (
+          <div role="status" className="px-5 py-9 text-center">
+            <h2 className="text-sm font-semibold text-ink-900">
+              {hasMore ? "No matches in loaded notifications" : unreadOnly ? "No unread notifications of this type" : "No notifications of this type"}
+            </h2>
+            <p className="mt-1 text-sm text-ink-600">
+              {hasMore ? "Load older notifications to keep looking." : "Choose another type or clear the filter."}
+            </p>
+          </div>
+        ) : empty && !hasMore ? (
           <NotificationEmpty
             title={
               filter === "unread"
@@ -134,25 +180,41 @@ export function Notifications() {
           </NotificationEmpty>
         ) : (
           <div>
-            {groups.map((group) => (
-              <section key={group.label} aria-label={group.label}>
-                <h2 className="px-4 pb-1 pt-5 text-xs font-semibold text-ink-500 sm:px-6">
-                  {group.label}
+            {groups.map(([label, days]) => (
+              <section key={label} aria-label={label} className="border-b border-paper-200 last:border-0">
+                <h2 className="px-4 pt-5 text-base font-bold text-ink-900 sm:px-6">
+                  {label}
                 </h2>
-                <ul className="divide-y divide-paper-200">
-                  {group.items.map((item) => (
-                    <li key={item.id}>
-                      <NotificationItem
-                        notification={item}
-                        onMarkRead={markRead}
-                      />
-                    </li>
-                  ))}
-                </ul>
+                {Array.from(days, ([day, items]) => (
+                  <div key={day}>
+                    <p className="px-4 pt-2 text-xs font-semibold text-ink-500 sm:px-6">{day}</p>
+                    <ul className="divide-y divide-paper-200">
+                      {items.map((item) => (
+                        <li key={item.id}>
+                          <NotificationItem notification={item} onMarkRead={markRead} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </section>
             ))}
           </div>
         )}
+        {!loading && hasMore ? (
+          <div className="flex flex-wrap items-center justify-center gap-2 border-t border-paper-200 p-4">
+            {olderError ? <p role="alert" className="text-sm text-tone-danger">{olderError}</p> : null}
+            <Button variant="secondary" size="sm" disabled={loadingOlder} onClick={() => void loadOlder(unreadOnly)}>
+              {loadingOlder ? "Loading notifications…" : olderError ? "Retry older notifications" : "Load older notifications"}
+            </Button>
+          </div>
+        ) : null}
+        {!loading && missingUnread && !hasMore && !error ? (
+          <div className="p-4 text-center text-sm text-ink-700">
+            <p>Refresh to see your unread notifications.</p>
+            <Button size="sm" variant="secondary" className="mt-2" onClick={() => void refresh()}>Refresh</Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

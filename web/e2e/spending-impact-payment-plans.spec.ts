@@ -54,7 +54,7 @@ const comparison = {
   ],
 };
 
-test("compares paying in full, installments, and buying later from Spending Impact", async ({ page }) => {
+test("compares all installment terms and a quote without choosing a payment method", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-12T02:00:00Z"));
   await skipTour(page);
   await mockSupabaseAuth(page);
@@ -67,73 +67,64 @@ test("compares paying in full, installments, and buying later from Spending Impa
   } }));
   let submitted: unknown;
   let attempts = 0;
-  await page.route("**/insights/spending-impact/inflow-suggestion?**", (route) => route.fulfill({ json: {
-    from: "2026-10-17", to: "2026-12-11", weeks: 8, available: false, reason: "limited_history", weeksWithRecords: 2,
-  } }));
   await page.route("**/insights/spending-impact/payment-plans", (route) => {
     expect(route.request().method()).toBe("POST");
     const input = route.request().postDataJSON();
+    const monthlyRate = input.annualRate === undefined ? input.monthlyRate : input.annualRate / 12;
     submitted = input;
     attempts += 1;
     if (attempts === 1) return route.fulfill({ status: 502 });
     const [cash, quote, later] = comparison.scenarios;
     const scenarios = [cash!];
-    if (input.installment || input.installmentTerm) scenarios.push(quote!);
-    if (input.laterDate) scenarios.push(later!);
-    return route.fulfill({ json: { ...comparison, scenarios } });
+    if (input.installment) scenarios.push(quote!);
+    else if (input.installmentTerm) {
+      const interest = input.purchaseAmount * monthlyRate / 100;
+      scenarios.push({ ...quote!, dueToday: 0, fundsAfterDueToday: 20_000,
+        additionalCost: interest * input.installmentTerm, totalCost: input.purchaseAmount + interest * input.installmentTerm,
+        payments: Array.from({ length: input.installmentTerm }, (_, index) => ({
+          date: new Date(Date.UTC(2027, index, 12)).toISOString().slice(0, 10),
+          amount: input.purchaseAmount / input.installmentTerm + interest,
+        })),
+      });
+    }
+    if (input.laterDate) scenarios.push({ ...later!, payments: [{ date: input.laterDate, amount: input.purchaseAmount }] });
+    const installmentOptions = [1, 3, 6, 9, 12, 18, 24].map(term => {
+      const interest = input.purchaseAmount * monthlyRate / 100 * term;
+      const totalCost = input.purchaseAmount + interest;
+      return { term, interest, totalCost, firstDue: "2027-01-12", lastDue: new Date(Date.UTC(2027, term - 1, 12)).toISOString().slice(0, 10),
+        monthlyPayment: totalCost / term, lastPayment: totalCost / term, lowestFunds: 100, firstShortfall: null, firstBelowReserve: null };
+    });
+    return route.fulfill({ json: { ...comparison, monthlyRate, scenarios, installmentOptions } });
   });
   await loginViaUi(page);
   await page.goto("/insights/spending-impact");
-  await page.getByRole("button", { name: /^Edit Planned amount/i }).click();
-  const price = page.getByLabel("Purchase price for payment plans");
+  const price = page.getByLabel("Planned amount", { exact: true });
+  await expect(price).toHaveCount(1);
+  await expect(page.getByRole("slider")).toHaveCount(0);
   await price.fill("12000");
-  await price.press("Enter");
+  await price.blur();
   await expect(page.getByLabel("Planned amount", { exact: true })).toHaveValue("12000.00");
   await expect.poll(() => attempts).toBe(2);
-  // Every way to pay is priced up front: a 6-month estimate and paying in full in 30 days.
-  expect(submitted).toEqual({ businessProfileId: business.id, purchaseAmount: 12_000, monthlyRate: 3, installmentTerm: 6, laterDate: "2027-01-11" });
-  await expect(page.getByText(/^Paying today leaves ₱8,000\.00, but you would be ₱2,000\.00 short on .+, when Rent \(₱4,000\.00\) is due\.$/)).toBeVisible();
-  const ways = page.getByRole("group", { name: "Ways to pay" });
-  await ways.getByRole("button", { name: /^Buy later/ }).click();
-  await page.getByLabel(/Later payment date/).fill("2027-02-15");
-  await ways.getByRole("button", { name: /^Pay monthly/ }).click();
-  await expect(page.getByRole("button", { name: "6 months", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Use lender quote" }).click();
-  await page.getByText("Adjust income and cash reserve").click();
-  await expect(page.getByText(/^Only 2 of the last 8 weeks have records/)).toBeVisible();
-  await page.getByLabel(/down payment/i).fill("2000");
-  await page.getByLabel(/installment amount/i).fill("5400");
-  await page.getByLabel(/number of payments/i).fill("2");
-  await page.getByLabel(/first (payment|due) date/i).fill("2027-01-31");
-  await page.getByLabel(/upfront fee/i).fill("100");
-  await page.getByLabel(/monthly (inflow|cash in)/i).fill("1000");
-  await page.getByLabel(/minimum cash reserve/i).fill("7000");
-  await expect(page.getByText("Quoted monthly payment")).toBeVisible();
-  await expect(ways.getByRole("button", { name: /^Pay today/ })).toContainText("Short on");
-  await ways.getByRole("button", { name: /^Pay monthly/ }).click();
-  await expect(page.getByRole("img", { name: /^Pay monthly: lowest / })).toBeVisible();
-  const viewFull = page.getByRole("button", { name: "View full comparison" });
-  await viewFull.click();
-  const report = page.getByRole("dialog", { name: "Full payment comparison" });
-  await expect(report.getByRole("img", { name: /^Cash at each month end\./ })).toBeVisible();
-  await expect(report.getByRole("group", { name: "Ways to pay" }).getByRole("button", { name: /^Pay monthly/ })).toContainText("₱12,900.00");
-  const installments = report.getByRole("article").filter({ has: page.getByRole("heading", { name: "Pay monthly · month by month" }) });
-  await expect(installments.getByText(/first cash shortfall.*₱2,900/i)).toBeVisible();
-  await expect(installments.getByText(/first below reserve.*₱1,500/i)).toBeVisible();
-  await expect(installments.locator('time[datetime="2027-02-28"]')).toBeVisible();
-  await expect(report.getByRole("table")).toHaveCount(1);
-  for (const table of await report.getByRole("table").all()) await expect(table).toBeVisible();
-  await expect(report.getByRole("list", { name: "Scheduled bills" })).toBeVisible();
-  await expect(report.getByRole("img", { name: /^Pay monthly: lowest / })).toBeVisible();
+  const terms = page.getByRole("region", { name: "Installment estimates" });
+  await expect(terms.getByRole("listitem")).toHaveCount(7);
+  await expect(terms.getByText("₱2,360.00", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Pay (today|later)$/)).toHaveCount(0);
+  const rate = page.getByLabel(/^Monthly interest/);
+  await rate.fill("0");
+  await expect(terms.getByText("₱2,000.00", { exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: "Yearly" }).check();
+  await page.getByLabel(/^Yearly interest/).fill("12");
+  const sixMonths = terms.getByRole("listitem").filter({ hasText: "6 months" });
+  await expect(sixMonths).toContainText("₱2,120.00");
+  await expect(sixMonths).toContainText("₱12,720.00");
+  await page.getByRole("radio", { name: "Monthly" }).check();
+  await rate.fill("3");
+  await expect(page.getByText(/^(Cash flow|Lender quote|Item and category)$/)).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await report.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.keyboard.press("Escape");
-  await expect(report).not.toBeVisible();
-  await expect(viewFull).toBeFocused();
+  await expect(terms.getByText("24 months")).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(submitted).toEqual({
     businessProfileId: business.id, purchaseAmount: 12_000,
-    installment: { downPayment: 2_000, paymentAmount: 5_400, paymentCount: 2, firstDueDate: "2027-01-31", upfrontFee: 100 },
-    laterDate: "2027-02-15", monthlyInflow: 1_000, minimumReserve: 7_000, monthlyRate: 3,
+    includeInstallmentOptions: true, installmentTerm: 24, monthlyRate: 3,
   });
 });

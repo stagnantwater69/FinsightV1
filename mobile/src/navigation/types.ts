@@ -1,6 +1,7 @@
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { CompositeScreenProps, NavigationProp, NavigatorScreenParams, ParamListBase } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import type { ExpenseCategoryStatus, RecordWithCost } from "../lib/recordUpdate";
 import type { AnomalyFinding, BusinessProfile, RecordItem, UnusualExpense } from "../lib/types";
 import type { ReceiptHistoryItem } from "../screens/records/scanReceipt/types";
 import { openInTab } from "./openInTab";
@@ -32,6 +33,9 @@ export type DashboardStackParamList = {
 export type RecordsStackParamList = {
   /** `dateFrom`/`dateTo`/`keyword` come from an Ask FinSight "Open … records" button. */
   RecordsList: {
+    businessProfileId?: number;
+    categoryStatus?: ExpenseCategoryStatus;
+    costBehavior?: "UNCLASSIFIED";
     addFunds?: boolean;
     type?: "expense" | "sales";
     categoryId?: number;
@@ -47,12 +51,12 @@ export type RecordsStackParamList = {
   } | undefined;
   /** `prefill` comes from an Ask FinSight "Add this sale" button. */
   AddSales: { prefill?: { description: string; amount: number } } | undefined;
-  EditRecord: { record: RecordItem };
+  EditRecord: { record: RecordWithCost; fromReview?: boolean };
   RecordSourceDetails: { businessProfileId: number; recordType: RecordItem["type"]; recordId: number };
   /** `resumeScan` comes from History's "Review scan"; cleared once used. */
   ScanReceipt: { resumeScan?: ReceiptHistoryItem } | undefined;
   ImportCsv: undefined;
-  ImportHistory: undefined;
+  History: { businessProfileId: number; initialTab?: "all" | "records" | "receipts" | "csv" };
   /** Why one History row needs review, and its fixes. `receipt` is the scan row, for opening it. */
   ImportReview: {
     businessProfileId: number;

@@ -200,7 +200,7 @@ describe("explicit durable question recovery", () => {
     expect(store.getState().pendingSend).toBeNull();
     expect(store.getState().input).toBe("Independent newer draft");
     expect(api.createConversation).toHaveBeenCalledTimes(1);
-    expect(api.rateMessage).toHaveBeenCalledExactlyOnceWith(7, committed.assistantMessage.id, "up");
+    expect(api.rateMessage).toHaveBeenCalledExactlyOnceWith(7, committed.assistantMessage.id, "up", 1);
     await store.selectConversation(2);
     await store.selectConversation(7);
     expect(store.getState().messages.find((row) => row.id === committed.assistantMessage.id)?.feedback).toBe("up");
@@ -369,7 +369,7 @@ describe("bounded history loading", () => {
     expect(store.getState().conversations.map((row) => row.id)).toEqual([3, 2, 1]);
     await store.selectConversation(3);
     await store.loadOlderMessages();
-    expect(api.getConversation).toHaveBeenLastCalledWith(3, "older-messages");
+    expect(api.getConversation).toHaveBeenLastCalledWith(3, 1, "older-messages");
     expect(store.getState().messages.map((row) => row.id)).toEqual([1, 2, 3, 4]);
     expect(store.getState().messagesCursor).toBeNull();
   });

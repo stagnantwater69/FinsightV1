@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { api } from "../lib/api";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { api, selectChatBusiness } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
 import { useAuth } from "./AuthContext";
 import type {
@@ -192,6 +192,11 @@ export function BusinessProfileProvider({ children }: { children: ReactNode }) {
   }
 
   const selected = profiles.find((p) => p.id === selectedId) ?? null;
+  const chatBusinessId = selected?.id ?? null;
+  useLayoutEffect(() => {
+    if (!loading || chatBusinessId !== null) selectChatBusiness(chatBusinessId);
+  }, [chatBusinessId, loading, user?.id]);
+  useLayoutEffect(() => () => selectChatBusiness(null), []);
 
   return (
     <BusinessProfileContext.Provider

@@ -10,11 +10,13 @@ import { DateField, DateRangeChips } from "../../components/DateField";
 import { useTheme } from "../../context/ThemeContext";
 import { TAP_FLOOR } from "../../components/touchTarget";
 import { font, radius, space, typeScale } from "../../theme/tokens";
+import type { ExpenseCategoryStatus } from "../../lib/recordUpdate";
 import { COST_TYPE_CHOICES, EXPENSE_COST_TYPE_LABELS, type ExpenseCostBehavior, type ImportBatchSummary, type RecordSource } from "../../lib/types";
 import { SOURCE_TILES } from "./recordSources";
 
 export interface RecordFilterValues {
   categoryId: number | null;
+  categoryStatus: ExpenseCategoryStatus | null;
   costBehavior: ExpenseCostBehavior | null;
   source: RecordSource | null;
   importBatchId: number | null;
@@ -47,6 +49,7 @@ export function RecordFilterSheet({
   onMoreImports,
   onRetryImports,
   onCategory,
+  onCategoryStatus,
   onCostBehavior,
   onSource,
   onImportBatch,
@@ -67,6 +70,7 @@ export function RecordFilterSheet({
   onMoreImports?: () => void;
   onRetryImports?: () => void;
   onCategory: (id: number | null) => void;
+  onCategoryStatus?: (status: ExpenseCategoryStatus | null) => void;
   onCostBehavior?: (costBehavior: ExpenseCostBehavior | null) => void;
   onEditCategories: () => void;
   onSource: (source: RecordSource | null) => void;
@@ -293,32 +297,48 @@ export function RecordFilterSheet({
                     </View>
                   ) : null}
 
-                  <View>
-                    {sectionLabel("Category")}
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Category: ${category ? category.name : "any"}. Change`}
-                      onPress={() => setPicking(true)}
-                      style={({ pressed }) => ({
-                        minHeight: 52,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: space.sm,
-                        paddingHorizontal: space.md,
-                        borderRadius: radius.lg,
-                        borderWidth: 1,
-                        borderColor: category ? t.brandBorder : t.border,
-                        backgroundColor: pressed ? t.surfaceMuted : category ? t.brandSurface : t.surface,
-                      })}
-                    >
-                      <Ionicons name="pricetag-outline" size={18} color={category ? t.brandText : t.textSecondary} />
-                      <T style={{ flex: 1, fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>{category ? category.name : "Any category"}</T>
-                      <T variant="caption">{`${categories.length} categories`}</T>
-                      <Ionicons name="chevron-forward" size={16} color={t.textMuted} />
-                    </Pressable>
-                  </View>
+                  {onCategoryStatus ? (
+                    <View>
+                      {sectionLabel("Category status")}
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
+                        <SelectChip label="Any status" selected={!values.categoryStatus} onPress={() => onCategoryStatus(null)} />
+                        <SelectChip label="Needs category" selected={values.categoryStatus === "undetermined"} onPress={() => onCategoryStatus("undetermined")} />
+                        <SelectChip label="Has category" selected={values.categoryStatus === "determined"} onPress={() => onCategoryStatus("determined")} />
+                      </View>
+                      {values.categoryStatus === "undetermined" ? (
+                        <T variant="caption">Choose a category for each expense to include it in your recovery target.</T>
+                      ) : null}
+                    </View>
+                  ) : null}
 
-                  {onCostBehavior ? (
+                  {onCategoryStatus && values.categoryStatus !== "undetermined" ? (
+                    <View>
+                      {sectionLabel("Category")}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Category: ${category ? category.name : "any"}. Change`}
+                        onPress={() => setPicking(true)}
+                        style={({ pressed }) => ({
+                          minHeight: 52,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: space.sm,
+                          paddingHorizontal: space.md,
+                          borderRadius: radius.lg,
+                          borderWidth: 1,
+                          borderColor: category ? t.brandBorder : t.border,
+                          backgroundColor: pressed ? t.surfaceMuted : category ? t.brandSurface : t.surface,
+                        })}
+                      >
+                        <Ionicons name="pricetag-outline" size={18} color={category ? t.brandText : t.textSecondary} />
+                        <T style={{ flex: 1, fontSize: typeScale.body, fontFamily: font.sansSemibold, color: t.textPrimary }}>{category ? category.name : "Any category"}</T>
+                        <T variant="caption">{`${categories.length} categories`}</T>
+                        <Ionicons name="chevron-forward" size={16} color={t.textMuted} />
+                      </Pressable>
+                    </View>
+                  ) : null}
+
+                  {onCostBehavior && values.categoryStatus !== "undetermined" ? (
                     <View>
                       {sectionLabel("Cost type")}
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>

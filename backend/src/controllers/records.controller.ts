@@ -18,11 +18,16 @@ import {
 
 const costBehaviorFilter = z.nativeEnum(ExpenseCostBehavior).optional();
 
+const categoryStatusFilter = z.enum(["determined", "undetermined"]).optional();
+const validDates = ({ dateFrom, dateTo }: { dateFrom?: string; dateTo?: string }) =>
+  !dateFrom || !dateTo || dateFrom <= dateTo;
+
 const searchQuerySchema = z.object({
   businessProfileId: z.coerce.number().int().positive().max(2147483647),
   type: z.enum(["expense", "sales", "all"]).default("all"),
   categoryId: z.coerce.number().int().positive().max(2147483647).optional(),
   costBehavior: costBehaviorFilter,
+  categoryStatus: categoryStatusFilter,
   dateFrom: z.string().date().optional(),
   dateTo: z.string().date().optional(),
   keyword: z.string().max(255).optional(),
@@ -55,7 +60,7 @@ const searchQuerySchema = z.object({
    */
   offset: z.coerce.number().int().min(0).max(10_000_000).optional(),
   includeTotal: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
-});
+}).refine(validDates, "Start date must be on or before the end date.");
 
 /**
  * The flagged list is PAGINATED NOW, and the default is capped.
@@ -185,6 +190,7 @@ export async function search(req: Request, res: Response) {
     businessProfileId: query.businessProfileId,
     categoryId: query.categoryId,
     costBehavior: query.costBehavior,
+    ...await expenseRecordService.expenseCategoryFilters(userId, query),
     dateFrom: query.dateFrom,
     dateTo: query.dateTo,
     keyword: query.keyword,
@@ -200,7 +206,7 @@ export async function search(req: Request, res: Response) {
     importBatchId: query.importBatchId,
   };
   const includeExpenses = query.type !== "sales";
-  const includeSales = query.type !== "expense" && query.source !== "RECEIPT_SCAN" && query.categoryId === undefined && query.costBehavior === undefined;
+  const includeSales = query.type !== "expense" && query.source !== "RECEIPT_SCAN" && query.categoryId === undefined && query.costBehavior === undefined && !query.categoryStatus;
 
   // A jump: the record just before `offset` is exactly what the previous page
   // would have ended on, so its cursor opens the requested page.
@@ -438,6 +444,7 @@ const exportQuerySchema = z.object({
   type: z.enum(["expense", "sales", "all"]).default("all"),
   categoryId: z.coerce.number().int().positive().max(2147483647).optional(),
   costBehavior: costBehaviorFilter,
+  categoryStatus: categoryStatusFilter,
   dateFrom: z.string().date().optional(),
   dateTo: z.string().date().optional(),
   keyword: z.string().max(255).optional(),
@@ -454,7 +461,7 @@ const exportQuerySchema = z.object({
     }
     return months;
   }),
-});
+}).refine(validDates, "Start date must be on or before the end date.");
 
 /** Months with records and how many of each kind, for the export sheet's month list. */
 export async function exportMonths(req: Request, res: Response) {

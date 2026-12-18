@@ -9,14 +9,14 @@ const QR = "data:image/png;base64,iVBORw0KGgo=";
 function summary(paymentQr: SubscriptionSummary["paymentQr"]) {
   return {
     plan: "FREE",
-    catalogue: { plus: { priceCentavos: 9900, periodDays: 30 } },
+    catalogue: { plus: { priceCentavos: 19900, periodDays: 30 } },
     payments: [],
     paymentAccounts: { GOTYME: { name: "Test GoTyme Owner", number: "09000000001" }, MAYA: { name: "Test Maya Owner", number: "09000000002" } },
     paymentQr,
   } as unknown as SubscriptionSummary;
 }
 
-describe("Plus payment QR codes", () => {
+describe("Pro payment QR codes", () => {
   it("shows a QR beside the account that has one", () => {
     render(<PlusPayment summary={summary({ GOTYME: QR, MAYA: null })} onSent={() => {}} />);
     expect(screen.getByRole("img", { name: "GoTyme QR code for Test GoTyme Owner" })).toHaveAttribute("src", QR);
@@ -26,6 +26,8 @@ describe("Plus payment QR codes", () => {
   it("shows names and numbers only when no QR is uploaded", () => {
     render(<PlusPayment summary={summary({ GOTYME: null, MAYA: null })} onSent={() => {}} />);
     expect(screen.getByText("09000000001")).toBeInTheDocument();
+    expect(screen.getByDisplayValue(/^199(?:\.00)?$/)).toBeInTheDocument();
+    expect(screen.getByText(/Pro runs 30 days/)).toHaveTextContent(/199/);
     expect(screen.queryByRole("img")).toBeNull();
   });
 });

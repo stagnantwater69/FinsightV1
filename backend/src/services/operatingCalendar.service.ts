@@ -34,11 +34,23 @@ export async function resolveOperatingCalendar(
   rangeEnd: Date,
   db: Pick<Prisma.TransactionClient, "businessOperatingDay" | "businessOperatingDayOverride"> = prisma,
 ): Promise<Map<string, boolean> | null> {
+  return (await operatingPeriod(businessProfileId, rangeStart, rangeEnd, db, false)).calendar;
+}
+
+// Each weekday's count excludes overridden dates. A special opening stays
+// open even when the owner deselects that weekday in the target preview.
+export async function operatingPeriod(
+  businessProfileId: number,
+  rangeStart: Date,
+  rangeEnd: Date,
+  db: Pick<Prisma.TransactionClient, "businessOperatingDay" | "businessOperatingDayOverride">,
+  preview = true,
+) {
   const scheduleRows = await db.businessOperatingDay.findMany({
     where: { businessProfileId },
     select: { weekday: true, isOpen: true },
   });
-  if (scheduleRows.length === 0) return null;
+  if (!scheduleRows.length && !preview) return { calendar: null, week: null };
 
   const scheduleByWeekday = new Map<number, boolean>();
   for (const row of scheduleRows) scheduleByWeekday.set(row.weekday, row.isOpen);
@@ -53,16 +65,30 @@ export async function resolveOperatingCalendar(
   }
 
   const calendar = new Map<string, boolean>();
+  const weekdayCounts = Array<number>(7).fill(0);
+  let specialOpenDays = 0;
   for (let d = new Date(rangeStart); d <= rangeEnd; d = utcAddDays(d, 1)) {
     const key = utcDateKey(d);
     const override = overrideByDateKey.get(key);
     if (override !== undefined) {
+      if (override) specialOpenDays++;
       calendar.set(key, override);
       continue;
     }
     // Defensive default: a weekday absent from a *configured* (non-empty)
     // schedule is closed, never open — see doc comment above.
-    calendar.set(key, scheduleByWeekday.get(utcIsoWeekday(d)) ?? false);
+    const weekday = utcIsoWeekday(d);
+    weekdayCounts[weekday - 1] = weekdayCounts[weekday - 1]! + 1;
+    calendar.set(key, scheduleByWeekday.get(weekday) ?? false);
   }
-  return calendar;
+  return {
+    calendar: scheduleRows.length ? calendar : null,
+    week: {
+      openWeekdays: scheduleRows.length
+        ? scheduleRows.filter(day => day.isOpen).map(day => day.weekday).sort((a, b) => a - b)
+        : null,
+      weekdayCounts,
+      specialOpenDays,
+    },
+  };
 }

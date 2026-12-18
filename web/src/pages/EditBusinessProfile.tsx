@@ -52,9 +52,14 @@ export function BusinessProfileEditor({
         title="Business profile"
         subtitle="Settings apply to this business only."
         actions={
-          <ButtonLink to="/business-profiles/all" variant="secondary" size="sm">
-            View all businesses
-          </ButtonLink>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink to={`/business-profiles/${profile.id}/operating-schedule`} variant="secondary" size="sm">
+              Operating schedule
+            </ButtonLink>
+            <ButtonLink to="/business-profiles/all" variant="secondary" size="sm">
+              View all businesses
+            </ButtonLink>
+          </div>
         }
       />
 

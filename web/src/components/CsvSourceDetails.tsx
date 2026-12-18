@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowDownUp, ArrowUp, Download, FileSpreadsheet, LocateFixed } from "lucide-react";
 import { api } from "../lib/api";
-import { formatCalendarDate } from "../lib/dates";
+import { dateRangeError, formatCalendarDate, INVALID_DATE_MESSAGE } from "../lib/dates";
 import { getErrorMessage } from "../lib/errors";
 import type { SourceSelection } from "../lib/recordSource";
 import type { RecordItem, RecordSort, RecordSourceDetails } from "../lib/types";
@@ -47,7 +47,8 @@ export function CsvSourceDetails({ record, source, summary }: { record: SourceSe
   const [jumping, setJumping] = useState(false);
   const [jumpError, setJumpError] = useState<string | null>(null);
   const [jumpStatus, setJumpStatus] = useState("");
-  const invalidDates = Boolean(filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo);
+  const dateError = dateRangeError(filters.dateFrom, filters.dateTo);
+  const invalidDates = Boolean(dateError);
   const hasFilters = Boolean(filters.categoryId || filters.dateFrom || filters.dateTo || filters.type !== "all");
   const { categoryId, type: filterType, dateFrom, dateTo } = filters;
   const request = useMemo(() => ({
@@ -289,7 +290,7 @@ export function CsvSourceDetails({ record, source, summary }: { record: SourceSe
           ) : null}
         </div>
 
-        {invalidDates ? <p id={`${fieldId}-range-error`} role="alert" className="text-sm text-tone-danger">Choose an end date on or after the start date.</p> : null}
+        {invalidDates ? <p id={`${fieldId}-range-error`} role="alert" className="text-sm text-tone-danger">{dateError === INVALID_DATE_MESSAGE ? dateError : "Choose an end date on or after the start date."}</p> : null}
         {loading ? <span role="status" className="sr-only">Loading imported rows…</span> : null}
         {jumpStatus ? <p role="status" className="text-sm text-ink-600">{jumpStatus}</p> : null}
         {current?.error ? (

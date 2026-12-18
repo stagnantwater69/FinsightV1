@@ -287,7 +287,7 @@ export function AskFinSightDrawer() {
             <FinAvatar size="md" />
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-sm font-semibold text-ink-900">{active ? active.title : copy.title}</h2>
-              <p className="truncate text-xs text-ink-500">Fin · answers from your records</p>
+              <p className="truncate text-xs text-ink-500">Fin · {selected?.name || "Your active business"}</p>
             </div>
             <button
               type="button"

@@ -641,6 +641,7 @@ export function PaymentCalendarPage() {
           businessProfileId={selected.id}
           open={recording !== null}
           title="Record payment"
+          automaticSuggestions={false}
           duplicateFrom={recording?.seed}
           onSaved={() => {
             const schedule = recording?.schedule;

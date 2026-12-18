@@ -9,6 +9,7 @@ declare module "axios" {
     sessionToken?: string;
     /** Set once a 401 has been answered with a refresh, so a request is retried at most once. */
     sessionRetried?: boolean;
+    chatSelectionRetried?: boolean;
     manualCreateAccount?: { userId: string; generation: number } | null;
   }
 }

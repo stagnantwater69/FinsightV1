@@ -5,6 +5,8 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { AxiosError, AxiosHeaders } from "axios";
 import { NotificationProvider, useNotifications } from "./NotificationContext";
 import { invalidateServerState } from "../lib/serverStateCache";
+import { MemoryRouter } from "react-router-dom";
+import { Notifications } from "../pages/Notifications";
 import type { Notification } from "../lib/types";
 
 const get = vi.fn();
@@ -16,6 +18,7 @@ const row: Notification = {
   id: 7, businessProfileId: 1, expenseRecordId: null, type: "Import complete",
   message: "Three expenses were imported.", dateCreated: new Date().toISOString(), readStatus: false,
 };
+const otherRow = { ...row, id: 8, message: "Another import finished." };
 function Probe() {
   const { loading, notifications, error, markRead, markAllRead, unreadCount } = useNotifications();
   return <>
@@ -53,7 +56,7 @@ describe("notification provider mount lifecycle", () => {
     expect(screen.getByTestId("error")).toHaveTextContent("none");
     expect(get).toHaveBeenCalledTimes(2);
     expect(get.mock.calls[1][1].signal.aborted).toBe(false);
-    expect(get.mock.calls[1][1].params).toEqual({ businessProfileId: 1 });
+    expect(get.mock.calls[1][1].params).toEqual({ businessProfileId: 1, pageSize: 50 });
   });
 });
 
@@ -96,7 +99,7 @@ describe("notification provider refresh consistency", () => {
     await act(async () => initial.resolve({ data: [row] }));
     expect(await screen.findByText(/The second business notification/)).toBeVisible();
     expect(screen.queryByText(new RegExp(row.message))).not.toBeInTheDocument();
-    expect(get.mock.calls[1][1].params).toEqual({ businessProfileId: 2 });
+    expect(get.mock.calls[1][1].params).toEqual({ businessProfileId: 2, pageSize: 50 });
   });
 
   it("ignores a failed read action that belongs to the previous business", async () => {
@@ -119,7 +122,6 @@ describe("notification provider refresh consistency", () => {
 });
 
 describe("notification mutation failures", () => {
-  const otherRow = { ...row, id: 8, message: "Another import finished." };
 
   function cooldown(seconds: number) {
     const config = { headers: new AxiosHeaders() };
@@ -215,7 +217,53 @@ describe("notification mutation failures", () => {
 });
 
 describe("unread badge total", () => {
-  // The list stops at 500 rows; the server sends the real total in a header.
+  it("reaches an older unread alert behind a full page of read items and marks it read", async () => {
+    get.mockResolvedValueOnce({
+      data: Array.from({ length: 50 }, (_, id) => ({ ...row, id: id + 10, readStatus: true })),
+      headers: { "x-unread-count": "1", "x-next-cursor": "older" },
+    }).mockResolvedValueOnce({
+      data: [{ ...row, message: "Older unread reminder." }], headers: { "x-unread-count": "1" },
+    });
+    patch.mockResolvedValue({});
+    render(<MemoryRouter><NotificationProvider><Notifications /></NotificationProvider></MemoryRouter>);
+    const unread = await screen.findByRole("button", { name: "Unread (1)" });
+    await act(async () => unread.click());
+    expect(get).toHaveBeenLastCalledWith("/notifications", expect.objectContaining({
+      params: expect.objectContaining({ businessProfileId: 1, unreadOnly: true, cursor: "older" }),
+    }));
+    expect(await screen.findByText("Older unread reminder.")).toBeVisible();
+    expect(screen.queryByText("Nothing unread")).not.toBeInTheDocument();
+    await act(async () => screen.getByRole("button", { name: /^Mark read/ }).click());
+    expect(await screen.findByText("Nothing unread")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Unread" })).toBeVisible();
+  }, 15000);
+
+  it("retries a failed older page and never duplicates it when switching filters", async () => {
+    const firstPage = {
+      data: [{ ...row, readStatus: true }],
+      headers: { "x-unread-count": "1", "x-next-cursor": "older" },
+    };
+    const olderPage = { data: [otherRow], headers: { "x-unread-count": "1" } };
+    get.mockResolvedValueOnce(firstPage).mockRejectedValueOnce(new Error("Offline"))
+      .mockResolvedValueOnce(olderPage).mockResolvedValueOnce(olderPage);
+    render(<MemoryRouter><NotificationProvider><Notifications /></NotificationProvider></MemoryRouter>);
+    const unread = await screen.findByRole("button", { name: "Unread (1)" });
+    await act(async () => unread.click());
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.queryByText("Nothing unread")).not.toBeInTheDocument();
+    await act(async () => screen.getByRole("button", { name: "Retry older notifications" }).click());
+    expect(await screen.findByText(otherRow.message)).toBeVisible();
+    await act(async () => screen.getByRole("button", { name: "All" }).click());
+    expect(screen.queryByText(otherRow.message)).not.toBeInTheDocument();
+    await act(async () => screen.getByRole("button", { name: "Load older notifications" }).click());
+    expect(get).toHaveBeenLastCalledWith("/notifications", expect.objectContaining({
+      params: { businessProfileId: 1, cursor: "older", unreadOnly: false, pageSize: 50 },
+    }));
+    expect(screen.getAllByText(otherRow.message)).toHaveLength(1);
+    expect(screen.getByText(row.message)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Load older notifications" })).not.toBeInTheDocument();
+  });
+
   const withTotal = (rows: Notification[], total: number) => ({ data: rows, headers: { "x-unread-count": String(total) } });
 
   it("counts unread alerts the list does not include", async () => {

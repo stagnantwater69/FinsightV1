@@ -3,6 +3,7 @@ import type { ExpenseCostBehavior, RecordSort, RecordSource } from "../../lib/ty
 export interface Filters {
   type: "all" | "expense" | "sales";
   categoryId: string;
+  categoryStatus: "" | "determined" | "undetermined";
   costBehavior: "" | ExpenseCostBehavior;
   dateFrom: string;
   dateTo: string;
@@ -15,6 +16,7 @@ export interface Filters {
 export const emptyFilters: Filters = {
   type: "all",
   categoryId: "",
+  categoryStatus: "",
   costBehavior: "",
   dateFrom: "",
   dateTo: "",
@@ -38,6 +40,7 @@ export function filtersAreActive(f: Filters) {
   return (
     f.type !== emptyFilters.type ||
     Boolean(f.categoryId) ||
+    Boolean(f.categoryStatus) ||
     Boolean(f.costBehavior) ||
     Boolean(f.dateFrom) ||
     Boolean(f.dateTo) ||
@@ -49,7 +52,7 @@ export function filtersAreActive(f: Filters) {
 
 /** Which filters count as "advanced" for Hick's Law progressive disclosure. */
 export function activeAdvancedCount(f: Filters) {
-  return [f.categoryId, f.costBehavior, f.dateFrom, f.dateTo, f.source, f.importBatchId].filter(Boolean).length;
+  return [f.categoryId, f.categoryStatus, f.costBehavior, f.dateFrom, f.dateTo, f.source, f.importBatchId].filter(Boolean).length;
 }
 
 /**
@@ -69,6 +72,7 @@ export function recordsListRequest(
       businessProfileId,
       type: filters.type,
       categoryId: filters.categoryId || undefined,
+      categoryStatus: filters.categoryStatus || undefined,
       costBehavior: filters.costBehavior || undefined,
       dateFrom: filters.dateFrom || undefined,
       dateTo: filters.dateTo || undefined,

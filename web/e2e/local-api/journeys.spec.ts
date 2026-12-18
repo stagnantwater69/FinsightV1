@@ -106,9 +106,14 @@ test("real ownership, bearer refusal and durable write cooldown are enforced by 
 
 test("a committed lost chat response recovers after refresh and replays one immutable send", async ({ page, request }) => {
   let body: Record<string, unknown> | undefined;
+  let sendUrl = "";
   let committed: { conversation: { id: number; title: string }; assistantMessage: { content: string } } | undefined;
-  await page.route(`${api}/ai/conversations`, async (route) => {
+  await page.route((url) => url.origin === fixture.apiOrigin && url.pathname === "/api/v1/ai/conversations", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
+    sendUrl = route.request().url();
+    const params = new URL(sendUrl).searchParams;
+    expect(params.get("clientKey")).toMatch(/^[a-f0-9-]{36}$/);
+    expect(Number(params.get("revision"))).toBeGreaterThan(0);
     body = route.request().postDataJSON();
     const response = await route.fetch();
     expect(response.status()).toBe(201);
@@ -137,7 +142,7 @@ test("a committed lost chat response recovers after refresh and replays one immu
   await page.getByRole("button", { name: "Chat history", exact: true }).click();
   await page.getByRole("button", { name: committed!.conversation.title, exact: true }).click();
   await expect(page.getByText(committed!.assistantMessage.content, { exact: true })).toBeVisible();
-  const replay = await request.post(`${api}/ai/conversations`, { headers: { Authorization: `Bearer ${owner.token}` }, data: body });
+  const replay = await request.post(sendUrl, { headers: { Authorization: `Bearer ${owner.token}` }, data: body });
   expect(replay.status()).toBe(201);
   expect(await replay.json()).toEqual(committed);
   const final = await state(request);

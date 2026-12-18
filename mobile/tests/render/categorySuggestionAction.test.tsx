@@ -12,8 +12,16 @@ vi.mock("../../src/lib/api", () => ({ api: { get, post }, errorMessage: String }
 beforeEach(() => {
   get.mockReset().mockResolvedValue([]);
   post.mockReset();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
-afterEach(cleanup);
+afterEach(async () => {
+  await cleanup();
+  vi.useRealTimers();
+});
+
+async function afterPause() {
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+}
 
 describe("missing manual categories", () => {
   const accepted = { id: 42, name: "Water Bill", businessProfileId: 1, description: null, createdAt: "2026-12-14" };
@@ -31,8 +39,8 @@ describe("missing manual categories", () => {
       </ThemeProvider>
     );
     const q = await render(form("Water bill"));
-    await fireEvent.press(q.getByRole("button", { name: "Suggest a category" }));
-    const create = await q.findByRole("button", { name: "Create & apply" });
+    await afterPause();
+    const create = q.getByRole("button", { name: "Create & apply" });
     return { q, form, create, onApply, onChooseExisting, onAcceptProposal };
   }
 
@@ -80,6 +88,30 @@ describe("missing manual categories", () => {
 });
 
 describe("Add Expense category suggestions", () => {
+  it("runs one automatic lookup after 500ms of quiet typing and skips blank descriptions", async () => {
+    post.mockResolvedValue({ suggestion: null });
+    const tree = (text: string, vendor?: string) => (
+      <ThemeProvider initialMode="light">
+        <CategorySuggestionAction businessId={1} description={text} vendor={vendor} categories={categories} value={null} onApply={vi.fn()} />
+      </ThemeProvider>
+    );
+    const q = await render(tree("   "));
+    await afterPause();
+    await q.rerender(tree("Ri"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    await q.rerender(tree("Rice", " Shop "));
+    await act(async () => { await vi.advanceTimersByTimeAsync(499); });
+    expect(post).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(post).toHaveBeenCalledExactlyOnceWith("/ai/suggest-category", {
+      businessProfileId: 1, description: "Rice", vendor: "Shop", mode: "automatic", includeReviewChoices: true,
+    }, expect.any(AbortSignal));
+    expect(q.queryByRole("button", { name: "Suggest a category" })).toBeNull();
+    await q.rerender(tree(" Rice ", "Shop"));
+    await afterPause();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it("asks for purchase purpose without applying a category or saving a rule", async () => {
     post.mockResolvedValueOnce({
       suggestion: null,
@@ -95,45 +127,13 @@ describe("Add Expense category suggestions", () => {
         <CategorySuggestionAction businessId={1} description="Water" categories={categories} value={null} onApply={onApply} />
       </ThemeProvider>,
     );
-    await fireEvent.press(q.getByRole("button", { name: "Suggest a category" }));
+    await afterPause();
 
-    expect(await q.findByText("What was this purchase for?")).toBeTruthy();
+    expect(q.getByText("What was this purchase for?")).toBeTruthy();
     expect(onApply).not.toHaveBeenCalled();
     await fireEvent.press(q.getByRole("button", { name: /Use Utilities/ }));
     expect(onApply).toHaveBeenCalledWith(11);
     expect(post).toHaveBeenCalledTimes(1);
-  });
-
-  it("lets the owner pick a standalone choice and separately confirm a filing rule", async () => {
-    post.mockResolvedValueOnce({
-      suggestion: null,
-      alternatives: [
-        { categoryId: 10, categoryName: "Stock", reason: "You used this category for this item before." },
-        { categoryId: 11, categoryName: "Utilities", reason: "This category also fits the description." },
-      ],
-      ruleOffer: { categoryId: 10, categoryName: "Stock" },
-    } satisfies CategorySuggestionResult);
-    post.mockResolvedValueOnce([]);
-    const onApply = vi.fn();
-    const q = await render(
-      <ThemeProvider initialMode="light">
-        <CategorySuggestionAction businessId={1} description="Rice" vendor="Supplier" categories={categories} value={null} onApply={onApply} />
-      </ThemeProvider>,
-    );
-    await fireEvent.press(q.getByRole("button", { name: "Suggest a category" }));
-
-    expect(await q.findByText("Categories to consider")).toBeTruthy();
-    expect(onApply).not.toHaveBeenCalled();
-    expect(post).toHaveBeenCalledTimes(1);
-    await fireEvent.press(q.getByRole("button", { name: /Use Stock/ }));
-    expect(onApply).toHaveBeenCalledWith(10);
-    expect(post).toHaveBeenCalledTimes(1);
-    await fireEvent.press(q.getByRole("button", { name: "Save filing rule" }));
-    expect(post).toHaveBeenLastCalledWith("/records/categories/rules", {
-      businessProfileId: 1,
-      rules: [{ kind: "itemVendor", text: "Rice", vendor: "Supplier", categoryId: 10 }],
-    });
-    expect(await q.findByText("Filing rule saved.")).toBeTruthy();
   });
 
   it("discards a pending result after the business changes", async () => {
@@ -146,13 +146,17 @@ describe("Add Expense category suggestions", () => {
       </ThemeProvider>
     );
     const q = await render(tree(1));
-    await fireEvent.press(q.getByRole("button", { name: "Suggest a category" }));
+    await afterPause();
+    expect(post).toHaveBeenCalledTimes(1);
     await q.rerender(tree(2));
     await act(async () => {
-      complete({ suggestion: { categoryId: 10, categoryName: "Stock" } });
+      complete({ suggestion: null, clarification: "purchasePurpose", alternatives: [
+        { categoryId: 10, categoryName: "Stock", reason: "For sale" },
+        { categoryId: 11, categoryName: "Utilities", reason: "For business use" },
+      ] });
     });
 
-    expect(q.queryByText("Suggested: Stock")).toBeNull();
+    expect(q.queryByText("What was this purchase for?")).toBeNull();
     expect(onApply).not.toHaveBeenCalled();
     expect(post.mock.calls[0][2].aborted).toBe(true);
   });

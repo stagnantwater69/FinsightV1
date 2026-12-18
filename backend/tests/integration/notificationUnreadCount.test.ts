@@ -10,7 +10,7 @@ import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
 import * as notifications from "../../src/services/notification.service";
 import { getDashboardSummary } from "../../src/services/dashboard.service";
-import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
+import { disconnectDb, makeOwnerWithProfile, makeProfile, resetDb } from "../setup/testDb";
 
 /**
  * The unread badge is a total, not a count of whatever list a client holds.
@@ -34,6 +34,34 @@ async function addAlerts(count: number, businessProfileId = owner.profile.id) {
 }
 
 describe("unread notification count", () => {
+  it("returns full type totals only for the requested owned business", async () => {
+    const sibling = await makeProfile(owner.user.id, { name: "Sibling" });
+    const other = await makeOwnerWithProfile();
+    await addAlerts(3, sibling.id);
+    await notifications.createNotification(other.user.id, other.profile.id, "Needs Review", "Private");
+    const scope = { userId: owner.user.id, businessProfileId: owner.profile.id };
+    await prisma.notification.createMany({
+      data: [
+        ...Array.from({ length: 53 }, (_, i) => ({
+          ...scope, type: "Possible Duplicate", message: "Check receipt", readStatus: i >= 8,
+        })),
+        { ...scope, type: "Needs Review", message: "CSV import: skipped rows" },
+        { ...scope, type: "Needs Review", message: "Review expense" },
+      ],
+    });
+    const load = () => request(app).get("/api/v1/notifications/type-counts")
+      .set("Authorization", "Bearer synthetic-token");
+    await load().expect(400);
+    await load().query({ businessProfileId: other.profile.id }).expect(404);
+    const result = await load().query({ businessProfileId: scope.businessProfileId }).expect(200);
+    expect(result.body).toHaveLength(3);
+    expect(result.body).toEqual(expect.arrayContaining([
+      { type: "Possible Duplicate", linkedImport: false, csvPrefix: false, total: 53, unread: 8 },
+      { type: "Needs Review", linkedImport: false, csvPrefix: true, total: 1, unread: 1 },
+      { type: "Needs Review", linkedImport: false, csvPrefix: false, total: 1, unread: 1 },
+    ]));
+  });
+
   it("counts every unread alert, past the ten the dashboard carries", async () => {
     await addAlerts(14);
     const [first] = await notifications.listNotifications(owner.user.id, owner.profile.id, 1);
@@ -68,6 +96,30 @@ describe("unread notification count", () => {
     await notifications.markAllNotificationsRead(owner.user.id, owner.profile.id);
 
     expect(await notifications.countUnreadNotifications(owner.user.id, owner.profile.id)).toBe(0);
+  });
+
+  it("continues past 500 read alerts to the oldest unread without including another business", async () => {
+    const scope = { userId: owner.user.id, businessProfileId: owner.profile.id, type: "Needs Review" };
+    await prisma.notification.create({ data: { ...scope, message: "Check this category" } });
+    await prisma.notification.createMany({
+      data: Array.from({ length: 500 }, () => ({ ...scope, readStatus: true, message: "Already read" })),
+    });
+    const second = await prisma.businessProfile.create({
+      data: { userId: owner.user.id, name: "Another shop", type: "Retail", availableFunds: 0, operatingDays: 20 },
+    });
+    await addAlerts(1, second.id);
+    const load = () => request(app).get("/api/v1/notifications")
+      .set("Authorization", "Bearer synthetic-token").query({ businessProfileId: owner.profile.id });
+    const first = await load().expect(200);
+    expect(first.body).toHaveLength(500);
+    expect(first.headers["x-unread-count"]).toBe("1");
+    const cursor = first.headers["x-next-cursor"];
+    expect(cursor).toBeTruthy();
+    const last = await load().query({ cursor, unreadOnly: true }).expect(200);
+    expect(last.body).toEqual([expect.objectContaining({ message: "Check this category" })]);
+    expect(last.headers["x-next-cursor"]).toBeUndefined();
+    await load().query({ unreadOnly: "wrong" }).expect(400);
+    await load().query({ cursor: "wrong" }).expect(400);
   });
 
   it("counts only the named business", async () => {

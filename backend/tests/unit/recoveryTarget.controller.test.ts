@@ -1,16 +1,43 @@
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
-import { recoveryTarget } from "../../src/controllers/insights.controller";
+import { recoveryTarget, putSalesTarget } from "../../src/controllers/insights.controller";
 
+const write = vi.hoisted(() => vi.fn());
 const read = vi.hoisted(() => vi.fn());
-vi.mock("../../src/services/recoveryTarget.service", () => ({ getRecoveryTarget: read }));
+vi.mock("../../src/services/recoveryTarget.service", () => ({ getRecoveryTarget: read, setSalesTarget: write }));
 
 function request(query: Record<string, string>) {
   const req = { user: { id: 5 }, query: { businessProfileId: "18", ...query } } as unknown as Request;
   const res = { status: vi.fn().mockReturnThis(), json: vi.fn() } as unknown as Response;
   return recoveryTarget(req, res).then(() => res);
 }
+
+describe("Sales target input", () => {
+  beforeEach(() => { write.mockReset(); });
+  function save(overrides: Record<string, unknown>) {
+    const body = { businessProfileId: 18, month: "2026-12", desiredProfit: 6000, ...overrides };
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() } as unknown as Response;
+    return putSalesTarget({ user: { id: 5 }, body } as unknown as Request, res);
+  }
+
+  it.each([0, 6000.25, null])("uses the authenticated owner for %s", async desiredProfit => {
+    await save({ desiredProfit });
+    expect(write).toHaveBeenCalledWith(5, 18, "2026-12", desiredProfit, undefined);
+  });
+
+  it("accepts a weekly schedule alongside the target", async () => {
+    await save({ openWeekdays: [2, 3, 7] });
+    expect(write).toHaveBeenCalledWith(5, 18, "2026-12", 6000, [2, 3, 7]);
+  });
+
+  it.each([{ openWeekdays: [] }, { openWeekdays: [2, 2] }, { openWeekdays: [8] },
+    { openWeekdays: [1], desiredProfit: null }, { desiredProfit: -1 }, { desiredProfit: 1.001 }, { desiredProfit: 1e10 }, { month: "2026-13" },
+    { userId: 2 }, { businessProfileId: 0 }])("rejects invalid values or scope %j", async input => {
+    await expect(save(input)).rejects.toBeInstanceOf(ZodError);
+    expect(write).not.toHaveBeenCalled();
+  });
+});
 
 describe("Recovery Target query", () => {
   beforeEach(() => { read.mockReset().mockResolvedValue({ target: 50_000 }); });

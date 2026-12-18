@@ -2,8 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BusinessNumbersFields } from "./BusinessFields";
-import { EMPTY_DRAFT } from "../lib/businessProfileDraft";
+import { BusinessScheduleLink } from "./BusinessFields";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 
@@ -16,10 +15,10 @@ const weeklySchedule = Array.from({ length: 7 }, (_, index) => ({
   isOpen: index < 6,
 }));
 
-function renderStartingFigures() {
+function renderScheduleLink() {
   render(
     <MemoryRouter>
-      <BusinessNumbersFields draft={EMPTY_DRAFT} errors={{}} update={vi.fn()} settings scheduleProfileId={41} />
+      <BusinessScheduleLink profileId={41} />
     </MemoryRouter>,
   );
 }
@@ -47,13 +46,13 @@ describe("operating days with a schedule", () => {
       throw new Error(`unmocked GET ${url}`);
     });
 
-    renderStartingFigures();
+    renderScheduleLink();
 
     expect(await screen.findByText(/days open in November 2026/)).toHaveTextContent("24 days open in November 2026");
     expect(get).toHaveBeenCalledWith(overridesPath, expect.objectContaining({
       params: { from: "2026-11-01", to: "2026-11-30", pageSize: 31 },
     }));
     expect(screen.queryByLabelText(/^Operating days per month/)).toBeNull();
-    expect(screen.getByRole("link", { name: "Edit schedule" })).toHaveAttribute("href", schedulePath);
+    expect(screen.getByRole("link", { name: "Operating schedule" })).toHaveAttribute("href", schedulePath);
   });
 });

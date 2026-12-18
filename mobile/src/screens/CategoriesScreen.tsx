@@ -361,6 +361,9 @@ function CategoryRow({
         <T variant="caption" style={{ marginBottom: 6 }}>
           {category.costBehaviorSetBy === "finsight" ? "Cost type · Set by FinSight" : "Cost type"}
         </T>
+        {category.costBehavior === "UNCLASSIFIED" && (
+          <T variant="caption">Choosing Fixed or Variable also includes unresolved expenses from this category in break-even.</T>
+        )}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
           {COST_BEHAVIOR_OPTIONS.map((option) => {
             const selected = category.costBehavior === option.value;

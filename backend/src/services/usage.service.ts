@@ -4,6 +4,7 @@ import { env } from "../config/env";
 import { prisma } from "../config/prisma";
 import {
   BUSINESS_PROFILE_LIMITS,
+  LEGACY_PLUS,
   MONTHLY_LIMITS,
   planCatalogue,
   USAGE_CYCLE_TIMEZONE,
@@ -56,7 +57,6 @@ function zoneOffsetMs(at: Date): number {
   return wall - Math.floor(at.getTime() / 1000) * 1000;
 }
 
-/** Plus while a subscription's end is still ahead; computed on every call, so no job can extend it. */
 /** Far above any real month, and still a plain integer for the SQL comparison. */
 export const UNLIMITED_ALLOWANCE = 1_000_000;
 
@@ -67,6 +67,50 @@ function allowance(userId: number, planLimit: number): number {
 
 export function eligibleSubscriptions() {
   return env.PLUS_BILLING_MODE === "sandbox" ? {} : { isSimulated: false };
+}
+
+type PlanPeriod = { startsAt: Date | null; endsAt: Date | null; isSimulated: boolean };
+
+// Early renewal extends endsAt in place. Only protect the original purchased
+// days in the current continuous period. Batch the lookup for admin totals.
+export async function activePlanLimits(db: Db, periods: Array<PlanPeriod & { userId: number }>, now: Date) {
+  const limits = new Map(periods.map(({ userId }) => [userId, MONTHLY_LIMITS.PLUS]));
+  const starts = new Map<number, Date>();
+  for (const { userId, startsAt, isSimulated } of periods) {
+    if (!isSimulated && startsAt) starts.set(userId, startsAt);
+  }
+  if (!starts.size) return limits;
+
+  const payments = await db.paymentSubmission.findMany({
+    where: {
+      userId: { in: [...starts.keys()] },
+      status: "APPROVED",
+      priceCentavos: LEGACY_PLUS.priceCentavos,
+      decidedAt: { lte: now },
+    },
+    select: { userId: true, decidedAt: true, periodDays: true },
+  });
+  const days = new Map<number, number>();
+  for (const { userId, decidedAt, periodDays } of payments) {
+    const start = starts.get(userId);
+    if (start && decidedAt && decidedAt >= start) days.set(userId, (days.get(userId) ?? 0) + periodDays);
+  }
+  for (const [userId, paidDays] of days) {
+    const protectedUntil = starts.get(userId)!.getTime() + paidDays * 86_400_000;
+    if (now.getTime() < protectedUntil) {
+      limits.set(userId, {
+        ...MONTHLY_LIMITS.PLUS,
+        RECEIPT_SCAN: Math.max(LEGACY_PLUS.RECEIPT_SCAN, MONTHLY_LIMITS.PLUS.RECEIPT_SCAN),
+        AI_CREDIT: Math.max(LEGACY_PLUS.AI_CREDIT, MONTHLY_LIMITS.PLUS.AI_CREDIT),
+      });
+    }
+  }
+  return limits;
+}
+
+export async function monthlyLimitsFor(db: Db, userId: number, period: PlanPeriod, now: Date) {
+  if (!period.endsAt || period.endsAt <= now) return MONTHLY_LIMITS.FREE;
+  return (await activePlanLimits(db, [{ ...period, userId }], now)).get(userId)!;
 }
 
 export async function effectivePlan(db: Db, userId: number, now: Date = new Date()) {
@@ -177,8 +221,10 @@ export async function reserveUsage(tx: Db, action: UsageAction, now: Date = new 
     return { id: existing.id, reused: true };
   }
 
-  const { plan } = await effectivePlan(tx, action.userId, now);
-  const limit = allowance(action.userId, MONTHLY_LIMITS[plan][action.feature]);
+  const period = await effectivePlan(tx, action.userId, now);
+  const { plan } = period;
+  const limits = await monthlyLimitsFor(tx, action.userId, period, now);
+  const limit = allowance(action.userId, limits[action.feature]);
   await tx.$executeRaw`
     INSERT INTO "SubscriptionUsage" ("User_ID", "SubscriptionUsage_CycleStart", "SubscriptionUsage_Feature", "SubscriptionUsage_UpdatedAt")
     VALUES (${action.userId}, ${cycleKey}::date, ${action.feature}::"UsageFeature", now())
@@ -259,8 +305,10 @@ export function settleUsageNow(reservationId: number, outcome: UsageOutcome, rea
  */
 export async function assertUsageAvailable(userId: number, feature: UsageFeature, now: Date = new Date()): Promise<void> {
   const { cycleStart, resetsAt } = usageCycle(now);
-  const { plan } = await effectivePlan(prisma, userId, now);
-  const limit = allowance(userId, MONTHLY_LIMITS[plan][feature]);
+  const period = await effectivePlan(prisma, userId, now);
+  const { plan } = period;
+  const limits = await monthlyLimitsFor(prisma, userId, period, now);
+  const limit = allowance(userId, limits[feature]);
   const row = await usageRow(prisma, userId, cycleStart, feature);
   if (row.used + row.reserved >= limit) {
     throw planLimitError({ feature, plan, limit, used: row.used + row.reserved, resetsAt });
@@ -292,10 +340,11 @@ export async function ownerUsageSummary(userId: number, now: Date = new Date()) 
     }),
     prisma.businessProfile.count({ where: { userId } }),
   ]);
+  const limits = await monthlyLimitsFor(prisma, userId, { startsAt, endsAt, isSimulated }, now);
   const byFeature = new Map(rows.map((row) => [row.feature, row]));
   const features = Object.values(UsageFeature).map((feature) => {
     const row = byFeature.get(feature);
-    return { feature, used: (row?.used ?? 0) + (row?.reserved ?? 0), limit: allowance(userId, MONTHLY_LIMITS[plan][feature]) };
+    return { feature, used: (row?.used ?? 0) + (row?.reserved ?? 0), limit: allowance(userId, limits[feature]) };
   });
   return {
     plan,

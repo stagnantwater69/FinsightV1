@@ -137,7 +137,7 @@ export const FAQS: Faq[] = [
   {
     topic: "Cost and limits",
     q: "Is FinSight free to use?",
-    a: "The Free plan is, with monthly limits on receipt scans, AI questions and CSV imports. Plus raises those limits for a fixed fee per 30 days, paid by GoTyme or Maya transfer and checked by FinSight's team. No card is asked for at sign-up.",
+    a: "Yes. Free includes manual records, analytics and basic Ask FinSight answers. Pro adds more business profiles and higher monthly limits for receipt scans, AI credits and CSV imports. Open Subscription to compare plans.",
   },
   {
     topic: "Cost and limits",
@@ -252,14 +252,14 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   },
   {
     /*
-     * Added with the admin portal and Plus payments. Every item is what the
+     * Added with the admin portal and Pro payments. Every item is what the
      * admin endpoints return (backend tests/contract/adminResponses.test.ts
      * holds the allowlist); change both together.
      */
     heading: "What FinSight's administrators can see",
     body: [
       "The people who run FinSight have an administrator view. It shows your name, email address, how you sign in, whether your account is active, when you joined, how many businesses you have, your plan, and how many receipt scans, AI credits and CSV imports you have used this month. It does not show your sales, expenses, receipts, business names or Ask FinSight chats, and there is no administrator page that opens them.",
-      "If you pay for Plus, an administrator checks the payment against what you sent: the channel, reference number, amount, date and your screenshot. Every time an administrator opens the screenshot, that is written to a log. The screenshot is kept in private storage and deleted a year after your payment is approved or rejected. The payment details stay, so there is a record of what you paid. Deleting your account removes both.",
+      "If you pay for Pro, an administrator checks the payment against what you sent: the channel, reference number, amount, date and your screenshot. Every time an administrator opens the screenshot, that is written to a log. The screenshot is kept in private storage and deleted a year after your payment is approved or rejected. The payment details stay, so there is a record of what you paid. Deleting your account removes both.",
     ],
   },
   {
@@ -303,14 +303,14 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     heading: "What FinSight is",
     body: [
-      "A financial monitoring tool. It records what you enter, organises it, and shows you what your own figures say. The Free plan costs nothing. Plus is optional and raises the monthly limits.",
+      "A financial monitoring tool. It records what you enter, organises it, and shows you what your own figures say. The Free plan costs nothing. Pro is optional and raises the monthly limits.",
     ],
   },
   {
-    heading: "Paying for Plus",
+    heading: "Paying for Pro",
     body: [
-      "You pay by GoTyme or Maya transfer and upload the receipt. FinSight's team checks it against the transfer before Plus starts, and you are told if a payment is rejected and why.",
-      "Plus lasts 30 days from approval, or is added to the end of your current Plus period. It does not renew by itself. When it ends your account returns to the Free plan and keeps all its records.",
+      "You pay by GoTyme or Maya transfer and upload the receipt. FinSight's team checks it against the transfer before Pro starts, and you are told if a payment is rejected and why.",
+      "Pro lasts 30 days from approval, or is added to the end of your current Pro period. It does not renew by itself. When it ends your account returns to the Free plan and keeps all its records.",
     ],
   },
   {

@@ -276,9 +276,9 @@ describe("a grounded reply in the drawer", () => {
     await askAboutFlag(user);
     const helpful = screen.getByRole("button", { name: "Helpful" });
     await user.click(helpful);
-    expect(put).toHaveBeenLastCalledWith("/ai/conversations/9/messages/102/feedback", { feedback: "up" });
+    expect(put).toHaveBeenLastCalledWith("/ai/conversations/9/messages/102/feedback", { feedback: "up", businessProfileId: 7 });
     await waitFor(() => expect(helpful).toHaveAttribute("aria-pressed", "true"));
     await user.click(helpful);
-    expect(put).toHaveBeenLastCalledWith("/ai/conversations/9/messages/102/feedback", { feedback: null });
+    expect(put).toHaveBeenLastCalledWith("/ai/conversations/9/messages/102/feedback", { feedback: null, businessProfileId: 7 });
   });
 });

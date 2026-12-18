@@ -41,6 +41,7 @@ const MIN_RISE_PERCENT = 20;
 const MIN_RISE_PESOS = 500;
 
 export const STATIC_STARTERS: Record<InteractionModule, string[]> = {
+  "Recovery Target": ["How did you calculate my recovery target?", "Which monthly bills count toward my recovery target?", "How close am I to breaking even?"],
   Dashboard: ["Summarise this month for me", "What needs my attention?", "How can I reduce my expenses?"],
   "Expense Insights": ["Why did my expenses increase?", "Which category is highest?", "How can I reduce my expenses?"],
   "Spending Impact": ["What if I spend ₱11,000.00 on a fridge?", "How much of my funds would that use?", "Is this a large expense for me?"],

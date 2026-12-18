@@ -7,7 +7,6 @@ import { LoadingRows, SkeletonLine } from "../../components/Skeleton";
 import { SlidingIndicator } from "../../components/SlidingIndicator";
 import { ThemeSwitcher } from "../../components/ThemeSwitcher";
 import { useAuth } from "../../context/AuthContext";
-import { MfaGate } from "./MfaGate";
 import { adminApi, fullName } from "./adminApi";
 import { AdminBrand, AdminModal, LoadState } from "./AdminPageParts";
 import { AdminOverviewPage } from "./AdminOverviewPage";
@@ -67,11 +66,9 @@ export function AdminApp() {
 
   return (
     <div className="admin-console app-canvas">
-      <MfaGate key={profile.id}>
-        <ConfirmProvider>
-          <AdminLayout />
-        </ConfirmProvider>
-      </MfaGate>
+      <ConfirmProvider>
+        <AdminLayout />
+      </ConfirmProvider>
     </div>
   );
 }

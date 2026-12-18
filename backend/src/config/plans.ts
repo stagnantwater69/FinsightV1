@@ -2,17 +2,19 @@ import type { PlanCode, UsageFeature } from "@prisma/client";
 import { env } from "./env";
 
 /*
- * Every plan number in one place. Values are provisional until the price and
- * allowances are decided; each can be overridden from the environment (see
+ * Every plan number in one place. Each value can be overridden from the environment (see
  * .env.example), and nothing else in the codebase may hard-code one.
  */
-export const PLANS_PROVISIONAL = true;
+export const PLANS_PROVISIONAL = false;
 
 /** Monthly allowances reset at 00:00 on the 1st in this timezone. */
 export const USAGE_CYCLE_TIMEZONE = "Asia/Manila";
 
 export const PLUS_PRICE_CENTAVOS = env.PLUS_PRICE_PESOS * 100;
 export const PLUS_PERIOD_DAYS = env.PLUS_PERIOD_DAYS;
+
+// Frozen terms of the original paid offer, identified by the price saved with each payment.
+export const LEGACY_PLUS = { priceCentavos: 9900, RECEIPT_SCAN: 150, AI_CREDIT: 100 } as const;
 
 export type MeteredFeature = UsageFeature;
 
@@ -42,7 +44,7 @@ export const PAYMENT_PROOF_URL_TTL_SECONDS = 5 * 60;
 export const PAYMENT_PROOF_MAX_BYTES = 5 * 1024 * 1024;
 /** A QR code image is a few kilobytes; this leaves room for a phone screenshot of one. */
 export const PAYMENT_QR_MAX_BYTES = 300 * 1024;
-/** Days before Plus ends that the owner's reminder banner appears, and turns urgent. */
+/** Days before Pro ends that the owner's reminder banner appears, and turns urgent. */
 export const PLUS_REMINDER_DAYS = { first: 7, last: 1 } as const;
 
 /**

@@ -435,12 +435,8 @@ enum ReceiptDuplicateReviewStatus {
   @@map("ReceiptDuplicateReviewStatus")
 }
 
-// [ADDED] Owner-controlled cost-behavior classification for
-// docs/EXPENSE-REDUCTION-OPPORTUNITIES-PLAN.md §5.2 (deferred in v1, added
-// once validated as useful post-UAT). UNCLASSIFIED is the default for every
-// category — old and new — until the owner explicitly sets one via the
-// category create/edit form; this must never be inferred from the category
-// name.
+// UNCLASSIFIED is the owner's Undetermined option or an unresolved automatic
+// classification. MIXED is retained for older records.
 enum ExpenseCostBehavior {
   FIXED
   VARIABLE
@@ -531,6 +527,7 @@ model User {
   aiInteractions               AIInteraction[]
   conversations                Conversation[]
   chatSendRequests             ChatSendRequest[]
+  chatSelections               ChatSelection[]
   reductionOpportunityFeedback ReductionOpportunityFeedback[]
   authHandoffs                 AuthHandoff[]
   subscription                 Subscription?
@@ -633,6 +630,8 @@ model BusinessProfile {
   aiInteractions                    AIInteraction[]
   conversations                     Conversation[]
   chatSendRequests                  ChatSendRequest[]
+  chatSelections                    ChatSelection[]
+  chatDataVersion                   ChatDataVersion?
   notifications                     Notification[]
   categoryRules                     CategoryRule[]
   anomalyFindings                   AnomalyFinding[]
@@ -647,6 +646,7 @@ model BusinessProfile {
   operatingDaySchedule              BusinessOperatingDay[]
   operatingDayOverrides             BusinessOperatingDayOverride[]
   recoveryPlans                     RecoveryPlan[]
+  salesTargets                      SalesTarget[]
   recoveryNotificationPreference    RecoveryNotificationPreference?
   recoveryNotificationTriggerStates RecoveryNotificationTriggerState[]
   externalProcessingConsents        ExternalProcessingConsent[]
@@ -665,15 +665,49 @@ model BusinessProfile {
   @@map("BusinessProfile")
 }
 
+model ChatSelection {
+  userId            Int      @map("User_ID")
+  clientKey         String   @map("ChatSelection_ClientKey") @db.Uuid
+  revision          Int      @map("ChatSelection_Revision")
+  businessProfileId Int?     @map("BusinessProfile_ID")
+  expiresAt         DateTime @map("ChatSelection_ExpiresAt") @db.Timestamptz(3)
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade, map: "ChatSelection_user_fkey")
+  businessProfile BusinessProfile? @relation(fields: [businessProfileId, userId], references: [id, userId], onDelete: Cascade, map: "ChatSelection_profile_owner_fkey")
+
+  @@id([userId, clientKey])
+  @@index([businessProfileId, userId], map: "ChatSelection_profile_owner_idx")
+  @@index([userId, expiresAt], map: "ChatSelection_user_expiry_idx")
+}
+
+model ChatDataVersion {
+  businessProfileId Int    @id @map("BusinessProfile_ID")
+  revision          BigInt @default(1) @map("ChatDataVersion_Revision")
+
+  businessProfile BusinessProfile @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+}
+
+model SalesTarget {
+  businessProfileId Int      @map("BusinessProfile_ID")
+  month             String   @map("SalesTarget_Month") @db.VarChar(7)
+  desiredProfit     Decimal  @map("SalesTarget_DesiredProfit") @db.Decimal(12, 2)
+  createdAt         DateTime @default(now()) @map("SalesTarget_CreatedAt")
+  updatedAt         DateTime @updatedAt @map("SalesTarget_UpdatedAt")
+
+  businessProfile BusinessProfile @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
+
+  @@id([businessProfileId, month])
+  @@map("SalesTarget")
+}
+
 model ExpenseCategory {
   id                   Int                 @id @default(autoincrement()) @map("Category_ID")
   businessProfileId    Int                 @map("BusinessProfile_ID")
   name                 String              @map("Category_Name") @db.VarChar(100)
   description          String?             @map("Category_Description") @db.VarChar(255)
   createdAt            DateTime            @default(now()) @map("Category_CreatedAt")
-  /// Fixed ("same every month") or Variable ("goes up when you sell more").
-  /// FinSight sets it from the category and business type (lib/expenseCostBehavior),
-  /// since owners are not accountants; MIXED and UNCLASSIFIED are no longer written.
+  /// FinSight suggests a cost type from the category and business type.
+  /// Owners may choose Fixed, Variable or Undetermined.
   costBehavior         ExpenseCostBehavior @default(VARIABLE) @map("Category_CostBehavior")
   /// True once the owner picked the cost type; FinSight never overwrites it then.
   costBehaviorIsManual Boolean             @default(false) @map("Category_CostBehaviorIsManual")
@@ -722,6 +756,8 @@ model ExpenseRecord {
   id                               Int                 @id @default(autoincrement()) @map("ExpenseRecord_ID")
   businessProfileId                Int                 @map("BusinessProfile_ID")
   categoryId                       Int                 @map("Category_ID")
+  /// Captured on insert or recategorization. Changing a category default leaves past expenses intact.
+  costBehaviorSnapshot             ExpenseCostBehavior? @map("ExpenseRecord_CostBehaviorSnapshot")
   receiptScanId                    Int?                @map("ReceiptScan_ID") // [CHANGED] no longer @unique — see schema header note 9
   importBatchId                    Int?                @map("ImportBatch_ID")
   duplicateOfRecordId              Int?                @map("DuplicateOf_RecordID")
@@ -1582,6 +1618,7 @@ model CSVImportBatch {
   expenseRecords        ExpenseRecord[]
   salesReferenceRecords SalesReferenceRecord[]
   stageChunks           CSVImportStageChunk[]
+  notifications         Notification[]
 
   @@index([businessProfileId, uploadDate, id], map: "CSVImportBatch_profile_uploaded_id_idx")
   // The async-import worker's claim scan, mirroring AnalysisJob's.
@@ -1640,6 +1677,7 @@ model Notification {
   userId            Int      @map("User_ID")
   businessProfileId Int      @map("BusinessProfile_ID") // [ADDED] see schema header note
   expenseRecordId   Int?     @map("ExpenseRecord_ID") // [ADDED] see schema header note
+  importBatchId     Int?     @map("ImportBatch_ID")
   message           String   @map("Notification_Message") @db.VarChar(255)
   type              String   @map("Notification_Type") @db.VarChar(50)
   dateCreated       DateTime @default(now()) @map("Notification_DateCreated")
@@ -1648,6 +1686,7 @@ model Notification {
   user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   businessProfile BusinessProfile @relation(fields: [businessProfileId], references: [id], onDelete: Cascade)
   expenseRecord   ExpenseRecord?  @relation(fields: [expenseRecordId], references: [id], onDelete: SetNull)
+  importBatch     CSVImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
 
   // The bell filters on user AND profile and orders newest-first. With one
   // index per column Postgres could narrow but never sort, so the endpoint
@@ -1656,6 +1695,7 @@ model Notification {
   @@index([userId, businessProfileId, dateCreated(sort: Desc)], map: "Notification_user_profile_created_idx")
   @@index([businessProfileId])
   @@index([expenseRecordId])
+  @@index([importBatchId])
   @@map("Notification")
 }
 

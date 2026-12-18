@@ -212,7 +212,7 @@ describe("the ‹ n / N › switcher", () => {
     expect(screen.getByText("Based on your records for period 41.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Not helpful" }));
-    expect(put).toHaveBeenCalledWith("/ai/conversations/9/messages/41/feedback", { feedback: "down" });
+    expect(put).toHaveBeenCalledWith("/ai/conversations/9/messages/41/feedback", { feedback: "down", businessProfileId: 7 });
 
     // The rating stays with its version after moving away and back.
     await user.click(screen.getByRole("button", { name: "Next answer" }));

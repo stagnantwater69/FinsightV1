@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type TextInputInstance, Alert as RNAlert, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import { Button, Card, ErrorNote, Field, Screen, T } from "../../components/ui";
+import { Button, Card, ErrorNote, Field, Screen, SelectChip, T } from "../../components/ui";
+import { AskAboutRecord } from "../../components/AskAboutRecord";
 import { FormScreen } from "../../components/FormScreen";
 import { useImportOperation } from "../../lib/useImportOperation";
 import { useBusinessProfiles } from "../../context/BusinessProfileContext";
@@ -13,16 +14,19 @@ import { businessToday } from "../../lib/businessDate";
 import * as haptics from "../../lib/haptics";
 import { RecordOriginPanel, type RecordOrigin } from "../../components/RecordOrigin";
 import {
+  type ExpenseCostSnapshot,
   buildExpenseUpdatePayload,
   buildSalesUpdatePayload,
+  needsCategory,
   recordSourceParams,
   recordUpdatePath,
 } from "../../lib/recordUpdate";
 import { space } from "../../theme/tokens";
-import { RECORD_SOURCE_LABELS, type RecordItem, type RecordSource } from "../../lib/types";
+import { COST_TYPE_CHOICES, EXPENSE_COST_TYPE_LABELS, RECORD_SOURCE_LABELS, type RecordSource } from "../../lib/types";
 import { FIELD_LIMITS } from "../../lib/fieldLimits";
 import { amountInputError, parseAmountInput } from "../../lib/money";
 import { useDiscardGuard } from "../../lib/useDiscardGuard";
+import { returnFromFlagDetail } from "../../lib/flaggedRecordsNavigation";
 import { setFlash } from "../../lib/flash";
 import { badges, CategoryPicker } from "./shared";
 import type { RecordsScreenProps } from "../../navigation/types";
@@ -32,7 +36,11 @@ type FieldErrors = { amount?: string; description?: string; category?: string };
 export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"EditRecord">) {
   const { selected, categories, refreshCategories } = useBusinessProfiles();
   const t = useTheme();
-  const record: RecordItem = route.params.record;
+  const record = route.params.record;
+  function finishChange() {
+    if (route.params.fromReview) returnFromFlagDetail(navigation as never);
+    else navigation.goBack();
+  }
   const selectedBusinessProfileId = selected?.id ?? null;
   const selectedBusinessProfileIdRef = useRef(selectedBusinessProfileId);
   selectedBusinessProfileIdRef.current = selectedBusinessProfileId;
@@ -45,6 +53,12 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
   const needsResolving = record.reviewStatus === "Needs Review" || record.duplicateStatus === "Flagged";
 
   const [categoryId, setCategoryId] = useState<number | null>(record.categoryId ?? null);
+  const [correction, setCorrection] = useState<ExpenseCostSnapshot | null>(null);
+  // When the category changes, the server assigns its cost type on save.
+  const category = isExpense && categoryId === record.categoryId ? categories.find(c => c.id === categoryId) : undefined;
+  const savedCost = record.costBehaviorSnapshot ?? category?.costBehavior;
+  const canCorrect = category && !needsCategory(category.name) && (savedCost === "FIXED" || savedCost === "VARIABLE" || savedCost === "UNCLASSIFIED");
+  const costChange = canCorrect && correction !== savedCost ? correction : null;
   const [date, setDate] = useState(record.date.slice(0, 10));
   const [description, setDescription] = useState(record.description);
   const [vendor, setVendor] = useState(record.vendor ?? "");
@@ -58,7 +72,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
   useFocusEffect(useCallback(() => () => { operation.cancel(); setBusy(false); }, [operation]));
   // False once the business no longer matches, so the reset below cannot raise a discard prompt.
   const amountChanged = amount !== savedAmount && (parseAmountInput(amount) !== record.amount || amountInputError(amount) !== null);
-  const edited = recordIsInSelectedBusiness && (categoryId !== (record.categoryId ?? null) || date !== record.date.slice(0, 10) || description !== record.description || vendor !== (record.vendor ?? "") || amountChanged);
+  const edited = recordIsInSelectedBusiness && (costChange !== null || categoryId !== (record.categoryId ?? null) || date !== record.date.slice(0, 10) || description !== record.description || vendor !== (record.vendor ?? "") || amountChanged);
   // Leaving mid-save would cancel the PATCH through the focus cleanup above and leave its outcome unknown.
   const leaving = useDiscardGuard(navigation, busy, !busy && edited);
   useEffect(() => {
@@ -94,6 +108,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
   useEffect(() => {
     if (recordIsInSelectedBusiness) return;
     setCategoryId(null);
+    setCorrection(null);
     setDate("");
     setDescription("");
     setVendor("");
@@ -190,6 +205,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
         description,
         amount: value,
         categoryId,
+        costBehaviorSnapshot: costChange ?? undefined,
         vendor,
       };
       await api.patch(
@@ -204,7 +220,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
       haptics.succeeded();
       leaving.current = true;
       setFlash("Record updated.");
-      navigation.goBack();
+      finishChange();
     } catch (err) {
       // Every edit is still in the fields — this screen only leaves on
       // success — so the message says so, and says nothing about saving later.
@@ -255,7 +271,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
       // does not describe one action two ways.
       leaving.current = true;
       setFlash("Marked reviewed and not a duplicate.");
-      navigation.goBack();
+      finishChange();
     } catch (err) {
       if (operation.current(task)) setError(describeActionFailure(toLoadFailure(err), "The record's flags are unchanged."));
     } finally {
@@ -301,7 +317,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
               // a line here the only evidence is an absence.
               leaving.current = true;
               setFlash("Record deleted.");
-              navigation.goBack();
+              finishChange();
             } catch (err) {
               if (operation.current(task)) setError(describeActionFailure(toLoadFailure(err), "The record is still in your books."));
             } finally {
@@ -325,6 +341,7 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
         </T>
 
         {badges(record)}
+        <AskAboutRecord key={record.type + record.id} record={record} disabled={busy || edited} />
 
         {sourceParams ? (
           <Button title="View source" variant="secondary" style={{ marginTop: space.md, alignSelf: "flex-start" }} onPress={() => navigation.navigate("RecordSourceDetails", sourceParams)} />
@@ -396,9 +413,26 @@ export function EditRecordScreen({ route, navigation }: RecordsScreenProps<"Edit
                 categories={categories}
                 value={categoryId}
                 error={fieldErrors.category}
-                onChange={(value) => { setCategoryId(value); clearFieldError("category"); }}
+                onChange={(value) => { setCategoryId(value); setCorrection(null); clearFieldError("category"); }}
                 onCreated={refreshCategories}
               />
+              {canCorrect ? (
+                <View style={{ gap: space.xs }}>
+                  <T variant="label">Cost type</T>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+                    {COST_TYPE_CHOICES.map(value => (
+                      <SelectChip
+                        key={value}
+                        label={value === "FIXED" ? "Fixed" : value === "VARIABLE" ? "Variable" : EXPENSE_COST_TYPE_LABELS[value]}
+                        selected={(costChange ?? savedCost) === value}
+                        disabled={busy}
+                        onPress={() => setCorrection(value === savedCost ? null : value)}
+                      />
+                    ))}
+                  </View>
+                  <T variant="caption">Changes apply only to this expense.</T>
+                </View>
+              ) : null}
             </>
           ) : null}
           <DateField label="Date" value={date} today={businessToday(selected?.timezone)} onChange={setDate} disabled={busy} />

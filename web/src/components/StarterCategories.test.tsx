@@ -25,8 +25,7 @@ function form() {
   const submit = vi.fn().mockResolvedValue(undefined);
   render(<MemoryRouter><BusinessProfileForm submitLabel="Create business" onSubmit={submit} /></MemoryRouter>);
   fillBasics();
-  fireEvent.change(screen.getByLabelText(/^Opening balance/), { target: { value: "1000" } });
-  fireEvent.click(screen.getByRole("checkbox", { name: /not sure yet/i }));
+  expect(screen.queryByLabelText(/^Opening balance/)).toBeNull();
   return submit;
 }
 

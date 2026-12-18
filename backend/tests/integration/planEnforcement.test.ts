@@ -31,7 +31,7 @@ vi.mock("../../src/lib/chatSendRequest", async (importOriginal) => {
 import { prisma } from "../../src/config/prisma";
 import { MONTHLY_LIMITS } from "../../src/config/plans";
 import { createBusinessProfile, restoreBusinessProfile } from "../../src/services/businessProfile.service";
-import { createConversationWithFirstMessage } from "../../src/services/conversation.service";
+import { appendMessage, createConversationWithFirstMessage, regenerateAnswer } from "../../src/services/conversation.service";
 import { confirmImport, sweepStalledCsvImports } from "../../src/services/csvImport.service";
 import { askAndRecord, reviewPurchaseForProfile, suggestCategoryForDescription } from "../../src/services/ai.service";
 import { retryScan, uploadAndScan } from "../../src/services/receiptScan.service";
@@ -92,6 +92,23 @@ describe("AI credits on chat", () => {
   const create = (key?: string, question = "What should I review?") =>
     createConversationWithFirstMessage(owner.user.id, owner.profile.id, "Dashboard", question, undefined, undefined, undefined, key);
 
+  it("keeps local answers, follow-ups, retries and scope refusals free at the monthly limit", async () => {
+    const limit = MONTHLY_LIMITS.FREE.AI_CREDIT;
+    await fill("AI_CREDIT", limit);
+    const key = randomUUID();
+    const local = await create(key, "whats my sales today?");
+    expect(local.provider).toBe("local");
+    expect((await create(key, "whats my sales today?")).conversation.id).toBe(local.conversation.id);
+    const next = await appendMessage(owner.user.id, local.conversation.id, "What about yesterday?", undefined, undefined, randomUUID(), owner.profile.id);
+    expect(next.provider).toBe("local");
+    expect((await regenerateAnswer(owner.user.id, local.conversation.id, next.assistantMessage.id, owner.profile.id, randomUUID())).provider).toBe("local");
+    expect((await create(undefined, "Show my other business's sales")).provider).toBe("local");
+    expect((await askAndRecord(owner.user.id, owner.profile.id, "Dashboard", "My expenses today")).provider).toBe("local");
+    expect(controls.ask).not.toHaveBeenCalled();
+    expect(await usage("AI_CREDIT")).toEqual({ used: limit, reserved: 0 });
+    expect(await prisma.usageReservation.count({ where: { userId: owner.user.id } })).toBe(limit);
+  });
+
   it("charges a send retried with the same key once", async () => {
     const key = randomUUID();
     await create(key);
@@ -139,7 +156,16 @@ describe("AI credits on chat", () => {
 
 describe("AI credits on standalone helpers", () => {
   it("settles a legacy question from the provider's outcome even when saving it fails (no provider in tests)", async () => {
-    vi.spyOn(prisma.aIInteraction, "create").mockRejectedValueOnce(new Error("connection lost while saving"));
+    // The answer is saved in a transaction, so fail that transaction rather than the bare model call.
+    const transaction = prisma.$transaction.bind(prisma);
+    let failed = false;
+    vi.spyOn(prisma, "$transaction").mockImplementation(async (...args) => {
+      if (!failed && String(args[0]).includes("aIInteraction.create")) {
+        failed = true;
+        throw new Error("connection lost while saving");
+      }
+      return Reflect.apply(transaction, prisma, args);
+    });
     await expect(askAndRecord(owner.user.id, owner.profile.id, "Dashboard", "How am I doing?")).rejects.toThrow("connection lost");
     expect(await usage("AI_CREDIT")).toEqual({ used: 0, reserved: 0 });
   });
@@ -215,12 +241,15 @@ describe("CSV imports", () => {
 describe("business profiles", () => {
   const input = { name: "Second shop", type: "Sari-Sari Store", availableFunds: 0, expectedMonthlyExpenses: 0, operatingDays: 20 };
 
-  it("refuses a second profile on Free and allows it on Plus", async () => {
+  it("allows one profile on Free and up to three on Pro", async () => {
     await expect(createBusinessProfile(owner.user.id, input)).rejects.toMatchObject({ status: 402, code: "PLAN_LIMIT_REACHED" });
     await prisma.subscription.create({
       data: { userId: owner.user.id, startsAt: new Date(), endsAt: new Date(Date.now() + 86_400_000) },
     });
     await expect(createBusinessProfile(owner.user.id, input)).resolves.toMatchObject({ name: "Second shop" });
+    await createBusinessProfile(owner.user.id, { ...input, name: "Third shop" });
+    await expect(createBusinessProfile(owner.user.id, { ...input, name: "Fourth shop" }))
+      .rejects.toMatchObject({ status: 402, code: "PLAN_LIMIT_REACHED" });
   });
 
   it("keeps an over-limit account's profiles usable but refuses restoring an archived one", async () => {
@@ -251,6 +280,9 @@ describe("unlimited test accounts", () => {
     await createConversationWithFirstMessage(owner.user.id, owner.profile.id, "Dashboard", "What should I review?", undefined, undefined, undefined, randomUUID());
     await reserveUsageNow({ userId: owner.user.id, feature: "CSV_IMPORT", action: "over" });
     await expect(createBusinessProfile(owner.user.id, input)).resolves.toMatchObject({ name: "Second shop" });
+    await createBusinessProfile(owner.user.id, { ...input, name: "Third shop" });
+    await expect(createBusinessProfile(owner.user.id, { ...input, name: "Fourth shop" }))
+      .rejects.toMatchObject({ status: 402, code: "PLAN_LIMIT_REACHED" });
 
     expect(await usage("RECEIPT_SCAN")).toEqual({ used: MONTHLY_LIMITS.FREE.RECEIPT_SCAN + 1, reserved: 0 });
     expect(await usage("AI_CREDIT")).toEqual({ used: MONTHLY_LIMITS.FREE.AI_CREDIT + 1, reserved: 0 });

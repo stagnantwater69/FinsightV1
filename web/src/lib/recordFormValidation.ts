@@ -1,3 +1,5 @@
+import { INVALID_DATE_MESSAGE, isCalendarDate } from "./dates";
+
 /** Field order shared by every add/edit record form; the first invalid one takes focus. */
 export const RECORD_FIELD_ORDER = ["amount", "description", "category", "date"] as const;
 
@@ -30,6 +32,7 @@ export function validateRecordFields(
   }
   if (kind === "expense" && !values.categoryId) errors.category = "Choose a category for this expense.";
   if (!values.date) errors.date = `Enter the date of this ${kind === "expense" ? "expense" : "sale"}.`;
+  else if (!isCalendarDate(values.date)) errors.date = INVALID_DATE_MESSAGE;
   return errors;
 }
 

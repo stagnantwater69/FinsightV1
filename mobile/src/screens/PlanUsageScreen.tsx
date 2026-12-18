@@ -9,7 +9,7 @@ import { SandboxPlanCheckout } from "../components/SandboxPlanCheckout";
 import { SubpageCard, SubpageHeader } from "../components/SubpageKit";
 import { useTheme } from "../context/ThemeContext";
 import { api, errorMessage } from "../lib/api";
-import { FEATURE_LABEL, PLAN_FEATURES, pesos } from "../lib/planLimit";
+import { PLAN_CYCLE, PLAN_INCLUSIONS, FEATURE_LABEL, PLAN_FEATURES, pesos } from "../lib/planLimit";
 import type { SubscriptionSummary } from "../lib/types";
 import { font, space } from "../theme/tokens";
 import type { MoreScreenProps } from "../navigation/types";
@@ -44,11 +44,11 @@ export function PlanUsageScreen({ navigation }: MoreScreenProps<"PlanUsage">) {
     return (
       <>
         {sandbox && <SandboxPlanCheckout summary={summary} features={PLAN_FEATURES} onChange={setSummary} />}
-        {!sandbox && <SubpageCard title="Free and Plus">
+        {!sandbox && <SubpageCard title="Free and Pro">
           <View style={{ flexDirection: "row", paddingBottom: space.xs, borderBottomWidth: 1, borderBottomColor: t.border }}>
             <T style={{ flex: 1, fontFamily: font.sansSemibold, color: t.textMuted }}>Each month</T>
             <T style={{ width: 56, textAlign: "right", fontFamily: font.sansSemibold, color: t.textMuted }}>Free</T>
-            <T style={{ width: 56, textAlign: "right", fontFamily: font.sansSemibold, color: t.textMuted }}>Plus</T>
+            <T style={{ width: 56, textAlign: "right", fontFamily: font.sansSemibold, color: t.textMuted }}>Pro</T>
           </View>
           {PLAN_FEATURES.map((feature) => (
             <View key={feature} style={{ flexDirection: "row", paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: t.border }}>
@@ -58,11 +58,13 @@ export function PlanUsageScreen({ navigation }: MoreScreenProps<"PlanUsage">) {
             </View>
           ))}
           <T style={{ marginTop: space.md, color: t.textSecondary }}>
-            {`Plus costs ${pesos(catalogue.plus.priceCentavos)} for ${catalogue.plus.periodDays} days.`}
+            {`Free costs ₱0. Pro costs ${pesos(catalogue.plus.priceCentavos)} for ${catalogue.plus.periodDays} days.`}
           </T>
           {summary.plan === "PLUS" && <View style={{ marginTop: space.md }}><CancelSubscriptionButton summary={summary} onCancelled={setSummary} /></View>}
         </SubpageCard>}
 
+        <T variant="caption">{PLAN_INCLUSIONS}</T>
+        <T variant="caption">{PLAN_CYCLE}</T>
         {!sandbox && <PlusPayment summary={summary} onSent={load} />}
       </>
     );

@@ -1,6 +1,47 @@
 import { alertKindFromType } from "../components/Alert";
 import type { Notification } from "./types";
 
+export const NOTIFICATION_TYPES = {
+  duplicate: "Possible duplicates",
+  "large-expense": "Large expenses",
+  category: "Missing categories",
+  anomaly: "Unusual expenses",
+  "needs-review": "Other reviews",
+  import: "CSV imports",
+  recurring: "Recurring payments",
+  target: "Budget and recovery targets",
+  summary: "Weekly summaries",
+  info: "Other updates",
+};
+
+export type NotificationType = keyof typeof NOTIFICATION_TYPES;
+
+export function notificationIdentity(item: Notification & { importBatchId?: number | null }) {
+  return identifyNotificationType(item.type, Boolean(item.importBatchId), /^CSV import\b/i.test(item.message));
+}
+
+export function identifyNotificationType(rawType: string, linkedImport: boolean, csvPrefix: boolean): {
+  type: NotificationType;
+  label: string;
+} {
+  const type = rawType.trim().toLowerCase();
+  const kind = alertKindFromType(type);
+  // Older batch reviews predate the import link and only identify the CSV in the message.
+  if (linkedImport || type === "import complete" || (kind === "needs-review" && csvPrefix)) {
+    return { type: "import", label: kind === "needs-review" ? "CSV import needs review" : "CSV import complete" };
+  }
+  if (type === "needs category") return { type: "category", label: "Missing category" };
+  if (type === "anomaly finding") return { type: "anomaly", label: "Unusual expense" };
+  if (type === "weekly summary") return { type: "summary", label: "Weekly summary" };
+  if (type === "budget target") return { type: "target", label: "Budget target" };
+  if (type === "recovery target") return { type: "target", label: "Recovery target" };
+  if (kind === "duplicate") return { type: kind, label: "Possible duplicate" };
+  if (kind === "large-expense") return { type: kind, label: "Large expense" };
+  if (kind === "recurring") return { type: kind, label: "Recurring payment" };
+  if (kind === "needs-review") return { type: kind, label: "Needs review" };
+  return { type: "info", label: rawType.trim() || "Update" };
+}
+
 export function relativeTime(iso: string) {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return "";
@@ -24,8 +65,15 @@ const TYPE_TARGETS: Record<string, { to: string; label: string }> = {
   "weekly summary": { to: "/dashboard", label: "Open dashboard" },
 };
 
-export function notificationTarget(notification: Notification) {
+export function notificationTarget(notification: Notification & { importBatchId?: number | null }) {
   const kind = alertKindFromType(notification.type);
+  if (notification.importBatchId) {
+    return { to: `/records?source=CSV_UPLOAD&importBatchId=${notification.importBatchId}`, label: "View import" };
+  }
+  if (notification.type.toLowerCase() === "needs category") {
+    const record = notification.expenseRecordId ? `&highlightRecordId=${notification.expenseRecordId}` : "";
+    return { to: `/records?type=expense&categoryStatus=undetermined${record}`, label: "Review categories" };
+  }
   if (notification.expenseRecordId) {
     const duplicate = kind === "duplicate";
     return {
@@ -38,6 +86,13 @@ export function notificationTarget(notification: Notification) {
     return { to: "/records/flagged", label: "Open Needs review" };
   }
   return TYPE_TARGETS[notification.type.toLowerCase()] ?? null;
+}
+
+export function notificationGroup(type: string) {
+  const kind = alertKindFromType(type);
+  if (kind === "recurring") return "Reminders";
+  if (kind !== "info" || ["anomaly finding", "needs category"].includes(type.toLowerCase())) return "Needs attention";
+  return "Updates";
 }
 
 export function dayLabel(iso: string) {

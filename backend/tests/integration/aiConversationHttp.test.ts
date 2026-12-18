@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -42,10 +43,11 @@ import request from "supertest";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
 import { resetRateLimits } from "../../src/middleware/rateLimit.middleware";
-import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
+import { businessDayString, disconnectDb, makeOwnerWithProfile, makeProfile, resetDb } from "../setup/testDb";
 
 const AUTH = ["Authorization", "Bearer valid-token"] as const;
 const BASE = "/api/v1/ai/conversations";
+const SELECT = "/api/v1/ai/selection";
 
 let alice: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
 let mallory: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
@@ -77,6 +79,142 @@ beforeEach(async () => {
 });
 
 afterAll(disconnectDb);
+
+describe("active business isolation", () => {
+  const select = (clientKey: string, revision: number, businessProfileId: number | null) =>
+    request(app).post(SELECT).set(...AUTH).send({ clientKey, revision, businessProfileId });
+
+  it("requires selection with multiple businesses and rejects another owner's selection", async () => {
+    const clientKey = randomUUID();
+    const businessProfileId = alice.profile.id;
+    await makeProfile(alice.user.id);
+    await request(app).get(BASE).set(...AUTH).query({ businessProfileId }).expect(404);
+    await select(clientKey, 1, mallory.profile.id).expect(404);
+    await select(clientKey, 1, businessProfileId).expect(204);
+    await request(app).get(BASE).set(...AUTH).query({ clientKey, revision: 1, businessProfileId }).expect(200);
+    actAs(mallory);
+    await request(app).get(BASE).set(...AUTH).query({ clientKey, revision: 1, businessProfileId }).expect(404);
+    expect(askSpy).not.toHaveBeenCalled();
+  });
+
+  it("rejects an inactive thread even if the caller owns it and supplies the selected business ID", async () => {
+    const saved = await startConversation("What changed my private inventory costs?");
+    const thread = `${BASE}/${saved.conversation.id}`;
+    const message = `${thread}/messages/${saved.assistantMessage.id}`;
+    const scope = { clientKey: randomUUID(), revision: 1 };
+    const second = await makeProfile(alice.user.id, { name: "Second business" });
+    const active = { businessProfileId: second.id };
+    const inactive = { businessProfileId: alice.profile.id };
+    await select(scope.clientKey, scope.revision, second.id).expect(204);
+    askSpy.mockClear();
+
+    const probes = [
+      request(app).get(thread).query(active),
+      request(app).get(thread).query(inactive),
+      request(app).get(BASE).query(inactive),
+      request(app).get("/api/v1/ai/history").query(inactive),
+      request(app).get("/api/v1/ai/starters").query({ ...inactive, module: "Dashboard" }),
+      request(app).post("/api/v1/ai/ask").send({ ...inactive, module: "Dashboard", question: "What changed?" }),
+      request(app).post(BASE).send({ ...inactive, originModule: "Dashboard", question: "What changed?" }),
+      request(app).post(`${thread}/messages`).send({ ...active, question: "What changed?" }),
+      request(app).patch(thread).send({ ...active, title: "Changed" }),
+      request(app).put(`${message}/feedback`).send({ ...active, feedback: "down" }),
+      request(app).post(`${message}/regenerate`).send({ ...active, idempotencyKey: randomUUID() }),
+      request(app).patch(`${message}/active`).send(active),
+      request(app).delete(thread).query(active),
+    ];
+    for (const probe of probes) {
+      const response = await probe.set(...AUTH).query(scope).expect(404);
+      expect(response.text).not.toContain("private inventory");
+    }
+    expect(askSpy).not.toHaveBeenCalled();
+    expect(await prisma.chatMessage.count()).toBe(2);
+    expect(await prisma.conversation.findUniqueOrThrow({ where: { id: saved.conversation.id } }))
+      .toMatchObject({ title: saved.conversation.title });
+    expect(await prisma.chatMessage.findUniqueOrThrow({ where: { id: saved.assistantMessage.id } }))
+      .toMatchObject({ feedback: null });
+  });
+
+  it("revokes old revisions, including replay keys, while another tab keeps its selection", async () => {
+    const second = await makeProfile(alice.user.id);
+    const clientKey = randomUUID();
+    const businessProfileId = alice.profile.id;
+    const original = { clientKey, revision: 1, businessProfileId };
+    const otherTab = { ...original, clientKey: randomUUID() };
+    await select(clientKey, 1, businessProfileId).expect(204);
+    await select(otherTab.clientKey, 1, businessProfileId).expect(204);
+    const key = randomUUID();
+    const send = () => request(app).post(BASE).set(...AUTH).query({ clientKey, revision: 1 })
+      .send({ businessProfileId, originModule: "Dashboard", question: "Why were my expenses higher?", idempotencyKey: key });
+    const saved = await send().expect(201);
+    const thread = `${BASE}/${saved.body.conversation.id}`;
+    await select(clientKey, 2, second.id).expect(204);
+    askSpy.mockClear();
+    await request(app).get(thread).set(...AUTH).query(original).expect(404);
+    await request(app).get(`/api/v1/ai/send-requests/${key}`).set(...AUTH).query(original).expect(404);
+    await send().expect(404);
+    await request(app).get(thread).set(...AUTH).query(otherTab).expect(200);
+    await select(clientKey, 3, businessProfileId).expect(204);
+    await request(app).get(thread).set(...AUTH).query(original).expect(404);
+    await request(app).get(thread).set(...AUTH).query({ ...original, revision: 3 }).expect(200);
+    await select(clientKey, 4, null).expect(204);
+    await request(app).get(thread).set(...AUTH).query({ ...original, revision: 3 }).expect(404);
+    expect(askSpy).not.toHaveBeenCalled();
+  });
+
+  it("discards an in-flight reply after a switch, without persisting either message", async () => {
+    const second = await makeProfile(alice.user.id);
+    const clientKey = randomUUID();
+    await select(clientKey, 1, alice.profile.id).expect(204);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    askSpy.mockImplementationOnce(async () => {
+      await gate;
+      return { answer: "Private inventory report.", provider: "gemini" };
+    });
+    const pending = request(app).post(BASE).set(...AUTH).query({ clientKey, revision: 1 })
+      .send({ businessProfileId: alice.profile.id, originModule: "Dashboard", question: "Why were my expenses higher?" })
+      .then((result) => result);
+    try {
+      await vi.waitFor(() => expect(askSpy).toHaveBeenCalledTimes(1), { timeout: 5000 });
+      await select(clientKey, 2, second.id).expect(204);
+    } finally {
+      release();
+    }
+    const response = await pending;
+    expect(response.status).toBe(404);
+    expect(response.text).not.toContain("Private inventory report");
+    expect(await prisma.conversation.count()).toBe(0);
+    expect(await prisma.chatMessage.count()).toBe(0);
+  });
+
+  it("refreshes cached totals after edits and keeps identical requests in separate businesses apart", async () => {
+    const clientKey = randomUUID();
+    const second = await makeProfile(alice.user.id, { name: "Second business" });
+    const sale = (businessProfileId: number, amount: number) => prisma.salesReferenceRecord.create({ data: {
+      businessProfileId, amount, date: new Date(businessDayString("Asia/Manila")),
+      source: "MANUAL_ENTRY", reviewStatus: "Reviewed", description: "Test sales",
+    } });
+    const original = await sale(alice.profile.id, 4312);
+    await sale(second.id, 8765);
+    await sale(mallory.profile.id, 9999);
+    async function total(revision: number, businessProfileId: number) {
+      const response = await request(app).post(BASE).set(...AUTH).query({ clientKey, revision })
+        .send({ businessProfileId, originModule: "Dashboard", question: "How much did I sell today?" }).expect(201);
+      expect(response.body.provider).toBe("local");
+      return response.body.assistantMessage.content;
+    }
+    await select(clientKey, 1, alice.profile.id).expect(204);
+    const first = await total(1, alice.profile.id);
+    expect(first).toContain("4,312.00");
+    expect(await total(1, alice.profile.id)).toBe(first);
+    await prisma.salesReferenceRecord.update({ where: { id: original.id }, data: { amount: 4422 } });
+    expect(await total(1, alice.profile.id)).toContain("4,422.00");
+    await select(clientKey, 2, second.id).expect(204);
+    expect(await total(2, second.id)).toContain("8,765.00");
+    expect(askSpy).not.toHaveBeenCalled();
+  });
+});
 
 describe("creating and continuing a conversation", () => {
   it("creates the conversation and both messages in one exchange", async () => {

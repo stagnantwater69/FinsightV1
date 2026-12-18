@@ -101,8 +101,8 @@ afterEach(() => {
 
 describe("Profile details", () => {
   it.each([
-    { isSimulated: true, title: "Cancel simulated Plus?" },
-    { isSimulated: false, title: "Cancel Plus?" },
+    { isSimulated: true, title: "Cancel simulated Pro?" },
+    { isSimulated: false, title: "Cancel Pro?" },
   ])("requires confirmation to cancel from My profile ($title)", async ({ isSimulated, title }) => {
     const endsAt = "2027-01-10T00:00:00.000Z";
     const usage = {
@@ -122,11 +122,11 @@ describe("Profile details", () => {
     const cancel = await screen.findByRole("button", { name: "Cancel subscription" });
     await user.click(cancel);
     const dialog = screen.getByRole("dialog", { name: title });
-    if (!isSimulated) expect(dialog).toHaveTextContent("You’ll give up any Plus time left in this period.");
-    await user.click(within(dialog).getByRole("button", { name: "Keep Plus" }));
+    if (!isSimulated) expect(dialog).toHaveTextContent("You’ll give up any Pro time left in this period.");
+    await user.click(within(dialog).getByRole("button", { name: "Keep Pro" }));
     expect(mocks.apiPost).not.toHaveBeenCalled();
     await user.click(cancel);
-    await user.click(within(screen.getByRole("dialog", { name: title })).getByRole("button", { name: "Cancel Plus" }));
+    await user.click(within(screen.getByRole("dialog", { name: title })).getByRole("button", { name: "Cancel Pro" }));
     expect(mocks.apiPost).toHaveBeenCalledExactlyOnceWith("/subscription/cancel", { endsAt, isSimulated });
     expect(await screen.findByRole("heading", { name: "Free plan" })).toBeVisible();
   });
@@ -142,6 +142,7 @@ describe("Profile details", () => {
     expect(screen.getByText("January 1, 2026")).toBeVisible();
     expect(screen.getByText("12 remaining")).toBeVisible();
     expect(screen.getByText("0 remaining")).toBeVisible();
+    expect(screen.getByText("Business profiles · Limit reached")).toBeVisible();
   });
 
   it("shows the suffix after the surname and lets an owner clear it", async () => {

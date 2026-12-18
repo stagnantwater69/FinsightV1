@@ -1,3 +1,4 @@
+import type { Request, Response as ExpressResponse } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { categories, history, rules, reserveUsage, settleUsage } = vi.hoisted(() => ({
@@ -25,6 +26,8 @@ vi.mock("../../src/services/usage.service", async (importOriginal) => ({
   settleUsageNow: settleUsage,
 }));
 
+import { suggestCategory } from "../../src/controllers/ai.controller";
+import { requireOwnedBusinessProfile } from "../../src/lib/ownership";
 import { resolveCategorySuggestion } from "../../src/services/ai.service";
 
 const ingredients = { categoryId: 1, categoryName: "Ingredients" };
@@ -56,6 +59,123 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("automatic category suggestions", () => {
+  const automatic = { includeReviewChoices: true, mode: "automatic" } as const;
+  const lookup = (description: string, vendor?: string) => resolveCategorySuggestion(9, 17, description, vendor, automatic);
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Unexpected provider request")));
+  });
+
+  afterEach(() => {
+    expect(reserveUsage).not.toHaveBeenCalled();
+    expect(settleUsage).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("passes automatic mode through the endpoint without paying for an unknown item", async () => {
+    const req = { user: { id: 9 }, body: { ...automatic, businessProfileId: 17, description: "ZX-9 kit" } } as Request;
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await suggestCategory(req, res as unknown as ExpressResponse);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ decision: "none", suggestion: null }));
+    expect(requireOwnedBusinessProfile).toHaveBeenCalledWith(9, 17);
+    expect(categories).toHaveBeenCalledWith(expect.objectContaining({ where: { businessProfileId: 17 } }));
+    expect(history).toHaveBeenCalledWith(17);
+    expect(rules).toHaveBeenCalledWith(expect.objectContaining({
+      where: { businessProfileId: 17, category: { businessProfileId: 17 } },
+    }));
+  });
+
+  it("rejects an unowned profile before loading its expenses, categories or rules", async () => {
+    vi.mocked(requireOwnedBusinessProfile).mockRejectedValueOnce(new Error("Profile unavailable"));
+    await expect(lookup("Milk")).rejects.toThrow("Profile unavailable");
+    expect(requireOwnedBusinessProfile).toHaveBeenCalledWith(9, 17);
+    expect(categories).not.toHaveBeenCalled();
+    expect(history).not.toHaveBeenCalled();
+    expect(rules).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid mode before accessing profile data or reserving a credit", async () => {
+    const req = { user: { id: 9 }, body: { businessProfileId: 17, description: "ZX-9 kit", mode: "typo" } } as Request;
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await expect(suggestCategory(req, res as unknown as ExpressResponse)).rejects.toMatchObject({
+      issues: [expect.objectContaining({ path: ["mode"] })],
+    });
+    expect(requireOwnedBusinessProfile).not.toHaveBeenCalled();
+  });
+
+  it("preselects an owner rule ahead of repeated history without offering another rule", async () => {
+    history.mockResolvedValue([saved(ingredients), saved(ingredients)]);
+    rules.mockResolvedValue([{ kind: "vendor", matchKey: "market a", categoryId: 2, category: { name: meals.categoryName } }]);
+    const result = await lookup("ZX-9 kit", "Market A");
+    expect(result).toMatchObject({ decision: "autoSelect", suggestion: { ...meals, source: "rule" } });
+    expect(result.ruleOffer).toBeUndefined();
+  });
+
+  it("requires two matching purchases at this vendor before preselecting a history choice", async () => {
+    history.mockResolvedValue([saved(ingredients), saved(ingredients, "Market B")]);
+    expect(await lookup("ZX-9 kit", "Market A")).toMatchObject({ decision: "review" });
+    history.mockResolvedValue([saved(ingredients), saved(ingredients, " market  a ")]);
+    expect(await lookup("ZX-9 kit")).toMatchObject({ decision: "review" });
+    expect(await lookup("zx-9 KIT", "Market A")).toMatchObject({
+      decision: "autoSelect", suggestion: { ...ingredients, source: "history" }, ruleOffer: ingredients,
+    });
+  });
+
+  it("leaves conflicting history for review even after three recent matches", async () => {
+    history.mockResolvedValue([saved(meals), saved(meals), saved(meals), saved(ingredients)]);
+    const result = await lookup("ZX-9 kit", "Market A");
+    expect(result).toMatchObject({ decision: "review" });
+    expect(result.ruleOffer).toBeUndefined();
+  });
+
+  it("preselects an unambiguous electricity bill only for an existing category", async () => {
+    categories.mockResolvedValue([{ id: 4, name: "Electricity" }, { id: 5, name: "Water Expenses" }]);
+    expect(await lookup("Electricity Bill")).toMatchObject({
+      decision: "autoSelect", suggestion: { categoryId: 4, source: "local" },
+    });
+    categories.mockResolvedValue([]);
+    expect(await lookup("Electricity Bill")).toMatchObject({
+      decision: "review", suggestion: null, proposal: { categoryKey: "electricity" },
+    });
+  });
+
+  it.each([
+    ["Water bill", "Water Expenses"],
+    ["Internet bill", "Internet and Telecommunications"],
+    ["Monthly rent", "Rent"],
+  ])("preselects the unique local category for %s", async (description, categoryName) => {
+    categories.mockResolvedValue([{ id: 4, name: "Inventory" }, { id: 5, name: categoryName }]);
+    expect(await lookup(description)).toMatchObject({
+      decision: "autoSelect", suggestion: { categoryId: 5, categoryName, source: "local" },
+    });
+  });
+
+  it("requires review when local categories overlap", async () => {
+    categories.mockResolvedValue([{ id: 4, name: "Electricity" }, { id: 5, name: "Utilities" }]);
+    expect(await lookup("Electricity bill")).toMatchObject({ decision: "review" });
+  });
+
+  it("requires review when a bill combines two utilities", async () => {
+    categories.mockResolvedValue([{ id: 4, name: "Electricity" }, { id: 5, name: "Water Expenses" }]);
+    expect(await lookup("electricity bill and water bill")).toMatchObject({ decision: "review" });
+  });
+
+  it("asks about milk when the business stocks and prepares food", async () => {
+    categories.mockResolvedValue([{ id: 4, name: "Inventory" }, { id: 5, name: "Ingredients" }]);
+    const result = await lookup("Milk");
+    expect(result).toMatchObject({ decision: "review", suggestion: null, clarification: "purchasePurpose" });
+    expect(result.alternatives?.map((choice) => choice.categoryId).sort()).toEqual([4, 5]);
+  });
+
+  it("leaves a weak household match unselected", async () => {
+    categories.mockResolvedValue([{ id: 4, name: "Inventory" }, { id: 5, name: "Groceries" }]);
+    expect(await lookup("Fresh milk for home", "Food Wholesale")).toMatchObject({
+      decision: "review", suggestion: null, alternatives: [{ categoryId: 5 }],
+    });
+  });
+});
 
 describe("expense category suggestions", () => {
   it.each(["Woven fabric for resale and for production", "Cotton fabric for making bags and for resale"])(

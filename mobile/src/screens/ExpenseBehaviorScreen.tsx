@@ -11,7 +11,7 @@ import { useFabClearance } from "../components/floatingTabBarLayout";
 import { type ScrollViewInstance, Pressable, RefreshControl, useWindowDimensions, View } from "react-native";
 import * as haptics from "../lib/haptics";
 import { useFocusEffect } from "@react-navigation/native";
-import { Button, Callout, Card, ErrorNote, FilterPills, Screen, T } from "../components/ui";
+import { Button, Callout, Card, Disclosure, ErrorNote, FilterPills, Screen, T } from "../components/ui";
 import { CategoryBars, DailySpending, SpendHero, SpendingComparison } from "../components/ExpenseVisuals";
 import { ExpenseGlance, ExpenseSummaryCard } from "../components/ExpenseSummary";
 import { expenseSummaryFigures, expenseSummaryPoints, expenseSummaryQuestions } from "../lib/expenseSummary";
@@ -189,7 +189,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
   const reviewSize = 5;
   const [reviewPage, setReviewPage] = useState(0);
   /** Which kind of review item the Review tab lists. Duplicates are the keep-or-discard ones. */
-  const [reviewFilter, setReviewFilter] = useState<"all" | "duplicates" | "large" | "unusual">("all");
+  const [reviewFilter, setReviewFilter] = useState<"all" | "duplicates" | "large" | "unusual" | "undetermined">("all");
   const recurringSize = 5;
   const [recurringPage, setRecurringPage] = useState(0);
   const [reviewPaging, setReviewPaging] = useState(false);
@@ -434,7 +434,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
   const findingSnapshot = findingPages.read();
   const flagsFinished = flagSnapshot.ready && (flaggedCountState.data?.total === 0 || flagSnapshot.cursor === null);
   const findingsFinished = findingSnapshot.ready && findingSnapshot.cursor === null;
-  const findingsWanted = reviewFilter !== "large";
+  const findingsWanted = reviewFilter !== "large" && reviewFilter !== "undetermined";
   const reviewComplete = flagsFinished && (findingsFinished || !findingsWanted) && behaviorData !== null;
   const unmatchedUnusual = data.unusualExpenses.filter((expense) => !findingSnapshot.items.some((finding) => finding.expenseRecordId === expense.id));
   const flaggedExpenseCount = flaggedCountState.data?.total;
@@ -449,6 +449,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
     && (!flagsFinished || flaggedExpenseCount === flagSnapshot.items.length);
   const flagMatches = (item: RecordItem) => reviewFilter === "all"
     || (reviewFilter === "duplicates" && item.duplicateStatus === "Flagged")
+    || (reviewFilter === "undetermined" && item.undeterminedCost === true)
     || (reviewFilter === "large" && item.largeExpenseFlag === true);
   const findingMatches = (item: AnomalyFinding) => reviewFilter === "all" || (findingsWanted && findingCategory(item.type) === (reviewFilter === "duplicates" ? "duplicate" : "unusual"));
   const unusualMatches = reviewFilter === "all" || reviewFilter === "unusual";
@@ -456,7 +457,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
     ? (reliableReviewCount ? flaggedExpenseCount + findingSnapshot.items.length + unmatchedUnusual.length : undefined)
     : undefined;
   const reviewRows = [
-    ...flagSnapshot.items.filter(flagMatches).map((item) => ({ kind: "flag" as const, id: item.id })),
+    ...flagSnapshot.items.filter(flagMatches).map((item) => ({ kind: "flag" as const, type: item.type, id: item.id })),
     ...(flagsFinished ? findingSnapshot.items.filter(findingMatches).map((item) => ({ kind: "finding" as const, id: item.id })) : []),
     ...(flagsFinished && findingsFinished && unusualMatches ? unmatchedUnusual.map((item) => ({ kind: "unusual" as const, id: item.id })) : []),
   ];
@@ -710,11 +711,16 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
                   comparedWith={comparedWith}
                 />
               ) : null}
-              <ExpenseGlance
-                summary={summaryFigures}
-                availableFunds={recordedFunds}
-                fundsLoading={positionState.loading}
-              />
+              <View>
+                <CategoryBars
+                  key={`categories:${selected.id}:${periodKeyValue}`}
+                  trends={data.categoryTrends}
+                  total={data.totals.current}
+                  previousTotal={data.totals.previous}
+                  comparedWith={comparedWith}
+                  onOpen={openCategoryRecords}
+                />
+              </View>
 
               <View>
                 <ExpenseSummaryCard
@@ -728,13 +734,6 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
                 />
               </View>
 
-              <View>
-                <DailySpending
-                  key={`daily:${selected.id}:${periodKeyValue}`}
-                  days={data.dailyTotals ?? []}
-                />
-              </View>
-
               <CashFlowCard
                 key={`cashflow:${selected.id}`}
                 businessProfileId={selected.id}
@@ -743,23 +742,30 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
                 onOpenCalendar={() => openInTab(navigation, "Dashboard", "PaymentCalendar")}
               />
 
+              <Card>
+                {data.dailyBucket !== "month" && data.dailyTotals?.length ? (
+                  <Disclosure key={`daily:${selected.id}:${periodKeyValue}`} title="Daily spending" summary="Daily amounts and running total">
+                    <DailySpending days={data.dailyTotals} />
+                  </Disclosure>
+                ) : null}
+                <Disclosure key={`funds:${selected.id}:${periodKeyValue}`} title="Spending vs funds"
+                  summary={summaryFigures.fundsShare !== null
+                    ? `${summaryFigures.fundsShare.toFixed(1)}% of current business funds`
+                    : "Compare expenses with your balance"}>
+                  <ExpenseGlance
+                    summary={summaryFigures}
+                    availableFunds={recordedFunds}
+                    fundsLoading={positionState.loading}
+                  />
+                </Disclosure>
+              </Card>
+
               <FinancialPositionCard
                 key={selected.id}
                 businessProfileId={selected.id}
                 positionState={positionState}
                 onProfileRefresh={refreshProfiles}
               />
-
-              <View>
-                <CategoryBars
-                  key={`categories:${selected.id}:${periodKeyValue}`}
-                  trends={data.categoryTrends}
-                  total={data.totals.current}
-                  previousTotal={data.totals.previous}
-                  comparedWith={comparedWith}
-                  onOpen={openCategoryRecords}
-                />
-              </View>
 
               {/* Repeating payments live on the Recurring tab only; its badge carries any overdue count. */}
 
@@ -788,6 +794,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
                   { label: "Duplicates", value: "duplicates" },
                   { label: "Large", value: "large" },
                   { label: "Unusual", value: "unusual" },
+                  { label: "Undetermined cost", value: "undetermined" },
                 ] as const}
                 value={reviewFilter}
                 onChange={setReviewFilter}
@@ -798,7 +805,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
               <Card style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
                 <Ionicons name="checkmark-circle-outline" size={22} color={t.statusText.good} />
                 <T style={{ flex: 1, fontSize: typeScale.bodySm, color: t.textSecondary }}>
-                  {reviewFilter === "duplicates" ? "No possible duplicates to review." : reviewFilter === "large" ? "No large expenses to review." : "No unusual spending to review."}
+                  {reviewFilter === "undetermined" ? "No undetermined costs to review." : reviewFilter === "duplicates" ? "No possible duplicates to review." : reviewFilter === "large" ? "No large expenses to review." : "No unusual spending to review."}
                 </T>
               </Card>
             ) : null}
@@ -823,7 +830,7 @@ function ExpenseBehaviorContent({ navigation, route }: InsightsScreenProps<"Expe
 
             {activeSection === "alerts" ? (
               <LargeExpenseFlags
-                items={flagSnapshot.items.filter((item) => reviewVisible.some((row) => row.kind === "flag" && row.id === item.id))}
+                items={flagSnapshot.items.filter((item) => reviewVisible.some((row) => row.kind === "flag" && row.type === item.type && row.id === item.id))}
                 loading={flaggedState.loading}
                 error={flaggedState.error}
                 onRetry={() => void flaggedState.load()}

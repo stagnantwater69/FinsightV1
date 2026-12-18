@@ -3,7 +3,7 @@ import { ActivityIndicator, View } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { useTheme } from "../context/ThemeContext";
 import { api, errorMessage } from "../lib/api";
-import { FEATURE_LABEL, FEATURE_NOTE, PLAN_FEATURES, resetDay } from "../lib/planLimit";
+import { FEATURE_LABEL, FEATURE_NOTE, PLAN_FEATURES, resetDay, usageWarning } from "../lib/planLimit";
 import type { SubscriptionSummary } from "../lib/types";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { CancelSubscriptionButton } from "./CancelSubscriptionButton";
@@ -19,6 +19,7 @@ const PLAN_DATE = new Intl.DateTimeFormat("en-PH", {
 
 function Meter({ label, used, limit, note, first, unlimited }: { label: string; used: number; limit: number; note?: string; first: boolean; unlimited: boolean }) {
   const t = useTheme();
+  const warning = unlimited ? null : usageWarning(used, limit);
   const full = !unlimited && used >= limit;
   const share = limit > 0 ? Math.min(1, used / limit) : 1;
   return (
@@ -43,6 +44,7 @@ function Meter({ label, used, limit, note, first, unlimited }: { label: string; 
           <View style={{ width: `${share * 100}%`, height: "100%", borderRadius: radius.full, backgroundColor: full ? t.statusText.critical : t.brandText }} />
         </View>
       )}
+      {warning && <T accessibilityLiveRegion="polite" style={{ fontFamily: font.sansSemibold, color: full ? t.statusText.critical : t.statusText.warning }}>{label} · {warning}</T>}
       {note && <T style={{ fontSize: typeScale.bodySm, color: t.textMuted }}>{note}</T>}
     </View>
   );
@@ -91,11 +93,11 @@ export function CurrentPlanCard({ memberSince }: { memberSince: string }) {
     { label: "Next monthly reset", value: resetDay(summary.cycle.resetsAt) },
   ];
   const status = summary.lapsedAt
-    ? "Your Plus period has ended. Free allowances now apply."
+    ? "Your Pro period has ended. Free limits apply. You can still open and edit your existing records."
     : "Manual entries, your full history and CSV export have no limit.";
 
   return (
-    <SubpageCard title={summary.isSimulated ? "Simulated Plus" : summary.plan === "PLUS" ? "Plus plan" : "Free plan"}>
+    <SubpageCard title={summary.isSimulated ? "Simulated Pro" : summary.plan === "PLUS" ? "Pro plan" : "Free plan"}>
       <T style={{ color: t.textSecondary }}>{status}</T>
       <View style={{ marginTop: space.md, paddingVertical: space.md, gap: space.sm, borderTopWidth: 1, borderBottomWidth: 1, borderColor: t.border }}>
         {details.map(({ label, value }) => value && (

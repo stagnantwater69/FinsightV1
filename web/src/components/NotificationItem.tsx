@@ -1,14 +1,20 @@
 import { Link } from "react-router-dom";
-import { alertKindFromType } from "./Alert";
 import {
   IconAlertTriangle,
   IconArrowRight,
   IconBell,
   IconCheck,
   IconDuplicate,
-  IconRecords,
+  IconCalendar,
+  IconCsvFile,
+  IconExpense,
+  IconInsights,
+  IconTag,
 } from "./icons";
+import { ChartNoAxesColumn, Target } from "lucide-react";
 import {
+  notificationIdentity,
+  notificationGroup,
   notificationTarget,
   relativeTime,
 } from "../lib/notificationPresentation";
@@ -22,8 +28,13 @@ export const readableMessage = (message: string) =>
 const ICONS = {
   duplicate: IconDuplicate,
   "needs-review": IconAlertTriangle,
-  "large-expense": IconAlertTriangle,
-  recurring: IconRecords,
+  "large-expense": IconExpense,
+  recurring: IconCalendar,
+  category: IconTag,
+  anomaly: IconInsights,
+  import: IconCsvFile,
+  summary: ChartNoAxesColumn,
+  target: Target,
   info: IconBell,
 };
 
@@ -38,15 +49,17 @@ export function NotificationItem({
   onNavigate?: () => void;
   compact?: boolean;
 }) {
-  const Icon = ICONS[alertKindFromType(notification.type)];
+  const identity = notificationIdentity(notification);
+  const Icon = ICONS[identity.type];
+  const attention = notificationGroup(notification.type) === "Needs attention";
   const target = notificationTarget(notification);
   const unread = !notification.readStatus;
   return (
     <article
       className={`group relative flex gap-3 ${compact ? "px-4 py-3.5" : "px-4 py-4 sm:px-6"} transition-colors ${target ? "hover:bg-paper-100" : ""}`}
     >
-      <span className="relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-ink-500">
-        <Icon className="h-[18px] w-[18px]" />
+      <span className={`relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center ${attention ? "text-tone-accent" : "text-ink-500"}`}>
+        <Icon aria-hidden className="h-[18px] w-[18px]" />
         {unread ? (
           <span
             aria-hidden
@@ -59,8 +72,8 @@ export function NotificationItem({
           <h3
             className={`text-sm ${compact ? "min-w-0 truncate" : "break-words [overflow-wrap:anywhere]"} ${unread ? "font-bold text-ink-900" : "font-semibold text-ink-700"}`}
           >
-            {notification.type}
-            <span className="sr-only">{unread ? " (unread)" : " (read)"}</span>
+            {identity.label}{" "}
+            <span className="sr-only">{unread ? "(unread)" : "(read)"}</span>
           </h3>
           <time
             dateTime={notification.dateCreated}

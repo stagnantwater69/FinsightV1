@@ -24,6 +24,7 @@ export const createSchema = z.object({
 });
 
 export const updateSchema = z.object({
+  costBehaviorSnapshot: z.enum(["FIXED", "VARIABLE", "UNCLASSIFIED"]).optional(),
   categoryId: z.number().int().positive().max(2147483647).optional(),
   date: z.string().date().optional(),
   description: z.string().trim().min(1).max(255).optional(),

@@ -118,6 +118,78 @@ beforeEach(() => {
 afterEach(async () => { await cleanup(); vi.restoreAllMocks(); });
 
 describe('Ask FinSight native chat interactions', () => {
+  it('clears the untouched record prompt when dismissed before sending', async () => {
+    const { AskAboutRecord } = await import('../../src/components/AskAboutRecord');
+    const record = { businessProfileId: fixtures.businessProfile.id, id: 53, type: 'sales' as const };
+    const q = await render(<ThemeProvider initialMode="light"><AiChatProvider><ChatProbe />
+      <AskAboutRecord record={record} disabled={false} />
+    </AiChatProvider></ThemeProvider>);
+    await fireEvent.press(q.getByText('Ask about this sale'));
+    expect(exposedChat.getState().pendingFocus).toEqual({ kind: 'record', recordType: 'sales', recordId: 53 });
+    await fireEvent.press(q.getAllByLabelText('Close Ask FinSight')[0]!);
+    await waitFor(() => expect(exposedChat.getState().pendingFocus).toBeNull());
+    expect(exposedChat.getState().input).toBe('');
+    expect(apiPost).not.toHaveBeenCalled();
+  });
+
+  it('keeps the owner in control of a record question and sends only the selected record reference', async () => {
+    const { AskAboutRecord } = await import('../../src/components/AskAboutRecord');
+    const record = { businessProfileId: fixtures.businessProfile.id, id: 72, type: 'expense' as const };
+    const page = () => <ThemeProvider initialMode="light"><AiChatProvider>
+      <AskAboutRecord record={record} disabled={false} />
+    </AiChatProvider></ThemeProvider>;
+    const q = await render(page());
+    await fireEvent.press(q.getByText('Ask about this expense'));
+    expect(q.getByLabelText('Ask about your business').props.value).toContain('this expense');
+    expect(apiPost).not.toHaveBeenCalled();
+    await fireEvent.press(await q.findByRole('button', { name: 'Ask: What did the duplicate check find?' }));
+    await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/ai/conversations', expect.objectContaining({
+      originModule: 'Records Review', businessProfileId: record.businessProfileId,
+      focus: { kind: 'record', recordType: 'expense', recordId: 72 },
+    })));
+    selected = { ...fixtures.businessProfile, id: record.businessProfileId + 1 };
+    await q.rerender(page());
+    expect(q.queryByText('Ask about this expense')).toBeNull();
+    expect(q.queryByLabelText('Ask about your business')).toBeNull();
+  });
+
+  it('offers an expense breakdown instead of prompting the owner to cut spending', async () => {
+    apiGet.mockImplementation((path: string) => Promise.resolve(path === '/ai/starters'
+      ? { starters: [{ id: 'static', text: 'How can I reduce my expenses?' }] } : []));
+    const q = await render(tree());
+    expect(await q.findByRole('button', { name: 'Ask: Which of my expenses look unusual?' })).toBeTruthy();
+    expect(q.queryByText(/reduce my expenses/i)).toBeNull();
+  });
+
+  it('opens Recovery Target as its own module and accepts a local answer', async () => {
+    apiPost.mockImplementationOnce((_path: string, body: { question: string }) => Promise.resolve({
+      ...chatResponse(body.question), provider: 'local',
+    }));
+    const queries = await render(tree('Recovery Target'));
+    const starter = await queries.findByRole('button', { name: 'Ask: How did you calculate my recovery target?' });
+    expect(apiGet.mock.calls.filter(([path]) => path === '/ai/starters').map(([, query]) => query.module)).toEqual(['Recovery Target']);
+    await fireEvent.press(starter);
+    expect(await queries.findByText(/Stock is your largest recorded expense/)).toBeTruthy();
+    expect(apiPost).toHaveBeenCalledExactlyOnceWith('/ai/conversations', expect.objectContaining({
+      businessProfileId: fixtures.businessProfile.id, originModule: 'Recovery Target', pageModule: 'Recovery Target',
+    }));
+    expect(queries.queryByText(/unreachable right now/)).toBeNull();
+  });
+
+  it('keeps the original thread and sends the current screen with each turn', async () => {
+    const queries = await render(tree('Expense Insights'));
+    await ask(queries);
+    await queries.findByText(/Stock is your largest recorded expense/);
+    expect(apiPost.mock.calls[0]?.[1].pageModule).toBe('Expense Insights');
+    await queries.rerender(tree('Expense Insights', false));
+    await queries.rerender(tree('Recovery Target'));
+    await ask(queries, 'How did you get 27375.23?');
+    await waitFor(() => expect(apiPost).toHaveBeenLastCalledWith('/ai/conversations/17/messages', expect.objectContaining({
+      businessProfileId: fixtures.businessProfile.id, pageModule: 'Recovery Target', question: 'How did you get 27375.23?',
+    })));
+    expect(apiPost.mock.calls[1]?.[1].originModule).toBeUndefined();
+  });
+
   it('shows the selected business and module, and asks a starter question as soon as it is tapped', async () => {
     const queries = await render(tree());
     expect(queries.getByText(`${fixtures.businessProfile.name} · Expense Insights`)).toBeTruthy();
@@ -263,10 +335,10 @@ describe('Ask FinSight native chat interactions', () => {
     await ask(queries);
     await queries.findByText(/Stock is your largest recorded expense/);
     await fireEvent.press(queries.getByRole('button', { name: 'Helpful' }));
-    await waitFor(() => expect(apiPut).toHaveBeenCalledExactlyOnceWith('/ai/conversations/17/messages/102/feedback', { feedback: 'up' }));
+    await waitFor(() => expect(apiPut).toHaveBeenCalledExactlyOnceWith('/ai/conversations/17/messages/102/feedback', { feedback: 'up', businessProfileId: fixtures.businessProfile.id }));
     expect(queries.getByRole('button', { name: 'Helpful', selected: true })).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'Helpful' }));
-    await waitFor(() => expect(apiPut).toHaveBeenLastCalledWith('/ai/conversations/17/messages/102/feedback', { feedback: null }));
+    await waitFor(() => expect(apiPut).toHaveBeenLastCalledWith('/ai/conversations/17/messages/102/feedback', { feedback: null, businessProfileId: fixtures.businessProfile.id }));
   });
 
   it('keeps the failed original question and a newer draft separate while retrying', async () => {
@@ -429,7 +501,7 @@ describe('Ask FinSight answer versions', () => {
     await fireEvent.press(queries.getByRole('button', { name: 'Previous answer' }));
     await queries.findByText('Answer two');
     await fireEvent.press(queries.getByRole('button', { name: 'Not helpful' }));
-    await waitFor(() => expect(apiPut).toHaveBeenCalledExactlyOnceWith('/ai/conversations/17/messages/45/feedback', { feedback: 'down' }));
+    await waitFor(() => expect(apiPut).toHaveBeenCalledExactlyOnceWith('/ai/conversations/17/messages/45/feedback', { feedback: 'down', businessProfileId: fixtures.businessProfile.id }));
   });
 
   it('goes back to the saved answer with a short note when the switch is not saved', async () => {

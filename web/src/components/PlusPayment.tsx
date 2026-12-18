@@ -30,7 +30,7 @@ function PaymentStatusLine({ payment }: { payment: OwnerPayment }) {
       <div className="space-y-2">
         <Pill tone="warn">Waiting for review</Pill>
         <p className="text-sm text-ink-700">
-          {what}. An administrator checks it against your screenshot, and Plus starts when they approve it.
+          {what}. An administrator checks it against your screenshot, and Pro starts when they approve it.
         </p>
       </div>
     );
@@ -54,7 +54,7 @@ function PaymentStatusLine({ payment }: { payment: OwnerPayment }) {
 }
 
 /**
- * Paying for Plus by GoTyme or Maya: where to send the money, the form for the
+ * Paying for Pro by GoTyme or Maya: where to send the money, the form for the
  * proof, and where the latest payment stands. Nothing here charges anyone; an
  * administrator approves each payment by hand.
  */
@@ -104,7 +104,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
 
   return (
     <Card className="p-5">
-      <h2 className="text-lg font-bold text-ink-900">{summary.plan === "PLUS" ? "Renew Plus" : "Pay for Plus"}</h2>
+      <h2 className="text-lg font-bold text-ink-900">{summary.plan === "PLUS" ? "Renew Pro" : "Pay for Pro"}</h2>
       {latest ? (
         <div className="mt-3 rounded-lg bg-paper-100 p-4">
           <PaymentStatusLine payment={latest} />
@@ -113,14 +113,14 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
 
       {pending ? null : channels.length === 0 ? (
         <p className="mt-3 text-sm text-ink-700">
-          Payment accounts aren't set up yet, so Plus can't be paid for right now.
+          Payment accounts aren't set up yet, so Pro can't be paid for right now.
         </p>
       ) : (
         <>
           <p className="mt-3 text-sm text-ink-700">
             Send <span className="figure font-semibold text-ink-900">{formatMoney(price / 100)}</span> to one of these accounts, then tell us about
-            the payment below. Plus runs {summary.catalogue.plus.periodDays} days from approval, or from the end of your current
-            Plus if it is still running.
+            the payment below. Pro runs {summary.catalogue.plus.periodDays} days from approval, or from the end of your current
+            Pro if it is still running.
           </p>
           <dl className="mt-3 grid gap-2 sm:grid-cols-2">
             {channels.map((key) => (

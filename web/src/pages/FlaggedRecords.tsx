@@ -455,9 +455,9 @@ export function FlaggedRecords() {
     const record = item.record;
     if (!record) return;
     const ok = await confirm({
-      title: `Discard "${record.description}"?`,
+      title: `${record.undeterminedCost ? "Delete" : "Discard"} "${record.description}"?`,
       body: <>The record is deleted and leaves every figure.</>,
-      confirmLabel: "Discard record",
+      confirmLabel: record.undeterminedCost ? "Delete expense" : "Discard record",
       tone: "danger",
     });
     if (!ok) return;
@@ -468,7 +468,7 @@ export function FlaggedRecords() {
         serverStateScope: { businessProfileId: record.businessProfileId },
       });
       await load();
-      toast(`Discarded "${record.description}"`);
+      toast(`${record.undeterminedCost ? "Deleted" : "Discarded"} "${record.description}"`);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -608,7 +608,7 @@ export function FlaggedRecords() {
         }
         subtitle={
           flaggedRecordCount === null
-            ? "Duplicates, unusual spending and unclear scans."
+            ? "Duplicates, unusual spending, unclear scans and undetermined costs."
             : `${flaggedRecordCount} flagged record${flaggedRecordCount === 1 ? "" : "s"}, plus spending patterns and missing payments FinSight noticed. Duplicates from one import share a card.`
         }
       />
@@ -784,6 +784,8 @@ function ReviewCard({
   const expense = record ? null : item.finding?.expense ?? null;
   const expenseId = item.finding?.expenseRecordId ?? null;
   const actions = feedbackActions(item.category);
+  const costOnly = record?.undeterminedCost && !item.finding && !item.legacy.duplicate
+    && !item.legacy.largeExpense && !item.legacy.needsReview;
 
   return (
     <Card className="p-4 sm:p-5">
@@ -805,11 +807,14 @@ function ReviewCard({
             {item.detectedAt ? ` · noticed ${instantDate(item.detectedAt, profile.timezone)}` : null}
           </p>
         </div>
-        <SignalBadge signal={item.signal} />
+        {costOnly ? null : <SignalBadge signal={item.signal} />}
       </div>
 
       {/* Plain text, not an alert box: with a long queue, a tinted box on every card made every card look urgent. */}
       <div className="mt-3 space-y-1 text-sm text-ink-800">
+        {record?.undeterminedCost ? (
+          <p><strong>Undetermined cost.</strong> Choose Fixed or Variable to include this expense in the recovery target.</p>
+        ) : null}
         {item.reasons.map((reason, i) =>
           reason.kind === "large-expense-threshold" && record ? (
             <p key={`threshold-${i}`}>
@@ -827,7 +832,7 @@ function ReviewCard({
               to={record ? editPath(record) : `/records/expenses/${expenseId}/edit`}
               className="tap-inline inline-block text-sm link-action"
             >
-              Open this record
+              {record?.undeterminedCost ? "Edit expense" : "Open this record"}
             </Link>
           ) : null}
           {record && hasRecordSource(record) ? (
@@ -876,19 +881,23 @@ function ReviewCard({
           ))
         ) : (
           <>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => onKeep("keep")}>
-              Keep
-            </Button>
+            {!costOnly ? (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => onKeep("keep")}>
+                Keep
+              </Button>
+            ) : null}
             {item.legacy.largeExpense ? (
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => onKeep("normal")}>
                 This is normal for my business
               </Button>
             ) : null}
-            <Button size="sm" variant="danger" disabled={busy} onClick={onDiscard}>
-              Discard
-            </Button>
           </>
         )}
+        {record && (!item.finding || record.undeterminedCost) ? (
+          <Button size="sm" variant="danger" disabled={busy} onClick={onDiscard}>
+            {record.undeterminedCost ? "Delete" : "Discard"}
+          </Button>
+        ) : null}
         <Button size="sm" variant="ghost" disabled={busy} onClick={onExplain}>
           Explain this flag
         </Button>
@@ -1003,6 +1012,7 @@ function GroupCard({
                 className="min-w-0 truncate py-3 link-action"
               >
                 {r.description}
+                {r.undeterminedCost ? " · Undetermined cost · Edit" : null}
                 <span className="ml-1.5 whitespace-nowrap text-xs text-ink-500">{formatCalendarDate(r.date)}</span>
               </Link>
               <span className="flex flex-wrap items-center gap-x-3">

@@ -34,7 +34,8 @@ const AUTH = ["Authorization", "Bearer synthetic-token"] as const;
 // confirm +7 for the monthly CSV import allowance: reserving the unit and settling it (2026-12-09).
 // confirm +1 since Budget Target: completion checks the owner's budget alert preference once.
 // Confirm +1: the import's one Activity history entry.
-const BUDGET = { stage: 12, review: 9, confirm: 32 } as const;
+// Confirm +1: every finished import now sends one notification, not only ones needing review (2026-12-18).
+const BUDGET = { stage: 12, review: 9, confirm: 33 } as const;
 const MAPPING = { date: "Date", description: "Description", amount: "Amount", category: "Category" };
 let ctx: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
 let finished: CompletedRequestTiming[] = [];

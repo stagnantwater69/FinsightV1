@@ -56,8 +56,8 @@ beforeEach(() => {
 describe("AccountMenu current plan", () => {
   it.each([
     ["FREE", false, "Free plan"],
-    ["PLUS", false, "Plus plan"],
-    ["PLUS", true, "Simulated Plus"],
+    ["PLUS", false, "Pro plan"],
+    ["PLUS", true, "Simulated Pro"],
   ])("shows the %s plan under the account name", async (plan, isSimulated, label) => {
     mocks.get.mockResolvedValue({ data: { plan, isSimulated } });
     renderMenu();

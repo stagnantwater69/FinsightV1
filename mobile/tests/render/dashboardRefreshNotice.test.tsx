@@ -222,6 +222,25 @@ describe('Dashboard cached overview refresh', () => {
     expect(queries.queryByText(/₱17,500.00 to go/)).toBeNull();
   });
 
+  it('opens just the active month and business for expenses without a category', async () => {
+    apiGet.mockImplementation(async (path: string) => {
+      if (path === '/dashboard/summary') return summary;
+      if (path === '/insights/expense-overview') return overview;
+      if (path === '/insights/recovery-target') return {
+        month: '2026-12', asOf: '2026-12-17', status: 'needs_review', undetermined: { count: 2, amount: 888 },
+      };
+      throw new Error('offline');
+    });
+    const q = await render(<ThemeProvider initialMode="light"><DashboardScreen navigation={navigation} /></ThemeProvider>);
+    await fireEvent.press(await q.findByRole('button', { name: /2 expenses need a category.*₱888.00/ }));
+    expect(navigation.navigate).toHaveBeenLastCalledWith('Records', {
+      initial: false, screen: 'RecordsList', params: {
+        businessProfileId: selectedProfile.id, type: 'expense', categoryStatus: 'undetermined',
+        dateFrom: '2026-12-01', dateTo: '2026-12-17',
+      },
+    });
+  });
+
   it('withholds recovery progress while records need review', async () => {
     apiGet.mockImplementation(async (path: string) => {
       if (path === '/dashboard/summary') return summary;

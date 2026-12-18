@@ -34,7 +34,7 @@ import { env } from "../../src/config/env";
 import { MONTHLY_LIMITS, PLUS_PERIOD_DAYS } from "../../src/config/plans";
 import { resetRateLimits } from "../../src/middleware/rateLimit.middleware";
 import { approvePayment, normalizeReference, setSandboxSubscription, sweepPaymentProofs } from "../../src/services/payment.service";
-import { effectivePlan, reserveUsageNow, usageCycle } from "../../src/services/usage.service";
+import { effectivePlan, ownerUsageSummary, reserveUsageNow, usageCycle } from "../../src/services/usage.service";
 import { sessionToken } from "../helpers/adminSession";
 import { disconnectDb, makeOwnerWithProfile, makeUser, resetDb } from "../setup/testDb";
 
@@ -55,7 +55,7 @@ function today() {
 
 function submit(fields: Partial<Record<"channel" | "reference" | "amount" | "paidOn", string>> = {}, file: Buffer = PNG, token = ownerToken) {
   const req = request(app).post("/api/v1/subscription/payments").set("Authorization", `Bearer ${token}`);
-  const values = { channel: "GOTYME", reference: "1012 345-678", amount: "99", paidOn: today(), ...fields };
+  const values = { channel: "GOTYME", reference: "1012 345-678", amount: "199", paidOn: today(), ...fields };
   for (const [key, value] of Object.entries(values)) req.field(key, value);
   return req.attach("proof", file, { filename: "proof.png", contentType: "image/png" });
 }
@@ -89,12 +89,25 @@ beforeEach(async () => {
 afterEach(() => { env.PLUS_BILLING_MODE = billingMode; });
 afterAll(disconnectDb);
 
+it("returns the same monthly prices and limits to the owner and administrator", async () => {
+  const ownerPlan = await request(app).get("/api/v1/subscription").set("Authorization", `Bearer ${ownerToken}`).expect(200);
+  const plans = await admin("get", "/plans").expect(200);
+  expect(plans.body).toEqual(ownerPlan.body.catalogue);
+  expect(plans.body).toEqual({
+    provisional: false, cycleTimezone: "Asia/Manila", plus: { priceCentavos: 19900, periodDays: 30 },
+    limits: {
+      FREE: { BUSINESS_PROFILES: 1, RECEIPT_SCAN: 15, AI_CREDIT: 10, CSV_IMPORT: 2 },
+      PLUS: { BUSINESS_PROFILES: 3, RECEIPT_SCAN: 100, AI_CREDIT: 35, CSV_IMPORT: 30 },
+    },
+  });
+});
+
 describe("subscription Sandbox mode", () => {
   const url = "/api/v1/subscription/sandbox";
   const activate = (token = ownerToken) => request(app).put(url).set("Authorization", `Bearer ${token}`);
   const end = () => request(app).delete(url).set("Authorization", `Bearer ${ownerToken}`);
 
-  it("activates and ends Plus for the signed-in owner without any payment", async () => {
+  it("activates and ends Pro for the signed-in owner without any payment", async () => {
     env.PLUS_BILLING_MODE = "sandbox";
     const [before, payment, unauthenticated, admin] = await Promise.all([
       request(app).get("/api/v1/subscription").set("Authorization", `Bearer ${ownerToken}`),
@@ -129,7 +142,7 @@ describe("subscription Sandbox mode", () => {
     expect(storage.uploaded).toHaveLength(0);
   });
 
-  it("keeps simulations out of manual billing and preserves a paid Plus period", async () => {
+  it("keeps simulations out of manual billing and preserves a paid Pro period", async () => {
     const paymentId = await pendingId();
     env.PLUS_BILLING_MODE = "sandbox";
     await setSandboxSubscription(owner.user.id, true);
@@ -152,8 +165,8 @@ describe("subscription Sandbox mode", () => {
   });
 });
 
-describe("owner cancels Plus", () => {
-  it("ends an approved Plus period in Sandbox mode and rejects a stale period", async () => {
+describe("owner cancels Pro", () => {
+  it("ends an approved Pro period in Sandbox mode and rejects a stale period", async () => {
     const paymentId = await pendingId();
     await approvePayment({ actorId: adminId, paymentId, checks: CHECKS });
     const paid = await prisma.subscription.findUniqueOrThrow({ where: { userId: owner.user.id } });
@@ -182,7 +195,7 @@ describe("owner submits a payment", () => {
   it("stores the normalised reference and price snapshot, and shows it as pending", async () => {
     const id = await pendingId();
     const row = await prisma.paymentSubmission.findUniqueOrThrow({ where: { id } });
-    expect(row).toMatchObject({ referenceNormalized: "1012345678", amountCentavos: 9900, status: "PENDING", proofMime: "image/png" });
+    expect(row).toMatchObject({ referenceNormalized: "1012345678", priceCentavos: 19900, amountCentavos: 19900, status: "PENDING", proofMime: "image/png" });
     const summary = await request(app).get("/api/v1/subscription").set("Authorization", `Bearer ${ownerToken}`);
     expect(summary.body.payments[0]).toMatchObject({ id, status: "PENDING", reference: "1012 345-678" });
     expect(summary.body.payments[0]).not.toHaveProperty("proofKey");
@@ -286,15 +299,14 @@ describe("owner submits a payment", () => {
 });
 
 describe("admin approves", () => {
-  it("needs a fresh authenticator code and every check ticked", async () => {
+  it("needs every check ticked (no authenticator code)", async () => {
     const id = await pendingId();
-    const stale = await admin("post", `/payments/${id}/approve`, staleAdminToken).send({ checks: CHECKS });
-    expect(stale.body.code).toBe("STEP_UP_REQUIRED");
-    await admin("post", `/payments/${id}/approve`).send({ checks: { ...CHECKS, recipient: false } }).expect(400);
+    // A session with no recent code reaches validation instead of being refused.
+    await admin("post", `/payments/${id}/approve`, staleAdminToken).send({ checks: { ...CHECKS, recipient: false } }).expect(400);
     expect((await prisma.paymentSubmission.findUniqueOrThrow({ where: { id } })).status).toBe("PENDING");
   });
 
-  it("starts Plus for the period, writes the audit row, and Plus limits apply", async () => {
+  it("starts Pro for the period, writes the audit row, and Pro limits apply", async () => {
     const id = await pendingId();
     const before = Date.now();
     const res = await admin("post", `/payments/${id}/approve`).send({ checks: CHECKS });
@@ -309,6 +321,24 @@ describe("admin approves", () => {
     for (let index = 0; index < MONTHLY_LIMITS.FREE.RECEIPT_SCAN + 1; index += 1) {
       await reserveUsageNow({ userId: owner.user.id, feature: "RECEIPT_SCAN", action: "test" });
     }
+  });
+
+  it("preserves the earlier payment's allowances only until its purchased days end", async () => {
+    const id = await pendingId();
+    await prisma.paymentSubmission.update({ where: { id }, data: { priceCentavos: 9900, amountCentavos: 9900 } });
+    await approvePayment({ actorId: adminId, paymentId: id, checks: CHECKS });
+    const previous = await prisma.subscription.findUniqueOrThrow({ where: { userId: owner.user.id } });
+    const renewal = await submit({ reference: "9988776655" }).expect(201);
+    await approvePayment({ actorId: adminId, paymentId: renewal.body.id, checks: CHECKS });
+    const summary = await ownerUsageSummary(owner.user.id);
+    expect(summary.features).toEqual(expect.arrayContaining([
+      { feature: "AI_CREDIT", limit: 100, used: 0 }, { feature: "RECEIPT_SCAN", limit: 150, used: 0 },
+    ]));
+    const renewed = await ownerUsageSummary(owner.user.id, previous.endsAt);
+    expect(renewed.features).toEqual(expect.arrayContaining([
+      { feature: "AI_CREDIT", limit: 35, used: 0 }, { feature: "RECEIPT_SCAN", limit: 100, used: 0 },
+    ]));
+    expect(renewed.plan).toBe("PLUS");
   });
 
   it("extends from the current end when the owner renews early", async () => {
@@ -348,9 +378,9 @@ describe("rejecting, proofs, adjusting", () => {
   it("needs a reason, which the owner then sees", async () => {
     const id = await pendingId();
     await admin("post", `/payments/${id}/reject`).send({ reason: "no" }).expect(400);
-    await admin("post", `/payments/${id}/reject`).send({ reason: "The amount was ₱90, not ₱99" }).expect(200);
+    await admin("post", `/payments/${id}/reject`).send({ reason: "The amount was ₱90, not ₱199" }).expect(200);
     const summary = await request(app).get("/api/v1/subscription").set("Authorization", `Bearer ${ownerToken}`);
-    expect(summary.body.payments[0]).toMatchObject({ status: "REJECTED", rejectReason: "The amount was ₱90, not ₱99" });
+    expect(summary.body.payments[0]).toMatchObject({ status: "REJECTED", rejectReason: "The amount was ₱90, not ₱199" });
     expect(await prisma.adminAuditLog.count({ where: { action: "payment.rejected" } })).toBe(1);
   });
 
@@ -362,12 +392,10 @@ describe("rejecting, proofs, adjusting", () => {
     expect(await prisma.adminAuditLog.count({ where: { action: "payment.proof_viewed", targetId: String(id) } })).toBe(2);
   });
 
-  it("adjusts the end date with step-up and a reason, and ending it now returns Free limits", async () => {
+  it("adjusts the end date with a reason, and ending it now returns Free limits", async () => {
     await prisma.subscription.create({ data: { userId: owner.user.id, startsAt: new Date(Date.now() - DAY), endsAt: new Date(Date.now() + 20 * DAY) } });
     const endsAt = new Date(Date.now() + 1000).toISOString();
-    const stale = await admin("patch", `/users/${owner.user.id}/subscription`, staleAdminToken).send({ endsAt, reason: "Refunded" });
-    expect(stale.body.code).toBe("STEP_UP_REQUIRED");
-    const res = await admin("patch", `/users/${owner.user.id}/subscription`).send({ endsAt, reason: "Refunded by GCash" });
+    const res = await admin("patch", `/users/${owner.user.id}/subscription`, staleAdminToken).send({ endsAt, reason: "Refunded by GCash" });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(await prisma.adminAuditLog.count({ where: { action: "subscription.adjusted", targetId: String(owner.user.id) } })).toBe(1);
     // No job runs: an end date in the past is Free on the next request.
@@ -491,10 +519,8 @@ describe("payment QR codes", () => {
     ]);
   });
 
-  it("needs a fresh authenticator code, a real image and a known channel", async () => {
-    await putQr("GOTYME", QR_PNG, staleAdminToken).expect(403);
-    await admin("delete", "/payment-qr/GOTYME", staleAdminToken).expect(403);
-    await putQr("GOTYME", Buffer.from("<svg onload=alert(1)>")).expect(400);
+  it("needs a real image and a known channel", async () => {
+    await putQr("GOTYME", Buffer.from("<svg onload=alert(1)>"), staleAdminToken).expect(400);
     // A PNG signature with nothing behind it.
     await putQr("GOTYME", PNG).expect(400);
     await putQr("GOTYME", Buffer.concat([QR_PNG, Buffer.alloc(300 * 1024)])).expect(413);

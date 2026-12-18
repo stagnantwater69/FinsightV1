@@ -26,7 +26,8 @@ import { disconnectDb, makeOwnerWithProfile, resetDb, utcDayString } from "../se
 // +7 each for the monthly CSV import allowance: reserving the unit at confirm and settling it at the end (2026-12-09).
 // +1 each since Budget Target: completion checks the owner's budget alert preference once.
 // +1 each: the import's one Activity history entry, written when the batch completes.
-const BUDGET: Record<string, number> = { "100 rows (in request)": 36, "1,000 rows (in request)": 36, "3,000 rows (worker)": 55 };
+// +1 each: every finished import now sends one notification, not only ones needing review (2026-12-18).
+const BUDGET: Record<string, number> = { "100 rows (in request)": 37, "1,000 rows (in request)": 37, "3,000 rows (worker)": 56 };
 const measured: { action: string; dbOperations: number; ms: number }[] = [];
 let ctx: Awaited<ReturnType<typeof makeOwnerWithProfile>>;
 

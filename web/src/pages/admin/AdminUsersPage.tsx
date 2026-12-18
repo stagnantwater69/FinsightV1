@@ -21,7 +21,6 @@ import {
   type AdminAccount,
   type AdminAccountDetail,
 } from "./adminApi";
-import { verifyCode } from "./mfa";
 
 const SIGN_IN_LABEL: Record<string, string> = { email: "Email and password", google: "Google" };
 
@@ -264,32 +263,25 @@ function UserDrawer({ userId, onClose, onChanged }: { userId: number | null; onC
 function StatusDialog({ user, onClose, onDone }: { user: AdminAccountDetail; onClose: () => void; onDone: (user: AdminAccountDetail) => void }) {
   const suspending = user.status === "ACTIVE";
   const [reason, setReason] = useState("");
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<{ reason?: string; code?: string; form?: string }>({});
+  const [errors, setErrors] = useState<{ reason?: string; form?: string }>({});
   const toast = useToast();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const digits = code.replace(/\s/g, "");
     const next = {
       reason: reason.trim().length < 5 ? "Give a reason of at least 5 characters. It is kept in the audit log." : undefined,
-      code: digits.length !== 6 ? "Enter the 6-digit code from your authenticator." : undefined,
     };
     setErrors(next);
-    if (next.reason || next.code) return;
+    if (next.reason) return;
     setBusy(true);
-    let verifying = true;
     try {
-      await verifyCode(digits);
-      verifying = false;
       const updated = await adminApi.setStatus(user.id, suspending ? "SUSPENDED" : "ACTIVE", reason.trim());
       toast(suspending ? `${fullName(user)} is suspended and signed out everywhere.` : `${fullName(user)} can sign in again.`);
       onDone(updated);
     } catch (err) {
-      setErrors(verifying ? { code: getErrorMessage(err) } : { form: getErrorMessage(err) });
-      setCode("");
+      setErrors({ form: getErrorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -311,18 +303,6 @@ function StatusDialog({ user, onClose, onDone }: { user: AdminAccountDetail; onC
             maxLength={500}
             rows={3}
             disabled={busy}
-          />
-        </Field>
-        <Field label="Authenticator code" htmlFor="status-code" error={errors.code} hint="Confirms it's you making this change.">
-          {/* A plain field, not CodeInput: that one submits on the sixth digit, and this change must wait for the button. */}
-          <TextInput
-            id="status-code"
-            value={code}
-            onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-            disabled={busy}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            className="max-w-[10rem] tracking-[0.3em]"
           />
         </Field>
         {errors.form ? <p role="alert" className="text-sm text-tone-danger">{errors.form}</p> : null}

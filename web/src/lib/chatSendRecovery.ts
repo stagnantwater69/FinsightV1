@@ -3,7 +3,7 @@ import type { ChatFocus, InteractionModule, ReductionOpportunity } from "./types
 
 const PREFIX = "finsight.pendingChatSend.";
 const MAX_RECOVERY_CHARACTERS = 32_768;
-const MODULES: readonly InteractionModule[] = ["Dashboard", "Expense Insights", "Records Review", "Budget Target", "Spending Impact"];
+const MODULES: readonly InteractionModule[] = ["Dashboard", "Expense Insights", "Records Review", "Budget Target", "Spending Impact", "Recovery Target"];
 export interface PendingChatSend {
   ownerId: string | null;
   conversationId: number | null;
@@ -12,6 +12,7 @@ export interface PendingChatSend {
     idempotencyKey: string;
     question: string;
     originModule?: InteractionModule;
+    pageModule?: InteractionModule;
     reductionOpportunity?: ReductionOpportunity;
     focus?: ChatFocus;
     /** The opening page's period, captured when the question was asked so a retry cannot pick up a later selection. */
@@ -55,6 +56,7 @@ export function readPendingChatSend(businessProfileId: number): PendingChatSend 
       || (value.conversationId !== null && !validId(value.conversationId))
       || (value.conversationId === null && !MODULES.includes(value.body.originModule as InteractionModule))
       || (value.body.originModule !== undefined && !MODULES.includes(value.body.originModule))
+      || (value.body.pageModule !== undefined && !MODULES.includes(value.body.pageModule))
       || (value.body.focus !== undefined && !validFocus(value.body.focus))
       || (value.body.pagePeriod !== undefined && !validPagePeriod(value.body.pagePeriod))) return null;
     return value;

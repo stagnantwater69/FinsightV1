@@ -17,12 +17,14 @@ import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { useAiChat } from "../context/AiChatContext";
 import { useTheme } from "../context/ThemeContext";
 import { formatMoney } from "../lib/money";
+import { formatFinancialDate } from "../lib/financialPosition";
 import { monthLabel } from "../lib/reportingPeriod";
 import { useInsight } from "../lib/useInsight";
 import { openInTab } from "../navigation/openInTab";
 import { font, space, typeScale } from "../theme/tokens";
 import type { StatusKey } from "../theme/palette";
 import type { InsightsScreenProps } from "../navigation/types";
+import { SalesTargetCard, type SalesTarget } from "./recovery/SalesTargetCard";
 
 /** GET /insights/recovery-target (backend/src/services/recoveryTarget.service.ts); same shape as web's RecoveryTargetPage. */
 export interface RecoveryTarget {
@@ -45,6 +47,9 @@ export interface RecoveryTarget {
   marginWarning: "zero" | "negative" | null;
   costs: { fixed: number; recordedFixed: number; expectedBills: number; variable: number; total: number };
   pending: { count: number; amount: number; significant: boolean };
+  undetermined?: { count: number; amount: number };
+  undeterminedCost?: { count: number; amount: number };
+  salesTarget?: SalesTarget;
   categories: { categoryId: number; name: string; costType: "FIXED" | "VARIABLE"; amount: number }[];
   expectedBills: { label: string; dueDate: string; amount: number }[];
   history: { month: string; sales: number; target: number | null; status: string }[];
@@ -77,7 +82,7 @@ export function RecoveryTargetScreen({ navigation }: InsightsScreenProps<"Recove
   const chat = useAiChat();
   const [askOpen, setAskOpen] = useState(false);
   // Record writes invalidate this business's cached insights, so the target recalculates by itself.
-  const { data, loading, error, load } = useInsight<RecoveryTarget>(
+  const { data, loading, refreshing, error, load } = useInsight<RecoveryTarget>(
     "/insights/recovery-target",
     { businessProfileId: selected?.id, months: 6 },
     [selected?.id],
@@ -92,16 +97,21 @@ export function RecoveryTargetScreen({ navigation }: InsightsScreenProps<"Recove
     { title: "Import CSV", go: () => openInTab(navigation, "Records", "ImportCsv") },
   ];
   const newBusiness = data && data.status === "insufficient_data" && data.costs.total === 0 && !data.pending.count &&
-    !data.excluded.count && data.history.every((m) => m.sales === 0 && m.target === null && m.status !== "needs_review");
+    !data.undetermined?.count && !data.undeterminedCost?.count && !data.excluded.count && !data.reviewReasons.length &&
+    data.history.every((m) => m.sales === 0 && m.target === null && m.status !== "needs_review");
+  const salesTarget = data?.salesTarget ? (
+    <SalesTargetCard key={`${selected.id}:${data.month}:${data.salesTarget.desiredProfit}`}
+      businessProfileId={selected.id} data={data} goal={data.salesTarget} disabled={refreshing || !!error} />
+  ) : null;
 
-  function askAboutTarget() {
-    chat.prepareQuestion("Explain my recovery target for this month. Which costs affect it, and what records should I check?", undefined, undefined, "Dashboard");
+  function askAboutTarget(question: string) {
+    chat.prepareQuestion(question, undefined, undefined, "Recovery Target");
     setAskOpen(true);
   }
 
   return (
     <Screen safeTop>
-      <ContentScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + fabClearance }}>
+      <ContentScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl + fabClearance }}>
         <InsightHeader navigation={navigation} active="RecoveryTarget" title="Recovery target" />
 
         {error && data ? (
@@ -128,19 +138,29 @@ export function RecoveryTargetScreen({ navigation }: InsightsScreenProps<"Recove
               body="Add your sales and expenses so FinSight can estimate how much you need to sell."
               action={<View style={{ gap: space.sm, alignSelf: "stretch" }}>{actions.map((a) => <Button key={a.title} title={a.title} variant="secondary" onPress={a.go} />)}</View>}
             />
+            {salesTarget}
             <TrendCard key={selected.id} data={data} businessProfileId={selected.id} />
           </View>
         ) : data ? (
           <Reveal key={`${selected.id}:${data.month}`} style={{ gap: space.xl }}>
-            <TargetCard data={data} onReview={() => openInTab(navigation, "Records", "RecordsList")} onAsk={askAboutTarget} />
+            <TargetCard data={data} onReview={() => openInTab(navigation, "Records", "RecordsList")} onAsk={askAboutTarget}
+              onReviewCosts={() => openInTab(navigation, "Records", "RecordsList", {
+                businessProfileId: selected.id, type: "expense", costBehavior: "UNCLASSIFIED",
+                dateFrom: `${data.month}-01`, dateTo: data.asOf,
+              })}
+              onReviewCategories={() => openInTab(navigation, "Records", "RecordsList", {
+                businessProfileId: selected.id, type: "expense", categoryStatus: "undetermined",
+                dateFrom: `${data.month}-01`, dateTo: data.asOf,
+              })} />
+            {salesTarget}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
               {actions.map((a, i) => (
                 <Button key={a.title} title={a.title} variant={i < 2 ? "secondary" : "ghost"}
                   onPress={a.go} style={{ flexGrow: 1, flexBasis: "45%" }} />
               ))}
             </View>
-            <SalesSplitCard data={data} />
-            <CostCard data={data} onCategories={() => openInTab(navigation, "Records", "Categories")} />
+            <SalesSplitCard data={data} onAsk={askAboutTarget} />
+            <CostCard data={data} onAsk={askAboutTarget} onCategories={() => openInTab(navigation, "Records", "Categories")} />
             <TrendCard data={data} businessProfileId={selected.id} />
             {data.insights.length ? (
               <Card>
@@ -159,7 +179,7 @@ export function RecoveryTargetScreen({ navigation }: InsightsScreenProps<"Recove
         ) : null}
       </ContentScrollView>
       <AskFinSightFab onPress={() => setAskOpen(true)} />
-      <AskFinSight visible={askOpen} onClose={() => setAskOpen(false)} module="Dashboard" />
+      <AskFinSight visible={askOpen} onClose={() => setAskOpen(false)} module="Recovery Target" />
     </Screen>
   );
 }
@@ -190,17 +210,27 @@ function RecoveryMeter({ progress }: { progress: number }) {
   );
 }
 
-function TargetCard({ data, onReview, onAsk }: { data: RecoveryTarget; onReview: () => void; onAsk: () => void }) {
+function TargetCard({ data, onReview, onReviewCategories, onReviewCosts, onAsk }: {
+  data: RecoveryTarget; onReview: () => void; onReviewCategories: () => void; onReviewCosts: () => void; onAsk: (question: string) => void;
+}) {
   const t = useTheme();
   const { fontScale, width } = useWindowDimensions();
   const status = STATUS[data.status];
   const historical = data.marginBasis === "previous_month";
   const confirmed = data.status === "below_target" || data.status === "reached" || data.status === "exceeded";
   const showProgress = confirmed && !historical && !!data.target && data.progress !== null && data.remaining !== null;
-  const { excluded, pending, reviewReasons, estimatedProfit } = data;
+  const { excluded, pending, undetermined, undeterminedCost, reviewReasons, estimatedProfit } = data;
   const above = data.status === "exceeded";
   const headline = above ? "Sales above target" : "Sales still needed";
   const amount = above ? data.salesAboveTarget : data.remaining;
+  const hasTarget = data.target !== null && data.target > 0;
+  const question = showProgress && data.status === "below_target" && amount !== null
+    ? `Why do I need ${formatMoney(amount)} more in sales to reach my recovery target?`
+    : showProgress && above && amount !== null
+      ? `Why are my sales ${formatMoney(amount)} above my recovery target?`
+      : hasTarget
+        ? `How did you calculate my recovery target of ${formatMoney(data.target!)} this month?`
+        : "Why is my recovery target unavailable this month?";
   const stack = fontScale > 1.2 || width < 350 || (amount !== null && formatMoney(amount).length * fontScale > 12);
   const resultColor = estimatedProfit < 0 ? t.statusText.critical : t.statusText.good;
   return (
@@ -252,13 +282,30 @@ function TargetCard({ data, onReview, onAsk }: { data: RecoveryTarget; onReview:
         </T>
       ) : null}
       {reviewReasons.map((reason) => <Callout key={reason} tone="warn">{reason}</Callout>)}
+      {undeterminedCost && undeterminedCost.count > 0 ? (
+        <View style={{ gap: space.sm }}>
+          <T style={{ fontSize: typeScale.bodySm, fontVariant: ["tabular-nums"] }}>
+            {`${undeterminedCost.count} ${undeterminedCost.count === 1 ? "expense needs" : "expenses need"} a cost type. ${formatMoney(undeterminedCost.amount)} counts as spending but is excluded from break-even.`}
+          </T>
+          <Button title="Review cost types" variant="secondary" onPress={onReviewCosts} />
+        </View>
+      ) : null}
+      {undetermined && undetermined.count > 0 ? (
+        <View style={{ gap: space.sm }}>
+          <T style={{ fontSize: typeScale.bodySm, fontVariant: ["tabular-nums"] }}>
+            {`${undetermined.count} expense${undetermined.count === 1 ? "" : "s"} totaling ${formatMoney(undetermined.amount)} need${undetermined.count === 1 ? "s" : ""} a category to count toward break-even.`}
+          </T>
+          <Button title={`Review ${undetermined.count} expense${undetermined.count === 1 ? "" : "s"}`}
+            variant="secondary" onPress={onReviewCategories} />
+        </View>
+      ) : null}
       {pending.count ? (
         <T variant="caption">{`${pending.count} expense${pending.count === 1 ? "" : "s"} (${formatMoney(pending.amount)}) awaiting review. These costs are still outside the estimate.`}</T>
       ) : null}
       {excluded.count ? (
         <T variant="caption">{`${excluded.count} payment${excluded.count === 1 ? "" : "s"} totaling ${formatMoney(excluded.amount)} excluded from operating costs. You can still see these payments in Records.`}</T>
       ) : null}
-      {pending.count || excluded.count || reviewReasons.length || data.marginWarning ? (
+      {pending.count || excluded.count || reviewReasons.length > (undetermined?.count ? 1 : 0) + (undeterminedCost?.count ? 1 : 0) || data.marginWarning ? (
         <Button title="Review in Records" variant="secondary" onPress={onReview} />
       ) : null}
       <View style={{ borderTopColor: t.border, borderTopWidth: StyleSheet.hairlineWidth }}>
@@ -269,11 +316,11 @@ function TargetCard({ data, onReview, onAsk }: { data: RecoveryTarget; onReview:
               <T style={[styles.number, { fontSize: typeScale.bodySm }]}>{`${formatMoney(data.costs.fixed)} ÷ ${Number(data.marginRatio.toPrecision(5))} ≈ ${formatMoney(data.target)}`}</T>
             ) : null}
             <T variant="caption">
-              {`Monthly bills include ${formatMoney(data.costs.recordedFixed)} recorded${data.costs.expectedBills ? ` and ${formatMoney(data.costs.expectedBills)} in expected bills still unpaid` : ""}. Only reviewed records for this business count. Duplicates and future records are left out.`}
+              {`Monthly bills include ${formatMoney(data.costs.recordedFixed)} recorded${data.costs.expectedBills ? ` and ${formatMoney(data.costs.expectedBills)} in expected bills still unpaid` : ""}. We use reviewed records for this business through ${formatFinancialDate(data.asOf)} and leave out duplicates and expenses missing a category.`}
             </T>
           </View>
         </Disclosure>
-        <Button title="Ask about my target" variant="secondary" onPress={onAsk} />
+        <Button title={hasTarget ? "Explain this number" : "Ask about my target"} variant="secondary" onPress={() => onAsk(question)} />
       </View>
     </Card>
   );
@@ -288,7 +335,7 @@ function Figure({ label, value, color }: { label: string; value: string; color?:
   );
 }
 
-function SalesSplitCard({ data }: { data: RecoveryTarget }) {
+function SalesSplitCard({ data, onAsk }: { data: RecoveryTarget; onAsk: (question: string) => void }) {
   const t = useTheme();
   const kept = data.marginRatio;
   return (
@@ -324,6 +371,9 @@ function SalesSplitCard({ data }: { data: RecoveryTarget }) {
           </View>
         </View>
       )}
+      {data.marginPercent !== null && data.marginBasis === "this_month" ? (
+        <Button title="Explain my margin" variant="ghost" onPress={() => onAsk("How did you calculate my contribution margin?")} />
+      ) : null}
     </Card>
   );
 }
@@ -383,7 +433,7 @@ function CostGroup({ data, fixed }: { data: RecoveryTarget; fixed: boolean }) {
   );
 }
 
-function CostCard({ data, onCategories }: { data: RecoveryTarget; onCategories: () => void }) {
+function CostCard({ data, onCategories, onAsk }: { data: RecoveryTarget; onCategories: () => void; onAsk: (question: string) => void }) {
   return (
     <Card style={{ gap: space.md }}>
       <SectionTitle question="Cost breakdown" icon="layers-outline" />
@@ -400,6 +450,9 @@ function CostCard({ data, onCategories }: { data: RecoveryTarget; onCategories: 
           </View>
           <CostGroup data={data} fixed />
           <CostGroup data={data} fixed={false} />
+          {data.costs.fixed > 0 ? (
+            <Button title="Explain monthly bills" variant="ghost" onPress={() => onAsk("Which monthly bills count toward my recovery target?")} />
+          ) : null}
           <Button title="Manage cost types" variant="ghost" onPress={onCategories} />
         </>
       )}

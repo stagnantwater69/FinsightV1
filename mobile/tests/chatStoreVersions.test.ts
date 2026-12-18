@@ -160,7 +160,7 @@ describe("version switcher", () => {
     const store = await opened(api);
     await store.switchVersion(45);
     await store.rate(45, "down");
-    expect(api.rateMessage).toHaveBeenCalledExactlyOnceWith(7, 45, "down");
+    expect(api.rateMessage).toHaveBeenCalledExactlyOnceWith(7, 45, "down", 1);
     await store.switchVersion(46);
     expect(shown(store).feedback).toBeNull();
     await store.switchVersion(45);

@@ -190,8 +190,11 @@ describe("bounded owned history pages", () => {
     expect(cursor).toBeTruthy();
     await grantPlus(ctx.user.id); // a second business needs Plus
     const second = await createBusinessProfile(ctx.user.id, { name: "Second store", type: "Store", availableFunds: 0, expectedMonthlyExpenses: 0, operatingDays: 20 });
+    // Two businesses: chat needs a selected business before it reads the cursor.
+    const scope = { clientKey: randomUUID(), revision: 1 };
+    await request(app).post("/api/v1/ai/selection").set(...AUTH).send({ ...scope, businessProfileId: ctx.profile.id }).expect(204);
     for (const [path, businessProfileId] of [[CSV, second.id], [CHAT, ctx.profile.id]] as const) {
-      const response = await request(app).get(path).set(...AUTH).query({ businessProfileId, pageSize: 1, cursor });
+      const response = await request(app).get(path).set(...AUTH).query({ businessProfileId, pageSize: 1, cursor, ...(path === CHAT ? scope : {}) });
       expect(response.status).toBe(400);
       expect(response.body.code).toBe("INVALID_PAGINATION_CURSOR");
     }

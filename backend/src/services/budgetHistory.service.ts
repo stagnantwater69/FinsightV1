@@ -54,7 +54,7 @@ export async function getBudgetHistory(userId: number, businessProfileId: number
   return prisma.$transaction(async db => {
     const [categories, expenses, sales, overrides, revisions, openDays] = await Promise.all([
       db.expenseCategory.findMany({
-        where: { businessProfileId }, select: { id: true, name: true, costBehavior: true }, orderBy: { name: "asc" },
+        where: { businessProfileId }, select: { id: true, name: true, costBehavior: true, costBehaviorIsManual: true }, orderBy: { name: "asc" },
       }),
       db.expenseRecord.groupBy({
         by: ["categoryId", "date"], where: { businessProfileId, ...COUNTED_EXPENSE, date },
@@ -104,7 +104,7 @@ export async function getBudgetHistory(userId: number, businessProfileId: number
     const pastExpenses = [...byMonth].flatMap(([key, sums]) =>
       [...sums].map(([categoryId, amount]) => ({ month: key, categoryId, amount: amount / 100 })));
     const pastSales = [...monthlySales].map(([key, amount]) => ({ month: key, amount: amount / 100 }));
-    const inputs = categories.map(c => ({ ...c, costBehavior: effectiveCostType(c.costBehavior, c.name, profile.type) }));
+    const inputs = categories.map(c => ({ id: c.id, name: c.name, costBehavior: effectiveCostType(c.costBehavior, c.name, profile.type, c.costBehaviorIsManual) }));
     const periods = Array.from({ length: count }, (_, offset) => {
       const key = addMonths(start, offset);
       const from = addMonths(key, -12);

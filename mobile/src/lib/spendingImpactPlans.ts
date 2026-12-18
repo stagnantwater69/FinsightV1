@@ -10,7 +10,24 @@ export interface PaymentBudgetPreview {
   category: { name: string; before: number | null; after: number | null } | null;
 }
 
+export type InterestPeriod = "monthly" | "yearly";
+
+export function installmentRateInput(draft: string, period: InterestPeriod) {
+  const yearly = period === "yearly";
+  const max = yearly ? 120 : 10;
+  const text = draft.trim() || "0";
+  const rate = Number(text);
+  if (!/^\d+(?:\.\d{1,2})?$/.test(text) || rate > max) {
+    return { rates: null, error: `Enter a rate from 0 to ${max}%, with up to two decimal places.` };
+  }
+  const equivalent = yearly ? rate / 12 : rate * 12;
+  const approximate = yearly && Math.round(rate * 100) % 3 !== 0;
+  const hint = `${rate === 3 ? "3% is an example. " : ""}${approximate ? "About " : ""}${Number(equivalent.toFixed(4))}% ${yearly ? "monthly" : "yearly"} at a flat rate on the original price.`;
+  return { rates: yearly ? { annualRate: rate } : { monthlyRate: rate }, hint };
+}
+
 export interface SpendingPaymentPlanInput {
+  includeInstallmentOptions?: boolean;
   businessProfileId: number;
   categoryId?: number;
   purchaseAmount: number;
@@ -25,6 +42,8 @@ export interface SpendingPaymentPlanInput {
   installmentTerm?: InstallmentTerm;
   /** Flat monthly interest on a term estimate, in percent of the price. */
   monthlyRate?: number;
+  /** Send the original yearly quote instead of a rounded monthly rate. */
+  annualRate?: number;
   laterDate?: string;
   monthlyInflow?: number;
   /** Cash in every 7 days, e.g. the accepted suggestion from recorded sales. */
@@ -32,7 +51,23 @@ export interface SpendingPaymentPlanInput {
   minimumReserve?: number;
 }
 
+export interface InstallmentOption {
+  term: InstallmentTerm;
+  firstDue: string;
+  lastDue: string;
+  monthlyPayment: number;
+  lastPayment: number;
+  totalCost: number;
+  interest: number;
+  lowestFunds: number;
+  firstShortfall: { date: string; amount: number } | null;
+  firstBelowReserve: { date: string; amount: number } | null;
+}
+
+export type InstallmentComparison = Omit<SpendingPaymentPlanComparison, "recommendation">;
+
 export interface SpendingPaymentPlanComparison {
+  installmentOptions?: InstallmentOption[];
   asOfDate: string;
   /** The last day the projection covers. */
   projectedThrough: string;

@@ -32,7 +32,7 @@ export function BusinessProfileFormModal({
 
   async function handleSubmit(input: BusinessProfileInput) {
     const saved = profile
-      ? await updateProfile(profile.id, input)
+      ? await updateProfile(profile.id, { name: input.name, type: input.type })
       : await createProfile(input);
     onSaved(saved);
     onClose();
@@ -58,6 +58,7 @@ export function BusinessProfileFormModal({
       ) : null}
       <BusinessProfileForm
         compact
+        onCancel={onClose}
         profileId={profile?.id}
         profileTimeZone={profile?.timezone}
         submitLabel={profile ? "Save changes" : "Create business"}

@@ -88,7 +88,7 @@ export function AdminOverviewPage({ support }: { support: AdminSnapshot<AdminSup
             <SectionLink to="/admin/plans">View plans</SectionLink>
           </div>
           <dl className="admin-subscription-stats">
-            <QueueStat value={data?.subscriptions.expiringSoon} loading={loading} label="Plus subscriptions ending within 7 days" />
+            <QueueStat value={data?.subscriptions.expiringSoon} loading={loading} label="Pro subscriptions ending within 7 days" />
             <QueueStat value={data?.subscriptions.ownersAtLimit} loading={loading} label="Owners at a monthly limit" />
           </dl>
         </section>

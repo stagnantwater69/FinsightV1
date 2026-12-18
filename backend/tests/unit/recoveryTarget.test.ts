@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakEven, computeRecovery, recoveryHistoryRow, recoveryInsights } from "../../src/lib/recoveryTarget";
+import { breakEven, computeRecovery, recoveryHistoryRow, recoveryInsights, salesTargetFigures } from "../../src/lib/recoveryTarget";
 
 const none = { count: 0, amount: 0 };
 const month = (sales: number, variableCosts: number, fixedCosts: number, key = "2026-12") =>
@@ -8,6 +8,11 @@ const run = (sales: number, variable: number, fixed: number, extra: Partial<Para
   computeRecovery({ current: { ...month(sales, variable, fixed), expectedBills: 0 }, previous: null, pending: none, ...extra });
 
 describe("recovery target formulas", () => {
+  it("matches the displayed break-even exactly when desired profit is zero", () => {
+    const recovery = run(0.91, 0.89, 0.01);
+    expect(salesTargetFigures(recovery, 0, null, 25, 31).monthly).toEqual(recovery.target);
+  });
+
   it("matches the spec's worked example", () => {
     const r = run(100_000, 40_000, 30_000);
     expect(r.contributionMargin).toBe(60_000);

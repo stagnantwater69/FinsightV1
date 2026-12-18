@@ -27,6 +27,8 @@ export interface RecordPositionFilters {
   businessProfileId: number;
   categoryId?: number;
   costBehavior?: ExpenseCostBehavior;
+  categoryIds?: number[];
+  fallbackCostIds?: number[];
   dateFrom?: string;
   dateTo?: string;
   keyword?: string;
@@ -57,13 +59,16 @@ function conditions(table: RecordTable, filters: RecordPositionFilters): Prisma.
   if (table === "ExpenseRecord" && filters.categoryId !== undefined) {
     conditions.push(Prisma.sql`"ExpenseRecord"."Category_ID" = ${filters.categoryId}`);
   }
+  if (table === "ExpenseRecord" && filters.categoryIds) {
+    conditions.push(filters.categoryIds.length
+      ? Prisma.sql`"ExpenseRecord"."Category_ID" IN (${Prisma.join(filters.categoryIds)})` : Prisma.sql`FALSE`);
+  }
   if (table === "ExpenseRecord" && filters.costBehavior !== undefined) {
-    conditions.push(Prisma.sql`EXISTS (
-      SELECT 1 FROM "public"."ExpenseCategory" AS category
-      WHERE category."Category_ID" = "ExpenseRecord"."Category_ID"
-        AND category."BusinessProfile_ID" = "ExpenseRecord"."BusinessProfile_ID"
-        AND category."Category_CostBehavior" = ${filters.costBehavior}::"ExpenseCostBehavior"
-    )`);
+    const snapshot = col(table, "CostBehaviorSnapshot");
+    const fallback = filters.fallbackCostIds?.length
+      ? Prisma.sql`(${snapshot} IS NULL AND "ExpenseRecord"."Category_ID" IN (${Prisma.join(filters.fallbackCostIds)}))`
+      : Prisma.sql`FALSE`;
+    conditions.push(Prisma.sql`(${snapshot} = ${filters.costBehavior}::"ExpenseCostBehavior" OR ${fallback})`);
   }
   if (filters.source !== undefined) {
     const enumType = table === "ExpenseRecord" ? "ExpenseRecordSource" : "SalesRecordSource";

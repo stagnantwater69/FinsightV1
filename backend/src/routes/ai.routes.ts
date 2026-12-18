@@ -1,3 +1,4 @@
+import { requireChatScope } from "../middleware/chatScope.middleware";
 import { Router } from "express";
 import * as aiController from "../controllers/ai.controller";
 import { requireAuth, requireOwner } from "../middleware/auth.middleware";
@@ -8,6 +9,8 @@ export const aiRouter = Router();
 
 aiRouter.use(requireAuth, requireOwner);
 aiRouter.use(limitAuthenticatedWrites);
+aiRouter.post("/selection", asyncHandler(aiController.selectBusiness));
+aiRouter.use(["/ask", "/history", "/starters", "/conversations", "/send-requests"], requireChatScope);
 
 /*
  * Rate limits on the routes that call a billed model. `history` is a plain

@@ -6,7 +6,16 @@ vi.mock("../src/lib/supabase", () => ({
 }));
 
 const { api } = await import("../src/lib/api");
-const { onPlanLimit, reminderStage } = await import("../src/lib/planLimit");
+const { onPlanLimit, reminderStage, usageWarning } = await import("../src/lib/planLimit");
+
+
+it("warns from 80% and marks exhausted or downgraded allowances", () => {
+  expect(usageWarning(27, 35)).toBeNull();
+  expect(usageWarning(28, 35)).toBe("Almost at limit");
+  expect(usageWarning(34, 35)).toBe("Almost at limit");
+  expect(usageWarning(35, 35)).toBe("Limit reached");
+  expect(usageWarning(35, 10)).toBe("Limit reached");
+});
 
 function reply(status: number, body: unknown) {
   return { ok: false, status, json: async () => body, text: async () => JSON.stringify(body) } as unknown as Response;
@@ -75,7 +84,7 @@ describe("plan limit announcement", () => {
   });
 });
 
-describe("Plus reminder stage", () => {
+describe("Pro reminder stage", () => {
   const end = Date.parse("2026-12-20T00:00:00Z");
   const day = 86_400_000;
   const iso = new Date(end).toISOString();

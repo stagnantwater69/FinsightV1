@@ -9,7 +9,14 @@ import { beginServerStateSession, endServerStateSession } from "../lib/serverSta
 let current: RecoveryTarget;
 let businessId: number;
 const get = vi.fn();
+const put = vi.fn();
 const openChat = vi.fn();
+
+const noGoal = {
+  desiredProfit: null, monthly: null, daily: null,
+  marginRatio: 0.6,
+  operatingDays: 25, dayBasis: "schedule" as const, provisional: false,
+};
 
 const below: RecoveryTarget = {
   asOf: "2026-12-17", month: "2026-12", status: "below_target", target: 50_000, sales: 32_500, progress: 65,
@@ -19,6 +26,8 @@ const below: RecoveryTarget = {
   marginWarning: null,
   costs: { fixed: 30_000, recordedFixed: 15_000, expectedBills: 15_000, variable: 13_000, total: 43_000 },
   pending: { count: 0, amount: 0, significant: false },
+  undetermined: { count: 0, amount: 0 },
+  salesTarget: noGoal,
   categories: [
     { categoryId: 1, name: "Rent", costType: "FIXED", amount: 15_000 },
     { categoryId: 2, name: "Ingredients", costType: "VARIABLE", amount: 13_000 },
@@ -31,7 +40,7 @@ const below: RecoveryTarget = {
   insights: [{ kind: "what_if", title: "How bills move your target", message: "Each ₱1,000 change in monthly bills moves your target by about ₱1,666.67." }],
 };
 
-vi.mock("../lib/api", () => ({ api: { get: (...args: unknown[]) => get(...args) } }));
+vi.mock("../lib/api", () => ({ api: { get: (...args: unknown[]) => get(...args), put: (...args: unknown[]) => put(...args) } }));
 vi.mock("../context/BusinessProfileContext", () => ({ useBusinessProfiles: () => ({ selected: { id: businessId, name: "Shop" } }) }));
 vi.mock("../context/AiChatContext", () => ({ useAiChat: () => ({ openChat }) }));
 
@@ -42,6 +51,7 @@ beforeEach(() => {
   current = below;
   businessId = 7;
   get.mockReset().mockImplementation(async () => ({ data: current }));
+  put.mockReset().mockResolvedValue({ data: {} });
   openChat.mockReset();
   beginServerStateSession(17);
 });
@@ -61,7 +71,6 @@ describe("Recovery target page", () => {
     expect(card.getByText("Break-even target").parentElement).toHaveTextContent("₱50,000.00");
     expect(screen.queryByText(/open days left/)).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Recovery progress" })).toHaveAttribute("aria-valuenow", "65");
-    expect(screen.getByText("Salaries")).toBeInTheDocument();
   });
 
   it("separates sales above target from profit and keeps the full progress value accessible", async () => {
@@ -82,13 +91,15 @@ describe("Recovery target page", () => {
     expect(screen.getByRole("heading", { name: "Where each ₱1 goes" })).toBeVisible();
     expect(screen.getByText("₱0.60")).toBeVisible();
     expect(screen.getByText("₱0.40")).toBeVisible();
-    const bills = screen.getByText("Monthly bills").closest("summary")!;
+    const bills = screen.getByText("Fixed costs").closest("button")!;
+    expect(screen.getByText("Variable costs").closest("button")).toHaveTextContent(/sell more/);
     await userEvent.click(bills);
-    expect(bills.parentElement).toHaveAttribute("open");
-    expect(screen.getByText("Rent")).toBeVisible();
-    expect(screen.getByText(/Expected Dec 30/)).toBeVisible();
-    await userEvent.click(bills);
-    expect(bills.parentElement).not.toHaveAttribute("open");
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Rent")).toBeVisible();
+    expect(within(dialog).getByText(/Expected Dec 30/)).toBeVisible();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(bills).toHaveFocus();
   });
 
   it("uses a break-even message when costs are covered exactly", async () => {
@@ -167,7 +178,30 @@ describe("Recovery target page", () => {
     await hero();
     expect(openChat).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Ask FinSight" }));
+    expect(openChat.mock.calls[0][0]).toBe("Recovery Target");
     expect(openChat.mock.calls[0][1]).toMatch(/explain my recovery target for this month/i);
+  });
+
+  it("opens the monthly target, gap, margin and bills in the recovery context", async () => {
+    renderPage();
+    await hero();
+    for (const [name, prompt] of [
+      ["Explain this number", /recovery target of ₱50,000\.00/i],
+      ["Explain sales still needed", /more.*sell.*recovery target/i],
+      ["Explain contribution margin", /contribution margin/i],
+      ["Explain monthly bills", /monthly bills/i],
+    ] as const) {
+      await userEvent.click(screen.getByRole("button", { name }));
+      expect(openChat.mock.calls.at(-1)?.slice(0, 2)).toEqual(["Recovery Target", expect.stringMatching(prompt)]);
+    }
+  });
+
+  it("asks how the displayed amount was calculated even while the target needs review", async () => {
+    current = { ...below, status: "needs_review", target: 27375.23, remaining: null, progress: null };
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Explain this number" }));
+    expect(openChat.mock.calls[0].slice(0, 2)).toEqual(["Recovery Target", expect.stringContaining("₱27,375.23")]);
+    expect(screen.queryByRole("button", { name: "Explain sales still needed" })).toBeNull();
   });
 
   it("validates a custom trend range and keeps the hero on this month", async () => {
@@ -218,10 +252,142 @@ describe("Recovery target page", () => {
     expect(await screen.findByText("Start tracking your recovery target")).toBeInTheDocument();
   });
 
-  it("offers the four record actions", async () => {
+  it("keeps a saved profit goal visible to a new business without inventing a projection", async () => {
+    current = {
+      ...below, status: "insufficient_data", target: null, sales: 0, progress: null, remaining: null, marginRatio: null,
+      costs: { fixed: 0, recordedFixed: 0, expectedBills: 0, variable: 0, total: 0 }, categories: [], expectedBills: [],
+      history: [], insights: [], salesTarget: { ...noGoal, marginRatio: null, desiredProfit: 9000 },
+    };
+    renderPage();
+    expect(await screen.findByText("Start tracking your recovery target")).toBeInTheDocument();
+    expect(screen.getByText("₱9,000.00")).toBeVisible();
+    expect(screen.getByText("Unavailable")).toBeVisible();
+    expect(screen.queryByText("Average per open day")).toBeNull();
+  });
+
+  it("lets an owner ask about costs from the calculation disclosure", async () => {
+    renderPage();
+    const card = await hero();
+    await userEvent.click(card.getByRole("button", { name: "How is this calculated?" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ask FinSight about these costs" }));
+    expect(openChat.mock.calls[0][1]).toMatch(/fixed and variable costs/i);
+  });
+
+  it("links unresolved cost types to the correct month without requesting missing categories", async () => {
+    current = { ...below, status: "needs_review", undeterminedCost: { count: 1, amount: 950 } };
+    renderPage();
+    const card = await hero();
+    expect(card.getByText(/needs a cost type/)).toHaveTextContent("₱950.00");
+    expect(card.getByRole("link", { name: "Review cost types" })).toHaveAttribute("href",
+      "/records?type=expense&costBehavior=UNCLASSIFIED&dateFrom=2026-12-01&dateTo=2026-12-17");
+    expect(card.queryByText(/needs a category/)).toBeNull();
+  });
+
+  it("links straight to the undetermined expenses and omits an unconfirmed target from trends", async () => {
+    current = { ...below, status: "needs_review", undetermined: { count: 1, amount: 1_000 } };
+    renderPage();
+    const card = await hero();
+    expect(card.getByText(/needs a category/)).toHaveTextContent("₱1,000.00");
+    expect(card.getByRole("link", { name: /review expense/i })).toHaveAttribute("href", "/records?type=expense&categoryStatus=undetermined&dateFrom=2026-12-01&dateTo=2026-12-17");
+    const row = screen.getByRole("row", { name: /December 2026/ });
+    expect(row).toHaveTextContent("Needs review");
+    expect(row).not.toHaveTextContent("₱50,000.00");
+  });
+
+  it("explains break-even without opening the AI assistant", async () => {
     renderPage();
     await hero();
-    await userEvent.click(screen.getByRole("button", { name: "+ Add record" }));
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Add sale", "Add expense", "Scan receipt", "Import CSV"]);
+    await userEvent.click(screen.getByRole("button", { name: "About break-even" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/cover your costs/);
+    expect(openChat).not.toHaveBeenCalled();
+  });
+
+  it("edits operating days in the target dialog and respects special dates", async () => {
+    const week = { openWeekdays: [1, 2], weekdayCounts: [4, 4, 5, 5, 4, 4, 3], specialOpenDays: 1 };
+    current = { ...below, salesTarget: { ...noGoal, operatingDays: 9, week } };
+    renderPage();
+    await hero();
+    await userEvent.click(screen.getByRole("button", { name: "Add Sales Target" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText(/Desired profit/), { target: { value: "6000" } });
+    await userEvent.click(dialog.getByRole("button", { name: "Tuesday" }));
+    expect(dialog.getByText("5 open days this month")).toBeVisible();
+    expect(dialog.getByText("₱12,000.00")).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Monday" }));
+    expect(dialog.getByRole("button", { name: "Save target" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Reset days" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Sunday" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save target" }));
+    expect(put).toHaveBeenCalledWith("/insights/recovery-target/sales-target", {
+      businessProfileId: 7, month: "2026-12", desiredProfit: 6000, openWeekdays: [1, 2, 7],
+    });
+  });
+
+  it("previews a goal separately, saves it for this month and resets after removal", async () => {
+    renderPage();
+    await hero();
+    expect(screen.queryByRole("button", { name: /add record/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add Sales Target" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const input = dialog.getByLabelText(/Desired profit/);
+    fireEvent.change(input, { target: { value: "6000" } });
+    expect(dialog.getByText("₱60,000.00")).toBeVisible();
+    expect(dialog.getByText("₱2,400.00")).toBeVisible();
+    expect(dialog.getByText("₱50,000.00")).toBeVisible();
+    current = { ...below, salesTarget: { ...noGoal, desiredProfit: 6000, monthly: 60000, daily: 2400 } };
+    await userEvent.click(dialog.getByRole("button", { name: "Save target" }));
+    expect(put).toHaveBeenCalledWith("/insights/recovery-target/sales-target", { businessProfileId: 7, month: "2026-12", desiredProfit: 6000 });
+    expect(await screen.findByText("₱2,400.00")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Edit Sales Target" }));
+    expect(within(screen.getByRole("dialog")).getByLabelText(/Desired profit/)).toHaveValue(6000);
+    current = below;
+    await userEvent.click(screen.getByRole("button", { name: "Remove target" }));
+    expect(put).toHaveBeenLastCalledWith("/insights/recovery-target/sales-target", { businessProfileId: 7, month: "2026-12", desiredProfit: null });
+    expect(await screen.findByRole("button", { name: "Add Sales Target" })).toBeVisible();
+    expect((await hero()).getByText("65%")).toBeVisible();
+  });
+
+  it("disallows negative and fractional-cent goals, accepts zero, and labels estimated days", async () => {
+    current = { ...below, salesTarget: { ...noGoal, dayBasis: "estimate", operatingDays: 20 } };
+    renderPage();
+    await hero();
+    await userEvent.click(screen.getByRole("button", { name: "Add Sales Target" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const input = dialog.getByLabelText(/Desired profit/);
+    const save = dialog.getByRole("button", { name: "Save target" });
+    for (const value of ["-1", "4.001", "10000000000", ""]) {
+      fireEvent.change(input, { target: { value } });
+      expect(save).toBeDisabled();
+    }
+    fireEvent.change(input, { target: { value: "0" } });
+    expect(save).toBeEnabled();
+    expect(dialog.getAllByText("₱50,000.00")).toHaveLength(2);
+    expect(dialog.getByText("₱2,500.00")).toBeVisible();
+    expect(dialog.getByText(/estimated.*20 open days/i)).toBeVisible();
+    put.mockRejectedValueOnce(new Error("Could not save"));
+    await userEvent.click(save);
+    expect(dialog.getByRole("alert")).toBeVisible();
+    expect(input).toHaveValue(0);
+  });
+
+  it("leaves out the daily estimate without open days and warns when the goal is provisional", async () => {
+    current = { ...below, salesTarget: { ...noGoal, dayBasis: "unavailable", operatingDays: 0, provisional: true } };
+    renderPage();
+    await hero();
+    await userEvent.click(screen.getByRole("button", { name: "Add Sales Target" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText(/Desired profit/), { target: { value: "6000" } });
+    expect(dialog.getByText("₱60,000.00")).toBeVisible();
+    expect(dialog.queryByText(/per open day/i)).toBeNull();
+    expect(dialog.getByText(/provisional/i)).toBeVisible();
+  });
+
+  it("keeps the goal without displaying a numeric target when the margin is zero", async () => {
+    current = { ...below, marginRatio: 0, status: "no_positive_margin", target: null,
+      salesTarget: { ...noGoal, marginRatio: 0, desiredProfit: 1000 } };
+    renderPage();
+    await hero();
+    expect(screen.getByText(/need a positive contribution margin/i)).toBeVisible();
+    expect(screen.queryByText(/NaN|Infinity/)).toBeNull();
   });
 });

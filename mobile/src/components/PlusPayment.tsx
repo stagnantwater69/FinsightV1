@@ -99,7 +99,7 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
       </T>
       <T style={{ color: t.textSecondary }}>
         {latest.status === "PENDING"
-          ? `${describe(latest)}. An administrator checks it against your screenshot, and Plus starts when they approve it.`
+          ? `${describe(latest)}. An administrator checks it against your screenshot, and Pro starts when they approve it.`
           : `${describe(latest)}.`}
       </T>
       {latest.status === "REJECTED" && latest.rejectReason ? <T style={{ color: t.textPrimary }}>{`Reason: ${latest.rejectReason}`}</T> : null}
@@ -108,15 +108,15 @@ export function PlusPayment({ summary, onSent }: { summary: SubscriptionSummary;
   ) : null;
 
   return (
-    <SubpageCard title={summary.plan === "PLUS" ? "Renew Plus" : "Pay for Plus"}>
+    <SubpageCard title={summary.plan === "PLUS" ? "Renew Pro" : "Pay for Pro"}>
       <View style={{ gap: space.md }}>
         {statusBox}
         {latest?.status === "PENDING" ? null : channels.length === 0 ? (
-          <Callout tone="warn">Payment accounts aren't set up yet, so Plus can't be paid for right now.</Callout>
+          <Callout tone="warn">Payment accounts aren't set up yet, so Pro can't be paid for right now.</Callout>
         ) : (
           <>
             <T style={{ color: t.textSecondary }}>
-              {`Send ${pesos(price)} to one of these accounts, then tell us about the payment below. Plus runs ${summary.catalogue.plus.periodDays} days from approval, or from the end of your current Plus if it is still running.`}
+              {`Send ${pesos(price)} to one of these accounts, then tell us about the payment below. Pro runs ${summary.catalogue.plus.periodDays} days from approval, or from the end of your current Pro if it is still running.`}
             </T>
             {channels.map((key) => (
               <View key={key} style={{ padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: t.border }}>

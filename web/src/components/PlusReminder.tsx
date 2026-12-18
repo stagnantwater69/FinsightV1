@@ -20,10 +20,10 @@ export function PlusReminder({ plan }: { plan: Pick<SubscriptionSummary, "endsAt
   return (
     <div role="status" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-tint-accent px-4 py-3 text-sm text-tone-accent ring-1 ring-edge-accent">
       <p className="min-w-0 flex-1">
-        {stage === "last" ? `Plus ends on ${when}, in less than a day.` : `Plus ends on ${when}.`} After that, Free allowances apply. Your records stay.
+        {stage === "last" ? `Pro ends on ${when}, in less than a day.` : `Pro ends on ${when}.`} After that, Free allowances apply. Your records stay.
       </p>
       <Link to="/settings/plan" state={{ fromSettings: true }} className="inline-flex min-h-tap items-center font-semibold underline">
-        {plan?.billingMode === "sandbox" ? "Open Subscription" : "Renew Plus"}
+        {plan?.billingMode === "sandbox" ? "Open Subscription" : "Renew Pro"}
       </Link>
       <button
         type="button"

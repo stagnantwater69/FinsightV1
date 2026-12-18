@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FileSpreadsheet, PenLine, ReceiptText } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CategorySelect } from "../components/CategorySelect";
+import { useExpenseCategoryField } from "../components/useExpenseCategoryField";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
 import { RECORD_SOURCE_LABELS, type RecordDetail, type RecordSource } from "../lib/types";
@@ -30,7 +31,7 @@ export function EditExpense() {
   const navigate = useNavigate();
   const toast = useToast();
   const [record, setRecord] = useState<RecordDetail | null>(null);
-  const [categoryId, setCategoryId] = useState<number | "">("");
+  const { categoryId, setCategoryId, costField, costPatch } = useExpenseCategoryField(record);
   const dateField = useTransactionDate("");
   const setLoadedDate = dateField.setDate;
   const [description, setDescription] = useState("");
@@ -72,7 +73,7 @@ export function EditExpense() {
     return () => {
       cancelled = true;
     };
-  }, [id, attempt, setLoadedDate]);
+  }, [id, attempt, setLoadedDate, setCategoryId]);
 
   // A Repeat? names its original, so the page shows it instead of sending the owner to look for it.
   const [twin, setTwin] = useState<RecordDetail | null>(null);
@@ -125,6 +126,7 @@ export function EditExpense() {
         `/records/expenses/${id}`,
         {
           categoryId,
+          ...costPatch,
           date: dateField.date,
           description,
           vendor: vendor || null,
@@ -282,6 +284,7 @@ export function EditExpense() {
         <Field label="Category" htmlFor="category" required error={shownErrors.category}>
           <CategorySelect id="category" value={categoryId} onChange={setCategoryId} />
         </Field>
+        {costField}
         <TransactionDateField field={dateField} error={shownErrors.date} />
         {amountDrifted ? (
           <Callout tone="warn">

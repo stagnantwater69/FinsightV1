@@ -18,11 +18,11 @@ vi.mock('@react-native-community/datetimepicker', () => ({ default: () => null }
 vi.mock('../../src/lib/api', () => ({ api: { get, post }, errorMessage: (error: Error) => error.message }));
 vi.mock('../../src/context/BusinessProfileContext', () => ({ useBusinessProfiles: () => ({ selected }) }));
 
-const { ImportHistoryScreen } = await import('../../src/screens/records/ImportHistoryScreen');
+const { HistoryScreen } = await import('../../src/screens/records/HistoryScreen');
 const { ThemeProvider } = await import('../../src/context/ThemeContext');
 const { beginServerStateSession, clearServerStateCache } = await import('../../src/lib/serverStateCache');
-const Screen = testScreen(ImportHistoryScreen);
-const view = () => <ThemeProvider initialMode="light"><Screen navigation={navigation} /></ThemeProvider>;
+const Screen = testScreen(HistoryScreen);
+const view = () => <ThemeProvider initialMode="light"><Screen navigation={navigation} route={{ params: { businessProfileId: selected.id, initialTab: 'receipts' } }} /></ThemeProvider>;
 
 const receipt = {
   id: 6,
@@ -53,21 +53,6 @@ afterEach(async () => {
 });
 
 describe('Import history', () => {
-  it('pages through funds independently and clears the list when the active profile changes', async () => {
-    get.mockImplementation(async (path: string, query: { page: number }) => path === '/records/funds'
-      ? { items: [{ id: 1, amount: query.page * 500, date: '2026-12-17', createdAt: '2026-12-17T07:00:00Z' }],
-        totalCount: 11, page: query.page, pageSize: 10 }
-      : { items: [], totalCount: 0 });
-    const q = await render(view());
-    await fireEvent.press(q.getByLabelText('Import history, Funds'));
-    expect(await q.findByText('+₱500.00')).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/records/funds', { businessProfileId: businessProfile.id, page: 1, pageSize: 10 });
-    await fireEvent.press(q.getByRole('button', { name: 'Go to page 2' }));
-    expect(await q.findByText('+₱1,000.00')).toBeTruthy();
-    selected = { ...businessProfile, id: 911 };
-    await q.rerender(view());
-    expect(q.queryByText('+₱1,000.00')).toBeNull();
-  });
   it('loads finished and unfinished receipts and opens the linked expense source', async () => {
     get.mockResolvedValue({
       items: [receipt, { ...receipt, id: 8, extractedVendor: 'Older scan', extractedAmount: null, confirmationStatus: 'Pending', recordId: null }],
@@ -108,7 +93,7 @@ describe('Import history', () => {
 
     const queries = await render(view());
     await queries.findByText('No receipt scans yet');
-    await fireEvent.press(queries.getByRole('button', { name: 'Import history, CSV imports' }));
+    await fireEvent.press(queries.getByRole('tab', { name: 'CSV imports' }));
     await fireEvent.press(await queries.findByRole('button', { name: /Morning sales.*Completed.*View records/ }));
     expect(popTo).toHaveBeenCalledWith('RecordsList', { importBatchId: 7 });
     expect(get).toHaveBeenCalledWith('/records/csv-imports/batches', { businessProfileId: businessProfile.id, offset: 0, pageSize: 10 });
@@ -147,7 +132,7 @@ describe('Import history', () => {
     await fireEvent.press(queries.getByRole('button', { name: 'First page' }));
     await queries.findByText('Receipt 1');
 
-    await fireEvent.press(queries.getByRole('button', { name: 'Import history, CSV imports' }));
+    await fireEvent.press(queries.getByRole('tab', { name: 'CSV imports' }));
     await queries.findByText('Import 1');
     expect(queries.getByRole('button', { name: 'Go to page 1' })).toBeTruthy();
     expect(queries.queryByRole('button', { name: 'Go to page 2' })).toBeNull();
@@ -167,7 +152,7 @@ describe('Import history', () => {
     });
 
     const queries = await render(view());
-    await fireEvent.press(queries.getByRole('button', { name: 'Import history, CSV imports' }));
+    await fireEvent.press(queries.getByRole('tab', { name: 'CSV imports' }));
     await fireEvent.press(await queries.findByRole('button', { name: 'Last page' }));
     await queries.findByText('Morning sales');
     expect(get).toHaveBeenCalledWith('/records/csv-imports/batches', { businessProfileId: businessProfile.id, offset: 10, pageSize: 10 });

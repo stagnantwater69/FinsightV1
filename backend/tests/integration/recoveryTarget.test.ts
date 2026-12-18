@@ -72,7 +72,133 @@ afterAll(async () => {
   await disconnectDb();
 });
 
+describe("Sales target and category corrections", () => {
+  it("saves, updates and clears the owner's monthly goal independently of break-even", async () => {
+    const put = (who: Ctx, desiredProfit: number | null, month = THIS_MONTH) =>
+      request(app).put("/api/v1/insights/recovery-target/sales-target").set(...as(who))
+        .send({ businessProfileId: ctx.profile.id, month, desiredProfit });
+    await sale(ctx, THIS_MONTH, 50_000);
+    await expense(ctx, "Inventory", THIS_MONTH, 20_000);
+    await expense(ctx, "Rent", THIS_MONTH, 12_000);
+    await put(other, 1000).expect(404);
+    await put(ctx, 6000, LAST_MONTH).expect(409);
+    await put(ctx, 6000).expect(200);
+    expect((await getRecovery(ctx)).body).toMatchObject({ target: 20_000, salesTarget: { desiredProfit: 6000, monthly: 30_000 } });
+    await put(ctx, 0).expect(200);
+    expect((await getRecovery(ctx)).body.salesTarget.monthly).toBe(20_000);
+    await put(other, null).expect(404);
+    await put(ctx, null).expect(200);
+    expect((await getRecovery(ctx)).body.salesTarget.desiredProfit).toBeNull();
+  });
+
+  it("logs target changes once in All and keeps the business schedule after removal", async () => {
+    const businessProfileId = ctx.profile.id;
+    const put = (desiredProfit: number | null, openWeekdays?: number[]) =>
+      request(app).put("/api/v1/insights/recovery-target/sales-target").set(...as(ctx))
+        .send({ businessProfileId, month: THIS_MONTH, desiredProfit, openWeekdays });
+    const history = (who: Ctx, tab = "all") => request(app).get("/api/v1/activity-history")
+      .set(...as(who)).query({ businessProfileId, tab });
+    await put(0, [1, 2, 3, 4, 5]).expect(200);
+    await put(0, [1, 2, 3, 4, 5]).expect(200);
+    await put(6000).expect(200);
+    await put(null).expect(200);
+    await put(null).expect(200);
+    await history(other).expect(404);
+    const items = (await history(ctx).expect(200)).body.items;
+    expect(items).toMatchObject([
+      { action: "SALES_TARGET_DELETED", amount: 6000 },
+      { action: "SALES_TARGET_UPDATED", amount: 6000 },
+      { action: "SALES_TARGET_CREATED", amount: 0 },
+    ]);
+    expect((await history(ctx, "records")).body.items).toHaveLength(0);
+    expect((await getRecovery(ctx)).body.salesTarget).toMatchObject({
+      desiredProfit: null, dayBasis: "schedule", week: { openWeekdays: [1, 2, 3, 4, 5] },
+    });
+  });
+
+  it("counts only resolved expenses and protects saved types when the category is resolved", async () => {
+    const url = `/api/v1/records/categories/${ctx.categories.Rent}`;
+    const patch = (costBehavior: string) => request(app).patch(url).set(...as(ctx)).send({ costBehavior, costBehaviorSetBy: "owner" });
+    const before = await expense(ctx, "Rent", THIS_MONTH, 500);
+    expect((await patch("UNCLASSIFIED").expect(200)).body).toMatchObject({ costBehavior: "UNCLASSIFIED", costBehaviorSetBy: "owner" });
+    const saved = await expense(ctx, "Rent", THIS_MONTH, 150);
+    expect(saved.costBehaviorSnapshot).toBe("UNCLASSIFIED");
+    expect((await getRecovery(ctx)).body).toMatchObject({
+      status: "needs_review", costs: { fixed: 500, variable: 0 }, undeterminedCost: { count: 1, amount: 150 },
+    });
+    const edit = (id: number, who: Ctx, costBehaviorSnapshot: string) =>
+      request(app).patch(`/api/v1/records/expenses/${id}`).set(...as(who)).send({ costBehaviorSnapshot });
+    await edit(saved.id, other, "VARIABLE").expect(404);
+    await patch("VARIABLE").expect(200);
+    expect((await getRecovery(ctx)).body).toMatchObject({
+      costs: { fixed: 500, variable: 150 }, undeterminedCost: { count: 0, amount: 0 },
+    });
+    await edit(before.id, ctx, "UNCLASSIFIED").expect(200);
+    expect((await getRecovery(ctx)).body).toMatchObject({
+      costs: { fixed: 0, variable: 150 }, undeterminedCost: { count: 1, amount: 500 },
+    });
+    await edit(before.id, ctx, "FIXED").expect(200);
+    expect((await getRecovery(ctx)).body).toMatchObject({
+      costs: { fixed: 500, variable: 150 }, undeterminedCost: { count: 0, amount: 0 },
+    });
+  });
+
+  it("keeps historical classifications until a specific expense is corrected", async () => {
+    const rent = await expense(ctx, "Rent", THIS_MONTH, 500);
+    await prisma.expenseCategory.update({ where: { id: ctx.categories.Rent! }, data: { costBehavior: "VARIABLE" } });
+    await expense(ctx, "Rent", THIS_MONTH, 100);
+    expect((await getRecovery(ctx)).body.costs).toMatchObject({ fixed: 500, variable: 100 });
+    const patch = (who: Ctx) => request(app).patch(`/api/v1/records/expenses/${rent.id}`)
+      .set(...as(who)).send({ costBehaviorSnapshot: "VARIABLE" });
+    await patch(other).expect(404);
+    await patch(ctx).expect(200);
+    expect((await getRecovery(ctx)).body.costs).toMatchObject({ fixed: 0, variable: 600 });
+    const entry = await prisma.businessActivity.findFirst({ where: {
+      businessProfileId: ctx.profile.id, action: "EXPENSE_UPDATED", entityId: rent.id,
+    } });
+    expect(entry?.details).toMatchObject({ changes: [{ field: "costType", from: "Fixed", to: "Variable" }] });
+  });
+
+  it("applies the same category status to page offsets, totals and recovery", async () => {
+    const businessProfileId = ctx.profile.id;
+    const category = await prisma.expenseCategory.create({ data: { businessProfileId, name: "Uncategorized" } });
+    ctx.categories.Uncategorized = category.id;
+    const first = await expense(ctx, "Uncategorized", THIS_MONTH, 12);
+    await expense(ctx, "Rent", THIS_MONTH, 20);
+    await expense(ctx, "Uncategorized", THIS_MONTH, 22);
+    await sale(ctx, THIS_MONTH, 500);
+    const search = (categoryStatus: string, offset = 0) => request(app).get("/api/v1/records/search")
+      .query({ businessProfileId, categoryStatus, offset, includeTotal: true }).set(...as(ctx));
+    expect((await search("undetermined", 1)).body).toMatchObject({ totalCount: 2, items: [{ id: first.id }] });
+    expect((await search("determined")).body.totalCount).toBe(1);
+    expect((await getRecovery(ctx)).body).toMatchObject({ undetermined: { count: 2, amount: 34 }, costs: { fixed: 20, variable: 0 } });
+  });
+});
+
 describe("GET /insights/recovery-target", () => {
+  it("explains the same under-review figure when the owner types only its amount in a continued chat", async () => {
+    await sale(ctx, THIS_MONTH, 15_500);
+    await expense(ctx, "Inventory", THIS_MONTH, 3_307.90);
+    await expense(ctx, "Rent", THIS_MONTH, 21_533);
+    await expense(ctx, "Inventory", THIS_MONTH, 3_000, { reviewStatus: "Needs Review" });
+    await expense(ctx, "Equipment", THIS_MONTH, 217.40);
+    await sale(other, THIS_MONTH, 999_999);
+    expect((await getRecovery(ctx)).body).toMatchObject({
+      status: "needs_review", target: 27_375.23, progress: null, remaining: null,
+    });
+    const businessProfileId = ctx.profile.id;
+    const chat = "/api/v1/ai/conversations";
+    const started = await request(app).post(chat).set(...as(ctx))
+      .send({ businessProfileId, originModule: "Dashboard", question: "What are my sales this month?" }).expect(201);
+    const response = await request(app).post(`${chat}/${started.body.conversation.id}/messages`).set(...as(ctx))
+      .send({ businessProfileId, pageModule: "Recovery Target", question: "how did you get the 27375.23 from" }).expect(201);
+    expect(response.body.provider).toBe("local");
+    const answer = response.body.assistantMessage.content;
+    for (const amount of ["27,375.23", "21,533.00", "15,500.00", "3,307.90", "12,192.10"]) expect(answer).toContain(amount);
+    expect(answer).toMatch(/under review/i);
+    expect(answer).not.toMatch(/threshold|999,999|more in sales|target reached/i);
+  });
+
   it("reports insufficient data for a business with no records", async () => {
     const res = await getRecovery(ctx);
     expect(res.status).toBe(200);

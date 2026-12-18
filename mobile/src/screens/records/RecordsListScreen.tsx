@@ -22,7 +22,7 @@ import {
 // scroll stalls. Its RefreshControl keeps pull-to-refresh in that arbitration.
 import { FlatList, RefreshControl } from "react-native-gesture-handler";
 import { useFocusEffect } from "@react-navigation/native";
-import { Button, Callout, CardWash, EmptyState, ErrorNote, FilterPills, ListCardRow, Screen, T } from "../../components/ui";
+import { Button, Callout, CardWash, EmptyState, ErrorNote, FilterPills, Screen, T } from "../../components/ui";
 import { cardSurface } from "../../theme/card";
 import { RecordExportSheet } from "../../components/RecordExportSheet";
 import { businessToday } from "../../lib/businessDate";
@@ -43,10 +43,10 @@ import { SkeletonList } from "../../components/Skeleton";
 import { Reveal } from "../../components/Reveal";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as haptics from "../../lib/haptics";
-import { recordSourceParams, recordUpdatePath } from "../../lib/recordUpdate";
+import { needsCategory, recordSourceParams, recordUpdatePath, type ExpenseCategoryStatus, type RecordWithCost as RecordItem } from "../../lib/recordUpdate";
 import { TAP, font, radius, space, typeScale } from "../../theme/tokens";
 import { useTheme } from "../../context/ThemeContext";
-import { EXPENSE_COST_TYPE_LABELS, RECORD_SOURCE_LABELS, type ExpenseCostBehavior, type RecordItem, type RecordSource } from "../../lib/types";
+import { EXPENSE_COST_TYPE_LABELS, RECORD_SOURCE_LABELS, type ExpenseCostBehavior, type RecordSource } from "../../lib/types";
 import { placeSavedRecord, takeSavedRecord, type SavedRecord } from "../../lib/savedRecordHandoff";
 import { RecordCard, type RecordCardPosition } from "./RecordCard";
 import { claimNextBatch } from "../../lib/loadMoreGuard";
@@ -111,6 +111,14 @@ function dayHeading(date: string): string {
 const NO_RECORDS: RecordItem[] = [];
 const PAGE_SIZE = 10;
 
+function categoryReviewLink(params: RecordsScreenProps<"RecordsList">["route"]["params"], businessId?: number) {
+  if (!businessId || params?.businessProfileId !== businessId) return null;
+  const { categoryStatus, dateFrom, dateTo } = params;
+  if (params.costBehavior !== "UNCLASSIFIED" && categoryStatus !== "undetermined" && categoryStatus !== "determined") return null;
+  if (dateFrom === undefined && dateTo === undefined) return params;
+  return dateFrom && dateTo && isCompleteDate(dateFrom) && isCompleteDate(dateTo) && dateFrom <= dateTo ? params : null;
+}
+
 export function RecordsScreen({ navigation, route }: RecordsScreenProps<"RecordsList">) {
   const t = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -138,15 +146,15 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   const firstSnapshot = useRef<{ identity: string; data: RecordPage } | null>(null);
   const consumedCursors = useRef(new Set<string>());
   const [keyword, setKeyword] = useState("");
-  const [type, setType] = useState<"all" | "expense" | "sales">("all");
+  const reviewLink = categoryReviewLink(route?.params, selected?.id);
+  const [type, setType] = useState<"all" | "expense" | "sales">(reviewLink ? "expense" : "all");
   const [fundsView, setFundsView] = useState<number | null>(null);
   const [addingFunds, setAddingFunds] = useState<number | null>(null);
   const [fundsRevision, setFundsRevision] = useState(0);
   const showingFunds = fundsView === selected?.id;
-  // The endpoint has supported these three since before mobile had any UI for
-  // them, so a phone could only ever filter by type and keyword.
   const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [costBehavior, setCostBehavior] = useState<ExpenseCostBehavior | null>(null);
+  const [categoryStatus, setCategoryStatus] = useState<ExpenseCategoryStatus | null>(reviewLink?.categoryStatus ?? null);
+  const [costBehavior, setCostBehavior] = useState<ExpenseCostBehavior | null>(reviewLink?.costBehavior ?? null);
   const [source, setSource] = useState<RecordSource | null>(null);
   /**
    * Which CSV import to narrow to, and the list to choose from.
@@ -158,8 +166,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
    * which after a 30,000-row import is most of the question.
    */
   const [importBatchId, setImportBatchId] = useState<number | null>(null);
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useState(reviewLink?.dateFrom ?? "");
+  const [dateTo, setDateTo] = useState(reviewLink?.dateTo ?? "");
   const [showFilters, setShowFilters] = useState(false);
   /** Which whole-period shortcut is in effect, if any. */
   const [rangeLabel, setRangeLabel] = useState<string | null>(null);
@@ -225,6 +233,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
       type,
       keyword: searchTerm || undefined,
       categoryId: categoryId ?? undefined,
+      categoryStatus: type === "sales" ? undefined : categoryStatus ?? undefined,
       costBehavior: type === "sales" ? undefined : costBehavior ?? undefined,
       source: source ?? undefined,
       importBatchId: source === "CSV_UPLOAD" && importBatchId ? importBatchId : undefined,
@@ -233,7 +242,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
       limit: 100,
       cursor,
     }),
-    [selected?.id, type, searchTerm, categoryId, costBehavior, source, importBatchId, dateFrom, dateTo],
+    [selected?.id, type, searchTerm, categoryId, categoryStatus, costBehavior, source, importBatchId, dateFrom, dateTo],
   );
 
   const currentQuery = useMemo(() => buildQuery(), [buildQuery]);
@@ -276,7 +285,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   const showsSaved = justSaved !== null
     && justSaved.record.businessProfileId === selected?.id
     && (type === "all" || type === justSaved.record.type)
-    && !searchTerm && categoryId == null && costBehavior == null && !source && !isCompleteDate(dateFrom) && !isCompleteDate(dateTo)
+    && !searchTerm && !categoryStatus && categoryId == null && costBehavior == null && !source && !isCompleteDate(dateFrom) && !isCompleteDate(dateTo)
     && (visibleLoadedAt === null || visibleLoadedAt < justSaved.at);
   // Every loaded batch, in one continuous list; the next batch loads as the end comes into view.
   const listedRecords = (showsSaved && placeSavedRecord(loadedRecords, justSaved.record, visibleNextCursor !== null)) || loadedRecords;
@@ -401,6 +410,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
 
   const activeFilters =
     (categoryId !== null ? 1 : 0) +
+    (categoryStatus ? 1 : 0) +
     (costBehavior !== null ? 1 : 0) +
     (source !== null ? 1 : 0) +
     (importBatchId !== null ? 1 : 0) +
@@ -410,6 +420,11 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
   /** The filters that are on, as removable chips. A date range is one chip, however many ends it has. */
   const filterChips: { key: string; label: string; remove: () => void }[] = [];
   const chosenCategory = categories.find((c) => c.id === categoryId);
+  if (categoryStatus) filterChips.push({
+    key: "category-status",
+    label: categoryStatus === "undetermined" ? "Needs category" : "Has category",
+    remove: () => setCategoryStatus(null),
+  });
   if (chosenCategory) filterChips.push({ key: "category", label: chosenCategory.name, remove: () => setCategoryId(null) });
   if (costBehavior) {
     filterChips.push({ key: "cost-type", label: `Cost type: ${EXPENSE_COST_TYPE_LABELS[costBehavior]}`, remove: () => setCostBehavior(null) });
@@ -451,12 +466,24 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
     setFundsView(null);
     setType(nextType);
     if (nextType === "sales") {
+      setCategoryStatus(null);
       setCategoryId(null);
       setCostBehavior(null);
     }
   }
 
+  function selectCategoryStatus(status: ExpenseCategoryStatus | null) {
+    setCategoryStatus(status);
+    if (status === "undetermined") {
+      setCategoryId(null);
+      setCostBehavior(null);
+    } else if (status === "determined" && chosenCategory && needsCategory(chosenCategory.name)) {
+      setCategoryId(null);
+    }
+  }
+
   function clearFilters() {
+    setCategoryStatus(null);
     setCategoryId(null);
     setCostBehavior(null);
     setSource(null);
@@ -543,18 +570,40 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
    * it, including after they had deliberately cleared it — a list quietly
    * hiding records with no visible cause.
    *
-   * History shows the filtered records directly. The batch chip identifies
-   * what is on screen. Other destinations open the filter panel.
+   * History and missing-category links open the matching list immediately.
    */
   useFocusEffect(
     useCallback(() => {
+      const params = route?.params;
+      if (params?.categoryStatus || params?.costBehavior || (params?.businessProfileId !== undefined && params.businessProfileId !== selected?.id)) {
+        if (reviewLink) {
+          clearFilters();
+          setKeyword("");
+          setFundsView(null);
+          setType("expense");
+          setCategoryStatus(reviewLink.categoryStatus ?? null);
+          setCostBehavior(reviewLink.costBehavior ?? null);
+          setDateFrom(reviewLink.dateFrom ?? "");
+          setDateTo(reviewLink.dateTo ?? "");
+          setShowFilters(false);
+        }
+        navigation.setParams({
+          businessProfileId: undefined, categoryStatus: undefined, costBehavior: undefined, type: undefined, dateFrom: undefined,
+          dateTo: undefined, keyword: undefined, categoryId: undefined, importBatchId: undefined,
+        });
+        navigation.getParent()?.setParams({ screen: undefined, params: undefined });
+        return;
+      }
       const incomingBatch = route?.params?.importBatchId;
       if (route?.params?.addFunds && selected?.id) {
         setAddingFunds(selected.id);
         navigation.setParams({ addFunds: undefined });
         navigation.getParent()?.setParams({ screen: undefined, params: undefined });
       }
-      if (incomingBatch || route?.params?.categoryId || route?.params?.dateFrom) setFundsView(null);
+      if (incomingBatch || route?.params?.categoryId || route?.params?.dateFrom) {
+        setFundsView(null);
+        setCategoryStatus(null);
+      }
       if (typeof incomingBatch === "number" && Number.isSafeInteger(incomingBatch) && incomingBatch > 0) {
         setType("all");
         setKeyword("");
@@ -566,7 +615,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         setSource("CSV_UPLOAD");
         setImportBatchId(incomingBatch);
         setShowFilters(false);
-        navigation.setParams?.({ importBatchId: undefined });
+        navigation.setParams?.({ importBatchId: undefined, businessProfileId: undefined });
         navigation.getParent?.()?.setParams?.({ screen: undefined, params: undefined });
       }
       // An Ask FinSight answer's "Open … records": a date span, maybe a category or word.
@@ -605,7 +654,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
        * category filter they set once from a chart.
        */
       navigation.getParent()?.setParams({ screen: undefined, params: undefined });
-    }, [route?.params?.categoryId, route?.params?.type, route?.params?.importBatchId, route?.params?.dateFrom, route?.params?.dateTo, route?.params?.keyword, route?.params?.addFunds, selected?.id, navigation]),
+    }, [route?.params, reviewLink, selected?.id, navigation]),
   );
 
   // Collected on focus rather than from a route param because the screens that
@@ -723,6 +772,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
       const startsDay = index === 0 || visibleRecordsRef.current[index - 1]?.date.slice(0, 10) !== dayKey;
       const endsDay = visibleRecordsRef.current[index + 1]?.date.slice(0, 10) !== dayKey;
       const category = item.categoryId === undefined ? undefined : categoriesById.get(item.categoryId);
+      const unassigned = category && needsCategory(category.name);
       // One card per day, like a statement — see RecordCardPosition.
       const position: RecordCardPosition = startsDay ? (endsDay ? "solo" : "first") : endsDay ? "last" : "middle";
       return (
@@ -743,8 +793,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         ) : null}
         <RecordRow
           item={item}
-          categoryName={category?.name ?? "—"}
-          costType={category ? EXPENSE_COST_TYPE_LABELS[category.costBehavior ?? "UNCLASSIFIED"] : undefined}
+          categoryName={unassigned ? "Needs category" : category?.name ?? "—"}
+          costType={category && !unassigned ? EXPENSE_COST_TYPE_LABELS[item.costBehaviorSnapshot ?? category.costBehavior ?? "UNCLASSIFIED"] : undefined}
           onOpen={openRecord}
           onViewSource={openSource}
           onDelete={confirmDelete}
@@ -818,20 +868,6 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
             <T>Available funds are the money you set aside for your business.</T>
             <T>Your recovery target shows how much you need to sell this month to cover operating costs.</T>
           </InfoTip>
-        </View>
-
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.md }}>
-          <Button title="Add sale" variant="secondary" onPress={() => navigation.navigate("AddSales")} style={{ flexGrow: 1, flexBasis: 122 }} />
-          <Button title="Add funds" variant="secondary" onPress={() => setAddingFunds(selected.id)} style={{ flexGrow: 1, flexBasis: 122 }} />
-        </View>
-        <View style={{ marginBottom: space.md }}>
-          <ListCardRow
-            icon="time-outline"
-            title="History"
-            subtitle="Receipts, CSV imports and funds"
-            accessibilityLabel="History, receipts, CSV imports and funds"
-            onPress={() => navigation.navigate("ImportHistory")}
-          />
         </View>
 
         {selected ? (
@@ -1020,8 +1056,8 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
         <RecordFilterSheet
           visible={showFilters}
           onClose={() => setShowFilters(false)}
-          values={{ categoryId, costBehavior, source, importBatchId, dateFrom, dateTo, rangeLabel }}
-          categories={categories}
+          values={{ categoryId, categoryStatus, costBehavior, source, importBatchId, dateFrom, dateTo, rangeLabel }}
+          categories={categoryStatus === "determined" ? categories.filter(c => !needsCategory(c.name)) : categories}
           importBatches={importBatches}
           importLoading={importFront.loading || importState.loading}
           importError={importError}
@@ -1029,6 +1065,7 @@ export function RecordsScreen({ navigation, route }: RecordsScreenProps<"Records
           onMoreImports={() => void importCollection.loadNext()}
           onRetryImports={() => { if (importState.error && importState.cursor) void importCollection.loadNext(); else void importFront.load(); }}
           onCategory={setCategoryId}
+          onCategoryStatus={type === "sales" ? undefined : selectCategoryStatus}
           onCostBehavior={type === "sales" ? undefined : setCostBehavior}
           onEditCategories={() => navigation.navigate("Categories")}
           onSource={(next) => {

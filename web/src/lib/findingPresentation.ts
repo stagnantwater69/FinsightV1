@@ -54,7 +54,7 @@ import type {
  * own vocabulary rather than invented alongside it, so a flag reads the same
  * here as it does in the notification list.
  */
-export const REVIEW_CATEGORIES = ["duplicate", "unusual", "scan-issue", "large-expense"] as const;
+export const REVIEW_CATEGORIES = ["duplicate", "unusual", "scan-issue", "large-expense", "undetermined"] as const;
 export type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
 export type ReviewFilter = "all" | ReviewCategory;
 
@@ -64,6 +64,7 @@ export const CATEGORY_LABELS: Record<ReviewFilter, string> = {
   unusual: "Unusual",
   "scan-issue": "Scan issue",
   "large-expense": "Large expense",
+  undetermined: "Undetermined cost",
 };
 
 /**
@@ -339,6 +340,7 @@ export function sourceLabel(finding: AnomalyFinding | null, record: RecordItem |
 function legacyTitle(record: RecordItem): string {
   if (record.duplicateStatus === "Flagged") return `"${record.description}" may already be in your records`;
   if (record.largeExpenseFlag) return `"${record.description}" is large for your business`;
+  if (record.undeterminedCost) return `"${record.description}" has an undetermined cost type`;
   return `"${record.description}" is waiting on your confirmation`;
 }
 
@@ -347,6 +349,7 @@ function legacyCategory(record: RecordItem): ReviewCategory {
   // Advice only: the record already counts, nothing is waiting on the owner.
   if (record.largeExpenseFlag && record.reviewStatus !== "Needs Review") return "large-expense";
   if (record.largeExpenseFlag) return "unusual";
+  if (record.undeterminedCost) return "undetermined";
   return record.source === "RECEIPT_SCAN" ? "scan-issue" : "unusual";
 }
 
@@ -365,6 +368,7 @@ function legacyReasons(record: RecordItem): ReviewReason[] {
       },
     ];
   }
+  if (record.undeterminedCost && record.reviewStatus !== "Needs Review") return [];
   if (record.source === "RECEIPT_SCAN") {
     return [
       {
@@ -516,7 +520,10 @@ export function buildReviewQueue({ findings, records, batches }: ReviewQueueInpu
     });
   }
 
+  // A cost can also be a duplicate or have a detector finding. Keep one
+  // card in All and let the owner find it under either reason.
   const counts: Record<ReviewFilter, number> = {
+    undetermined: groups.filter(hasUndeterminedCost).length + items.filter(i => i.record?.undeterminedCost).length,
     all: groups.length + items.length,
     duplicate: groups.length + items.filter((i) => i.category === "duplicate").length,
     unusual: items.filter((i) => i.category === "unusual").length,
@@ -527,8 +534,16 @@ export function buildReviewQueue({ findings, records, batches }: ReviewQueueInpu
   return { groups, items, counts };
 }
 
+function hasUndeterminedCost(group: DuplicateGroup): boolean {
+  return group.records.some(record => record.undeterminedCost);
+}
+
 export function filterQueue(queue: ReviewQueue, filter: ReviewFilter): { groups: DuplicateGroup[]; items: ReviewItem[] } {
   if (filter === "all") return { groups: queue.groups, items: queue.items };
+  if (filter === "undetermined") return {
+    groups: queue.groups.filter(hasUndeterminedCost),
+    items: queue.items.filter(i => i.record?.undeterminedCost),
+  };
   return {
     groups: filter === "duplicate" ? queue.groups : [],
     items: queue.items.filter((i) => i.category === filter),

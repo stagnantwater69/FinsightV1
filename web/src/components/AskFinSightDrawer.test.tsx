@@ -294,6 +294,7 @@ describe("the drawer's open flag is not a conversation lifecycle", () => {
 
     await screen.findByText("Here is what I found.");
     expect(post).toHaveBeenCalledWith("/ai/conversations/1/messages", {
+      pageModule: "Dashboard",
       businessProfileId: 7,
       idempotencyKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,100}$/),
       question: "By how much?",
@@ -327,6 +328,7 @@ describe("lazy conversation creation", () => {
 
     await screen.findByText("Here is what I found.");
     expect(post).toHaveBeenCalledWith("/ai/conversations", {
+      pageModule: "Dashboard",
       businessProfileId: 7,
       idempotencyKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,100}$/),
       originModule: "Dashboard",
@@ -365,6 +367,7 @@ describe("the selected reduction opportunity handed over with a primed question"
 
     await screen.findByText("Here is what I found.");
     expect(post).toHaveBeenCalledWith("/ai/conversations", {
+      pageModule: "Dashboard",
       businessProfileId: 7,
       idempotencyKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,100}$/),
       originModule: "Dashboard",
@@ -418,7 +421,7 @@ describe("the history overlay", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Supplies last month" }));
 
     expect(await screen.findByText("Supplies were 12,400.")).toBeInTheDocument();
-    expect(get).toHaveBeenCalledWith("/ai/conversations/2", { params: { pageSize: 50 }, signal: expect.any(AbortSignal) });
+    expect(get).toHaveBeenCalledWith("/ai/conversations/2", { params: { pageSize: 50, businessProfileId: 7 }, signal: expect.any(AbortSignal) });
     // The list stood down on its own once it had done its job.
     expect(historyToggle()).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("heading", { name: "Chat history" })).not.toBeInTheDocument();
@@ -474,7 +477,7 @@ describe("renaming and deleting", () => {
     await userEvent.clear(input);
     await userEvent.type(input, "Rent{Enter}");
 
-    expect(patch).toHaveBeenCalledWith("/ai/conversations/1", { title: "Rent" });
+    expect(patch).toHaveBeenCalledWith("/ai/conversations/1", { title: "Rent", businessProfileId: 7 });
     expect(await screen.findByRole("button", { name: "Rent" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Why did rent go up?" })).not.toBeInTheDocument();
   });
@@ -498,7 +501,7 @@ describe("renaming and deleting", () => {
     expect(confirmSpy).toHaveBeenCalledWith(
       expect.objectContaining({ confirmLabel: "Delete conversation", tone: "danger" }),
     );
-    await waitFor(() => expect(del).toHaveBeenCalledWith("/ai/conversations/1"));
+    await waitFor(() => expect(del).toHaveBeenCalledWith("/ai/conversations/1", { params: { businessProfileId: 7 } }));
     expect(screen.queryByRole("button", { name: "Why did rent go up?" })).not.toBeInTheDocument();
     expect(await screen.findByText("Conversation deleted")).toBeInTheDocument();
   });
@@ -648,12 +651,15 @@ describe("what the drawer has always had to say", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("calls a placeholder answer what it is when both providers are down", async () => {
+  it("shows one service notice with a retry and no rating controls when both providers are down", async () => {
     post.mockResolvedValueOnce({
       data: {
         conversation: conversation({ id: 99, title: "Anything" }),
         userMessage: message(101, "user", "Anything"),
-        assistantMessage: message(102, "assistant", "I can't answer right now."),
+        assistantMessage: {
+          ...message(102, "assistant", "I can't answer right now."),
+          metadata: { actions: [], references: [], pages: [], followUps: [], period: null, amountCheck: "passed" },
+        },
         provider: "unavailable",
         detectedAmount: null,
       },
@@ -664,7 +670,10 @@ describe("what the drawer has always had to say", () => {
     await userEvent.type(box(), "Anything");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByText(/unreachable right now/i)).toBeInTheDocument();
+    expect(await screen.findByText("I can't answer right now.")).toHaveAttribute("role", "status");
+    expect(screen.queryByText(/unreachable right now|placeholder rather/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /copy answer/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try another answer" })).toBeEnabled();
   });
 
   it("discloses the amount the server read out of a plainly-worded question", async () => {
@@ -717,6 +726,7 @@ describe("the composer holds a question longer than one line", () => {
 
     await screen.findByText("Here is what I found.");
     expect(post).toHaveBeenCalledWith("/ai/conversations", {
+      pageModule: "Dashboard",
       businessProfileId: 7,
       idempotencyKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,100}$/),
       question: "Line one\nLine two",

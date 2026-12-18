@@ -42,7 +42,7 @@ const ALLOWED_KEYS = new Set([
   // plans and settings (read-only configuration)
   "provisional", "cycleTimezone", "plus", "limits", "FREE", "PLUS", "RECEIPT_SCAN", "AI_CREDIT", "CSV_IMPORT",
   "BUSINESS_PROFILES", "paymentAccounts", "GOTYME", "MAYA", "proofRetentionDays", "proofLinkMinutes",
-  "stepUpMinutes", "reminderDays", "paymentQr", "image", "updatedAt",
+  "reminderDays", "paymentQr", "image", "updatedAt",
   // usage page: totals, shared provider budgets and labelled estimates
   "timezone", "reserved", "estimate", "lowCentavos", "highCentavos", "providerBudgets", "provider", "unitType",
   "cycleStart", "cycleEnd", "usedUnits", "reservedUnits", "limitUnits",

@@ -619,6 +619,9 @@ const recentCategoryChoices = new Map<string, number[]>();
 
 export function CategorySelect<Option extends { id: number; name: string; kind?: "business" | "personal"; detail?: string | null }>({
   openRef,
+  onClear,
+  onOpenChange,
+  suggestedIds,
   options,
   value,
   onChange,
@@ -629,6 +632,9 @@ export function CategorySelect<Option extends { id: number; name: string; kind?:
   disabled,
 }: {
   openRef?: Ref<() => void>;
+  onClear?: () => void;
+  onOpenChange?: (open: boolean) => void;
+  suggestedIds?: readonly number[];
   options: readonly Option[];
   value: number | null;
   onChange: (id: number) => void;
@@ -641,10 +647,17 @@ export function CategorySelect<Option extends { id: number; name: string; kind?:
   const [open, setOpen] = useState(false);
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
-  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  useEffect(() => {
+    if (disabled && open) {
+      setOpen(false);
+      onOpenChange?.(false);
+    }
+  }, [disabled, open, onOpenChange]);
   useImperativeHandle(openRef, () => () => {
-    if (!disabledRef.current) setOpen(true);
-  }, []);
+    if (disabledRef.current) return;
+    setOpen(true);
+    onOpenChange?.(true);
+  }, [onOpenChange]);
   // Store IDs only, separated by the business's available category set.
   const recentScope = options.map((option) => option.id).sort((a, b) => a - b).join(",");
 
@@ -661,6 +674,7 @@ export function CategorySelect<Option extends { id: number; name: string; kind?:
           if (disabledRef.current) return;
           haptics.tapped();
           setOpen(true);
+          onOpenChange?.(true);
         }}
         disabled={disabled}
         accessibilityRole="button"
@@ -720,10 +734,12 @@ export function CategorySelect<Option extends { id: number; name: string; kind?:
           if (recentCategoryChoices.size > 20) recentCategoryChoices.delete(recentCategoryChoices.keys().next().value!);
           onChange(id);
         }}
-        onClose={() => setOpen(false)}
+        onClose={() => { setOpen(false); onOpenChange?.(false); }}
+        onClear={value !== null ? onClear : undefined}
         emptyText="No categories yet. Close this and add one first."
         searchPlaceholder="Search categories"
         recentIds={recentCategoryChoices.get(recentScope)}
+        suggestedIds={suggestedIds}
       />
     </>
   );
@@ -946,16 +962,18 @@ export function SegmentedControl<Value extends string | number>({
  * the row being changed stays visible above it, which is what lets someone
  * check what they are choosing FOR while they choose.
  */
-export function OptionSheet<Option extends { id: number | string; name: string; detail?: string | null }>({
+export function OptionSheet<Option extends { id: number | string; name: string; detail?: string | null; kind?: string }>({
   visible,
   title,
   options,
   value,
   onChoose,
   onClose,
+  onClear,
   emptyText,
   searchPlaceholder,
   recentIds = [],
+  suggestedIds,
 }: {
   visible: boolean;
   title: string;
@@ -963,20 +981,40 @@ export function OptionSheet<Option extends { id: number | string; name: string; 
   value: Option["id"] | null;
   onChoose: (id: Option["id"]) => void;
   onClose: () => void;
+  onClear?: () => void;
   emptyText: string;
   searchPlaceholder?: string;
   recentIds?: readonly Option["id"][];
+  suggestedIds?: readonly Option["id"][];
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase();
   const matches = options.filter((option) => !query || option.name.toLocaleLowerCase().includes(query));
-  const recent = query ? [] : recentIds.flatMap((id) => {
-    const option = options.find((entry) => entry.id === id);
-    return option ? [option] : [];
-  });
-  const shown = [...recent, ...matches.filter((option) => !recent.some((entry) => entry.id === option.id))];
+  const remaining = new Map(matches.map((entry) => [entry.id, entry]));
+  const shown: Option[] = [];
+  const headings = new Map<number, string>();
+  function append(ids: Iterable<Option["id"]>, heading?: string) {
+    const start = shown.length;
+    for (const id of ids) {
+      const option = remaining.get(id);
+      if (option) {
+        shown.push(option);
+        remaining.delete(id);
+      }
+    }
+    if (heading && shown.length > start) headings.set(start, heading);
+  }
+  if (suggestedIds && !query) {
+    append(suggestedIds, "Suggested by FinSight");
+    append(recentIds, "Recently used");
+    append(matches.filter((entry) => entry.kind !== "personal").map((entry) => entry.id), "Business");
+    append(remaining.keys(), "Personal");
+  } else {
+    if (!query) append(recentIds, "Recently chosen");
+    append(remaining.keys(), shown.length ? "All categories" : undefined);
+  }
   const close = () => { setSearch(""); onClose(); };
 
   return (
@@ -1034,12 +1072,11 @@ export function OptionSheet<Option extends { id: number | string; name: string; 
               />
             ) : null}
             <ScrollView keyboardShouldPersistTaps="handled">
-              {recent.length ? <T variant="label" style={{ paddingHorizontal: space.lg, paddingVertical: space.sm }}>Recently chosen</T> : null}
               {shown.map((option, index) => {
                 const isSelected = option.id === value;
                 return (
                   <View key={String(option.id)}>
-                    {recent.length > 0 && index === recent.length ? <T variant="label" style={{ paddingHorizontal: space.lg, paddingVertical: space.sm }}>All categories</T> : null}
+                    {headings.has(index) ? <T variant="label" accessibilityRole="header" style={{ paddingHorizontal: space.lg, paddingVertical: space.sm }}>{headings.get(index)}</T> : null}
                     <Pressable
                     onPress={() => {
                       haptics.tapped();
@@ -1075,6 +1112,9 @@ export function OptionSheet<Option extends { id: number | string; name: string; 
                 </T>
               ) : null}
             </ScrollView>
+            {onClear ? (
+              <Button title="Clear selection" variant="ghost" onPress={() => { onClear(); close(); }} />
+            ) : null}
           </View>
         </RisingSheet>
       </View>

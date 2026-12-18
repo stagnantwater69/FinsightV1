@@ -12,9 +12,8 @@ import { ApiError } from "../middleware/error.middleware";
  * a form quietly truncating what the API would have accepted.
  */
 // costBehavior mirrors the Prisma enum `ExpenseCostBehavior` casing exactly.
-// When it is left out, the service sets FIXED or VARIABLE from the category name.
-// Older app builds still send MIXED or UNCLASSIFIED ("Not set"); the service
-// reads both as "let FinSight decide" and never stores them.
+// Older clients used UNCLASSIFIED to request automatic classification.
+// New clients mark an explicit Undetermined choice as owner-selected.
 const costBehaviorSchema = z.enum(["FIXED", "VARIABLE", "MIXED", "UNCLASSIFIED"]);
 
 export const createSchema = z.object({
@@ -22,6 +21,7 @@ export const createSchema = z.object({
   name: z.string().trim().min(1).max(100),
   description: z.string().max(255).optional(),
   costBehavior: costBehaviorSchema.optional(),
+  costBehaviorSetBy: z.literal("owner").optional(),
 });
 
 export const acceptSuggestionSchema = z.object({
@@ -33,6 +33,7 @@ export const updateSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   description: z.string().max(255).nullable().optional(),
   costBehavior: costBehaviorSchema.optional(),
+  costBehaviorSetBy: z.literal("owner").optional(),
 });
 
 function parseId(raw: string): number {

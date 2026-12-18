@@ -198,7 +198,10 @@ describe("replay ledger isolation", () => {
     const lookups: Array<[Owner, number]> = [[mallory, mallory.profile.id], [mallory, alice.profile.id], [alice, otherBusiness.id]];
     for (const [actor, businessProfileId] of lookups) {
       actAs(actor);
-      const status = await request(app).get(`/api/v1/ai/send-requests/${key}`).set(...AUTH).query({ businessProfileId });
+      const scope = { clientKey: randomUUID(), revision: 1 };
+      await request(app).post("/api/v1/ai/selection").set(...AUTH)
+        .send({ ...scope, businessProfileId: actor === mallory ? mallory.profile.id : businessProfileId }).expect(204);
+      const status = await request(app).get(`/api/v1/ai/send-requests/${key}`).set(...AUTH).query({ ...scope, businessProfileId });
       expect(status.status).toBe(404);
       expect(JSON.stringify(status.body)).not.toContain("Answer number");
     }

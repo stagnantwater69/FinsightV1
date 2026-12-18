@@ -19,6 +19,7 @@ export type ActivityAction =
   | `${RecordKind}_${"CREATED" | "UPDATED" | "DELETED" | "RESTORED"}`
   | "CSV_IMPORTED"
   | "FUNDS_ADDED"
+  | `SALES_TARGET_${"CREATED" | "UPDATED" | "DELETED"}`
   | "CSV_IMPORT_UNDONE";
 
 /** The fields an edit may report. Anything else on the row is not history. */
@@ -28,9 +29,10 @@ export interface RecordSnapshot {
   description: string;
   vendor?: string | null;
   categoryId?: number;
+  costBehaviorSnapshot?: string | null;
 }
 
-type FieldChange = { field: "date" | "amount" | "description" | "vendor" | "category"; from: string | null; to: string | null };
+type FieldChange = { field: "date" | "amount" | "description" | "vendor" | "category" | "costType" | "desiredProfit" | "operatingDays"; from: string | null; to: string | null };
 
 /** Restores are linked only to a delete this recent. */
 const RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -53,6 +55,9 @@ export async function recordChanges(db: Db, businessProfileId: number, before: R
   if (before.categoryId !== undefined && after.categoryId !== undefined && before.categoryId !== after.categoryId) {
     const names = await categoryNames(db, businessProfileId, [before.categoryId, after.categoryId]);
     changes.push({ field: "category", from: names.get(before.categoryId) ?? null, to: names.get(after.categoryId) ?? null });
+  } else if (before.costBehaviorSnapshot !== after.costBehaviorSnapshot) {
+    const label = (value?: string | null) => value === "FIXED" ? "Fixed" : value === "VARIABLE" ? "Variable" : value === "UNCLASSIFIED" ? "Undetermined" : null;
+    changes.push({ field: "costType", from: label(before.costBehaviorSnapshot), to: label(after.costBehaviorSnapshot) });
   }
   return changes;
 }
@@ -120,9 +125,44 @@ export async function logRecordsDeleted(
         source: row.source,
         label: row.description,
         amount: row.amount,
-        details: { date: day(row.date), ...(row.vendor ? { vendor: row.vendor } : {}), ...(category ? { category } : {}), ...(reason ? { reason } : {}) },
+        details: {
+          date: day(row.date), ...(row.vendor ? { vendor: row.vendor } : {}),
+          ...(category ? { category } : {}), ...(reason ? { reason } : {}),
+          ...(row.costBehaviorSnapshot && row.categoryId ? { categoryId: row.categoryId, costBehaviorSnapshot: row.costBehaviorSnapshot } : {}),
+        },
       };
     }),
+  });
+}
+
+export async function logSalesTargetChange(
+  db: Prisma.TransactionClient,
+  businessProfileId: number,
+  month: string,
+  before: number | null,
+  after: number | null,
+  schedule?: { from: string; to: string },
+) {
+  if (before === after && !schedule) return;
+  const changes: FieldChange[] = [];
+  if (before !== null && after !== null && before !== after) {
+    changes.push({ field: "desiredProfit", from: before.toFixed(2), to: after.toFixed(2) });
+  }
+  if (schedule) changes.push({ field: "operatingDays", ...schedule });
+  const period = new Date(month + "-01T00:00:00Z").toLocaleDateString("en-PH", {
+    month: "long", year: "numeric", timeZone: "UTC",
+  });
+  await db.businessActivity.create({
+    data: {
+      businessProfileId,
+      action: after === null ? "SALES_TARGET_DELETED" : before === null ? "SALES_TARGET_CREATED" : "SALES_TARGET_UPDATED",
+      entityType: "SALES_TARGET",
+      // The target's key is (business, month), including after a removal.
+      entityId: Number(month.replace("-", "")),
+      label: `${period} · Desired profit`,
+      amount: after ?? before,
+      details: { month, changes },
+    },
   });
 }
 
@@ -177,6 +217,15 @@ export async function linkRestore(userId: number, businessProfileId: number, kin
     const sameDay = (deletion.details as { date?: string } | null)?.date === (created.details as { date?: string } | null)?.date;
     if (!sameDay || created.label !== deletion.label || !deletion.amount || !created.amount?.equals(deletion.amount)) {
       throw new ApiError(409, "This record doesn't match the deleted one");
+    }
+    const saved = deletion.details as { categoryId?: number; costBehaviorSnapshot?: string } | null;
+    const cost = saved?.costBehaviorSnapshot;
+    if (kind === "EXPENSE" && saved?.categoryId && (cost === "FIXED" || cost === "VARIABLE" || cost === "UNCLASSIFIED")) {
+      // Undo creates a fresh row, whose category default may have changed since the original purchase.
+      await tx.expenseRecord.updateMany({
+        where: { id: restoredRecordId, businessProfileId, categoryId: saved.categoryId, editedAt: null },
+        data: { costBehaviorSnapshot: cost },
+      });
     }
     await tx.businessActivity.update({
       where: { id: created.id },

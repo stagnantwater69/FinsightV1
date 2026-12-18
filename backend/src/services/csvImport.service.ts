@@ -2152,7 +2152,7 @@ async function completeBatch(batchId: number, userId: number, businessProfileId:
 
   // Large-expense rows count as soon as they are saved, but they still sit in
   // the review queue as advice, so the batch points the owner there.
-  const needsReview = batch.skippedRows > 0 || batch.flaggedRows > 0 || progress.largeExpenseFlagged > 0;
+  const needsReview = batch.skippedRows > 0 || batch.flaggedRows > 0 || progress.largeExpenseFlagged > 0 || progress.uncategorised > 0;
   const status = needsReview ? "Needs Review" : "Completed";
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -2174,6 +2174,17 @@ async function completeBatch(batchId: number, userId: number, businessProfileId:
       await logCsvImported(tx, { id: batchId, businessProfileId, title: batch.title }, {
         expenses: progress.importedExpenses, sales: progress.importedSales, flagged: batch.flaggedRows, skipped: batch.skippedRows,
       });
+      const parts: string[] = [];
+      if (progress.uncategorised) parts.push(`${progress.uncategorised} ${progress.uncategorised === 1 ? "expense needs" : "expenses need"} a category`);
+      if (batch.skippedRows) parts.push(`${batch.skippedRows} ${batch.skippedRows === 1 ? "row" : "rows"} skipped`);
+      if (batch.flaggedRows) parts.push(`${batch.flaggedRows} flagged as possible duplicates`);
+      if (progress.largeExpenseFlagged) parts.push(`${progress.largeExpenseFlagged} flagged as a large expense`);
+      const imported = progress.importedExpenses + progress.importedSales;
+      const summary = needsReview ? parts.join(", ") : `${imported} ${imported === 1 ? "record" : "records"} added`;
+      await createNotification(
+        userId, businessProfileId, needsReview ? NOTIFICATION_TYPES.NEEDS_REVIEW : NOTIFICATION_TYPES.IMPORT_COMPLETE,
+        `CSV import "${batch.title.slice(0, 80)}": ${summary}`, { importBatchId: batchId }, tx,
+      );
     }
     return result;
   });
@@ -2187,18 +2198,6 @@ async function completeBatch(batchId: number, userId: number, businessProfileId:
   }
 
   await evaluateBudgetAlerts(userId, businessProfileId);
-  if (needsReview) {
-    const parts = [`${batch.skippedRows} row(s) skipped`, `${batch.flaggedRows} flagged as possible duplicates`];
-    if (progress.largeExpenseFlagged > 0) {
-      parts.push(`${progress.largeExpenseFlagged} flagged as a large expense`);
-    }
-    await createNotification(
-      userId,
-      businessProfileId,
-      NOTIFICATION_TYPES.NEEDS_REVIEW,
-      `CSV import "${batch.title}": ${parts.join(", ")}`,
-    );
-  }
 
   // One refresh per profile per day no matter how many imports land — the
   // per-record TRANSACTION jobs are already enqueued per chunk.

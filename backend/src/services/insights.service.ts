@@ -323,7 +323,7 @@ export async function getExpenseBehaviorForOwnedBusiness(
   // `categories` already loads the full row (no `select`), so this is a plain
   // in-memory lookup, not an extra query. Lowercased to match this codebase's
   // existing enum-to-API convention (e.g. `direction`/`detectedBy` below).
-  const categoryCostBehavior = new Map(categories.map((c) => [c.id, effectiveCostType(c.costBehavior, c.name, profile.type)]));
+  const categoryCostBehavior = new Map(categories.map((c) => [c.id, effectiveCostType(c.costBehavior, c.name, profile.type, c.costBehaviorIsManual)]));
 
   const currentTotals = new Map(currentByCategory.map((g) => [g.categoryId, Number(g._sum.amount ?? 0)]));
   // How many expenses make up each category's total. A category can be large

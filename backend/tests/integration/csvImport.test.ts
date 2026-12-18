@@ -686,6 +686,12 @@ describe("mixed sales-and-expense imports", () => {
 
     expect(result.imported).toBe(2);
     expect(result.uncategorised).toBe(1);
+    const notices = await prisma.notification.findMany({
+      where: { businessProfileId: ctx.profile.id, importBatchId: result.batchId },
+    });
+    expect(notices).toEqual([expect.objectContaining({
+      type: "Needs Review", message: expect.stringContaining("1 expense needs a category"),
+    })]);
 
     const expense = await prisma.expenseRecord.findFirstOrThrow({
       where: { businessProfileId: ctx.profile.id },

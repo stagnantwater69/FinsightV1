@@ -29,6 +29,12 @@ import type { Notification } from "../lib/types";
 
 interface NotificationContextValue {
   notifications: Notification[];
+  allLoaded: number;
+  moreAvailable: boolean;
+  moreUnread: boolean;
+  loadingOlder: boolean;
+  olderError: string | null;
+  loadOlder: (unreadOnly: boolean) => Promise<void>;
   unreadCount: number;
   loading: boolean;
   error: string | null;
@@ -41,6 +47,7 @@ const NotificationContext = createContext<NotificationContextValue | undefined>(
 
 /** How often the bell re-checks the server for alerts raised elsewhere. */
 const POLL_MS = 60_000;
+const PAGE_SIZE = 50;
 
 interface NotificationRefresh {
   businessProfileId: number;
@@ -49,10 +56,36 @@ interface NotificationRefresh {
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { selected } = useBusinessProfiles();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  // Unread alerts older than the list the server returns (it stops at 500).
-  // Kept apart from the rows so a row marked read still moves the badge at once.
-  const [hiddenUnread, setHiddenUnread] = useState(0);
+  return <BusinessNotifications key={selected?.id} businessProfileId={selected?.id}>{children}</BusinessNotifications>;
+}
+
+type Archive = {
+  rows: Notification[];
+  firstCursor: string | null;
+  allCursor: string | null;
+  unreadCursor: string | null;
+  allLoaded: number;
+  hiddenUnread: number;
+};
+const emptyArchive: Archive = {
+  rows: [], firstCursor: null, allCursor: null, unreadCursor: null, allLoaded: 0, hiddenUnread: 0,
+};
+
+function unlisted(rows: Notification[], total: number) {
+  return Number.isInteger(total) ? Math.max(0, total - rows.filter(item => !item.readStatus).length) : 0;
+}
+
+function BusinessNotifications({ children, businessProfileId }: { children: ReactNode; businessProfileId?: number }) {
+  const [archive, setArchive] = useState(emptyArchive);
+  const { rows: notifications, hiddenUnread } = archive;
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
+  const setNotifications = useCallback((apply: (rows: Notification[]) => Notification[]) => {
+    setArchive(prev => ({ ...prev, rows: apply(prev.rows) }));
+  }, []);
+  const setHiddenUnread = useCallback((count: number) => {
+    setArchive(prev => ({ ...prev, hiddenUnread: count }));
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const refreshSequence = useRef(0);
@@ -62,28 +95,28 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const queuedRefresh = useRef<NotificationRefresh | null>(null);
   const notificationActionSequence = useRef(0);
   const rowActionVersions = useRef(new Map<number, number>());
-  const notificationActionBusinessId = useRef<number | undefined>(selected?.id);
-
-  const businessProfileId = selected?.id;
-  if (notificationActionBusinessId.current !== businessProfileId) {
-    notificationActionSequence.current += 1;
-    rowActionVersions.current.clear();
-    notificationActionBusinessId.current = businessProfileId;
-  }
 
   const runRefresh = useCallback(async (request: NotificationRefresh) => {
     const requestId = refreshSequence.current;
     try {
       const { data, headers } = await api.get<Notification[]>("/notifications", {
         signal: request.signal,
-        params: { businessProfileId: request.businessProfileId },
+        params: { businessProfileId: request.businessProfileId, pageSize: PAGE_SIZE },
       });
       if (request.signal?.aborted || requestId !== refreshSequence.current) return;
       // The server's total rides on a header; without it the badge counts the rows.
       const total = Number(headers?.["x-unread-count"]);
-      const listedUnread = data.filter((item) => !item.readStatus).length;
-      setNotifications(data);
-      setHiddenUnread(Number.isInteger(total) ? Math.max(0, total - listedUnread) : 0);
+      const cursor = headers?.["x-next-cursor"] || null;
+      setArchive(prev => {
+        // Retain pages on a quiet poll. A changed boundary or unread total invalidates the tail.
+        if (cursor && cursor === prev.firstCursor &&
+            unlisted(data, total) === prev.hiddenUnread + prev.rows.slice(data.length).filter(row => !row.readStatus).length) {
+          return { ...prev, rows: [...data, ...prev.rows.slice(data.length)] };
+        }
+        return { rows: data, firstCursor: cursor, allCursor: cursor, unreadCursor: cursor,
+          allLoaded: data.length, hiddenUnread: unlisted(data, total) };
+      });
+      setOlderError(null);
       setError(null);
     } catch (err) {
       if (request.signal?.aborted || requestId !== refreshSequence.current) return;
@@ -103,8 +136,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     if (!businessProfileId) {
       refreshSequence.current += 1;
       queuedRefresh.current = null;
-      setNotifications([]);
-      setHiddenUnread(0);
+      setArchive(emptyArchive);
       setError(null);
       setLoading(false);
       return Promise.resolve();
@@ -188,6 +220,34 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     };
   }, [businessProfileId, refresh]);
 
+  const loadOlder = useCallback(async (unreadOnly: boolean) => {
+    const cursor = unreadOnly ? archive.unreadCursor : archive.allCursor;
+    if (!businessProfileId || !cursor || loadingOlder) return;
+    const version = refreshSequence.current;
+    setLoadingOlder(true);
+    setOlderError(null);
+    try {
+      const { data, headers } = await api.get<Notification[]>("/notifications", {
+        params: { businessProfileId, cursor, unreadOnly, pageSize: PAGE_SIZE },
+      });
+      if (version !== refreshSequence.current) return;
+      const next = headers?.["x-next-cursor"] || null;
+      setArchive(prev => {
+        if ((unreadOnly ? prev.unreadCursor : prev.allCursor) !== cursor) return prev;
+        // All must stay contiguous even if the owner first jumped ahead to older unread alerts.
+        const rows = [...(unreadOnly ? prev.rows : prev.rows.slice(0, prev.allLoaded)), ...data];
+        return {
+          ...prev, rows, unreadCursor: next, hiddenUnread: unlisted(rows, Number(headers?.["x-unread-count"])),
+          ...(unreadOnly ? {} : { allCursor: next, allLoaded: rows.length }),
+        };
+      });
+    } catch (err) {
+      if (version === refreshSequence.current) setOlderError(getErrorMessage(err));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [archive, businessProfileId, loadingOlder]);
+
   const markRead = useCallback(async (id: number) => {
     if (!businessProfileId) return;
     const action = ++notificationActionSequence.current;
@@ -219,7 +279,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       rowActionVersions.current.delete(id);
       if (notificationActionSequence.current === action) setError(getErrorMessage(err));
     }
-  }, [businessProfileId, notifications]);
+  }, [businessProfileId, notifications, setNotifications]);
 
   const markAllRead = useCallback(async () => {
     if (!businessProfileId) return;
@@ -265,13 +325,17 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       for (const id of ownedIds) rowActionVersions.current.delete(id);
       if (notificationActionSequence.current === action) setError(getErrorMessage(err));
     }
-  }, [businessProfileId, hiddenUnread, notifications]);
+  }, [businessProfileId, hiddenUnread, notifications, setHiddenUnread, setNotifications]);
 
   const unreadCount = notifications.reduce((n, item) => (item.readStatus ? n : n + 1), hiddenUnread);
 
   return (
     <NotificationContext.Provider
-      value={{ notifications, unreadCount, loading, error, markRead, markAllRead, refresh }}
+      value={{
+        notifications, unreadCount, loading, error, markRead, markAllRead, refresh,
+        allLoaded: archive.allLoaded, moreAvailable: !!archive.allCursor,
+        moreUnread: !!archive.unreadCursor && hiddenUnread > 0, loadOlder, loadingOlder, olderError,
+      }}
     >
       {children}
     </NotificationContext.Provider>

@@ -116,7 +116,7 @@ beforeEach(() => {
 afterEach(async () => { await cleanup(); takeFlash(); vi.restoreAllMocks(); });
 
 describe('My account overview', () => {
-  it('cancels simulated Plus only after confirmation', async () => {
+  it('cancels simulated Pro only after confirmation', async () => {
     apiPost.mockResolvedValue({
       plan: 'FREE',
       billingMode: 'sandbox',
@@ -127,11 +127,11 @@ describe('My account overview', () => {
     const screen = await render(tree(ProfileScreen));
     const cancel = await screen.findByRole('button', { name: 'Cancel subscription' });
     await fireEvent.press(cancel);
-    expect(screen.getByRole('header', { name: 'Cancel simulated Plus?' })).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Keep Plus' }));
+    expect(screen.getByRole('header', { name: 'Cancel simulated Pro?' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep Pro' }));
     expect(apiPost).not.toHaveBeenCalled();
     await fireEvent.press(cancel);
-    await fireEvent.press(screen.getByRole('button', { name: 'Cancel Plus' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel Pro' }));
     expect(apiPost).toHaveBeenCalledExactlyOnceWith('/subscription/cancel', {
       endsAt: '2027-01-10T00:00:00+08:00',
       isSimulated: true,
@@ -141,7 +141,7 @@ describe('My account overview', () => {
 
   it('shows the current simulated plan, subscription dates and remaining usage', async () => {
     const screen = await render(tree(ProfileScreen));
-    expect(await screen.findByRole('header', { name: 'Simulated Plus' })).toBeTruthy();
+    expect(await screen.findByRole('header', { name: 'Simulated Pro' })).toBeTruthy();
     expect(screen.getByRole('progressbar', { name: 'Receipt scans' }).props.accessibilityValue).toMatchObject({ now: 3, max: 150 });
     expect(screen.getByRole('progressbar', { name: 'Business profiles' }).props.accessibilityValue).toMatchObject({ now: 1, max: 3 });
     expect(screen.getByText('December 11, 2026')).toBeTruthy();

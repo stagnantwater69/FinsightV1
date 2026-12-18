@@ -91,25 +91,17 @@ export async function findChatSendRequest(identity: ChatSendIdentity): Promise<C
   });
 }
 
-/**
- * Claims the key, or returns the request that already holds it. `onClaim`
- * runs in the claim's transaction (the AI credit), so a refusal there leaves
- * the key unclaimed.
- */
+/** Claim before routing so concurrent retries cannot run a provider twice. */
 export async function claimChatSendRequest(
   identity: ChatSendIdentity,
   conversationId?: number,
-  onClaim?: (tx: Prisma.TransactionClient) => Promise<void>,
 ): Promise<ChatSendRequest | null> {
   try {
-    await prisma.$transaction(async (tx) => {
-      await tx.chatSendRequest.create({
-        data: {
-          ...identity,
-          ...(conversationId !== undefined ? { conversationId, conversationBusinessProfileId: identity.businessProfileId } : {}),
-        },
-      });
-      if (onClaim) await onClaim(tx);
+    await prisma.chatSendRequest.create({
+      data: {
+        ...identity,
+        ...(conversationId !== undefined ? { conversationId, conversationBusinessProfileId: identity.businessProfileId } : {}),
+      },
     });
     return null;
   } catch (error) {

@@ -240,6 +240,7 @@ export function BusinessProfileProvider({ children }: { children: ReactNode }) {
               businessProfileId: selectedId,
               name: input.name,
               ...(input.description ? { description: input.description } : {}),
+              ...(input.costBehavior === "UNCLASSIFIED" ? { costBehaviorSetBy: "owner" } : {}),
               ...(input.costBehavior ? { costBehavior: input.costBehavior } : {}),
             });
           if (latestCategoryScope.current !== categoryScope || !categoryScope) {
@@ -268,7 +269,7 @@ export function BusinessProfileProvider({ children }: { children: ReactNode }) {
         updateCategory: async (id, input) => {
           const updated = await api.patch<ExpenseCategory>(
             `/records/categories/${id}`,
-            input,
+            { ...input, ...(input.costBehavior === "UNCLASSIFIED" ? { costBehaviorSetBy: "owner" } : {}) },
             selectedId ? { cacheScope: { businessProfileId: selectedId } } : undefined,
           );
           // A business switched mid-request owns a different list; leave it alone.

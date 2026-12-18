@@ -2,7 +2,7 @@ import type { SupportCategory } from "./types";
 
 export const SUPPORT_CATEGORY_LABEL: Record<SupportCategory, string> = {
   ACCOUNT: "Signing in or my account",
-  PAYMENT: "Paying for Plus",
+  PAYMENT: "Paying for Pro",
   RECEIPT_SCAN: "Scanning receipts",
   OTHER: "Something else",
 };

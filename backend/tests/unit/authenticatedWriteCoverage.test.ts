@@ -11,6 +11,10 @@ vi.mock("../../src/controllers/salesRecord.controller");
 vi.mock("../../src/controllers/records.controller");
 vi.mock("../../src/controllers/notification.controller");
 vi.mock("../../src/controllers/ai.controller");
+vi.mock("../../src/middleware/chatScope.middleware", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../src/middleware/chatScope.middleware")>(),
+  requireChatScope: (_req: Request, _res: Response, next: NextFunction) => next(),
+}));
 vi.mock("../../src/controllers/insights.controller");
 vi.mock("../../src/controllers/receiptScan.controller");
 vi.mock("../../src/controllers/receiptProviderConsent.controller");
@@ -155,8 +159,10 @@ const writes = [
   ["post", "/sales"], ["patch", "/sales/1"], ["delete", "/sales/1"], ["post", "/records/duplicates/resolve"], ["post", "/records/large-expenses/confirm"],
   ["patch", "/notifications/1/read"], ["patch", "/notifications/read-all"],
   ["post", "/ai/ask"], ["post", "/ai/purchase-review"], ["post", "/ai/suggest-category"], ["post", "/ai/conversations"],
+  ["post", "/ai/selection"],
   ["patch", "/ai/conversations/1"], ["delete", "/ai/conversations/1"], ["put", "/ai/conversations/1/messages/2/feedback"], ["post", "/ai/conversations/1/messages"],
   ["post", "/insights/reduction-simulation"], ["post", "/insights/reduction-opportunities/feedback"],
+  ["put", "/insights/recovery-target/sales-target"],
   ["post", "/insights/spending-impact/payment-plans"],
   ["patch", "/insights/findings/1/review"], ["patch", "/insights/recurring-patterns/1"], ["post", "/insights/recurring-patterns/1/confirm"],
   ["post", "/insights/recurring-schedules"], ["patch", "/insights/recurring-schedules/1"], ["delete", "/insights/recurring-schedules/1"],

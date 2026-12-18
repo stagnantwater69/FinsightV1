@@ -39,12 +39,12 @@ export function CancelSubscriptionButton({ summary, onCancelled }: {
       }} />
       <ConfirmSheet
         visible={open}
-        title={isSimulated ? "Cancel simulated Plus?" : "Cancel Plus?"}
+        title={isSimulated ? "Cancel simulated Pro?" : "Cancel Pro?"}
         body={isSimulated
           ? "Your plan will switch to Free immediately, and its allowances will apply to your current usage."
-          : "Your plan will switch to Free immediately. You’ll give up any Plus time left in this period."}
-        cancelLabel="Keep Plus"
-        confirmLabel="Cancel Plus"
+          : "Your plan will switch to Free immediately. You’ll give up any Pro time left in this period."}
+        cancelLabel="Keep Pro"
+        confirmLabel="Cancel Pro"
         confirmVariant="danger"
         busy={busy}
         error={error}

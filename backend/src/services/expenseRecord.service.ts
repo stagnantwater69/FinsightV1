@@ -1,3 +1,4 @@
+import { effectiveCostType, needsCategory } from "../lib/expenseCostBehavior";
 import { Prisma } from "@prisma/client";
 import type { ExpenseCostBehavior, ExpenseRecord, ExpenseRecordSource, ReceiptScanItem } from "@prisma/client";
 import { prisma } from "../config/prisma";
@@ -42,6 +43,7 @@ interface CreateInput extends AvailableFundsBaselineInput {
 }
 
 interface UpdateInput extends AvailableFundsBaselineInput {
+  costBehaviorSnapshot?: "FIXED" | "VARIABLE" | "UNCLASSIFIED";
   categoryId?: number;
   date?: string;
   description?: string;
@@ -57,6 +59,8 @@ export interface SearchFilters {
   businessProfileId: number;
   categoryId?: number;
   costBehavior?: ExpenseCostBehavior;
+  categoryIds?: number[];
+  fallbackCostIds?: number[];
   dateFrom?: string;
   dateTo?: string;
   keyword?: string;
@@ -74,6 +78,7 @@ function toDTO(record: ExpenseRecord) {
     type: "expense" as const,
     businessProfileId: record.businessProfileId,
     categoryId: record.categoryId,
+    costBehaviorSnapshot: record.costBehaviorSnapshot,
     receiptScanId: record.receiptScanId,
     importBatchId: record.importBatchId,
     duplicateOfRecordId: record.duplicateOfRecordId,
@@ -331,6 +336,7 @@ async function verifyCategoryBelongsToProfile(categoryId: number, businessProfil
   if (!category) {
     throw new ApiError(400, "Category does not belong to this business profile");
   }
+  return category;
 }
 
 /**
@@ -427,7 +433,7 @@ export async function createExpenseRecordWithin(
   // client here can deadlock a small pool when several interactive creates
   // are already holding all available connections.
   await requireOwnedBusinessProfile(userId, input.businessProfileId, db);
-  await verifyCategoryBelongsToProfile(input.categoryId, input.businessProfileId, db);
+  const category = await verifyCategoryBelongsToProfile(input.categoryId, input.businessProfileId, db);
 
   const date = new Date(input.date);
   const amount = new Prisma.Decimal(input.amount);
@@ -489,6 +495,11 @@ export async function createExpenseRecordWithin(
 
   const ids = { businessProfileId: record.businessProfileId, expenseRecordId: record.id, receiptScanId: record.receiptScanId };
   const runSideEffects = async () => {
+    if (!duplicate && needsCategory(category.name)) {
+      await runSideEffect("notification", ids, () =>
+        createNotification(userId, input.businessProfileId, NOTIFICATION_TYPES.NEEDS_CATEGORY,
+          `Choose a category for "${input.description}" to include it in your break-even estimate.`, record.id));
+    }
     if (duplicate) {
       await runSideEffect("notification", ids, () =>
         createNotification(
@@ -965,8 +976,11 @@ export async function updateExpenseRecord(userId: number, id: number, input: Upd
     });
     if (!existing) throw new ApiError(404, "Expense record not found");
 
-    if (input.categoryId) {
-      await verifyCategoryBelongsToProfile(input.categoryId, existing.businessProfileId, tx);
+    if (input.categoryId || input.costBehaviorSnapshot) {
+      const category = await verifyCategoryBelongsToProfile(input.categoryId ?? existing.categoryId, existing.businessProfileId, tx);
+      if (input.costBehaviorSnapshot && (needsCategory(category.name) || category.id !== existing.categoryId)) {
+        throw new ApiError(400, "Save the category first, then correct its cost type.");
+      }
     }
 
     // Checked only when the date is being set: a review or duplicate decision
@@ -1048,6 +1062,7 @@ export async function updateExpenseRecord(userId: number, id: number, input: Upd
       where: { id },
       data: {
         categoryId: input.categoryId,
+        costBehaviorSnapshot: input.costBehaviorSnapshot,
         date: nextDate,
         description: nextDescription,
         vendor: input.vendor,
@@ -1058,7 +1073,7 @@ export async function updateExpenseRecord(userId: number, id: number, input: Upd
         duplicateOfRecordId,
         ...classification,
         // Content edits only; a review or duplicate answer is not the owner changing the record.
-        ...(valueFieldsChanged || input.vendor !== undefined || input.categoryId !== undefined ? { editedAt: new Date() } : {}),
+        ...(valueFieldsChanged || input.vendor !== undefined || input.categoryId !== undefined || input.costBehaviorSnapshot !== undefined ? { editedAt: new Date() } : {}),
       },
     });
     if (directFollowers.length > 0) {
@@ -1394,14 +1409,34 @@ export async function confirmHeldLargeExpenses(
   return updated;
 }
 
+/** Share category eligibility and pre-snapshot defaults across rows, totals, page jumps and exports. */
+export async function expenseCategoryFilters(userId: number, filters: {
+  businessProfileId: number;
+  categoryStatus?: "determined" | "undetermined";
+  costBehavior?: ExpenseCostBehavior;
+}) {
+  const { businessProfileId, categoryStatus, costBehavior } = filters;
+  if (!categoryStatus && !costBehavior) return {};
+  const profile = await requireOwnedBusinessProfile(userId, businessProfileId);
+  const categories = await prisma.expenseCategory.findMany({
+    where: { businessProfileId }, select: { id: true, name: true, costBehavior: true, costBehaviorIsManual: true },
+  });
+  const eligible = categories.filter(c => needsCategory(c.name)
+    ? categoryStatus === "undetermined" && !costBehavior
+    : categoryStatus !== "undetermined");
+  const fallbackCostIds = costBehavior ? eligible.filter(c =>
+    costBehavior !== "MIXED"
+      ? effectiveCostType(c.costBehavior, c.name, profile.type, c.costBehaviorIsManual) === costBehavior
+      : c.costBehavior === costBehavior
+  ).map(c => c.id) : undefined;
+  return { categoryIds: eligible.map(c => c.id), fallbackCostIds };
+}
+
 export function searchExpenseWhere(filters: SearchFilters): Prisma.ExpenseRecordWhereInput {
   const cursorWhere = recordCursorWhere(filters.cursor, filters.sort ?? DEFAULT_RECORD_SORT);
   return {
     businessProfileId: filters.businessProfileId,
     categoryId: filters.categoryId,
-    category: filters.costBehavior === undefined
-      ? undefined
-      : { businessProfileId: filters.businessProfileId, costBehavior: filters.costBehavior },
     source: filters.source,
     importBatchId: filters.importBatchId,
     AND: [
@@ -1411,6 +1446,11 @@ export function searchExpenseWhere(filters: SearchFilters): Prisma.ExpenseRecord
           lte: filters.dateTo ? new Date(filters.dateTo) : undefined,
         },
       },
+      ...(filters.categoryIds ? [{ categoryId: { in: filters.categoryIds } }] : []),
+      ...(filters.costBehavior ? [{ OR: [
+        { costBehaviorSnapshot: filters.costBehavior },
+        { costBehaviorSnapshot: null, categoryId: { in: filters.fallbackCostIds ?? [] } },
+      ] }] : []),
       ...(cursorWhere ? [cursorWhere] : []),
     ],
     description: filters.keyword ? { contains: filters.keyword, mode: "insensitive" } : undefined,
@@ -1441,9 +1481,24 @@ export async function countSearchExpenseRecords(
  * The one definition of "flagged", shared by the list and the count. Large-expense
  * advice is in the queue but is not a hold: the record already counts.
  */
-const FLAGGED_EXPENSE_WHERE = {
-  OR: [{ reviewStatus: "Needs Review" }, { duplicateStatus: "Flagged" }, { largeExpenseFlag: true }],
-};
+async function flaggedExpenseScope(userId: number, businessProfileId: number) {
+  // This checks ownership and uses the same named categories and legacy defaults
+  // as Records. Cost review alone must never put an expense on a spending hold.
+  const { categoryIds = [], fallbackCostIds = [] } = await expenseCategoryFilters(userId, {
+    businessProfileId, costBehavior: "UNCLASSIFIED",
+  });
+  const where: Prisma.ExpenseRecordWhereInput = {
+    businessProfileId,
+    OR: [
+      { reviewStatus: "Needs Review" },
+      { duplicateStatus: "Flagged" },
+      { largeExpenseFlag: true },
+      { costBehaviorSnapshot: "UNCLASSIFIED", categoryId: { in: categoryIds } },
+      { costBehaviorSnapshot: null, categoryId: { in: fallbackCostIds } },
+    ],
+  };
+  return { where, categoryIds, fallbackCostIds };
+}
 
 export interface FlaggedListOptions {
   take?: number;
@@ -1465,20 +1520,24 @@ export async function listFlaggedExpenseRecords(
   businessProfileId: number,
   options: FlaggedListOptions = {},
 ) {
-  await requireOwnedBusinessProfile(userId, businessProfileId);
+  const { where, categoryIds, fallbackCostIds } = await flaggedExpenseScope(userId, businessProfileId);
 
   // The flagged list has no sort parameter; it stays on the default order.
   const cursorWhere = recordCursorWhere(options.cursor);
 
   const records = await prisma.expenseRecord.findMany({
-    where: {
-      businessProfileId,
-      AND: [FLAGGED_EXPENSE_WHERE, ...(cursorWhere ? [cursorWhere] : [])],
-    },
+    where: cursorWhere ? { ...where, AND: [cursorWhere] } : where,
     orderBy: [{ date: "desc" }, { id: "desc" }],
     take: options.take,
   });
-  return records.map(toDTO);
+  const named = new Set(categoryIds);
+  const fallback = new Set(fallbackCostIds);
+  return records.map(record => {
+    const undeterminedCost = record.costBehaviorSnapshot === null
+      ? fallback.has(record.categoryId)
+      : record.costBehaviorSnapshot === "UNCLASSIFIED" && named.has(record.categoryId);
+    return undeterminedCost ? { ...toDTO(record), undeterminedCost: true } : toDTO(record);
+  });
 }
 
 /**
@@ -1488,8 +1547,6 @@ export async function listFlaggedExpenseRecords(
  * number on a badge. This is that number.
  */
 export async function countFlaggedExpenseRecords(userId: number, businessProfileId: number): Promise<number> {
-  await requireOwnedBusinessProfile(userId, businessProfileId);
-  return prisma.expenseRecord.count({
-    where: { businessProfileId, ...FLAGGED_EXPENSE_WHERE },
-  });
+  const { where } = await flaggedExpenseScope(userId, businessProfileId);
+  return prisma.expenseRecord.count({ where });
 }

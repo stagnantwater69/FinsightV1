@@ -153,7 +153,13 @@ describe('financial position card', () => {
     const state = useInsight<FinancialPosition>(`/business-profiles/${active.id}/financial-position`, {}, [active.id]);
     return <FinancialPositionCard businessProfileId={active.id} positionState={state} onProfileRefresh={refresh} />;
   }
-  const form = () => render(<ThemeProvider initialMode="light"><Position /></ThemeProvider>);
+  const form = async () => {
+    const screen = await render(<ThemeProvider initialMode="light"><Position /></ThemeProvider>);
+    expect(screen.queryByText('Recorded available funds')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: /^Financial position/, expanded: false }));
+    expect(screen.getByRole('button', { name: /^Financial position/, expanded: true })).toBeTruthy();
+    return screen;
+  };
 
   it('keeps the starting estimate when past months have records but none is marked complete', async () => {
     apiGet.mockImplementation(async (path: string) => path.endsWith('/financial-position')

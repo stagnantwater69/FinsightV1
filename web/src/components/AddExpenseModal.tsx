@@ -6,7 +6,9 @@ import { useConfirm } from "./ConfirmDialog";
 import { Callout } from "./ui";
 import { Field, FormError, MoneyInput, TextInput } from "./Field";
 import { CategorySelect } from "./CategorySelect";
-import { ExpenseCategorySuggestion } from "./ExpenseCategorySuggestion";
+import { useExpenseCategoryField } from "./useExpenseCategoryField";
+import { useAutomaticCategory } from "./useAutomaticCategory";
+import { ExpenseCategorySuggestion, FilingRuleRetry } from "./ExpenseCategorySuggestion";
 import { Money } from "./Money";
 import { SkeletonFormFields } from "./Skeleton";
 import { api } from "../lib/api";
@@ -68,6 +70,7 @@ export function AddExpenseModal({
   onSaved,
   recordId,
   duplicateFrom,
+  automaticSuggestions = true,
   title,
 }: {
   businessProfileId: number;
@@ -76,6 +79,7 @@ export function AddExpenseModal({
   onSaved: () => void;
   recordId?: number;
   duplicateFrom?: DuplicateExpenseSeed;
+  automaticSuggestions?: boolean;
   /** Overrides "Add expense", e.g. the calendar's "Record payment". */
   title?: string;
 }) {
@@ -84,13 +88,13 @@ export function AddExpenseModal({
   const { selected } = useBusinessProfiles();
   const today = () => todayIso(selected?.timezone);
   const editing = recordId !== undefined;
-  const [categoryId, setCategoryId] = useState<number | "">("");
   const [date, setDate] = useState(today());
   const [description, setDescription] = useState("");
   const [vendor, setVendor] = useState("");
   const [amount, setAmount] = useState<number | "">("");
   const [amountText, setAmountText] = useState("");
   const [savedRecord, setSavedRecord] = useState<RecordDetail | null>(null);
+  const { categoryId: manualCategoryId, setCategoryId, costField, costPatch } = useExpenseCategoryField(editing ? savedRecord : null);
   const [showSource, setShowSource] = useState(false);
   const [loading, setLoading] = useState(false);
   // Edit mode: nothing can be changed or saved until the record has loaded.
@@ -125,7 +129,7 @@ export function AddExpenseModal({
     if (!frozenBody) return;
     setCategoryId(frozenBody.categoryId ?? ""); setDate(frozenBody.date); setDescription(frozenBody.description);
     setVendor(frozenBody.vendor ?? ""); setAmount(frozenBody.amount); setAmountText(""); setFieldErrors({}); setTouched({}); setServerDateError(null);
-  }, [frozenBody]);
+  }, [frozenBody, setCategoryId]);
 
   function reset() {
     setCategoryId("");
@@ -187,7 +191,14 @@ export function AddExpenseModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, recordId, businessProfileId, loadAttempt]);
 
-  const errors = validate({ amountText, categoryId, date, description, amount, today: today() });
+  const field = useAutomaticCategory({
+    scope: formScope, businessProfileId, description, vendor, manualCategoryId, setCategoryId, submitting,
+    enabled: automaticSuggestions && open && !editing && !recovery.loading && (!recovery.frozen || submitting),
+  });
+  const { categoryId } = field;
+  const errors = validate({
+    amountText, categoryId: editing ? categoryId : field.validCategoryId, date, description, amount, today: today(),
+  });
   // A future date is shown as soon as it is entered, not on blur: the save
   // button is disabled because of it, and a disabled button needs its reason.
   const futureDate = futureDateError(date, today());
@@ -207,11 +218,17 @@ export function AddExpenseModal({
     reset();
   }
 
+  function finishSave() {
+    reset();
+    try { onSaved(); } finally { onClose(); }
+  }
+
   async function requestClose() {
     if (submitting || closing.current) return;
+    if (field.needsRuleRetry) return finishSave();
     // A recovery body is already stored durably, so closing loses nothing; once it clears, the
     // fields it filled count as changes against the opening values.
-    if (!recovery.pending && snapshot({ categoryId, date, description, vendor, amount }) !== pristine.current) {
+    if (!recovery.pending && (costPatch || snapshot({ categoryId, date, description, vendor, amount }) !== pristine.current)) {
       closing.current = true;
       const discard = await confirm({
         title: "Discard changes?",
@@ -256,7 +273,7 @@ export function AddExpenseModal({
         amount,
       };
       if (editing && recordId !== undefined) {
-        await api.patch(`/records/expenses/${recordId}`, payload, {
+        await api.patch(`/records/expenses/${recordId}`, { ...payload, ...costPatch }, {
           serverStateScope: { businessProfileId },
         });
         if (!isCurrent()) return;
@@ -268,10 +285,10 @@ export function AddExpenseModal({
         });
         if (!saved || !isCurrent()) return;
         confirmedSave.current = true;
+        if (!await field.saveRuleAfterExpense() || !isCurrent()) return;
         toast("Expense saved");
       }
-      reset();
-      try { onSaved(); } finally { onClose(); }
+      finishSave();
     } catch (err) {
       if (!isCurrent()) return;
       if (confirmedSave.current) { setError("Your record is saved. Close this form and refresh Records to see it."); return; }
@@ -315,6 +332,14 @@ export function AddExpenseModal({
   const amountFieldId = useId();
   const descriptionFieldId = useId();
 
+  if (field.needsRuleRetry) {
+    return (
+      <Modal open={open} onClose={finishSave} title="Expense saved">
+        <FilingRuleRetry retry={field.saveRuleAfterExpense} onDone={finishSave} />
+      </Modal>
+    );
+  }
+
   return (<>
     <Modal open={open} onClose={() => void requestClose()} busy={submitting} title={title ?? (editing ? "Edit expense" : "Add expense")}>
       {/* noValidate hands validation to the code above; see handleSubmit. */}
@@ -356,20 +381,26 @@ export function AddExpenseModal({
         </Field>
         <Field label="Category" htmlFor={categoryFieldId} required error={shownErrors.category}>
           <CategorySelect
+            key={formScope}
             id={categoryFieldId}
             value={categoryId}
-            onChange={setCategoryId}
-            onBlur={() => markTouched("category")}
+            available={field.categories}
+            onChange={editing ? setCategoryId : field.choose}
+            onClear={editing || !automaticSuggestions ? undefined : () => field.choose("")}
+            onCatalogChange={setAcceptingCategory}
+            suggestedIds={field.choices.map((choice) => choice.id)}
+            onFocus={field.onPickerFocus}
+            onBlur={() => { field.onPickerBlur(); markTouched("category"); }}
           >
-            {open && !editing && !recovery.frozen ? (
+            {automaticSuggestions && open && !editing && !recovery.frozen ? (
               <ExpenseCategorySuggestion
-                key={formScope} categoryFieldId={categoryFieldId} businessProfileId={businessProfileId}
-                description={description} vendor={vendor} categoryId={categoryId}
-                onApply={setCategoryId} onAcceptingChange={setAcceptingCategory}
+                key={field.key} categoryFieldId={categoryFieldId} businessProfileId={businessProfileId} field={field}
+                onApply={field.choose} onAcceptingChange={setAcceptingCategory}
               />
             ) : null}
           </CategorySelect>
         </Field>
+        {costField}
         <Field label="Date" htmlFor={dateFieldId} required error={shownErrors.date}>
           <TextInput
             type="date"

@@ -42,6 +42,17 @@ export async function getWeeklySchedule(userId: number, businessProfileId: numbe
 export async function replaceWeeklySchedule(userId: number, businessProfileId: number, entries: ScheduleEntryInput[]) {
   await requireOwnedBusinessProfile(userId, businessProfileId);
 
+  await prisma.$transaction(tx => saveWeeklySchedule(tx, businessProfileId, entries));
+
+  const days = await prisma.businessOperatingDay.findMany({
+    where: { businessProfileId },
+    orderBy: { weekday: "asc" },
+  });
+  return days.map(toScheduleDTO);
+}
+
+/** Shared by the schedule editor and a sales target saved with new operating days. */
+export async function saveWeeklySchedule(tx: Prisma.TransactionClient, businessProfileId: number, entries: ScheduleEntryInput[]) {
   const weekdays = entries.map((e) => e.weekday);
   const uniqueWeekdays = new Set(weekdays);
   if (
@@ -68,21 +79,13 @@ export async function replaceWeeklySchedule(userId: number, businessProfileId: n
   // transactions rules out a Postgres deadlock (40P01) that an inconsistent
   // order could otherwise introduce.
   const orderedEntries = [...entries].sort((a, b) => a.weekday - b.weekday);
-  await prisma.$transaction(async (tx) => {
-    for (const e of orderedEntries) {
-      await tx.businessOperatingDay.upsert({
-        where: { businessProfileId_weekday: { businessProfileId, weekday: e.weekday } },
-        update: { isOpen: e.isOpen },
-        create: { businessProfileId, weekday: e.weekday, isOpen: e.isOpen },
-      });
-    }
-  });
-
-  const days = await prisma.businessOperatingDay.findMany({
-    where: { businessProfileId },
-    orderBy: { weekday: "asc" },
-  });
-  return days.map(toScheduleDTO);
+  for (const e of orderedEntries) {
+    await tx.businessOperatingDay.upsert({
+      where: { businessProfileId_weekday: { businessProfileId, weekday: e.weekday } },
+      update: { isOpen: e.isOpen },
+      create: { businessProfileId, weekday: e.weekday, isOpen: e.isOpen },
+    });
+  }
 }
 
 function toOverrideDTO(override: BusinessOperatingDayOverride) {

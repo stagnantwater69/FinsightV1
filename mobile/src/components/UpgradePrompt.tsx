@@ -11,7 +11,7 @@ import { space } from "../theme/tokens";
 /**
  * Explains a plan limit the moment any request hits one (lib/planLimit.ts).
  * Mounted once beside the tabs. The screen that made the request keeps its
- * own error line; this adds what ran out, when it comes back, and what Plus
+ * own error line; this adds what ran out, when it comes back, and what Pro
  * would give. Same copy as web/src/components/UpgradePrompt.tsx.
  */
 export function UpgradePrompt({ onOpenPlan }: { onOpenPlan: () => void }) {
@@ -24,7 +24,7 @@ export function UpgradePrompt({ onOpenPlan }: { onOpenPlan: () => void }) {
   useEffect(() => {
     if (!limit || limit.plan !== "FREE") return;
     let live = true;
-    // Only for the Plus figure; the prompt reads fine without it.
+    // Only for the Pro figure; the prompt reads fine without it.
     api.get<SubscriptionSummary>("/subscription").then(
       (data) => {
         if (live) setSummary(data);
@@ -48,15 +48,15 @@ export function UpgradePrompt({ onOpenPlan }: { onOpenPlan: () => void }) {
       <T style={{ color: t.textSecondary }}>
         {monthly
           ? `You've used ${limit.used} of ${limit.limit}. They come back on ${resetDay(limit.resetsAt!)}.`
-          : `Your plan has room for ${limit.limit}, and this account has ${limit.used}. Your businesses stay open; you can't ${limit.used > limit.limit ? "add or restore" : "add"} another.`}
+          : `Your plan has room for ${limit.limit}, and this account has ${limit.used}. Your businesses stay open. You can't ${limit.used > limit.limit ? "add or restore" : "add"} another.`}
       </T>
       {FEATURE_NOTE[limit.feature] ? <T style={{ color: t.textMuted }}>{FEATURE_NOTE[limit.feature]}</T> : null}
       {limit.plan === "FREE" && plus && plusLimit !== undefined ? (
         <T style={{ color: t.textSecondary }}>
-          {`Plus gives you ${plusLimit}${monthly ? " a month" : ""}. `}
+          {`Pro gives you ${plusLimit}${monthly ? " a month" : ""}. `}
           {summary?.billingMode === "sandbox"
-            ? "You can try Plus at no charge in Subscription."
-            : `Plus costs ${pesos(plus.plus.priceCentavos)} every ${plus.plus.periodDays} days. You can pay by GoTyme or Maya in Subscription.`}
+            ? "You can try Pro at no charge in Subscription."
+            : `Pro costs ${pesos(plus.plus.priceCentavos)} every ${plus.plus.periodDays} days. You can pay by GoTyme or Maya in Subscription.`}
         </T>
       ) : null}
       <View style={{ gap: space.sm }}>

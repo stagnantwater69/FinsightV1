@@ -14,8 +14,8 @@ export const businessProfile = {
 } as unknown as BusinessProfile;
 
 export const categories = [
-  { id: 10, name: 'Stock' },
-  { id: 11, name: 'Utilities' },
+  { id: 10, name: 'Stock', businessProfileId: businessProfile.id },
+  { id: 11, name: 'Utilities', businessProfileId: businessProfile.id },
 ] as unknown as ExpenseCategory[];
 
 /**

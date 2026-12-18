@@ -12,18 +12,20 @@ interface CreateInput {
   businessProfileId: number;
   name: string;
   description?: string;
-  /** FIXED or VARIABLE is the owner's choice; omitted, MIXED or UNCLASSIFIED lets FinSight set it. */
   costBehavior?: ExpenseCostBehavior;
+  costBehaviorSetBy?: "owner";
 }
 
 interface UpdateInput {
   name?: string;
   description?: string | null;
   costBehavior?: ExpenseCostBehavior;
+  costBehaviorSetBy?: "owner";
 }
 
 /** The owner's explicit choice, or null to let FinSight decide. */
-function ownerChoice(value: ExpenseCostBehavior | undefined): "FIXED" | "VARIABLE" | null {
+function ownerChoice({ costBehavior: value, costBehaviorSetBy }: UpdateInput) {
+  if (value === "UNCLASSIFIED" && costBehaviorSetBy === "owner") return value;
   return value === "FIXED" || value === "VARIABLE" ? value : null;
 }
 
@@ -34,7 +36,7 @@ function toDTO(category: ExpenseCategory, businessType: string | null) {
     name: category.name,
     description: category.description,
     createdAt: category.createdAt,
-    costBehavior: effectiveCostType(category.costBehavior, category.name, businessType),
+    costBehavior: effectiveCostType(category.costBehavior, category.name, businessType, category.costBehaviorIsManual),
     /** Whether FinSight chose the cost type or the owner did. */
     costBehaviorSetBy: category.costBehaviorIsManual ? "owner" as const : "finsight" as const,
     /** "business" | "personal", read from the name — see lib/expenseTaxonomy. */
@@ -50,7 +52,7 @@ function groupOf(name: string): string | null {
 }
 
 function categoryData(input: CreateInput, businessType: string) {
-  const chosen = ownerChoice(input.costBehavior);
+  const chosen = ownerChoice(input);
   return {
     businessProfileId: input.businessProfileId,
     name: input.name,
@@ -73,7 +75,7 @@ export async function createCategory(userId: number, input: CreateInput) {
       code: "CATEGORY_NOT_IN_LIST",
     });
   }
-  return activateStandardCategory(userId, input.businessProfileId, taxonomyEntry(key), input.costBehavior);
+  return activateStandardCategory(userId, input.businessProfileId, taxonomyEntry(key), input.costBehavior, input.costBehaviorSetBy);
 }
 
 export async function acceptCategorySuggestion(
@@ -90,6 +92,7 @@ async function activateStandardCategory(
   businessProfileId: number,
   entry: TaxonomyCategory,
   costBehavior?: ExpenseCostBehavior,
+  costBehaviorSetBy?: "owner",
 ) {
   return prisma.$transaction(async (tx) => {
     // Lock before looking for aliases so a second acceptance sees the first one's category.
@@ -108,7 +111,7 @@ async function activateStandardCategory(
     if (existing) return toDTO(existing, profile.type);
 
     const category = await tx.expenseCategory.create({
-      data: categoryData({ businessProfileId, name: entry.name, description: categoryDescription(entry), costBehavior }, profile.type),
+      data: categoryData({ businessProfileId, name: entry.name, description: categoryDescription(entry), costBehavior, costBehaviorSetBy }, profile.type),
     });
     return toDTO(category, profile.type);
   });
@@ -144,16 +147,33 @@ export async function updateCategory(userId: number, id: number, input: UpdateIn
   }
 
   const businessType = existing.businessProfile.type;
-  const chosen = ownerChoice(input.costBehavior);
+  const chosen = ownerChoice(input);
   // An explicit choice sticks; "let FinSight decide" recomputes from the name.
   const automatic = input.costBehavior !== undefined ? chosen === null : !existing.costBehaviorIsManual;
-  const category = await prisma.expenseCategory.update({
-    where: { id },
-    data: {
-      description: input.description,
-      costBehavior: chosen ?? (automatic ? defaultCostBehavior(existing.name, businessType) : undefined),
-      costBehaviorIsManual: input.costBehavior !== undefined ? chosen !== null : undefined,
-    },
+  const category = await prisma.$transaction(async tx => {
+    if (existing.costBehavior === "MIXED" || existing.costBehavior === "UNCLASSIFIED") {
+      const previous = effectiveCostType(existing.costBehavior, existing.name, businessType, existing.costBehaviorIsManual);
+      const resolvesCost = previous === "UNCLASSIFIED" && (chosen === "FIXED" || chosen === "VARIABLE");
+      // Resolve only pending expenses. A saved Fixed or Variable choice always wins.
+      await tx.expenseRecord.updateMany({
+        where: {
+          businessProfileId: existing.businessProfileId,
+          categoryId: id,
+          ...(resolvesCost
+            ? { OR: [{ costBehaviorSnapshot: null }, { costBehaviorSnapshot: "UNCLASSIFIED" as const }] }
+            : { costBehaviorSnapshot: null }),
+        },
+        data: { costBehaviorSnapshot: resolvesCost ? chosen : previous },
+      });
+    }
+    return tx.expenseCategory.update({
+      where: { id, businessProfileId: existing.businessProfileId },
+      data: {
+        description: input.description,
+        costBehavior: chosen ?? (automatic ? defaultCostBehavior(existing.name, businessType) : undefined),
+        costBehaviorIsManual: input.costBehavior !== undefined ? chosen !== null : undefined,
+      },
+    });
   });
   return toDTO(category, businessType);
 }

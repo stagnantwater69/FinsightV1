@@ -13,11 +13,11 @@ import {
 import { ApiError } from "../lib/apiError";
 import { writeAudit } from "./admin.service";
 import { deletePaymentProof, signedPaymentProofUrl, uploadPaymentProof } from "./storage.service";
-import { effectivePlan, eligibleSubscriptions, ownerUsageSummary, usageCycle } from "./usage.service";
+import { activePlanLimits, effectivePlan, eligibleSubscriptions, ownerUsageSummary, usageCycle } from "./usage.service";
 
 const DAY_MS = 86_400_000;
 export const PAYMENT_PAGE_SIZE = 25;
-/** Plus may be set at most this far ahead by an adjustment. */
+/** Pro may be set at most this far ahead by an adjustment. */
 const MAX_ADJUST_AHEAD_MS = 2 * 366 * DAY_MS;
 
 /** Uppercase with spaces and dashes removed: "0123 456-789" and "0123456789" are one reference. */
@@ -89,13 +89,13 @@ export async function cancelOwnSubscription(input: { userId: number; endsAt: Dat
     const now = new Date();
     if (!current || current.endsAt <= now) return;
     if (current.endsAt.getTime() !== input.endsAt.getTime() || current.isSimulated !== input.isSimulated) {
-      throw new ApiError(409, "Your Plus period changed. Reload the page to review it before cancelling.");
+      throw new ApiError(409, "Your Pro period changed. Reload the page to review it before cancelling.");
     }
     if (current.isSimulated) {
       await tx.subscription.delete({ where: { userId: input.userId } });
       return;
     }
-    if (current.startsAt >= now) throw new ApiError(409, "Your Plus period has just started. Try again in a moment.");
+    if (current.startsAt >= now) throw new ApiError(409, "Your Pro period has just started. Try again in a moment.");
 
     await tx.subscription.update({ where: { userId: input.userId }, data: { endsAt: now } });
     await writeAudit(tx, {
@@ -103,7 +103,7 @@ export async function cancelOwnSubscription(input: { userId: number; endsAt: Dat
       action: "subscription.cancelled",
       targetType: "user",
       targetId: String(input.userId),
-      reason: "Owner cancelled Plus",
+      reason: "Owner cancelled Pro",
       requestId: input.requestId,
       before: { plusEndsAt: current.endsAt.toISOString() },
       after: { plusEndsAt: now.toISOString() },
@@ -329,7 +329,7 @@ export interface ApprovalChecks {
 }
 
 /**
- * Plus runs `periodDays` from the later of now and the current end, so paying
+ * Pro runs `periodDays` from the later of now and the current end, so paying
  * early never loses days. Under the owner lock, and only if still PENDING: a
  * second approval of the same payment changes nothing and is refused.
  */
@@ -407,11 +407,11 @@ export async function rejectPayment(input: { actorId: number; paymentId: number;
   return getPayment(input.paymentId);
 }
 
-/** Moves the end of an owner's Plus period. Ending it now is an end date of now. */
+/** Moves the end of an owner's Pro period. Ending it now is an end date of now. */
 export async function adjustSubscription(input: { actorId: number; userId: number; endsAt: Date; reason: string; requestId?: string }) {
   const now = new Date();
   if (input.endsAt.getTime() > now.getTime() + MAX_ADJUST_AHEAD_MS) {
-    throw new ApiError(400, "Plus can be set at most two years ahead.");
+    throw new ApiError(400, "Pro can be set at most two years ahead.");
   }
   await prisma.$transaction(async (tx) => {
     await lockOwner(tx, input.userId);
@@ -420,11 +420,11 @@ export async function adjustSubscription(input: { actorId: number; userId: numbe
       select: { startsAt: true, endsAt: true, isSimulated: true },
     });
     const active = current !== null && current.endsAt > now;
-    if (!active && input.endsAt <= now) throw new ApiError(409, "This account has no Plus period to end.");
+    if (!active && input.endsAt <= now) throw new ApiError(409, "This account has no Pro period to end.");
     // A lapsed or missing period restarts today; an active one keeps its start.
     const startsAt = active ? current.startsAt : now;
     if (input.endsAt <= startsAt) {
-      throw new ApiError(400, "The end date must be after this Plus period started.");
+      throw new ApiError(400, "The end date must be after this Pro period started.");
     }
     await tx.subscription.upsert({
       where: { userId: input.userId },
@@ -469,24 +469,21 @@ async function ownersAtLimitByFeature(cycleStart: Date, now: Date) {
   });
   // Free limits are the lower ones, so these are every row that could be at a limit.
   const candidates = rows.filter((row) => row.used + row.reserved >= MONTHLY_LIMITS.FREE[row.feature]);
-  const plus = new Set(
-    (
-      await prisma.subscription.findMany({
-        where: { ...eligibleSubscriptions(), userId: { in: [...new Set(candidates.map((row) => row.userId))] }, endsAt: { gt: now } },
-        select: { userId: true },
-      })
-    ).map((row) => row.userId),
-  );
+  const active = await prisma.subscription.findMany({
+    where: { ...eligibleSubscriptions(), userId: { in: [...new Set(candidates.map((row) => row.userId))] }, endsAt: { gt: now } },
+    select: { userId: true, startsAt: true, endsAt: true, isSimulated: true },
+  });
+  const limits = await activePlanLimits(prisma, active, now);
   const byFeature = new Map<UsageFeature, Set<number>>();
   for (const row of candidates) {
     if (env.PLAN_UNLIMITED_USER_IDS.includes(row.userId)) continue;
-    if (row.used + row.reserved < MONTHLY_LIMITS[plus.has(row.userId) ? "PLUS" : "FREE"][row.feature]) continue;
+    if (row.used + row.reserved < (limits.get(row.userId) ?? MONTHLY_LIMITS.FREE)[row.feature]) continue;
     byFeature.set(row.feature, (byFeature.get(row.feature) ?? new Set()).add(row.userId));
   }
   return byFeature;
 }
 
-/** Overview figures: the queue, Plus periods ending this week, and owners who have hit a monthly limit. */
+/** Overview figures: the queue, Pro periods ending this week, and owners who have hit a monthly limit. */
 export async function subscriptionOverview(now: Date = new Date()) {
   const { cycleStart } = usageCycle(now);
   const weekAhead = new Date(now.getTime() + 7 * DAY_MS);
