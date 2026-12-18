@@ -114,10 +114,9 @@ export function toBusinessDetailsInput(draft: BusinessDetailsDraft) {
   };
 }
 
-export function toNewBusinessProfileInput(draft: BusinessDetailsDraft, starterCategoryKeys: string[] = []): BusinessProfileInput {
+export function toNewBusinessProfileInput(draft: BusinessDetailsDraft): BusinessProfileInput {
   return {
     ...toBusinessDetailsInput(draft),
-    ...(starterCategoryKeys.length ? { starterCategoryKeys } : {}),
     availableFunds: 0,
     expectedMonthlyExpenses: null,
     largeExpenseThresholdPercent: DEFAULT_THRESHOLD_PERCENT,

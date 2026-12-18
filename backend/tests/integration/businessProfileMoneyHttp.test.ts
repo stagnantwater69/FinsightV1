@@ -66,7 +66,7 @@ describe("business profile money over HTTP", () => {
 });
 
 describe("starter expense categories during business setup", () => {
-  it("offers categories for the type and creates only the selected categories inside the new profile", async () => {
+  it("offers categories for the type and creates all of them inside the new profile", async () => {
     const url = `${BASE}/starter-categories`;
     const food = await request(app).get(url).set(...AUTH).query({ type: "Food business" });
     const retail = await request(app).get(url).set(...AUTH).query({ type: "Sari-sari store" });
@@ -79,22 +79,22 @@ describe("starter expense categories during business setup", () => {
     expect(retail.body.categories).toEqual(expect.arrayContaining([expect.objectContaining({ key: "inventory" })]));
     expect(retail.body.categories).not.toEqual(expect.arrayContaining([expect.objectContaining({ key: "raw_materials" })]));
 
-    const created = await request(app).post(BASE).set(...AUTH).send({
-      ...body, type: "Food business", starterCategoryKeys: ["raw_materials", "raw_materials"],
-    });
+    const created = await request(app).post(BASE).set(...AUTH).send({ ...body, type: "Food business" });
     expect(created.status).toBe(201);
-    expect(await prisma.expenseCategory.findMany({ where: { businessProfileId: created.body.id } })).toEqual([
+    const saved = await prisma.expenseCategory.findMany({ where: { businessProfileId: created.body.id } });
+    expect(saved).toHaveLength(food.body.categories.length);
+    expect(saved).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: "Ingredients", description: "Ingredients used to prepare food for sale.", costBehavior: "VARIABLE", costBehaviorIsManual: false }),
-    ]);
+    ]));
   });
 
-  it("rejects a selection from another type without creating the profile", async () => {
-    const before = await prisma.businessProfile.count({ where: { userId: ctx.user.id } });
+  it("ignores a selection sent by older app builds and still creates the full set", async () => {
     const created = await request(app).post(BASE).set(...AUTH).send({
-      ...body, type: "Food business", starterCategoryKeys: ["inventory", "salaries"],
+      ...body, type: "Food business", starterCategoryKeys: ["inventory"],
     });
-    expect(created.status).toBe(400);
-    expect(await prisma.businessProfile.count({ where: { userId: ctx.user.id } })).toBe(before);
+    expect(created.status).toBe(201);
+    expect(await prisma.expenseCategory.count({ where: { businessProfileId: created.body.id } }))
+      .toBeGreaterThan(1);
   });
 });
 

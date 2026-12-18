@@ -114,7 +114,6 @@ export interface BusinessProfileInput {
   expectedMonthlyExpenses: number | null;
   operatingDays: number;
   largeExpenseThresholdPercent: number;
-  starterCategoryKeys?: string[];
 }
 
 /** Record-derived balance anchored to the owner's starting funds. */

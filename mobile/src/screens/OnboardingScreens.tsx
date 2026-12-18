@@ -26,7 +26,6 @@ import {
   T,
 } from "../components/ui";
 import { Mascot } from "../components/MascotState";
-import { StarterCategories } from "../components/StarterCategories";
 import { useAuth } from "../context/AuthContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { errorMessage } from "../lib/api";
@@ -241,7 +240,6 @@ export function OnboardingScreen({
 
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState<BusinessProfileDraft>(EMPTY_DRAFT);
-  const [starterKeys, setStarterKeys] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -331,7 +329,6 @@ export function OnboardingScreen({
 
   function update(key: keyof BusinessDetailsDraft, value: string) {
     touched.current = true;
-    if (key === "type" && value.trim() !== draft.type.trim()) setStarterKeys([]);
     setDraft((d) => ({ ...d, [key]: value }));
     // Cleared on edit rather than revalidated per keystroke: an error that
     // disappears as you start fixing it encourages, one that rewrites itself
@@ -354,7 +351,7 @@ export function OnboardingScreen({
     creating.current = true;
     setBusy(true);
     try {
-      await createProfile(toNewBusinessProfileInput(draft, starterKeys));
+      await createProfile(toNewBusinessProfileInput(draft));
       if (userId) await clearOnboarding(userId);
       setCreated(true);
       setStep(3);
@@ -558,7 +555,6 @@ export function OnboardingScreen({
                     returnKeyType="done"
                     onSubmitEditing={() => void create()}
                   />
-                  <StarterCategories key={draft.type.trim()} type={draft.type} selected={starterKeys} onChange={setStarterKeys} disabled={busy} />
                   {error ? <ErrorNote>{error}</ErrorNote> : null}
 
                   <StepFooter>

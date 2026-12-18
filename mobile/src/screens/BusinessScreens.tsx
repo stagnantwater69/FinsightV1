@@ -8,7 +8,6 @@ import { Button, Card, EmptyState, ErrorNote, Field, Screen, T } from "../compon
 import { ContentScrollView } from "../components/ContentScrollView";
 import { SubpageCard, SubpageHeader, SubpageIcon } from "../components/SubpageKit";
 import { FormScreen } from "../components/FormScreen";
-import { StarterCategories } from "../components/StarterCategories";
 import { useAuth } from "../context/AuthContext";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { errorMessage } from "../lib/api";
@@ -372,15 +371,13 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const [fieldErrors, setFieldErrors] = useState<BusinessFieldErrors>({});
-  const [starterKeys, setStarterKeys] = useState<string[]>([]);
   const initialForm = useRef(form);
-  const leaving = useDiscardGuard(navigation, false, !busy && (starterKeys.length > 0 || JSON.stringify(form) !== JSON.stringify(initialForm.current)));
+  const leaving = useDiscardGuard(navigation, false, !busy && JSON.stringify(form) !== JSON.stringify(initialForm.current));
   const nameRef = useRef<TextInputInstance>(null);
   const typeRef = useRef<TextInputInstance>(null);
   const operatingDaysRef = useRef<TextInputInstance>(null);
 
   const set = (key: keyof BusinessDetailsDraft) => (value: string) => {
-    if (key === "type" && value.trim() !== form.type.trim()) setStarterKeys([]);
     setForm((previous) => ({ ...previous, [key]: value }));
     setFieldErrors((previous) => ({ ...previous, [key]: undefined }));
   };
@@ -400,7 +397,7 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
     setBusy(true);
     try {
       if (existing) await updateProfile(existing.id, toBusinessDetailsInput(form));
-      else await createProfile(toNewBusinessProfileInput(form, starterKeys));
+      else await createProfile(toNewBusinessProfileInput(form));
       leaving.current = true;
       navigation.goBack();
     } catch (err) {
@@ -460,9 +457,6 @@ export function BusinessProfileFormScreen({ navigation, route }: MoreScreenProps
           returnKeyType="done"
           onSubmitEditing={() => void submit()}
         />
-        {!existing ? (
-          <StarterCategories key={form.type.trim()} type={form.type} selected={starterKeys} onChange={setStarterKeys} disabled={busy} />
-        ) : null}
         {error ? <ErrorNote>{error}</ErrorNote> : null}
         <Button
           title={existing ? "Save changes" : "Create business"}

@@ -129,7 +129,6 @@ export interface BusinessProfileInput {
   expectedMonthlyExpenses: number | null;
   operatingDays: number;
   largeExpenseThresholdPercent: number;
-  starterCategoryKeys?: string[];
 }
 
 export interface AvailableFundsCalculation {
