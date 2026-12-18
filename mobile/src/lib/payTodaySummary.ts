@@ -73,7 +73,7 @@ export function inflowSuggestionText(suggestion: InflowSuggestion): string {
   if (suggestion.reason === "no_net_inflow") {
     return `Over the last ${suggestion.weeks} weeks, day-to-day spending used up what sales brought in, so no weekly inflow is suggested.`;
   }
-  return `Only ${suggestion.weeksWithRecords} of the last ${suggestion.weeks} weeks have records, too few to estimate future sales. If you know what will come in, add it under Adjust payment details.`;
+  return `Only ${suggestion.weeksWithRecords} of the last ${suggestion.weeks} weeks have records, too few to estimate future sales.`;
 }
 
 /** When waiting helps: only offered with expected inflow, and only while that inflow is an estimate. */

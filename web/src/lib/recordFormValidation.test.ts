@@ -45,6 +45,12 @@ describe("validateRecordFields: amount", () => {
 });
 
 describe("validateRecordFields: other fields and order", () => {
+  it.each(["20026-12-17", "2026-02-29", "2026-13-02", "0000-01-01"])("rejects an invalid calendar date %s", (date) => {
+    for (const kind of ["sales", "expense"] as const) {
+      expect(validateRecordFields(kind, { date, amount: 10, description: "Tea", categoryId: 1 }).date).toMatch(/four-digit year/i);
+    }
+  });
+
   it("reports every missing expense field", () => {
     expect(validateRecordFields("expense", { amount: "", amountText: "", description: "  ", categoryId: "", date: "" })).toEqual({
       amount: "Enter the amount.",

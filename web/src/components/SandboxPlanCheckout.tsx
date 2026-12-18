@@ -85,7 +85,7 @@ export function SandboxPlanCheckout({ summary, features, onChange }: {
           <legend className="sr-only">Choose a plan</legend>
           {(["FREE", "PLUS"] as const).map((plan) => {
             const isPlus = plan === "PLUS";
-            const label = isPlus ? "Plus" : "Free";
+            const label = isPlus ? "Pro" : "Free";
             return (
               <div
                 key={plan}
@@ -122,11 +122,11 @@ export function SandboxPlanCheckout({ summary, features, onChange }: {
         </fieldset>
       ) : (
         <Card className="max-w-2xl p-5 sm:p-6">
-          <h3 className="text-lg font-bold text-ink-900">{`Plus for ${periodDays} days`}</h3>
+          <h3 className="text-lg font-bold text-ink-900">{`Pro for ${periodDays} days`}</h3>
           <p className="mt-1 text-sm text-ink-700">
             {step === "Payment"
               ? "Sandbox uses a simulated payment. You can continue without entering payment details."
-              : "Plus starts when you confirm. You can cancel the simulation from Subscription."}
+              : "Pro starts when you confirm. You can cancel the simulation from Subscription."}
           </p>
           <dl className="mt-4 space-y-2 border-t border-paper-200 pt-4 text-sm">
             <div className="flex justify-between gap-3">
@@ -144,7 +144,7 @@ export function SandboxPlanCheckout({ summary, features, onChange }: {
       <div className="border-t border-paper-200 pt-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-ink-700" aria-live="polite">
-            Selected <strong className="font-bold text-ink-900">{selected === "PLUS" ? "Plus" : "Free"}</strong>
+            Selected <strong className="font-bold text-ink-900">{selected === "PLUS" ? "Pro" : "Free"}</strong>
             <span className="figure"> · {selected === "PLUS" ? plusPrice : zero}</span>
           </p>
           {step === "Plan" && canUpgrade && <Button onClick={() => setStep("Payment")}>Continue to payment</Button>}
@@ -155,7 +155,7 @@ export function SandboxPlanCheckout({ summary, features, onChange }: {
             }} />
           )}
           {step === "Payment" && <Button onClick={() => setStep("Confirm")}>Continue to confirmation</Button>}
-          {step === "Confirm" && <Button disabled={saving} onClick={() => void activatePlus()}>{saving ? "Activating Plus…" : "Activate simulated Plus"}</Button>}
+          {step === "Confirm" && <Button disabled={saving} onClick={() => void activatePlus()}>{saving ? "Activating Pro…" : "Activate simulated Pro"}</Button>}
         </div>
         {error && <p role="alert" className="mt-2 text-sm text-tone-danger">{error}</p>}
       </div>

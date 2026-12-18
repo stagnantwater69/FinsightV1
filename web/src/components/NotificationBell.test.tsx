@@ -50,6 +50,16 @@ beforeEach(() => {
 });
 
 describe("notification preview", () => {
+  it("identifies unusual expenses and CSV reviews and keeps unfamiliar alert names", async () => {
+    const batch = { ...notification({ id: 2, expenseRecordId: null, type: "Needs Review" }), importBatchId: 9 };
+    notificationState.notifications = [notification({ type: "Anomaly Finding" }), batch, notification({ id: 3, type: "New alert" })];
+    bell();
+    const { panel } = await openBell(userEvent.setup());
+    for (const label of ["Unusual expense", "CSV import needs review", "New alert"]) {
+      expect(within(panel).getByRole("heading", { name: label + " (unread)" })).toBeVisible();
+    }
+  });
+
   it("announces its expanded state and restores trigger focus on Escape", async () => {
     const user = userEvent.setup();
     bell();

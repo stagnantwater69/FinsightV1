@@ -7,6 +7,7 @@ export function flagReasonText(
   profile: { expectedMonthlyExpenses: number | null; largeExpenseThresholdPercent: number },
 ): string {
   const reasons: string[] = [];
+  if (record.undeterminedCost) reasons.push("undetermined cost type");
   if (record.largeExpenseFlag) {
     // No estimate, no limit to name: the flag is from before it was cleared.
     reasons.push(profile.expectedMonthlyExpenses === null

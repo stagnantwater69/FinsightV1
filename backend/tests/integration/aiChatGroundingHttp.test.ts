@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnomalyFindingSeverity, AnomalyFindingStatus, AnomalyFindingType } from "@prisma/client";
 
@@ -44,7 +45,8 @@ import request from "supertest";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
 import { resetRateLimits } from "../../src/middleware/rateLimit.middleware";
-import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
+import { disconnectDb, makeOwnerWithProfile, makeProfile, resetDb } from "../setup/testDb";
+import { resolveBusinessToday, utcDateKey } from "../../src/lib/dates";
 
 const AUTH = ["Authorization", "Bearer valid-token"] as const;
 const BASE = "/api/v1/ai/conversations";
@@ -104,6 +106,36 @@ beforeEach(async () => {
 });
 
 afterAll(disconnectDb);
+
+it("answers 'whats my sales today?' locally for just the active business and its local date", async () => {
+  const sibling = await makeProfile(alice.user.id, { name: "Alice's second store" });
+  const today = resolveBusinessToday(alice.profile.timezone);
+  const day = utcDateKey(today);
+  const sale = (businessProfileId: number, amount: number, date = today) => ({
+    businessProfileId, amount, date, description: "Counter sales", source: "MANUAL_ENTRY" as const,
+  });
+  await prisma.salesReferenceRecord.createMany({ data: [
+    sale(alice.profile.id, 250), sale(alice.profile.id, 75.50),
+    sale(alice.profile.id, 1000, new Date(today.getTime() - 86400000)),
+    sale(sibling.id, 2000), sale(mallory.profile.id, 3000),
+  ] });
+  askSpy.mockResolvedValue({ provider: "unavailable", answer: "Cannot reach the AI assistant." });
+  const scope = { clientKey: randomUUID(), revision: 1 };
+  const question = { businessProfileId: alice.profile.id, originModule: "Dashboard", question: "whats my sales today?" };
+  await request(app).post(BASE).set(...AUTH).send(question).expect(404);
+  await request(app).post("/api/v1/ai/selection").set(...AUTH)
+    .send({ ...scope, businessProfileId: alice.profile.id }).expect(204);
+  const response = await request(app).post(BASE).set(...AUTH).query(scope)
+    .send(question)
+    .expect(201);
+  expect(response.body.provider).toBe("local");
+  expect(response.body.assistantMessage.content).toContain("325.50");
+  expect(response.body.assistantMessage.metadata.basis).toMatchObject({ from: day, to: day, salesRecords: 2 });
+  expect(response.body.assistantMessage.metadata.actions).toContainEqual(
+    expect.objectContaining({ recordType: "sales", dateFrom: day, dateTo: day }),
+  );
+  expect(askSpy).not.toHaveBeenCalled();
+});
 
 describe("Explain this flag — the focused finding", () => {
   it("puts the flag the owner opened first, in plain language, with its review actions", async () => {

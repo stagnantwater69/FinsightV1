@@ -1,19 +1,20 @@
 import type { ExpenseCostBehavior } from "./types";
 
-/**
- * Two cost types, in the owner's words: FinSight sets one for every category.
- * The server no longer returns MIXED or UNCLASSIFIED; the labels below only
- * cover a category loaded before the conversion ran.
- */
 export const COST_BEHAVIOR_LABEL: Record<ExpenseCostBehavior, string> = {
-  FIXED: "Same every month",
-  VARIABLE: "Goes up when you sell more",
+  FIXED: "Fixed",
+  VARIABLE: "Variable",
   MIXED: "Being set by FinSight",
-  UNCLASSIFIED: "Being set by FinSight",
+  UNCLASSIFIED: "Undetermined",
 };
 
-export const COST_BEHAVIOR_OPTIONS = (["FIXED", "VARIABLE"] as const).map((value) => ({ value, label: COST_BEHAVIOR_LABEL[value] }));
+export type SavedExpenseCost = { costBehaviorSnapshot?: "FIXED" | "VARIABLE" | "UNCLASSIFIED" | null };
 
-export function isExpenseCostBehavior(value: string | null): value is "FIXED" | "VARIABLE" {
-  return value === "FIXED" || value === "VARIABLE";
+export function needsCategory(name?: string | null) {
+  return !name?.trim() || /^uncategori[sz]ed$/i.test(name.trim());
+}
+
+export const COST_BEHAVIOR_OPTIONS = (["FIXED", "VARIABLE", "UNCLASSIFIED"] as const).map((value) => ({ value, label: COST_BEHAVIOR_LABEL[value] }));
+
+export function isExpenseCostBehavior(value: string | null): value is "FIXED" | "VARIABLE" | "UNCLASSIFIED" {
+  return value === "FIXED" || value === "VARIABLE" || value === "UNCLASSIFIED";
 }

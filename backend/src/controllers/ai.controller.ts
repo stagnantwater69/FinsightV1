@@ -1,3 +1,5 @@
+import { sessionClientKey, selectionFields } from "../middleware/chatScope.middleware";
+import { selectChatBusiness } from "../services/chatSelection.service";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import * as aiService from "../services/ai.service";
@@ -91,6 +93,7 @@ const suggestCategorySchema = z.object({
   description: z.string().min(1).max(255),
   vendor: z.string().max(150).optional(),
   includeReviewChoices: z.boolean().default(false),
+  mode: z.literal("automatic").optional(),
 });
 
 export async function suggestCategory(req: Request, res: Response) {
@@ -100,7 +103,7 @@ export async function suggestCategory(req: Request, res: Response) {
     input.businessProfileId,
     input.description,
     input.vendor,
-    { includeReviewChoices: input.includeReviewChoices },
+    { includeReviewChoices: input.includeReviewChoices, mode: input.mode },
   );
   res.status(200).json(result);
 }
@@ -188,7 +191,19 @@ const chatFocusSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+const selectionSchema = z.object({
+  ...selectionFields,
+  businessProfileId: z.number().int().positive().max(2147483647).nullable(),
+}).strict();
+
+export async function selectBusiness(req: Request, res: Response) {
+  const { clientKey, revision, businessProfileId } = selectionSchema.parse(req.body);
+  await selectChatBusiness(req.user!.id, sessionClientKey(req, clientKey), revision, businessProfileId);
+  res.status(204).end();
+}
+
 export const createConversationSchema = z.object({
+  pageModule: z.enum(aiService.INTERACTION_MODULES).optional(),
   idempotencyKey: chatSendIdempotencyKeySchema.optional(),
   businessProfileId: z.number().int().positive().max(2147483647),
   originModule: z.enum(aiService.INTERACTION_MODULES),
@@ -205,6 +220,7 @@ export const createConversationSchema = z.object({
 });
 
 export const appendMessageSchema = z.object({
+  pageModule: z.enum(aiService.INTERACTION_MODULES).optional(),
   idempotencyKey: chatSendIdempotencyKeySchema.optional(),
   businessProfileId: z.number().int().positive().max(2147483647).optional(),
   question: z.string().min(1).max(1000),
@@ -263,6 +279,7 @@ export async function createConversation(req: Request, res: Response) {
     input.focus,
     input.idempotencyKey,
     input.pagePeriod ? selectionFromQuery(input.pagePeriod) : undefined,
+    input.pageModule,
   );
   res.status(201).json(result);
 }
@@ -278,6 +295,7 @@ export async function sendConversationMessage(req: Request, res: Response) {
     input.focus,
     input.idempotencyKey,
     input.businessProfileId,
+    input.pageModule,
   );
   res.status(201).json(result);
 }

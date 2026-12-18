@@ -81,7 +81,7 @@ export function LargeExpenseFlags({
               const duplicate = r.duplicateStatus === "Flagged";
               return (
                 <ListCardRow
-                  key={r.id}
+                  key={`${r.type}:${r.id}`}
                   icon={duplicate ? "copy-outline" : "flag-outline"}
                   title={r.description.split(";")[0].trim() || r.description}
                   // The why first, in amber; what and when after it, quietly.

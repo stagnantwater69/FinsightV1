@@ -12,7 +12,7 @@ import {
 import { useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Button, Screen, T } from "../components/ui";
+import { Button, DropdownPill, Screen, T } from "../components/ui";
 import { CONTENT_WIDTH } from "../components/ContentScrollView";
 import { TAP_FLOOR } from "../components/touchTarget";
 import { SubpageCard, SubpageHeader, SubpageIcon } from "../components/SubpageKit";
@@ -26,32 +26,41 @@ import {
   toLoadFailure,
   type LoadFailure,
 } from "../lib/connectionState";
-import { alertKindFromType } from "../lib/money";
+import { ACTION_LABELS, ALERT_TYPES, alertDestination, presentationFor, type AlertFilter, type AlertItem } from "../lib/notificationPresentation";
 import { recordPath } from "../lib/chatLinks";
 import { font, radius, space, typeScale } from "../theme/tokens";
 import { useTheme } from "../context/ThemeContext";
-import type { Notification, RecordItem } from "../lib/types";
+import type { RecordItem } from "../lib/types";
 import type { NotificationsScreenProps } from "../navigation/types";
 import { openInTab } from "../navigation/openInTab";
 
 /** GET /notifications returns at most this many rows (NOTIFICATION_LIST_LIMIT on the server). */
 const NOTIFICATION_LIST_CAP = 500;
 
-const isBudgetAlert = (type: string) => type.trim().toLowerCase() === "budget target";
+type AlertPage = {
+  items: AlertItem[];
+  cursor: string | null;
+  totalUnread: number | null;
+};
 
-function presentationFor(type: string): { title: string; icon: keyof typeof Ionicons.glyphMap } {
-  if (isBudgetAlert(type)) return { title: "Budget target", icon: "pie-chart-outline" };
-  const kind = alertKindFromType(type);
-  if (kind === "duplicate") return { title: "Possible duplicate", icon: "copy-outline" };
-  if (kind === "large-expense") return { title: "Large expense", icon: "warning-outline" };
-  if (kind === "needs-review") return { title: "Needs review", icon: "alert-circle-outline" };
-  if (kind === "recurring") return { title: "Recurring payment", icon: "repeat-outline" };
-  if (type.toLowerCase().includes("recovery")) return { title: "Recovery target", icon: "locate-outline" };
-  const readable = type.trim().replace(/[_-]+/g, " ").toLowerCase();
-  return {
-    title: readable ? readable.charAt(0).toUpperCase() + readable.slice(1) : "Alert",
-    icon: readable.includes("anomaly") ? "pulse-outline" : "information-circle-outline",
-  };
+function unreadCount(rows: AlertItem[]) {
+  return rows.filter((item) => !item.readStatus).length;
+}
+
+async function requestAlerts(businessProfileId: number, cursor?: string): Promise<AlertPage> {
+  const page: AlertPage = { items: [], cursor: null, totalUnread: null };
+  const query = cursor ? { businessProfileId, cursor } : { businessProfileId };
+  const rows = await api.get<AlertItem[]>("/notifications", query, undefined, {
+    onHeaders(headers) {
+      const unread = headers.get("X-Unread-Count");
+      if (unread && /^\d+$/.test(unread)) page.totalUnread = Number(unread);
+      const next = headers.get("X-Next-Cursor");
+      if (next && next !== cursor) page.cursor = next;
+    },
+  });
+  page.items = rows.filter((row) => row.businessProfileId === businessProfileId);
+  if (page.items.length !== rows.length) page.totalUnread = null;
+  return page;
 }
 
 function AlertsEmpty({ title, body, icon, action }: {
@@ -63,14 +72,7 @@ function AlertsEmpty({ title, body, icon, action }: {
   const t = useTheme();
   return (
     <SubpageCard style={{ alignItems: "center", paddingHorizontal: space.xl, paddingVertical: space.xxl, gap: space.lg }}>
-      <View style={{ width: 80, height: 80, alignItems: "center", justifyContent: "center" }}>
-        <Ionicons name={action ? "notifications-outline" : icon} size={40} color={t.textMuted} accessibilityElementsHidden importantForAccessibility="no" />
-        {action ? (
-          <View style={{ position: "absolute", right: space.lg, bottom: space.lg, borderRadius: radius.full, backgroundColor: t.surfaceMuted }}>
-            <Ionicons name="checkmark-circle-outline" size={32} color={t.textPrimary} accessibilityElementsHidden importantForAccessibility="no" />
-          </View>
-        ) : null}
-      </View>
+      <Ionicons name={icon} size={40} color={t.textMuted} accessibilityElementsHidden importantForAccessibility="no" />
       <T variant="title" accessibilityRole="header" style={{ textAlign: "center", color: t.textPrimary }}>{title}</T>
       <T style={{ textAlign: "center" }}>{body}</T>
       {action ? <Button title={action.label} variant="primary" onPress={action.onPress} style={{ width: "100%", maxWidth: 320, marginTop: space.sm }} /> : null}
@@ -79,7 +81,7 @@ function AlertsEmpty({ title, body, icon, action }: {
 }
 
 function AlertRow({ notification, clock, opening, disabled, onPress }: {
-  notification: Notification;
+  notification: AlertItem;
   clock: number;
   opening: boolean;
   disabled: boolean;
@@ -89,14 +91,12 @@ function AlertRow({ notification, clock, opening, disabled, onPress }: {
   const [expanded, setExpanded] = useState(false);
   const [needsDisclosure, setNeedsDisclosure] = useState(false);
   const fullText = useRef<TextInstance>(null);
-  const presentation = presentationFor(notification.type);
+  const presentation = presentationFor(notification);
   const time = relativeTime(notification.dateCreated, clock);
-  const hasRecord = notification.expenseRecordId !== null && notification.expenseRecordId !== undefined;
-  const action = isBudgetAlert(notification.type) ? "Open recovery target" : hasRecord
-    ? alertKindFromType(notification.type) === "duplicate" ? "Review duplicate" : "Review record"
-    : notification.readStatus ? null : "Mark as read";
-  const actionLabel = isBudgetAlert(notification.type) ? `${notification.message}. Open recovery target.` : hasRecord
-    ? `${notification.message}. ${opening ? "Opening record." : `${action}.`}${notification.readStatus ? " Already read." : ""}`
+  const destination = alertDestination(notification);
+  const action = destination ? ACTION_LABELS[destination] : notification.readStatus ? null : "Mark as read";
+  const actionLabel = destination
+    ? `${notification.message}. ${opening ? "Opening record." : `${action}.`}${notification.readStatus && destination !== "target" ? " Already read." : ""}`
     : notification.readStatus ? `${notification.message}. Already read.` : `${notification.message}. Tap to mark as read.`;
 
   useEffect(() => {
@@ -229,7 +229,13 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
   const readAllRequest = useRef<object | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const [loadedBusinessId, setLoadedBusinessId] = useState<number | null>(null);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notifications, setNotifications] = useState<AlertItem[]>([]);
+  const [alertType, setAlertType] = useState<AlertFilter>("all");
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [olderUnread, setOlderUnread] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const moreRequest = useRef<object | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   /** A failed row action — a different reassurance from a failed list load. */
@@ -246,7 +252,15 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
     readAllRequest.current = null;
     openingRequest.current = null;
     setMarkingAll(false);
+    loadingBusinessProfileIdRef.current = null;
     setNotifications([]);
+    setFilter("all");
+    setAlertType("all");
+    setCursor(null);
+    setOlderUnread(null);
+    setMoreFailed(false);
+    setLoadingMore(false);
+    moreRequest.current = null;
     setLoadedBusinessId(null);
     setLoadedAt(null);
     setLoadFailure(null);
@@ -268,11 +282,17 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
       if (selectedBusinessProfileId === null) return;
       const requestBusinessProfileId = selectedBusinessProfileId;
       if (loadingBusinessProfileIdRef.current === requestBusinessProfileId) return;
+      moreRequest.current = null;
+      setLoadingMore(false);
       loadingBusinessProfileIdRef.current = requestBusinessProfileId;
       const requestVersion = ++requestVersionRef.current;
       const query = { businessProfileId: requestBusinessProfileId };
       // Reads still in flight stay read, whichever copy of the list arrives.
-      const show = (list: Notification[], at: number) => {
+      const show = (page: AlertPage, at: number) => {
+        const list = page.items;
+        setCursor(page.cursor);
+        setMoreFailed(false);
+        setOlderUnread(page.totalUnread == null ? null : Math.max(0, page.totalUnread - unreadCount(list)));
         const pendingReadIds = actionTokenByNotificationRef.current;
         setNotifications(list.map((notification) => pendingReadIds.has(notification.id)
           ? { ...notification, readStatus: true }
@@ -287,21 +307,22 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
        * record change (lib/serverStateCache.ts), so it never shows a read
        * notification as unread. Pulling to refresh always asks the server.
        */
-      const cached = isRefresh ? null : peekServerState<Notification[]>("/notifications", query);
+      const cached = isRefresh ? null : peekServerState<AlertPage>("/notifications", query);
       if (isRefresh) {
         setRefreshing(true);
       } else if (cached) {
         show(cached.data, cached.updatedAt);
+        setRefreshing(cached.stale);
       } else {
         setLoading(true);
       }
       setError(null);
       setClock(Date.now());
       try {
-        const snapshot = await fetchServerState<Notification[]>({
+        const snapshot = await fetchServerState<AlertPage>({
           path: "/notifications",
           query,
-          fetcher: () => api.get<Notification[]>("/notifications", query),
+          fetcher: () => requestAlerts(requestBusinessProfileId),
           force: isRefresh,
         });
         if (
@@ -333,6 +354,31 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
       load();
     }, [load]),
   );
+
+  async function loadMore() {
+    const businessId = selectedBusinessProfileIdRef.current;
+    if (!businessId || businessId !== loadedBusinessId || !cursor || markingAll || moreRequest.current || loadingBusinessProfileIdRef.current) return;
+    const request = {};
+    moreRequest.current = request;
+    setLoadingMore(true);
+    setMoreFailed(false);
+    try {
+      const page = await requestAlerts(businessId, cursor);
+      if (moreRequest.current !== request || businessId !== selectedBusinessProfileIdRef.current) return;
+      const ids = new Set(notifications.map((item) => item.id));
+      const extra = page.items.filter((item) => !ids.has(item.id));
+      setNotifications((current) => [...current, ...extra]);
+      setCursor(page.cursor);
+      setOlderUnread((previous) => !page.cursor ? 0 : previous === null ? null : Math.max(0, previous - unreadCount(extra)));
+    } catch {
+      if (moreRequest.current === request && businessId === selectedBusinessProfileIdRef.current) setMoreFailed(true);
+    } finally {
+      if (moreRequest.current === request) {
+        moreRequest.current = null;
+        setLoadingMore(false);
+      }
+    }
+  }
 
   async function markRead(id: number) {
     if (!selected || loadedBusinessId !== selected.id || actionTokenByNotificationRef.current.has(id)) return;
@@ -380,6 +426,8 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
     if (!selected || loadedBusinessId !== selected.id || readAllRequest.current) return;
     const request = {};
     readAllRequest.current = request;
+    moreRequest.current = null;
+    setLoadingMore(false);
     setMarkingAll(true);
     requestVersionRef.current += 1;
     const token = ++actionSequenceRef.current;
@@ -389,7 +437,7 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
     for (const notification of notifications) {
       actionTokenByNotificationRef.current.set(notification.id, token);
     }
-    const cleared = notifications.filter((n) => !n.readStatus).length;
+    const cleared = unreadCount(notifications) + (olderUnread ?? 0);
     setError(null);
     setNotifications((prev) => prev.map((n) => ({ ...n, readStatus: true })));
     try {
@@ -397,7 +445,8 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
         query: { businessProfileId: selected.id },
         cacheScope: { businessProfileId: selected.id },
       });
-      if (selectedBusinessProfileIdRef.current === selected.id) {
+      if (selectedBusinessProfileIdRef.current === selected.id && readAllRequest.current === request) {
+        setOlderUnread(0);
         requestVersionRef.current += 1;
       } else {
         return;
@@ -445,14 +494,28 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
     }
   }
 
-  async function openNotification(notification: Notification) {
+  async function openNotification(notification: AlertItem) {
     const businessProfileId = selectedBusinessProfileIdRef.current;
     if (businessProfileId === null || notification.businessProfileId !== businessProfileId || openingRequest.current) return;
 
     if (!notification.readStatus) void markRead(notification.id);
-    if (isBudgetAlert(notification.type)) {
-      if (navigation) openInTab(navigation, "Insights", "RecoveryTarget");
-      return;
+    if (!navigation) return;
+    switch (alertDestination(notification)) {
+      case "target": return openInTab(navigation, "Insights", "RecoveryTarget");
+      case "categories": return openInTab(navigation, "Records", "RecordsList", {
+        businessProfileId, type: "expense", categoryStatus: "undetermined",
+      });
+      case "importReview": return openInTab(navigation, "Records", "ImportReview", {
+        businessProfileId, id: notification.importBatchId!, kind: "csv", title: "Review import", summary: null,
+      });
+      case "importRecords": return openInTab(navigation, "Records", "RecordsList", {
+        businessProfileId, importBatchId: notification.importBatchId!,
+      });
+      case "history": return openInTab(navigation, "Records", "History", { businessProfileId, initialTab: "csv" });
+      case "calendar": return openInTab(navigation, "Dashboard", "PaymentCalendar");
+      case "dashboard": return openInTab(navigation, "Dashboard", "DashboardHome");
+      case "review": return openInTab(navigation, "Insights", "ExpenseBehavior", { section: "alerts" });
+      case null: return;
     }
     if (notification.expenseRecordId === null || notification.expenseRecordId === undefined) return;
 
@@ -490,12 +553,13 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
 
   const currentNotifications = selected && loadedBusinessId === selected.id ? notifications : [];
   const hasLoaded = selected !== null && loadedBusinessId === selected.id;
-  const unread = currentNotifications.filter((notification) => !notification.readStatus).length;
-  // At the server's list cap, older alerts may exist beyond it, so both counts
-  // become "at least" rather than exact.
-  const capped = currentNotifications.length >= NOTIFICATION_LIST_CAP;
-  const atLeast = (count: number) => (capped ? `${count}+` : String(count));
-  const visible = filter === "unread" ? currentNotifications.filter((notification) => !notification.readStatus) : currentNotifications;
+  const typed = alertType === "all" ? currentNotifications : currentNotifications.filter((row) => presentationFor(row).kind === alertType);
+  const unread = unreadCount(currentNotifications) + (markingAll ? 0 : olderUnread ?? 0);
+  const capped = !!cursor || (olderUnread === null && currentNotifications.length >= NOTIFICATION_LIST_CAP);
+  const atLeast = (count: number, exact = false) => (capped && !exact ? `${count}+` : String(count));
+  const unreadLabel = atLeast(unread, olderUnread !== null);
+  const visible = filter === "unread" ? typed.filter((item) => !item.readStatus) : typed;
+  const canLoadMore = hasLoaded && !!cursor && (filter === "all" || olderUnread !== 0);
   const groups = groupByDay(visible, clock);
   const notice = describeLoadFailure(loadFailure, {
     hasData: currentNotifications.length > 0,
@@ -541,14 +605,14 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
               <SubpageIcon name="storefront-outline" />
               <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
                 <T style={{ color: t.textPrimary, fontFamily: font.sansSemibold }}>{selected.name}</T>
-                <T variant="caption" accessibilityLiveRegion="polite">{hasLoaded ? `${atLeast(unread)} unread` : loadFailure ? "Alerts unavailable" : "Checking alerts"}</T>
+                <T variant="caption" accessibilityLiveRegion="polite">{hasLoaded ? `${unreadLabel} unread` : loadFailure ? "Alerts unavailable" : "Checking alerts"}</T>
               </View>
             </SubpageCard>
             {hasLoaded ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.sm }}>
                 {[
-                    { label: `All (${atLeast(currentNotifications.length)})`, value: "all" },
-                    { label: `Unread (${atLeast(unread)})`, value: "unread" },
+                    { label: `All (${atLeast(typed.length)})`, value: "all" },
+                    { label: `Unread (${alertType === "all" ? unreadLabel : atLeast(unreadCount(typed), olderUnread === 0)})`, value: "unread" },
                   ].map(({ label, value }) => {
                     const active = filter === value;
                     return (
@@ -560,7 +624,9 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
                       </Pressable>
                     );
                   })}
-                {unread > 0 || markingAll ? (
+                <DropdownPill<AlertFilter> key={selected.id} sheetTitle="Alert type" icon="filter-outline"
+                  options={ALERT_TYPES} value={alertType} onChange={setAlertType} />
+                {alertType === "all" && (unread > 0 || markingAll) ? (
                   <Pressable accessibilityRole="button" accessibilityLabel="Mark all read" accessibilityState={{ disabled: markingAll, busy: markingAll }} disabled={markingAll} onPress={() => void markAllRead()}
                     style={({ pressed }) => ({ flexGrow: 1, minHeight: TAP_FLOOR, maxWidth: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingHorizontal: space.sm, paddingVertical: space.sm, opacity: markingAll ? 0.7 : pressed ? 0.65 : 1 })}>
                     {markingAll ? <ActivityIndicator color={t.brandText} size="small" /> : null}
@@ -574,7 +640,18 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
             {initialLoading ? <ActivityIndicator accessibilityLabel="Loading alerts" color={t.textPrimary} style={{ marginVertical: space.xxl }} /> : null}
           </View>
         }
-        ListEmptyComponent={loading || loadFailure || !hasLoaded ? undefined : currentNotifications.length === 0 ? (
+        ListFooterComponent={canLoadMore ? (
+          <View style={{ paddingVertical: space.lg, gap: space.sm }}>
+            {moreFailed ? <T accessibilityRole="alert">Older alerts couldn’t load. Please try again.</T> : null}
+            <Button variant="secondary" title="Load older alerts" onPress={() => void loadMore()}
+              loading={loadingMore} disabled={loadingMore || markingAll || refreshing} />
+          </View>
+        ) : undefined}
+        ListEmptyComponent={loading || loadFailure || !hasLoaded ? undefined : canLoadMore || alertType !== "all" ? (
+          <AlertsEmpty title={canLoadMore ? "No matches in loaded alerts" : "No matching alerts"}
+            body={canLoadMore ? "Check older alerts or clear your filters." : "Try another type or view all alerts."}
+            icon="filter-outline" action={{ label: "Clear filters", onPress: () => { setAlertType("all"); setFilter("all"); } }} />
+        ) : currentNotifications.length === 0 ? (
           <AlertsEmpty title="No alerts yet" body="FinSight will flag possible duplicates, unusually large expenses and anything else worth a second look here." icon="notifications-outline" />
         ) : (
           <AlertsEmpty title="All alerts read" body="You can still review the records behind earlier alerts." icon="checkmark-circle-outline"
@@ -587,7 +664,7 @@ export function NotificationsScreen({ navigation }: NotificationsScreenProps) {
         )}
         renderItem={({ item: notification }) => (
           <AlertRow notification={notification} clock={clock} opening={openingNotificationId === notification.id}
-            disabled={openingNotificationId !== null || (notification.expenseRecordId == null && notification.readStatus && !isBudgetAlert(notification.type))}
+            disabled={openingNotificationId !== null || (notification.readStatus && !alertDestination(notification))}
             onPress={() => void openNotification(notification)} />
         )}
         ItemSeparatorComponent={() => <View style={{ height: space.md }} />}

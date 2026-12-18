@@ -97,7 +97,7 @@ describe('Category create form — cost-behavior classification', () => {
     expect(screen.getByText('Synthetic category 69')).toBeTruthy();
     expect(screen.queryByText('Synthetic category 00')).toBeNull();
   });
-  it('offers the two cost types in plain words and lets FinSight decide when left unset', async () => {
+  it('offers three cost types in plain words and lets FinSight decide when left unset', async () => {
     const queries = await renderScreen();
 
     await fireEvent.press(queries.getByRole('button', { name: 'Add category' }));
@@ -105,6 +105,7 @@ describe('Category create form — cost-behavior classification', () => {
     expect(queries.getByText('Cost type (optional)')).toBeTruthy();
     expect(queries.getByRole('button', { name: 'Cost type: Same every month' })).toBeTruthy();
     expect(queries.getByRole('button', { name: 'Cost type: Goes up when you sell more' })).toBeTruthy();
+    expect(queries.getByRole('button', { name: 'Cost type: Undetermined' })).toBeTruthy();
     expect(queries.queryByText(/Mixed/)).toBeNull();
 
     await chooseFromList(queries, 'Transportation and Delivery');
@@ -146,6 +147,13 @@ describe('Category create form — cost-behavior classification', () => {
 });
 
 describe('Category row cost-behavior edit', () => {
+  it('can mark an existing category as Undetermined', async () => {
+    categories = [{ ...fixtures.categories[0]!, costBehavior: 'FIXED' }];
+    const queries = await renderScreen();
+    await fireEvent.press(queries.getByRole('button', { name: 'Stock cost type: Undetermined' }));
+    await waitFor(() => expect(updateCategory).toHaveBeenCalledWith(10, { costBehavior: 'UNCLASSIFIED' }));
+  });
+
   it('changes an existing category, says FinSight set it, and never clears it to "not set"', async () => {
     categories = [{ ...fixtures.categories[0]!, costBehavior: 'VARIABLE', costBehaviorSetBy: 'finsight' }];
     const queries = await renderScreen();

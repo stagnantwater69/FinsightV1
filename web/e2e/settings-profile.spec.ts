@@ -116,7 +116,38 @@ test("business profile exposes dirty, cancel, and saved states", async ({
   await expectNoHorizontalOverflow(page);
 });
 
-test("creates a business with the deployed form's starting figures", async ({ page }) => {
+test("All businesses edits identity and links to the weekly schedule", async ({ page }) => {
+  const profile = TEST_BUSINESS_PROFILE;
+  const patches: Array<Record<string, unknown>> = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/business-profiles/*/operating-overrides**", (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null } }),
+  );
+  await page.route("**/business-profiles/10", async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    const input = route.request().postDataJSON() as Record<string, unknown>;
+    patches.push(input);
+    await route.fulfill({ json: { ...profile, ...input } });
+  });
+
+  await page.getByRole("link", { name: "View all businesses" }).click();
+  await page.getByRole("button", { name: `Edit ${profile.name}`, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: /^Edit/ });
+  await expect(dialog.getByLabel(/^Operating days/)).toHaveCount(0);
+  await expect(dialog.getByText(/daily sales target|opening balance|monthly estimate/i)).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await dialog.getByLabel("Business name").fill("Coco cafe");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(patches).toEqual([{ name: "Coco cafe", type: profile.type }]);
+
+  await page.getByRole("button", { name: "Edit Coco cafe" }).click();
+  await dialog.getByRole("link", { name: "Operating schedule" }).click();
+  await expect(page.getByRole("heading", { name: "Weekly schedule" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("creates a business with the same defaults as onboarding", async ({ page }) => {
   const creates: Array<Record<string, unknown>> = [];
   await page.route("**/business-profiles", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
@@ -128,8 +159,9 @@ test("creates a business with the deployed form's starting figures", async ({ pa
   await page.goto("/business-profiles/new");
   await page.getByLabel("Business name").fill("Bayview store");
   await page.getByRole("combobox", { name: /^Business type/ }).selectOption("Retail store");
-  await page.getByLabel(/^Opening balance/).fill("15000");
-  await page.getByLabel(/^Starting monthly expense estimate/).fill("22000");
+  await expect(page.getByLabel(/^Opening balance/)).toHaveCount(0);
+  await expect(page.getByLabel(/^Starting monthly expense estimate/)).toHaveCount(0);
+  await expect(page.getByText(/daily sales target/i)).toHaveCount(0);
   await page.getByLabel("Operating days per month").fill("25");
   await page.getByRole("button", { name: "Create business" }).click();
 
@@ -138,8 +170,8 @@ test("creates a business with the deployed form's starting figures", async ({ pa
     name: "Bayview store",
     type: "Retail store",
     operatingDays: 25,
-    availableFunds: 15000,
-    expectedMonthlyExpenses: 22000,
+    availableFunds: 0,
+    expectedMonthlyExpenses: null,
     largeExpenseThresholdPercent: 20,
   }]);
 });
@@ -147,7 +179,7 @@ test("creates a business with the deployed form's starting figures", async ({ pa
 test("business and personal profile layouts reflow in light and dark themes", async ({
   page,
 }) => {
-  const allowances = { RECEIPT_SCAN: 20, AI_CREDIT: 10, CSV_IMPORT: 5, BUSINESS_PROFILES: 2 };
+  const allowances = { RECEIPT_SCAN: 15, AI_CREDIT: 10, CSV_IMPORT: 2, BUSINESS_PROFILES: 1 };
   await page.route("**/subscription", (route) => route.fulfill({
     json: {
       plan: "FREE", billingMode: "manual", isSimulated: false, unlimited: false,
@@ -155,8 +187,8 @@ test("business and personal profile layouts reflow in light and dark themes", as
       cycle: { start: "2026-12-01T00:00:00+08:00", resetsAt: "2027-01-01T00:00:00+08:00" },
       features: [], businessProfiles: { used: 1, limit: allowances.BUSINESS_PROFILES },
       catalogue: {
-        provisional: false, cycleTimezone: "Asia/Manila", plus: { priceCentavos: 9900, periodDays: 30 },
-        limits: { FREE: allowances, PLUS: allowances },
+        provisional: false, cycleTimezone: "Asia/Manila", plus: { priceCentavos: 19900, periodDays: 30 },
+        limits: { FREE: allowances, PLUS: { RECEIPT_SCAN: 100, AI_CREDIT: 35, CSV_IMPORT: 30, BUSINESS_PROFILES: 3 } },
       },
       payments: [], paymentAccounts: { GOTYME: null, MAYA: null }, paymentQr: { GOTYME: null, MAYA: null },
     } satisfies SubscriptionSummary,

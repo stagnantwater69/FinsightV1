@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { View } from "react-native";
 import { AlertBadge, Button, CategorySelect, ErrorNote, FieldError, T } from "../../components/ui";
 import { saveFailureMessage } from "../../lib/connectionState";
@@ -44,6 +44,10 @@ export function badges(r: RecordItem) {
 
 export function CategoryPicker({
   openRef,
+  onClear,
+  suggestedIds,
+  onOpenChange,
+  children,
   categories,
   value,
   onChange,
@@ -52,6 +56,10 @@ export function CategoryPicker({
   error: fieldError = null,
 }: {
   openRef?: Ref<() => void>;
+  onClear?: () => void;
+  suggestedIds?: readonly number[];
+  onOpenChange?: (open: boolean) => void;
+  children?: ReactNode;
   categories: ExpenseCategory[];
   value: number | null;
   onChange: (id: number) => void;
@@ -104,7 +112,16 @@ export function CategoryPicker({
           screen is the kind of difference that reads as a bug.
         */
         <View style={{ marginBottom: space.sm }}>
-          <CategorySelect openRef={openRef} options={categories} value={value} onChange={(id) => { if (!disabledRef.current) onChange(id); }} disabled={disabled} />
+          <CategorySelect
+            openRef={openRef}
+            onClear={onClear}
+            suggestedIds={suggestedIds}
+            onOpenChange={onOpenChange}
+            options={categories}
+            value={value}
+            onChange={(id) => { if (!disabledRef.current) onChange(id); }}
+            disabled={disabled}
+          />
         </View>
       ) : categoriesLoading ? (
         <View accessible accessibilityLabel="Loading categories" accessibilityState={{ busy: true }} style={{ marginBottom: space.sm }}>
@@ -123,6 +140,7 @@ export function CategoryPicker({
         </T>
       )}
       {fieldError ? <View style={{ marginBottom: space.sm }}><FieldError>{fieldError}</FieldError></View> : null}
+      {children}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
         {/* Owners add from FinSight's list; a typed name would fragment the reports. */}
         <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 }}>

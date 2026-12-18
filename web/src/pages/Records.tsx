@@ -10,8 +10,8 @@ import { useImportBatchPages } from "../lib/useImportBatchPages";
 import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
 import { getErrorMessage } from "../lib/errors";
 import { Money } from "../components/Money";
-import { formatCalendarDate } from "../lib/dates";
-import { COST_BEHAVIOR_LABEL, COST_BEHAVIOR_OPTIONS, isExpenseCostBehavior } from "../lib/expenseCostBehavior";
+import { dateRangeError, formatCalendarDate } from "../lib/dates";
+import { COST_BEHAVIOR_LABEL, COST_BEHAVIOR_OPTIONS, isExpenseCostBehavior, needsCategory, type SavedExpenseCost } from "../lib/expenseCostBehavior";
 import { MoreActions } from "../components/MoreActions";
 import { ReviewReason } from "../components/LargeExpenseReason";
 import { useDismiss } from "../lib/hooks";
@@ -230,6 +230,7 @@ function filtersToParams(f: Filters): URLSearchParams {
   const params = new URLSearchParams();
   if (f.type !== "all") params.set("type", f.type);
   if (f.categoryId) params.set("categoryId", f.categoryId);
+  if (f.categoryStatus) params.set("categoryStatus", f.categoryStatus);
   if (f.costBehavior) params.set("costBehavior", f.costBehavior);
   if (f.keyword) params.set("keyword", f.keyword);
   if (f.dateFrom) params.set("dateFrom", f.dateFrom);
@@ -246,10 +247,13 @@ function filtersFromParams(params: URLSearchParams): Filters {
   const source = (params.get("source") as Filters["source"]) ?? "";
   const type = (params.get("type") as Filters["type"]) || "all";
   const costBehavior = params.get("costBehavior");
+  const categoryStatus = params.get("categoryStatus");
+  const undetermined = type !== "sales" && categoryStatus === "undetermined";
   return {
     type,
-    categoryId: type === "sales" ? "" : (params.get("categoryId") ?? ""),
-    costBehavior: type !== "sales" && isExpenseCostBehavior(costBehavior) ? costBehavior : "",
+    categoryStatus: undetermined ? "undetermined" : type !== "sales" && categoryStatus === "determined" ? "determined" : "",
+    categoryId: type === "sales" || undetermined ? "" : (params.get("categoryId") ?? ""),
+    costBehavior: type !== "sales" && !undetermined && isExpenseCostBehavior(costBehavior) ? costBehavior : "",
     keyword: params.get("keyword") ?? "",
     dateFrom: params.get("dateFrom") ?? "",
     dateTo: params.get("dateTo") ?? "",
@@ -301,7 +305,20 @@ export function Records() {
   // What the URL should say, given the filters that have actually been applied.
   // The debounced keyword rather than the raw one, so a burst of typing writes
   // one entry instead of one per character.
-  const appliedFilters: Filters = { ...filters, keyword: debouncedKeyword };
+  const rangeError = dateRangeError(filters.dateFrom, filters.dateTo);
+  // Keep the last valid dates while the owner corrects a range. A malformed
+  // link has no previous range, so do not request an unfiltered ledger.
+  const [lastRange, setLastRange] = useState<Pick<Filters, "dateFrom" | "dateTo"> | null>(null);
+  if (!rangeError && (lastRange?.dateFrom !== filters.dateFrom || lastRange.dateTo !== filters.dateTo)) {
+    setLastRange({ dateFrom: filters.dateFrom, dateTo: filters.dateTo });
+  }
+  const appliedFilters: Filters = {
+    ...filters,
+    dateFrom: lastRange?.dateFrom ?? "",
+    dateTo: lastRange?.dateTo ?? "",
+    keyword: debouncedKeyword,
+  };
+  const hasRange = lastRange !== null;
   const desiredQuery = filtersToParams(appliedFilters).toString();
   const queryKey = searchParams.toString();
 
@@ -325,11 +342,11 @@ export function Records() {
     // `debouncedKeyword` still holds the PREVIOUS keyword for another 250ms —
     // without this guard the stale value would be written straight back and
     // Back would look broken.
-    if (!keywordSettled) return;
+    if (!keywordSettled || rangeError) return;
     if (desiredQuery === queryKey) return;
     lastWritten.current = desiredQuery;
     setSearchParams(desiredQuery, { replace: true });
-  }, [desiredQuery, queryKey, keywordSettled, setSearchParams]);
+  }, [desiredQuery, queryKey, keywordSettled, rangeError, setSearchParams]);
 
   /**
    * URL -> filters, for navigation this page didn't cause: global search while
@@ -430,7 +447,7 @@ export function Records() {
      * table under its skeleton forever. Loaded-and-empty is the true state,
      * and `isPristine` below turns it into the page's own empty state.
      */
-    if (!selected) {
+    if (!selected || !hasRange) {
       setRecords([]);
       setNextCursor(null);
       setError(null);
@@ -546,7 +563,9 @@ export function Records() {
     selected?.id,
     appliedFilters.type,
     appliedFilters.categoryId,
+    appliedFilters.categoryStatus,
     appliedFilters.costBehavior,
+    hasRange,
     appliedFilters.dateFrom,
     appliedFilters.dateTo,
     appliedFilters.keyword,
@@ -738,8 +757,13 @@ export function Records() {
     }
   }
 
-  function expenseCategory(record: RecordItem) {
-    return record.type === "expense" ? categories.find((c) => c.id === record.categoryId) : undefined;
+  function expenseCategory(record: RecordItem & SavedExpenseCost) {
+    if (record.type !== "expense") return;
+    const category = categories.find((c) => c.id === record.categoryId);
+    if (!category) return;
+    const pending = needsCategory(category.name);
+    const costType = record.costBehaviorSnapshot ?? category.costBehavior ?? "UNCLASSIFIED";
+    return { name: category.name, pending, label: pending ? "Needs category" : COST_BEHAVIOR_LABEL[costType] };
   }
 
   /*
@@ -856,7 +880,7 @@ export function Records() {
         return category ? (
           <div className="text-ink-600">
             <span>{category.name}</span>
-            <span className="block text-xs text-ink-500">{COST_BEHAVIOR_LABEL[category.costBehavior ?? "UNCLASSIFIED"]}</span>
+            <span className={`block text-xs ${category.pending ? "font-semibold text-tone-accent" : "text-ink-500"}`}>{category.label}</span>
           </div>
         ) : <span className="text-ink-600">—</span>;
       },
@@ -980,7 +1004,7 @@ export function Records() {
       <ExportCsvButton
         businessProfileId={selected.id}
         timeZone={selected.timezone}
-        filteredParams={isPristine ? null : { businessProfileId: selected.id, ...Object.fromEntries(filtersToParams(appliedFilters)) }}
+        filteredParams={isPristine || rangeError ? null : { businessProfileId: selected.id, ...Object.fromEntries(filtersToParams(appliedFilters)) }}
       />
     </div>
   ) : null;
@@ -1018,7 +1042,7 @@ export function Records() {
             value={filters.type}
             onChange={(e) => {
               const type = e.target.value as Filters["type"];
-              setFilters((f) => ({ ...f, type, ...(type === "sales" ? { categoryId: "", costBehavior: "" } : {}) }));
+              setFilters((f) => ({ ...f, type, ...(type === "sales" ? { categoryId: "", categoryStatus: "", costBehavior: "" } : {}) }));
             }}
             className="w-auto px-2"
           >
@@ -1054,6 +1078,32 @@ export function Records() {
       {showAdvanced || advancedCount > 0 ? (
         <div className="relative z-20 mt-3 grid animate-slide-up gap-3 border-t border-paper-200 pt-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
           <div>
+            <div className="mb-1 flex items-center gap-2 text-xs font-medium text-ink-500">
+              <label htmlFor="rec-category-status">Category status</label>
+              <InfoTip title="Category status" label="What does category status mean?">
+                <p>Determined expenses have a category. Undetermined expenses need one before they count toward break-even.</p>
+                <p>Edit the expense and choose a category to include it in your cost breakdown.</p>
+              </InfoTip>
+            </div>
+            <SelectInput
+              id="rec-category-status"
+              value={filters.categoryStatus}
+              disabled={filters.type === "sales"}
+              onChange={(e) => {
+                const categoryStatus = e.target.value as Filters["categoryStatus"];
+                setFilters((f) => ({
+                  ...f, categoryStatus,
+                  ...(categoryStatus === "undetermined" ? { categoryId: "", costBehavior: "" } : {}),
+                }));
+              }}
+              className="px-2"
+            >
+              <option value="">All</option>
+              <option value="determined">Determined</option>
+              <option value="undetermined">Undetermined</option>
+            </SelectInput>
+          </div>
+          <div>
             <label htmlFor="rec-cat" className="mb-1 block text-xs font-medium text-ink-500">
               Category
             </label>
@@ -1062,7 +1112,7 @@ export function Records() {
               value={filters.categoryId}
               onChange={(categoryId) => setFilters((f) => ({ ...f, categoryId }))}
               categories={categories}
-              disabled={filters.type === "sales"}
+              disabled={filters.type === "sales" || filters.categoryStatus === "undetermined"}
             />
           </div>
           <div>
@@ -1076,7 +1126,7 @@ export function Records() {
                 const value = e.target.value;
                 setFilters((f) => ({ ...f, costBehavior: isExpenseCostBehavior(value) ? value : "" }));
               }}
-              disabled={filters.type === "sales"}
+              disabled={filters.type === "sales" || filters.categoryStatus === "undetermined"}
               className="px-2"
             >
               <option value="">All cost types</option>
@@ -1148,6 +1198,8 @@ export function Records() {
             <TextInput
               id="rec-from"
               type="date"
+              aria-invalid={!!rangeError}
+              aria-describedby={rangeError ? "rec-date-error" : undefined}
               value={filters.dateFrom}
               onChange={(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value }))}
               className="px-2"
@@ -1160,11 +1212,18 @@ export function Records() {
             <TextInput
               id="rec-to"
               type="date"
+              aria-invalid={!!rangeError}
+              aria-describedby={rangeError ? "rec-date-error" : undefined}
               value={filters.dateTo}
               onChange={(e) => setFilters((f) => ({ ...f, dateTo: e.target.value }))}
               className="px-2"
             />
           </div>
+          {rangeError ? (
+            <p id="rec-date-error" role="alert" className="col-span-full text-sm text-tone-danger">
+              {rangeError} {hasRange ? "Showing the previous date range." : "Correct the dates or clear filters to see records."}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -1375,7 +1434,9 @@ export function Records() {
             `group ${highlightRecordId && r.type === "expense" && r.id === highlightRecordId ? "bg-tint-accent" : ""}`
           }
           empty={
-            hasFilters ? (
+            !hasRange ? (
+              <EmptyState compact title="Check the date filters" />
+            ) : hasFilters ? (
               <EmptyState compact title="No records match these filters" icon="⌕" />
             ) : (
               <EmptyState
@@ -1417,7 +1478,7 @@ export function Records() {
                         {[r.type === "expense" ? (category?.name ?? "—") : null, r.vendor].filter(Boolean).join(" · ")}
                       </p>
                     ) : null}
-                    {category ? <p className="mt-0.5 text-xs text-ink-500">{COST_BEHAVIOR_LABEL[category.costBehavior ?? "UNCLASSIFIED"]}</p> : null}
+                    {category ? <p className={`mt-0.5 text-xs ${category.pending ? "font-semibold text-tone-accent" : "text-ink-500"}`}>{category.label}</p> : null}
                   </div>
                   {/* Amount and status stacked on the right: they are read
                       together ("how much, and is it settled"), and keeping the

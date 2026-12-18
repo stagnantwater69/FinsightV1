@@ -78,26 +78,22 @@ describe("admin access gate", () => {
     expect((await request(app).get("/api/v1/admin/overview")).status).toBe(401);
   });
 
-  it("asks an admin without a second factor for MFA on every route", async () => {
+  it("lets a password-only admin (no second factor) reach every route", async () => {
     const admin = await makeAdmin();
     const token = sessionToken(admin.authId, { aal: "aal1" });
     for (const path of ADMIN_GETS) {
       const res = await request(app).get(`/api/v1/admin${path}`).set("Authorization", `Bearer ${token}`);
-      expect(res.status, path).toBe(403);
-      expect(res.body.code, path).toBe("MFA_REQUIRED");
+      expect(res.status, path).not.toBe(403);
     }
-    expect((await suspend(token, 1)).body.code).toBe("MFA_REQUIRED");
+    expect((await request(app).get("/api/v1/admin/overview").set("Authorization", `Bearer ${token}`)).status).toBe(200);
   });
 
-  it("lets an aal2 admin read, but asks for a fresh code before a status change", async () => {
+  it("lets a password-only admin change an account's status without an authenticator code", async () => {
     const admin = await makeAdmin();
     const owner = await makeUser();
-    const stale = sessionToken(admin.authId, { aal: "aal2", totpAgoMs: 6 * 60_000 });
-    expect((await request(app).get("/api/v1/admin/overview").set("Authorization", `Bearer ${stale}`)).status).toBe(200);
-    const res = await suspend(stale, owner.id);
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe("STEP_UP_REQUIRED");
-    expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).status).toBe(AccountStatus.ACTIVE);
+    const res = await suspend(sessionToken(admin.authId, { aal: "aal1" }), owner.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).status).toBe(AccountStatus.SUSPENDED);
   });
 
   it("keeps a suspended admin out even with aal2", async () => {

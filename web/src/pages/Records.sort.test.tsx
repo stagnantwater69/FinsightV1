@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { Records } from "./Records";
@@ -92,7 +92,11 @@ vi.mock("../context/BusinessProfileContext", () => ({
   useBusinessProfiles: () => ({ selected: profile }),
 }));
 vi.mock("../context/ExpenseCategoryContext", () => ({
-  useExpenseCategories: () => ({ categories: [{ id: 1, name: "Supplies" }] }),
+  useExpenseCategories: () => ({ categories: [
+    { id: 1, name: "Supplies" },
+    { id: 2, name: " Uncategorised ", costBehavior: "VARIABLE" },
+    { id: 3, name: "Water", costBehavior: "VARIABLE" },
+  ] }),
 }));
 vi.mock("../components/Toast", () => ({ useToast: () => () => {} }));
 vi.mock("../components/ConfirmDialog", () => ({ useConfirm: () => async () => true }));
@@ -140,15 +144,59 @@ it("explains available funds from the Records heading", async () => {
 });
 
 describe("Records sorting", () => {
+  it("links to expenses needing categories and clears that filter for sales", async () => {
+    const user = userEvent.setup();
+    searchResponses.push({ items: [{ ...SERVER_ORDER[0]!, categoryId: 2 }], nextCursor: null });
+    renderPage("/records?type=expense&categoryStatus=undetermined");
+    const status = await screen.findByLabelText("Category status");
+    expect(status).toHaveValue("undetermined");
+    expect(lastSearch()).toMatchObject({ categoryStatus: "undetermined" });
+    const table = within(await screen.findByRole("table"));
+    expect(table.getByText("Needs category")).toBeVisible();
+    expect(table.queryByText("Variable")).toBeNull();
+    await user.selectOptions(status, "determined");
+    await waitFor(() => expect(lastSearch()).toMatchObject({ categoryStatus: "determined" }));
+    await user.selectOptions(screen.getByLabelText("Type"), "sales");
+    await waitFor(() => expect(lastSearch()).toMatchObject({ type: "sales", categoryStatus: undefined }));
+  });
+
+  it("shows the historical expense type even if the category default changed", async () => {
+    const historical = { ...SERVER_ORDER[0]!, categoryId: 3, costBehaviorSnapshot: "FIXED" };
+    searchResponses.push({ items: [historical], nextCursor: null });
+    renderPage();
+    expect(await within(await screen.findByRole("table")).findByText("Fixed")).toBeVisible();
+  });
+
+  it("rejects malformed dates in a link and lets the owner correct the filter", async () => {
+    renderPage("/records?dateFrom=20026-12-17");
+    expect(await screen.findByText(/four-digit year/i)).toBeVisible();
+    expect(screen.queryByText("No records match these filters")).toBeNull();
+    expect(searchCalls).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2024-02-29" } });
+    await waitFor(() => expect(lastSearch()).toMatchObject({ dateFrom: "2024-02-29" }));
+  });
+
+  it("keeps the last valid results while a date range is reversed", async () => {
+    renderPage("/records?dateFrom=2025-01-01&dateTo=2025-01-31");
+    await screen.findByRole("table");
+    const before = searchCalls.length;
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2025-03-01" } });
+    expect(screen.getByText(/start date is after/i)).toBeVisible();
+    expect(searchCalls).toHaveLength(before);
+    expect(renderedDescriptions()).toContain("Rice sack");
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2025-03-31" } });
+    await waitFor(() => expect(lastSearch()).toMatchObject({ dateFrom: "2025-03-01", dateTo: "2025-03-31" }));
+  });
+
   it("restores a cost type filter, displays the type, and drops the filter for sales", async () => {
     const user = userEvent.setup();
     renderPage("/records?costBehavior=VARIABLE");
     const costType = await screen.findByLabelText("Cost type");
     expect(costType).toHaveValue("VARIABLE");
     expect([...costType.querySelectorAll("option")].map((o) => o.textContent))
-      .toEqual(["All cost types", "Same every month", "Goes up when you sell more"]);
+      .toEqual(["All cost types", "Fixed", "Variable", "Undetermined"]);
     // These fixture categories carry no cost type, as before the conversion ran.
-    expect(within(await screen.findByRole("table")).getAllByText("Being set by FinSight")).toHaveLength(SERVER_ORDER.length);
+    expect(within(await screen.findByRole("table")).getAllByText("Undetermined")).toHaveLength(SERVER_ORDER.length);
     expect(lastSearch()).toMatchObject({ costBehavior: "VARIABLE" });
 
     await user.selectOptions(costType, "FIXED");
@@ -157,9 +205,9 @@ describe("Records sorting", () => {
     await waitFor(() => expect(lastSearch()).toMatchObject({ type: "sales", costBehavior: undefined }));
   });
 
-  it("ignores a saved link that filters by the old Not set cost type", async () => {
-    renderPage("/records?costBehavior=UNCLASSIFIED");
-    await waitFor(() => expect(lastSearch()).toMatchObject({ costBehavior: undefined }));
+  it("opens the Recovery Target review link for undetermined cost types", async () => {
+    renderPage("/records?type=expense&costBehavior=UNCLASSIFIED");
+    await waitFor(() => expect(lastSearch()).toMatchObject({ type: "expense", costBehavior: "UNCLASSIFIED" }));
   });
 
   it("retains an older import deep link even when the first history page does not contain it", async () => {

@@ -208,10 +208,18 @@ describe("Categories — cost-behavior classification", () => {
     expect(updateCategory).toHaveBeenCalledWith(1, { costBehavior: "VARIABLE" });
   });
 
-  it("offers only the two cost types, in plain words, and says when FinSight set one", () => {
+  it("can leave an existing category undetermined", async () => {
+    renderPage();
+    await userEvent.selectOptions(screen.getAllByLabelText("Cost type for Rent")[0]!, "UNCLASSIFIED");
+    expect(updateCategory).toHaveBeenCalledWith(1, { costBehavior: "UNCLASSIFIED" });
+  });
+
+  it("offers an explicit Undetermined choice and identifies automatic cost types", () => {
     renderPage();
     const select = screen.getAllByLabelText("Cost type for Rent")[0]!;
-    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Same every month", "Goes up when you sell more"]);
+    expect([...select.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Fixed", "Variable", "Undetermined"]);
+    expect(screen.getByText(/usually stay about the same/i)).toBeVisible();
+    expect(screen.getByText(/usually rise as you sell more/i)).toBeVisible();
     expect(screen.getAllByText("Set by FinSight").length).toBeGreaterThanOrEqual(1);
   });
 });

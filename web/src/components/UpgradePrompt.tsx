@@ -10,7 +10,7 @@ import { Modal } from "./Modal";
 /**
  * Explains a plan limit the moment any request hits one (lib/planLimit.ts).
  * Mounted once in the app shell. The screen that made the request keeps its
- * own error line; this adds what ran out, when it comes back, and what Plus
+ * own error line; this adds what ran out, when it comes back, and what Pro
  * would give.
  */
 export function UpgradePrompt() {
@@ -23,7 +23,7 @@ export function UpgradePrompt() {
   useEffect(() => {
     if (!limit || limit.plan !== "FREE") return;
     let live = true;
-    // Only for the Plus figure; the prompt reads fine without it.
+    // Only for the Pro figure; the prompt reads fine without it.
     api.get<SubscriptionSummary>("/subscription").then(
       (response) => live && setSummary(response.data),
       () => undefined,
@@ -46,15 +46,15 @@ export function UpgradePrompt() {
         <p>
           {monthly
             ? `You've used ${limit.used} of ${limit.limit}. They come back on ${resetDay(limit.resetsAt!)}.`
-            : `Your plan has room for ${limit.limit}, and this account has ${limit.used}. Your businesses stay open; you can't ${limit.used > limit.limit ? "add or restore" : "add"} another.`}
+            : `Your plan has room for ${limit.limit}, and this account has ${limit.used}. Your businesses stay open. You can't ${limit.used > limit.limit ? "add or restore" : "add"} another.`}
         </p>
         {FEATURE_NOTE[limit.feature] ? <p className="text-ink-500">{FEATURE_NOTE[limit.feature]}</p> : null}
         {limit.plan === "FREE" && plus && plusLimit !== undefined ? (
           <p>
-            Plus gives you <span className="figure font-semibold text-ink-900">{plusLimit}</span>
+            Pro gives you <span className="figure font-semibold text-ink-900">{plusLimit}</span>
             {monthly ? " a month" : ""}.
-            {summary?.billingMode === "sandbox" ? " You can try Plus at no charge in Subscription." : (
-              <> Plus costs <span className="figure font-semibold text-ink-900">{formatMoney(plus.plus.priceCentavos / 100)}</span>{" "}
+            {summary?.billingMode === "sandbox" ? " You can try Pro at no charge in Subscription." : (
+              <> Pro costs <span className="figure font-semibold text-ink-900">{formatMoney(plus.plus.priceCentavos / 100)}</span>{" "}
                 every {plus.plus.periodDays} days. You can pay by GoTyme or Maya in Subscription.</>
             )}
           </p>

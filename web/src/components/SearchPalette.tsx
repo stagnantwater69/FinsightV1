@@ -67,7 +67,7 @@ const DESTINATIONS: Destination[] = [
   { label: "Add recurring payment", to: "/insights/recurring-schedules/new", section: "Actions", keywords: "recurring repeat schedule monthly weekly rent salary bill subscription due watch" },
   { label: "Needs review", to: "/records/flagged", section: "Actions", keywords: "flagged duplicates needs review large expense unusual scan issue findings queue" },
   { label: "Expense categories", to: "/records/categories", section: "Management", keywords: "category tags groups organise rent supplies" },
-  { label: "Business profile", to: "/business-profiles", section: "Management", keywords: "business shop branch company funds expenses operating days threshold" },
+  { label: "Business profile", to: "/business-profiles", section: "Management", keywords: "business shop branch company name type logo operating schedule days" },
   { label: "Activity history", to: "/activity-history", section: "Management", keywords: "history past scans receipts csv imports uploads batch when added traceability" },
   { label: "All businesses", to: "/business-profiles/all", section: "Management", keywords: "business shop branch switch archive company list compare" },
   { label: "Add business profile", to: "/business-profiles/new", section: "Management", keywords: "new business create shop branch" },
@@ -85,7 +85,7 @@ const GO_TO: { label: string; to: string; meta: string; icon: Icon }[] = [
   { label: "Payment calendar", to: "/calendar", meta: "Due dates · Recurring payments", icon: CalendarClock },
   { label: "Spending impact", to: "/insights/spending-impact", meta: "What-if purchases", icon: ChartLine },
   { label: "Recovery target", to: "/insights/recovery", meta: "Page", icon: ChartLine },
-  { label: "Business profile", to: "/business-profiles", meta: "Business details · Operating days", icon: Store },
+  { label: "Business profile", to: "/business-profiles", meta: "Business identity · Operating schedule", icon: Store },
   { label: "Activity history", to: "/activity-history", meta: "Receipt scans · CSV imports", icon: History },
   { label: "Settings", to: "/settings/appearance", meta: "My profile · Business profile · Account settings · Appearance", icon: Settings },
 ];

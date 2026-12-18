@@ -75,11 +75,13 @@ describe("activity history", () => {
 
   it("keeps a deleted record's entry and links an Undo to it once", async () => {
     const id = await addExpense(350, "Packaging");
+    await prisma.expenseRecord.update({ where: { id }, data: { costBehaviorSnapshot: "FIXED" } });
     expect((await request(app).delete(`/api/v1/records/expenses/${id}`).set(...AUTH)).status).toBe(204);
     const restoredId = await addExpense(350, "Packaging");
 
     const link = { businessProfileId: ctx.profile.id, kind: "EXPENSE", deletedRecordId: id, restoredRecordId: restoredId };
     expect((await request(app).post("/api/v1/activity-history/restores").set(...AUTH).send(link)).body).toEqual({ linked: true });
+    expect((await prisma.expenseRecord.findUniqueOrThrow({ where: { id: restoredId } })).costBehaviorSnapshot).toBe("FIXED");
     // A second link for the same delete changes nothing.
     expect((await request(app).post("/api/v1/activity-history/restores").set(...AUTH).send(link)).body).toEqual({ linked: true });
 

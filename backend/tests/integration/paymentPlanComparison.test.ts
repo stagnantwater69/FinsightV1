@@ -174,6 +174,13 @@ describe("payment plan comparison API", () => {
     expect(response.body.scenarios[1].payments[5]).toEqual({ date: "2027-04-30", amount: 33.35 });
   });
 
+  it("accepts a yearly rate and returns its monthly equivalent", async () => {
+    const response = await compare({ purchaseAmount: 12000, annualRate: 12, installmentTerm: 6, includeInstallmentOptions: true });
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ monthlyRate: 1, scenarios: [{ kind: "installments", totalCost: 12720 }] });
+    expect(response.body.installmentOptions).toHaveLength(7);
+  });
+
   it("applies a monthly rate to a term and recommends an approach", async () => {
     // 1,000 recorded cash against a 3,000 price: paying today runs short, 1,000 a month plus 1% does not.
     const response = await compare({ purchaseAmount: 3_000, installmentTerm: 6, monthlyRate: 1, weeklyInflow: 300 });
@@ -207,6 +214,10 @@ describe("payment plan comparison API", () => {
     { installmentTerm: 4 },
     { installmentTerm: 6, monthlyRate: 10.5 },
     { installmentTerm: 6, monthlyRate: 2.955 },
+    { installmentTerm: 6, annualRate: 120.01 },
+    { installmentTerm: 6, annualRate: -1 },
+    { installmentTerm: 6, annualRate: 12.345 },
+    { installmentTerm: 6, monthlyRate: 0, annualRate: 12 },
     { installmentTerm: 3, installment: { paymentAmount: 20, downPayment: 0, upfrontFee: 0, paymentCount: 2, firstDueDate: "2026-11-01" } },
   ])("rejects invalid payment-plan inputs %j", async (overrides) => {
     expect((await compare(overrides)).status).toBe(400);

@@ -13,8 +13,8 @@ const { Button, CategorySelect, OptionSheet } = await import("../../src/componen
 const { CategorySuggestionAction } = await import("../../src/components/CategorySuggestionAction");
 const { useImportOperation } = await import("../../src/lib/useImportOperation");
 const wrap = (node: React.ReactNode) => <ThemeProvider initialMode="light">{node}</ThemeProvider>;
-const categories = [{ id: 701, name: "Inventory" }, { id: 702, name: "Utilities" }] as ExpenseCategory[];
-beforeEach(() => post.mockReset());
+const categories = [{ id: 701, name: "Inventory", businessProfileId: 3 }, { id: 702, name: "Utilities", businessProfileId: 3 }] as ExpenseCategory[];
+beforeEach(() => { post.mockReset(); });
 
 describe("import review controls", () => {
   it("toggles optional comments with an accessible expanded state", async () => {
@@ -101,33 +101,34 @@ describe("import review controls", () => {
     expect(selected).toHaveBeenCalledTimes(1);
   });
 
-  it("applies a suggested category only after the owner explicitly accepts it", async () => {
+  it("ranks a review suggestion while preserving the owner’s selection", async () => {
     const apply = vi.fn();
-    post.mockResolvedValue({ suggestion: { categoryId: 701, categoryName: "Inventory", source: "history" } });
-    const q = await render(wrap(<CategorySuggestionAction businessId={3} description="Coffee beans" vendor="Supplier" categories={categories} value={702} onApply={apply} />));
-    await fireEvent.press(q.getByRole("button", { name: "Suggest a category" }));
-    await waitFor(() => expect(q.getByText("Suggested: Inventory")).toBeTruthy());
+    const ranked = vi.fn();
+    post.mockResolvedValue({ decision: "review", suggestion: { categoryId: 701, categoryName: "Inventory", source: "history" } });
+    await render(wrap(<CategorySuggestionAction businessId={3} description="Coffee beans" vendor="Supplier"
+      categories={categories} value={702} onApply={apply} onAutoSelect={apply} onSuggestionsChange={ranked} />));
+    await waitFor(() => expect(ranked).toHaveBeenCalledWith([701]));
     expect(apply).not.toHaveBeenCalled();
     expect(post).toHaveBeenCalledWith("/ai/suggest-category", {
       businessProfileId: 3,
       description: "Coffee beans",
       vendor: "Supplier",
       includeReviewChoices: true,
+      mode: "automatic",
     }, expect.any(AbortSignal));
-    await fireEvent.press(q.getByRole("button", { name: "Apply suggestion" }));
-    expect(apply).toHaveBeenCalledWith(701);
   });
 
-  it("ignores a category suggestion after the description or business changes", async () => {
+  it("ignores a category suggestion after the description changes", async () => {
     let resolve!: (value: unknown) => void;
-    post.mockReturnValue(new Promise((done) => { resolve = done; }));
+    post.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
     const apply = vi.fn();
-    const props = { businessId: 3, description: "Coffee beans", categories, value: null, onApply: apply };
+    const ranked = vi.fn();
+    const props = { businessId: 3, description: "Coffee beans", categories, value: null, onApply: apply, onAutoSelect: apply, onSuggestionsChange: ranked };
     const q = await render(wrap(<CategorySuggestionAction {...props} />));
-    await fireEvent.press(q.getByRole("button", { name: "Suggest a category" }));
-    await q.rerender(wrap(<CategorySuggestionAction {...props} businessId={4} description="Power bill" />));
-    await act(() => resolve({ suggestion: { categoryId: 701, categoryName: "Inventory" } }));
-    expect(q.queryByText("Suggested: Inventory")).toBeNull();
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    await q.rerender(wrap(<CategorySuggestionAction {...props} description="Power bill" />));
+    await act(() => resolve({ decision: "autoSelect", suggestion: { categoryId: 701, categoryName: "Inventory", source: "rule" } }));
+    expect(ranked).not.toHaveBeenCalled();
     expect(apply).not.toHaveBeenCalled();
   });
 

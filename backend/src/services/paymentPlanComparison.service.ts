@@ -3,7 +3,7 @@ import { prisma } from "../config/prisma";
 import { ApiError } from "../lib/apiError";
 import { resolveBusinessToday, utcAddDays, utcDateKey, utcDaysInMonth, utcStartOfMonth } from "../lib/dates";
 import {
-  buildPaymentPlans, INFLOW_SUGGESTION_WEEKS, projectPaymentPlans, recommendApproach, weeklyInflowSuggestion,
+  buildPaymentPlans, installmentOptions, INFLOW_SUGGESTION_WEEKS, projectPaymentPlans, recommendApproach, weeklyInflowSuggestion,
   type PaymentPlanTerms, type ScheduledBill,
 } from "../lib/paymentPlanComparison";
 import { RUNTIME_DETECTION_CONFIG } from "./anomalyDetection/config";
@@ -114,24 +114,33 @@ export async function comparePaymentPlans(userId: number, input: PaymentPlanTerm
   if (context.profile.archivedAt !== null) throw new ApiError(404, "Business profile not found");
   const today = resolveBusinessToday(context.profile.timezone);
   const plan = buildPaymentPlans(input, today);
+  const longest = input.includeInstallmentOptions
+    ? buildPaymentPlans({ purchaseAmount: input.purchaseAmount, installmentTerm: 24 }, today).end
+    : plan.end;
+  const scheduleEnd = longest > plan.end ? longest : plan.end;
   const includeSchedules = RUNTIME_DETECTION_CONFIG.featureFlags.recurring;
   const [availableFunds, unpaidSchedules, budget] = await prisma.$transaction(
     (db) => Promise.all([
       calculateAvailableFundsForOwnedBusiness(context, today, db),
-      includeSchedules ? listUnpaidSchedules(context.profile.id, context.profile.timezone, today, plan.end, db) : null,
+      includeSchedules ? listUnpaidSchedules(context.profile.id, context.profile.timezone, today, scheduleEnd, db) : null,
       getCurrentBudgetForOwnedBusiness(context, today, db),
     ]),
-    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    // One connection runs the budget, funds and bill reads in turn; from a laptop to the hosted DB that took up to 25 s.
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30_000 },
   );
   const schedules = reconcileCurrentMonth(unpaidSchedules, budget.availability, today);
-  const result = projectPaymentPlans(plan, availableFunds.calculatedAmount, schedules);
+  const result = projectPaymentPlans(plan, availableFunds.calculatedAmount, schedules, input.includeInstallmentOptions);
   return {
     ...result,
+    ...(input.includeInstallmentOptions ? {
+      installmentOptions: installmentOptions(input, today, availableFunds.calculatedAmount, schedules),
+    } : {
+      recommendation: recommendApproach(input, today, availableFunds.calculatedAmount, schedules, result.suggestedLaterDate),
+    }),
     scenarios: result.scenarios.map((scenario) => ({
       ...scenario,
       budgetPreview: paymentBudgetPreview(budget, scenario, input.categoryId),
     })),
-    recommendation: recommendApproach(input, today, availableFunds.calculatedAmount, schedules, result.suggestedLaterDate),
   };
 }
 

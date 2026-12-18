@@ -1,4 +1,12 @@
-import type { RecordItem } from "./types";
+import type { COST_TYPE_CHOICES, RecordItem } from "./types";
+
+export type ExpenseCategoryStatus = "determined" | "undetermined";
+export type ExpenseCostSnapshot = (typeof COST_TYPE_CHOICES)[number];
+export type RecordWithCost = RecordItem & { costBehaviorSnapshot?: ExpenseCostSnapshot | null };
+
+export function needsCategory(name: string) {
+  return !name.trim() || /^uncategori[sz]ed$/i.test(name.trim());
+}
 
 export function recordSourceParams(record: RecordItem) {
   if (record.receiptScanId == null && record.importBatchId == null) return null;
@@ -20,6 +28,7 @@ export function recordSourceParams(record: RecordItem) {
  */
 
 export interface ExpenseUpdatePayload {
+  costBehaviorSnapshot?: ExpenseCostSnapshot;
   categoryId: number;
   date: string;
   description: string;
@@ -44,6 +53,7 @@ export interface RecordUpdateInput {
   amount: number;
   /** Expense only; ignored for a sales record. */
   categoryId?: number | null;
+  costBehaviorSnapshot?: ExpenseCostSnapshot;
   /** Expense only; ignored for a sales record. */
   vendor?: string;
   includedInAvailableFundsBaseline?: boolean;
@@ -74,6 +84,7 @@ export function buildExpenseUpdatePayload(input: RecordUpdateInput): ExpenseUpda
   const vendor = (input.vendor ?? "").trim();
   return {
     categoryId: input.categoryId,
+    ...(input.costBehaviorSnapshot ? { costBehaviorSnapshot: input.costBehaviorSnapshot } : {}),
     date: input.date,
     description: input.description.trim(),
     // Empty becomes null rather than "": the owner clearing the field means

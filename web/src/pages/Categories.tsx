@@ -11,7 +11,8 @@ import { Field, FormError, SelectInput, TextInput } from "../components/Field";
 import { CategoryCatalogPicker } from "../components/CategoryCatalogPicker";
 import { IconArrowRight, IconSearch } from "../components/icons";
 import type { ExpenseCategory, ExpenseCostBehavior } from "../lib/types";
-import { COST_BEHAVIOR_LABEL, COST_BEHAVIOR_OPTIONS } from "../lib/expenseCostBehavior";
+import { COST_BEHAVIOR_LABEL, COST_BEHAVIOR_OPTIONS, needsCategory } from "../lib/expenseCostBehavior";
+import { InfoTip } from "../components/InfoTip";
 import { CategoryRules } from "./categories/CategoryRules";
 
 /**
@@ -27,11 +28,15 @@ function CostBehaviorSelect({ category }: { category: ExpenseCategory }) {
   const [saved, setSaved] = useState(false);
   const errorId = useId();
 
+  if (needsCategory(category.name)) {
+    return <Link to="/records?type=expense&categoryStatus=undetermined" className="tap-inline font-semibold link-action">Needs category</Link>;
+  }
+
   return (
-    <div className="space-y-1">
+    <div className="w-40 max-w-full space-y-1">
       <SelectInput
         aria-label={`Cost type for ${category.name}`}
-        value={category.costBehavior === "FIXED" ? "FIXED" : "VARIABLE"}
+        value={category.costBehavior ?? "UNCLASSIFIED"}
         disabled={saving}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
@@ -49,7 +54,7 @@ function CostBehaviorSelect({ category }: { category: ExpenseCategory }) {
             setSaving(false);
           }
         }}
-        className="min-h-0 w-56 py-1.5 text-xs"
+        className="py-1.5 text-sm"
       >
         {COST_BEHAVIOR_OPTIONS.map((opt) => (
           <option key={opt.value} value={opt.value}>
@@ -57,8 +62,11 @@ function CostBehaviorSelect({ category }: { category: ExpenseCategory }) {
           </option>
         ))}
       </SelectInput>
-      {category.costBehaviorSetBy === "finsight" && !saved ? <p className="text-xs text-ink-500">Set by FinSight</p> : null}
+      {category.costBehaviorSetBy && !saved ? <p className="text-xs text-ink-500">{category.costBehaviorSetBy === "owner" ? "Set by you" : "Set by FinSight"}</p> : null}
       {error ? <p id={errorId} role="alert" className="text-xs text-tone-danger">{error}</p> : null}
+      {category.costBehavior === "UNCLASSIFIED" && (
+        <p className="text-xs text-ink-600">Choose a type to include unresolved expenses in break-even.</p>
+      )}
       {saved ? <p role="status" className="text-xs text-tone-brand">Cost type saved.</p> : null}
     </div>
   );
@@ -161,7 +169,7 @@ export function Categories() {
       key: "costBehavior",
       header: "Cost type",
       width: "content",
-      sortValue: (c) => COST_BEHAVIOR_LABEL[c.costBehavior ?? "VARIABLE"],
+      sortValue: (c) => needsCategory(c.name) ? "Needs category" : COST_BEHAVIOR_LABEL[c.costBehavior ?? "UNCLASSIFIED"],
       cell: (c) => <CostBehaviorSelect category={c} />,
     },
     {
@@ -218,6 +226,13 @@ export function Categories() {
       <PageHead
         eyebrow="Management"
         title="Expense categories"
+        info={
+          <InfoTip title="Cost types" label="How do cost types work?">
+            <p>Fixed costs change little as sales rise or fall. Variable costs depend on how much you sell.</p>
+            <p>Choose Undetermined if you’re unsure. Choosing Fixed or Variable later also classifies unresolved expenses in that category.</p>
+            <p>FinSight uses your business type to suggest a default. Saved Fixed and Variable expenses keep their type.</p>
+          </InfoTip>
+        }
         subtitle="How your expenses are grouped."
         actions={
           /* createCategory throws without a business profile, so the button
@@ -233,6 +248,14 @@ export function Categories() {
           ) : null
         }
       />
+
+      {selected ? (
+        <div className="mb-4 grid gap-x-6 gap-y-1 text-sm text-ink-600 sm:grid-cols-2">
+          <p><strong className="text-ink-900">Fixed costs</strong> usually stay about the same as sales change, like rent.</p>
+          <p><strong className="text-ink-900">Variable costs</strong> usually rise as you sell more, like ingredients or packaging.</p>
+          <p><strong className="text-ink-900">Undetermined</strong> keeps the expense in your spending totals and leaves it out of break-even until you classify it.</p>
+        </div>
+      ) : null}
 
       {adding ? (
         <Card as="form" onSubmit={handleCreate} className="mb-4 animate-slide-up p-4">

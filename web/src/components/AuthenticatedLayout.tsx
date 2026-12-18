@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { BusinessProfileProvider } from "../context/BusinessProfileContext";
 import { ExpenseCategoryProvider } from "../context/ExpenseCategoryContext";
@@ -36,6 +36,11 @@ import { BusinessOwnedBoundary } from "./BusinessOwnedBoundary";
  * without the chrome flashing in first.
  */
 export function AuthenticatedLayout() {
+  const { pathname } = useLocation();
+  const pageModule = pathname === "/insights/recovery" ? "Recovery Target"
+    : pathname === "/insights/spending-impact" ? "Spending Impact"
+    : pathname.startsWith("/insights/expense-behavior") ? "Expense Insights"
+    : pathname === "/dashboard" ? "Dashboard" : undefined;
   return (
     <ProtectedRoute>
       <BusinessProfileProvider>
@@ -47,7 +52,7 @@ export function AuthenticatedLayout() {
                 {/* TourProvider wraps AppShell so the shell can hold its Quick-add
                     menu open for the tour steps that highlight items inside it. */}
                 <TourProvider>
-                  <AiChatProvider>
+                  <AiChatProvider pageModule={pageModule}>
                     {/* Records dated after today lock the record and insight
                         pages behind a correction screen until they are fixed. */}
                     <FutureDatedRecordsProvider>

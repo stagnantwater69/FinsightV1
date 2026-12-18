@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { BusinessProfiles } from "./BusinessProfiles";
+import { BusinessProfileFormModal } from "../components/BusinessProfileFormModal";
 import { FinancialPositionPanel } from "../components/FinancialPositionPanel";
 import { BEFORE_BUSINESS_PROFILE_SWITCH } from "../lib/navigationGuards";
 import type {
@@ -147,6 +148,24 @@ beforeEach(() => {
 });
 
 describe("BusinessProfiles settings", () => {
+  it("edits another business without sending its balance, estimates, or operating days", async () => {
+    const other = { ...selectedProfile, id: 99, name: "Other shop" };
+    businessContext.profiles.push(other);
+    const onClose = vi.fn();
+    render(<MemoryRouter>
+      <BusinessProfileFormModal open onClose={onClose} profile={other} onSaved={vi.fn()} />
+    </MemoryRouter>);
+
+    expect(screen.queryByLabelText(/^Operating days per month/)).toBeNull();
+    expect(screen.queryByLabelText(/^Opening balance/)).toBeNull();
+    expect(screen.queryByText(/daily sales target/i)).toBeNull();
+    expect(screen.getByRole("link", { name: "Operating schedule" })).toHaveAttribute("href", "/business-profiles/99/operating-schedule");
+    fireEvent.change(screen.getByLabelText(/^Business name/), { target: { value: "Other cafe" } });
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(updateProfile).toHaveBeenCalledWith(99, { name: "Other cafe", type: other.type });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("shows business identity without displaying or loading financial cards", () => {
     renderPage();
 
@@ -154,6 +173,7 @@ describe("BusinessProfiles settings", () => {
     expect(identity.getByText("Harbor Cafe")).toBeVisible();
     expect(identity.getByText("Food business")).toBeVisible();
     expect(identity.getByRole("button", { name: /change logo/i })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Operating schedule" })).toHaveAttribute("href", "/business-profiles/41/operating-schedule");
     expect(screen.queryByText("Starting figures")).not.toBeInTheDocument();
     expect(screen.queryByText("Recorded financial position")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Business tools" })).not.toBeInTheDocument();

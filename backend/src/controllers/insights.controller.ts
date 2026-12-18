@@ -3,7 +3,7 @@ import { z } from "zod";
 import * as insightsService from "../services/insights.service";
 import * as expenseOverviewService from "../services/expenseOverview.service";
 import * as budgetDataService from "../services/budgetData.service";
-import { getRecoveryTarget } from "../services/recoveryTarget.service";
+import { getRecoveryTarget, setSalesTarget } from "../services/recoveryTarget.service";
 import { getBudgetHistory } from "../services/budgetHistory.service";
 import { getBudgetAlerts, saveBudgetAlerts } from "../services/budgetAlerts.service";
 import { budgetPlanSchema, buildBudgetPlan } from "../services/budgetPlan.service";
@@ -16,7 +16,7 @@ import { MONTH_KEY_PATTERN, periodQueryFields, selectionFromQuery, type PeriodSe
 import { anomalyEvaluation } from "../services/anomalyDetection/evaluation.service";
 import { plainFindingReasons } from "../lib/findingReasons";
 import { comparePaymentPlans, suggestWeeklyInflow } from "../services/paymentPlanComparison.service";
-import { INSTALLMENT_TERMS, MAX_MONTHLY_RATE } from "../lib/paymentPlanComparison";
+import { INSTALLMENT_TERMS, MAX_ANNUAL_RATE, MAX_MONTHLY_RATE } from "../lib/paymentPlanComparison";
 import {
   getReductionOpportunities,
   simulateReductionOpportunity,
@@ -183,7 +183,11 @@ export async function spendingImpact(req: Request, res: Response) {
   res.status(200).json(capPercentOfFunds(result));
 }
 
+const flatRate = (maximum: number) => z.number().min(0).max(maximum)
+  .refine(rate => Math.abs(Math.round(rate * 100) - rate * 100) < 1e-9, "Use up to two decimal places");
+
 const paymentPlanComparisonSchema = z.object({
+  includeInstallmentOptions: z.boolean().optional(),
   businessProfileId: z.number().int().positive().max(2147483647),
   categoryId: z.number().int().positive().max(2147483647).optional(),
   purchaseAmount: moneyAmountSchema,
@@ -195,14 +199,16 @@ const paymentPlanComparisonSchema = z.object({
     upfrontFee: nonnegativeMoneyAmountSchema,
   }).strict().optional(),
   installmentTerm: z.union(INSTALLMENT_TERMS.map((term) => z.literal(term))).optional(),
-  // Percent with up to two decimals, e.g. 2.96.
-  monthlyRate: z.number().min(0).max(MAX_MONTHLY_RATE)
-    .refine((rate) => Math.abs(Math.round(rate * 100) - rate * 100) < 1e-9, "Use up to two decimal places").optional(),
+  monthlyRate: flatRate(MAX_MONTHLY_RATE).optional(),
+  annualRate: flatRate(MAX_ANNUAL_RATE).optional(),
   laterDate: z.iso.date().optional(),
   monthlyInflow: nonnegativeMoneyAmountSchema.optional(),
   weeklyInflow: nonnegativeMoneyAmountSchema.optional(),
   minimumReserve: nonnegativeMoneyAmountSchema.optional(),
-}).strict().refine((input) => !(input.installment && input.installmentTerm), {
+}).strict().refine(input => input.monthlyRate === undefined || input.annualRate === undefined, {
+  message: "Choose either monthly or yearly interest.",
+  path: ["annualRate"],
+}).refine((input) => !(input.installment && input.installmentTerm), {
   message: "Send either a lender quote or an installment term, not both",
   path: ["installmentTerm"],
 }).refine((input) => input.monthlyInflow === undefined || input.weeklyInflow === undefined, {
@@ -386,6 +392,19 @@ const budgetQuerySchema = z.object({
 export async function budget(req: Request, res: Response) {
   const query = budgetQuerySchema.parse(req.query);
   res.status(200).json(await budgetDataService.getBudget(req.user!.id, query.businessProfileId, query.month));
+}
+
+const salesTargetInput = z.object({
+  businessProfileId: z.number().int().positive().max(2147483647),
+  month: z.string().regex(MONTH_KEY_PATTERN),
+  desiredProfit: nonnegativeMoneyAmountSchema.nullable(),
+  openWeekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7)
+    .refine(days => new Set(days).size === days.length, "Choose each day only once.").optional(),
+}).strict().refine(input => input.desiredProfit !== null || !input.openWeekdays, "Removing a target cannot change the schedule.");
+
+export async function putSalesTarget(req: Request, res: Response) {
+  const { businessProfileId, month, desiredProfit, openWeekdays } = salesTargetInput.parse(req.body);
+  res.status(200).json(await setSalesTarget(req.user!.id, businessProfileId, month, desiredProfit, openWeekdays));
 }
 
 const recoveryQuery = z.object({

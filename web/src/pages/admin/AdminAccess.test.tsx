@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -107,35 +107,13 @@ describe("admin portal gate", () => {
     expect(screen.getByText("Owner dashboard")).toBeInTheDocument();
   });
 
-  it("asks an admin for an authenticator code before showing any admin page", async () => {
+  it("opens for an admin signed in with a password only, without asking for a code", async () => {
     mocks.role = "ADMIN";
-    const user = userEvent.setup();
+    mocks.aal = { currentLevel: "aal1", nextLevel: "aal2" }; // an authenticator is enrolled but not used
     renderAdmin();
-    expect(await screen.findByRole("heading", { name: "Enter your authenticator code" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Overview" })).toBeNull();
-
-    await user.type(screen.getByLabelText("6-digit code"), "123456");
-    await waitFor(() => expect(mocks.challengeAndVerify).toHaveBeenCalledWith({ factorId: "factor-1", code: "123456" }));
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
-  });
-
-  it("keeps the gate closed when the code is wrong", async () => {
-    mocks.role = "ADMIN";
-    mocks.challengeAndVerify.mockResolvedValue({ data: null, error: { message: "Invalid TOTP code" } });
-    const user = userEvent.setup();
-    renderAdmin();
-    await user.type(await screen.findByLabelText("6-digit code"), "000000");
-    expect(await screen.findByText(/didn't match/)).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Overview" })).toBeNull();
-  });
-
-  it("offers enrolment to an admin with no authenticator yet", async () => {
-    mocks.role = "ADMIN";
-    mocks.aal = { currentLevel: "aal1", nextLevel: "aal1" };
-    mocks.enroll.mockResolvedValue({ data: { id: "new-factor", totp: { qr_code: "data:image/svg+xml;base64,AA==", secret: "SECRETKEY" } }, error: null });
-    renderAdmin();
-    expect(await screen.findByRole("heading", { name: "Set up your authenticator" })).toBeInTheDocument();
-    expect(await screen.findByText("SECRETKEY")).toBeInTheDocument();
+    expect(screen.queryByText(/authenticator code/i)).toBeNull();
+    expect(mocks.challengeAndVerify).not.toHaveBeenCalled();
   });
 
   it("offers one page search in the top bar", async () => {
@@ -145,15 +123,6 @@ describe("admin portal gate", () => {
     const search = await screen.findByRole("button", { name: "Search pages" });
     expect(search.closest("header")).not.toBeNull();
     expect(search).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
-  });
-
-  it("opens straight away for a session that already passed MFA", async () => {
-    mocks.role = "ADMIN";
-    mocks.aal = { currentLevel: "aal2", nextLevel: "aal2" };
-    renderAdmin();
-    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
-    expect(await screen.findByText("All accounts")).toBeInTheDocument();
-    expect(screen.queryByText("Payments to review")).toBeNull();
   });
 
   it("has six sidebar destinations, and a grouped page marks its parent and shows its tabs", async () => {

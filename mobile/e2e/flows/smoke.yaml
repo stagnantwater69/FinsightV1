@@ -74,22 +74,20 @@ env:
 - assertVisible: "Spending impact"
 # The standing promise on this screen: it is a what-if, and it does not advise.
 - assertVisible:
-    text: "What-if check.*"
+    text: "Compare monthly installments.*Nothing is saved.*"
 
 - tapOn:
     id: "Planned amount, in Philippine pesos"
 - inputText: "11000"
 
-- tapOn:
-    id: "Check this planned amount"
-
-# The calculated half, which must land whether or not the AI is reachable.
-- assertVisible: "Funds after"
-- assertVisible: "Share of available funds"
-
-# The comparison window is part of the scenario, so changing it re-asks.
-- tapOn: "Week"
-- assertVisible: "Funds after"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Monthly installments"
+    direction: DOWN
+- assertVisible: "1 month"
+- scrollUntilVisible:
+    element: "24 months"
+    direction: DOWN
 
 # --- Logout -----------------------------------------------------------------
 - tapOn: "More"

@@ -90,15 +90,15 @@ describe("sidebar subscription link", () => {
     vi.mocked(useAccountPlan).mockReturnValue(free);
     renderShell();
     const rail = within(document.querySelector("aside")!);
-    const upgrade = () => rail.getByRole("button", { name: "Upgrade to Plus" });
+    const upgrade = () => rail.getByRole("button", { name: "Upgrade to Pro" });
     fireEvent.click(upgrade());
-    const dialog = await screen.findByRole("dialog", { name: "FinSight Plus" });
+    const dialog = await screen.findByRole("dialog", { name: "FinSight Pro" });
     expect(await within(dialog).findByText("Plan details")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("dialog", { name: "FinSight Plus" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "FinSight Pro" })).toBeNull();
     fireEvent.click(rail.getByRole("button", { name: "Collapse sidebar" }));
     fireEvent.click(upgrade());
-    expect(await screen.findByRole("dialog", { name: "FinSight Plus" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "FinSight Pro" })).toBeInTheDocument();
   });
 
   it.each([null, { ...free, plan: "PLUS" as const }, { ...free, unlimited: true }])(
@@ -106,7 +106,7 @@ describe("sidebar subscription link", () => {
     (plan) => {
       vi.mocked(useAccountPlan).mockReturnValue(plan);
       renderShell();
-      expect(screen.queryByRole("button", { name: "Upgrade to Plus" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Upgrade to Pro" })).toBeNull();
     },
   );
 });

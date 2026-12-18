@@ -1,5 +1,6 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { api } from "../lib/api";
+import { AiChatContext } from "./chatActions";
+import { useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { api, selectChatBusiness } from "../lib/api";
 import { createChatStore, type ChatState, type ChatStore, type ChatTransport } from "../lib/chatStore";
 import { useBusinessProfiles } from "./BusinessProfileContext";
 import type { ChatRegenerateResponse, ChatSendResponse, ChatVersionSwitchResponse, ConversationPage, ConversationDetail, ChatSendStatus } from "../lib/types";
@@ -21,19 +22,12 @@ import { chatSendPersistence } from "../lib/chatSendRecovery";
  * with the screen, which is the bug this replaces.
  */
 
-const AiChatContext = createContext<ChatStore | null>(null);
-
 /** JSON over the shared api client. The only place conversation routes are named. */
 const transport: ChatTransport = {
   listConversations: (businessProfileId, cursor) =>
     api.get<ConversationPage>("/ai/conversations", { businessProfileId, pageSize: 50, cursor }),
-  getConversation: (id, cursor) => api.get<ConversationDetail>(`/ai/conversations/${id}`, { pageSize: 50, cursor }),
+  getConversation: (id, businessProfileId, cursor) => api.get<ConversationDetail>(`/ai/conversations/${id}`, { businessProfileId, pageSize: 50, cursor }),
   createConversation: (input) => api.post<ChatSendResponse>("/ai/conversations", input),
-  // Only the question, almost always: the server rebuilds the context from
-  // fresh data on every message. See the store's header — `reductionOpportunity`
-  // is the one deliberate exception, and it is left `undefined` here on every
-  // path that does not queue one — matching `appendMessageSchema` in
-  // backend/src/controllers/ai.controller.ts field-for-field.
   sendMessage: (conversationId, question, reductionOpportunity, focus, send) =>
     api.post<ChatSendResponse>(`/ai/conversations/${conversationId}/messages`, {
       question,
@@ -46,14 +40,14 @@ const transport: ChatTransport = {
     api.post<ChatRegenerateResponse>(`/ai/conversations/${conversationId}/messages/${messageId}/regenerate`, send),
   setActiveVersion: (conversationId, messageId, businessProfileId) =>
     api.patch<ChatVersionSwitchResponse>(`/ai/conversations/${conversationId}/messages/${messageId}/active`, { businessProfileId }),
-  rateMessage: async (conversationId, messageId, feedback) => {
-    await api.put(`/ai/conversations/${conversationId}/messages/${messageId}/feedback`, { feedback });
+  rateMessage: async (conversationId, messageId, feedback, businessProfileId) => {
+    await api.put(`/ai/conversations/${conversationId}/messages/${messageId}/feedback`, { feedback, businessProfileId });
   },
-  renameConversation: async (conversationId, title) => {
-    await api.patch(`/ai/conversations/${conversationId}`, { title });
+  renameConversation: async (conversationId, title, businessProfileId) => {
+    await api.patch(`/ai/conversations/${conversationId}`, { title, businessProfileId });
   },
-  deleteConversation: async (conversationId) => {
-    await api.delete(`/ai/conversations/${conversationId}`);
+  deleteConversation: async (conversationId, businessProfileId) => {
+    await api.delete(`/ai/conversations/${conversationId}`, undefined, { query: { businessProfileId } });
   },
 };
 
@@ -72,12 +66,14 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
    */
   const businessProfileId = selected?.id ?? null;
   useLayoutEffect(() => {
+    if (accountId != null) selectChatBusiness(businessProfileId);
     store.setBusinessProfile(businessProfileId, accountId);
     return () => {
       // The keyed business boundary can unmount while a native Alert still
       // holds one of this store's callbacks. Deactivate it before that stale
       // callback can issue a request for the business that just lost focus.
       store.setBusinessProfile(null);
+      if (accountId != null) selectChatBusiness(null);
     };
   }, [store, businessProfileId, accountId]);
 

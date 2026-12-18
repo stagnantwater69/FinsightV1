@@ -73,7 +73,7 @@ export interface AdminPayment {
   channel: PaymentChannel;
   reference: string;
   amountCentavos: number;
-  /** The Plus price when it was sent. */
+  /** The Pro price when it was sent. */
   priceCentavos: number;
   periodDays: number;
   /** YYYY-MM-DD. */
@@ -251,8 +251,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "payment.approved": "Approved a payment",
   "payment.rejected": "Rejected a payment",
   "payment.proof_viewed": "Opened a payment proof",
-  "subscription.adjusted": "Changed a Plus end date",
-  "subscription.cancelled": "Cancelled a Plus period",
+  "subscription.adjusted": "Changed a Pro end date",
+  "subscription.cancelled": "Cancelled a Pro period",
   "support.replied": "Replied to a support request",
   "support.resolved": "Resolved a support request",
   "support.reopened": "Reopened a support request",
@@ -266,7 +266,7 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
 
 export const CHANNEL_LABEL: Record<PaymentChannel, string> = { GOTYME: "GoTyme", MAYA: "Maya" };
 
-/** A Manila calendar date, for paid-on dates and Plus end dates. */
+/** A Manila calendar date, for paid-on dates and Pro end dates. */
 export function formatDay(iso: string) {
   return new Date(iso.length === 10 ? `${iso}T00:00:00+08:00` : iso).toLocaleDateString("en-PH", {
     timeZone: "Asia/Manila",
@@ -286,7 +286,7 @@ export function formatWhen(iso: string) {
 export function describeChange(entry: AuditEntry) {
   if (entry.after && "plusEndsAt" in entry.after) {
     const end = entry.after.plusEndsAt;
-    return typeof end === "string" ? `Plus until ${formatDay(end)}` : "";
+    return typeof end === "string" ? `Pro until ${formatDay(end)}` : "";
   }
   if (entry.targetType === "payment") return "";
   const field = entry.before && "status" in entry.before ? "status" : "role";

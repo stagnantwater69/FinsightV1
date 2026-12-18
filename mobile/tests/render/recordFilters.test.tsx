@@ -145,6 +145,59 @@ afterEach(async () => {
 });
 
 describe('Records filters', () => {
+  it('leaves history, adding sales and adding funds to the plus menu', async () => {
+    const q = await renderScreen();
+    expect(q.queryByRole('button', { name: 'Add sale' })).toBeNull();
+    expect(q.queryByRole('button', { name: 'Add funds' })).toBeNull();
+    expect(q.queryByRole('button', { name: /history/i })).toBeNull();
+  });
+
+  it('scopes cost-type review links to the business and recovery month', async () => {
+    const params = { type: 'expense', costBehavior: 'UNCLASSIFIED', dateFrom: '2026-08-01', dateTo: '2026-08-20' };
+    const tree = (businessProfileId: number) => (
+      <ThemeProvider initialMode="light">
+        <RecordsScreen navigation={navigation} route={{ params: { ...params, businessProfileId } }} />
+      </ThemeProvider>
+    );
+    const q = await render(tree(42));
+    await q.findByText('Shop rent');
+    expect(searchCalls().every(([, query]) => !query.costBehavior && !query.dateFrom)).toBe(true);
+    await q.rerender(tree(fixtures.businessProfile.id));
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toMatchObject({ ...params, businessProfileId: fixtures.businessProfile.id }));
+    expect(q.getByRole('button', { name: 'Remove filter: Cost type: Undetermined' })).toBeTruthy();
+  });
+
+  it('opens just the expenses needing a category for the recovery month, and ignores a stale business link', async () => {
+    const params = { type: 'expense', categoryStatus: 'undetermined', dateFrom: '2026-08-01', dateTo: '2026-08-20' };
+    const tree = (businessProfileId: number) => (
+      <ThemeProvider initialMode="light">
+        <RecordsScreen navigation={navigation} route={{ params: { ...params, businessProfileId } }} />
+      </ThemeProvider>
+    );
+    const q = await render(tree(42));
+    await q.findByText('Shop rent');
+    expect(searchCalls().every(([, query]) => !query.categoryStatus && !query.dateFrom)).toBe(true);
+    await q.rerender(tree(fixtures.businessProfile.id));
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toMatchObject({ ...params, businessProfileId: fixtures.businessProfile.id }));
+    expect(q.getByRole('button', { name: 'Remove filter: Needs category' })).toBeTruthy();
+    expect(q.queryByText('How it was added')).toBeNull();
+    expect(setParams).toHaveBeenCalledWith(expect.objectContaining({ categoryStatus: undefined, businessProfileId: undefined }));
+  });
+
+  it('clears conflicting cost filters and resets the category status on Sales', async () => {
+    const q = await renderScreen();
+    await q.findByText('Shop rent');
+    await fireEvent.press(q.getByRole('button', { name: 'Filters' }));
+    await fireEvent.press(q.getByRole('button', { name: 'Same every month' }));
+    await fireEvent.press(q.getByRole('button', { name: 'Needs category' }));
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toMatchObject({ categoryStatus: 'undetermined', costBehavior: undefined }));
+    expect(q.queryByRole('button', { name: /Category: any/ })).toBeNull();
+    await fireEvent.press(q.getByRole('button', { name: 'Has category' }));
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toMatchObject({ categoryStatus: 'determined' }));
+    await fireEvent.press(q.getByRole('radio', { name: 'Sales' }));
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toMatchObject({ type: 'sales', categoryStatus: undefined }));
+  });
+
   it('explains available funds from the Records heading', async () => {
     const queries = await renderScreen();
     await fireEvent.press(queries.getByRole('button', { name: 'What are available funds?' }));
@@ -153,10 +206,19 @@ describe('Records filters', () => {
     expect(queries.queryByText(/money you set aside for your business/i)).toBeNull();
   });
 
-  it('opens Import history from the Records header', async () => {
-    const queries = await renderScreen();
-    await fireEvent.press(queries.getByRole('button', { name: 'History, receipts, CSV imports and funds' }));
-    expect(navigate).toHaveBeenCalledWith('ImportHistory');
+  it('keeps the paged funds ledger available through the Funds filter', async () => {
+    apiGet.mockImplementation(async (path: string, query: { page: number }) => path === '/records/funds'
+      ? { items: [{ id: 1, amount: query.page * 500, date: '2026-12-17', createdAt: '2026-12-17T07:00:00Z' }],
+        totalCount: 11, page: query.page, pageSize: 10 }
+      : { items: [], totalCount: 0 });
+    const q = await renderScreen();
+    await fireEvent.press(q.getByRole('radio', { name: 'Funds' }));
+    expect(await q.findByText('+₱500.00')).toBeTruthy();
+    expect(apiGet).toHaveBeenCalledWith('/records/funds', { businessProfileId: fixtures.businessProfile.id, page: 1, pageSize: 10 });
+    await fireEvent.press(q.getByRole('button', { name: 'Go to page 2' }));
+    expect(await q.findByText('+₱1,000.00')).toBeTruthy();
+    await fireEvent.press(q.getByRole('radio', { name: 'Sales' }));
+    expect(q.queryByText('+₱1,000.00')).toBeNull();
   });
 
   it('adds funds from an empty ledger with no category, validating cents and reusing the same request after an error', async () => {
@@ -165,11 +227,11 @@ describe('Records filters', () => {
       ? { items: [item], totalCount: 1, page: 1, pageSize: 10 }
       : { items: [], total: 0, nextCursor: null });
     apiPost.mockRejectedValueOnce(new Error('Try again')).mockResolvedValueOnce(item);
-    const q = await renderScreen();
-    await q.findByText("No sales or expenses yet");
-    await fireEvent.press(q.getByRole('button', { name: 'Add sale' }));
-    expect(navigate).toHaveBeenCalledWith('AddSales');
-    await fireEvent.press(q.getByRole('button', { name: 'Add funds' }));
+    const q = await render(
+      <ThemeProvider initialMode="light">
+        <RecordsScreen navigation={navigation} route={{ params: { addFunds: true } }} />
+      </ThemeProvider>,
+    );
     expect(q.getByText(/money you set aside for your business/)).toBeTruthy();
     expect(q.queryByText('Category')).toBeNull();
     const input = q.getByLabelText('Amount (₱)');
@@ -290,9 +352,11 @@ describe('Records filters', () => {
   it('shows the category cost type and clears the expense-only filter when switching to Sales', async () => {
     const queries = await renderScreen();
     // The fixture category carries no cost type, as before the conversion ran.
-    expect(await queries.findByText(/Stock · Being set by FinSight/)).toBeTruthy();
+    expect(await queries.findByText(/Stock · Undetermined/)).toBeTruthy();
     await fireEvent.press(queries.getByRole('button', { name: 'Filters' }));
     expect(queries.queryByRole('button', { name: 'Not set' })).toBeNull();
+    await fireEvent.press(queries.getByRole('button', { name: 'Undetermined' }));
+    await waitFor(() => expect(searchCalls().at(-1)?.[1]).toMatchObject({ costBehavior: 'UNCLASSIFIED' }));
     await fireEvent.press(queries.getByRole('button', { name: 'Same every month' }));
     await waitFor(() => expect(searchCalls().at(-1)?.[1]).toEqual(expect.objectContaining({ costBehavior: 'FIXED' })));
     expect(queries.getByRole('button', { name: 'Remove filter: Cost type: Same every month' })).toBeTruthy();

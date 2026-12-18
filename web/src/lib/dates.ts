@@ -63,12 +63,26 @@ export function todayIso(timeZone?: string): string {
  */
 export const FUTURE_DATE_MESSAGE = "Date can't be in the future. Choose today or an earlier date.";
 
+export const INVALID_DATE_MESSAGE = "Enter a real date with a four-digit year.";
+
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function dateRangeError(from: string, to: string): string | null {
+  if ((from && !isCalendarDate(from)) || (to && !isCalendarDate(to))) return INVALID_DATE_MESSAGE;
+  return from && to && from > to ? "The start date is after the end date." : null;
+}
+
 /**
  * The inline error for a transaction date, or null when it is allowed.
  * Both values are `YYYY-MM-DD`, so comparing the strings compares the days
  * with no timezone conversion. An empty value is left to `required`.
  */
 export function futureDateError(value: string, today: string): string | null {
+  if (value && !isCalendarDate(value)) return INVALID_DATE_MESSAGE;
   return value && value > today ? FUTURE_DATE_MESSAGE : null;
 }
 

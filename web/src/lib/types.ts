@@ -226,6 +226,8 @@ export type ReviewStatus = "Reviewed" | "Needs Review";
 export type DuplicateStatus = "Not a Duplicate" | "Flagged";
 
 export interface RecordItem {
+  /** Set by the review queue for an expense still awaiting a Fixed or Variable choice. */
+  undeterminedCost?: boolean;
   id: number;
   type: "expense" | "sales";
   businessProfileId: number;
@@ -1078,6 +1080,7 @@ export interface PurchasePriceContext {
 }
 
 export type InteractionModule =
+  | "Recovery Target"
   | "Expense Insights"
   | "Spending Impact"
   | "Budget Target"
@@ -1099,7 +1102,7 @@ export interface AIInteraction {
 }
 
 export interface AskResponse extends AIInteraction {
-  provider: "gemini" | "openrouter" | "unavailable";
+  provider: "gemini" | "openrouter" | "local" | "unavailable";
   detectedAmount: number | null;
 }
 
@@ -1243,6 +1246,7 @@ export type ChatFocus =
 
 /** `GET /ai/conversations/:id` — the conversation plus its messages, oldest first. */
 export interface ConversationDetail extends Conversation {
+  businessProfileId?: number;
   messages: ChatMessage[];
   nextCursor?: string | null;
 }
@@ -1275,7 +1279,7 @@ export interface ChatSendResponse {
   conversation: Conversation;
   userMessage: ChatMessage;
   assistantMessage: ChatMessage;
-  provider: "gemini" | "openrouter" | "unavailable";
+  provider: "gemini" | "openrouter" | "local" | "unavailable";
   detectedAmount: number | null;
 }
 
@@ -1285,7 +1289,7 @@ export interface ChatRegenerateResponse {
   conversation: Conversation;
   replyToId: number;
   assistantMessage: ChatMessage;
-  provider: "gemini" | "openrouter" | "unavailable";
+  provider: "gemini" | "openrouter" | "local" | "unavailable";
   detectedAmount: number | null;
 }
 
@@ -1315,6 +1319,7 @@ export interface CategorySuggestion {
 }
 
 export interface CategorySuggestionResult {
+  decision?: "autoSelect" | "review" | "none";
   suggestion: CategorySuggestion | null;
   proposal?: { categoryKey: string; categoryName: string; reason: string };
   alternatives?: CategoryAlternative[];
@@ -1388,9 +1393,9 @@ export interface SubscriptionSummary {
   isSimulated: boolean;
   unlimited: boolean;
   startsAt: string | null;
-  /** When Plus ends; null on Free. */
+  /** When Pro ends; null on Free. */
   endsAt: string | null;
-  /** When a past Plus ended, while the account is back on Free. */
+  /** When a past Pro ended, while the account is back on Free. */
   lapsedAt: string | null;
   cycle: { start: string; resetsAt: string };
   features: { feature: UsageFeature; used: number; limit: number }[];
@@ -1403,7 +1408,7 @@ export interface SubscriptionSummary {
   };
   /** The owner's latest payments, newest first. */
   payments: OwnerPayment[];
-  /** Where to send a Plus payment; null for a channel that is not set up. */
+  /** Where to send a Pro payment; null for a channel that is not set up. */
   paymentAccounts: { GOTYME: PaymentAccount | null; MAYA: PaymentAccount | null };
   /** Data URL of the QR an admin uploaded for each set-up account, or null. */
   paymentQr: { GOTYME: string | null; MAYA: string | null };
@@ -1417,7 +1422,7 @@ export interface PaymentAccount {
   number: string;
 }
 
-/** A Plus payment as its owner sees it. */
+/** A Pro payment as its owner sees it. */
 export interface OwnerPayment {
   id: number;
   channel: PaymentChannel;

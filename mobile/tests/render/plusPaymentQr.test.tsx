@@ -16,7 +16,7 @@ const QR = 'data:image/png;base64,iVBORw0KGgo=';
 function summary(paymentQr: SubscriptionSummary['paymentQr']) {
   return {
     plan: 'FREE',
-    catalogue: { plus: { priceCentavos: 9900, periodDays: 30 } },
+    catalogue: { plus: { priceCentavos: 19900, periodDays: 30 } },
     payments: [],
     paymentAccounts: { GOTYME: { name: 'Test GoTyme Owner', number: '09000000001' }, MAYA: { name: 'Test Maya Owner', number: '09000000002' } },
     paymentQr,
@@ -30,7 +30,7 @@ const show = (qr: SubscriptionSummary['paymentQr']) =>
     </ThemeProvider>,
   );
 
-describe('Plus payment QR codes (Android)', () => {
+describe('Pro payment QR codes (Android)', () => {
   it('shows a QR beside the account that has one', async () => {
     const screen = await show({ GOTYME: QR, MAYA: null });
     expect(screen.getByLabelText('GoTyme QR code for Test GoTyme Owner').props.source).toEqual({ uri: QR });

@@ -68,6 +68,36 @@ async function seedFlaggedSales(profileId: number, count: number) {
  * downloaded all of it to render a badge number.
  */
 describe("GET /records/flagged", () => {
+  it("keeps a reviewed cost in the queue once until corrected or deleted", async () => {
+    const businessProfileId = ctx.profile.id;
+    const data = {
+      businessProfileId, categoryId: ctx.categories.Inventory!, date: utcDay(),
+      amount: 150, source: "MANUAL_ENTRY" as const, reviewStatus: "Reviewed",
+      duplicateStatus: "Not a Duplicate",
+    };
+    const first = await prisma.expenseRecord.create({ data: { ...data, description: "Supplies" } });
+    const second = await prisma.expenseRecord.create({ data: { ...data, description: "Materials", largeExpenseFlag: true } });
+    // The insert trigger copies the category default. Set the owner's choice
+    // afterwards, as the record editor does.
+    await prisma.expenseRecord.updateMany({
+      where: { businessProfileId, id: { in: [first.id, second.id] } },
+      data: { costBehaviorSnapshot: "UNCLASSIFIED" },
+    });
+    const badge = () => request(app).get(COUNT).query({ businessProfileId }).set(...AUTH).expect(200);
+    const queue = () => request(app).get(FLAGGED).query({ businessProfileId, limit: 10 }).set(...AUTH).expect(200);
+    expect((await badge()).body).toEqual({ expenses: 2, sales: 0, total: 2 });
+    expect((await queue()).body.items).toMatchObject([
+      { id: second.id, undeterminedCost: true, largeExpenseFlag: true },
+      { id: first.id, undeterminedCost: true, reviewStatus: "Reviewed" },
+    ]);
+    await request(app).patch(`/api/v1/records/expenses/${first.id}`).set(...AUTH)
+      .send({ costBehaviorSnapshot: "VARIABLE" }).expect(200);
+    expect((await badge()).body.total).toBe(1);
+    await request(app).delete(`/api/v1/records/expenses/${second.id}`).set(...AUTH).expect(204);
+    expect((await queue()).body.items).toEqual([]);
+    expect((await badge()).body.total).toBe(0);
+  });
+
   it("caps the legacy array response instead of returning everything", async () => {
     await seedFlaggedExpenses(ctx.profile.id, ctx.categories.Inventory!, 250);
 

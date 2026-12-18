@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, Info } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { ArrowRight, ChevronDown, ChevronRight, Info } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { InsightsTabs } from "../components/AppShell";
-import { AskFinSightButton } from "../components/AskFinSightButton";
+import { AskFinSightButton, useAskFinSight } from "../components/AskFinSightButton";
 import { Button } from "../components/Button";
 import { ChartTooltip } from "../components/ChartTooltip";
 import { EmptyState } from "../components/EmptyState";
+import { InfoTip } from "../components/InfoTip";
+import { Modal } from "../components/Modal";
 import { formatMoney } from "../components/Money";
 import { SkeletonPanel } from "../components/Skeleton";
 import { Callout, PageHead, Panel, Pill, type PillTone } from "../components/ui";
-import { useAddRecordPopups } from "../components/useAddRecordPopups";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { getErrorMessage } from "../lib/errors";
 import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
+import { SalesTargetAction, SalesTargetSummary, type SalesTarget } from "./SalesTarget";
 
 /** GET /insights/recovery-target (backend/src/services/recoveryTarget.service.ts). */
 export interface RecoveryTarget {
@@ -37,6 +40,9 @@ export interface RecoveryTarget {
   marginWarning: "zero" | "negative" | null;
   costs: { fixed: number; recordedFixed: number; expectedBills: number; variable: number; total: number };
   pending: { count: number; amount: number; significant: boolean };
+  undetermined?: { count: number; amount: number };
+  undeterminedCost?: { count: number; amount: number };
+  salesTarget?: SalesTarget;
   categories: { categoryId: number; name: string; costType: "FIXED" | "VARIABLE"; amount: number }[];
   expectedBills: { label: string; dueDate: string; amount: number }[];
   history: { month: string; sales: number; target: number | null; status: string }[];
@@ -104,16 +110,14 @@ function useRecoveryTarget(businessProfileId: number | null, months: Months) {
 
 export function RecoveryTargetPage() {
   const { selected } = useBusinessProfiles();
-  // Reset the cached view and any open record forms together when switching businesses.
   return <BusinessRecovery key={selected?.id} businessProfileId={selected?.id ?? null} />;
 }
 
 function BusinessRecovery({ businessProfileId }: { businessProfileId: number | null }) {
   const [months, setMonths] = useState<Months>(6);
   const { data, changingRange, error, reload } = useRecoveryTarget(businessProfileId, months);
-  const addRecord = useAddRecordPopups(() => void reload());
   const empty = data?.status === "insufficient_data" && !data.sales && !data.costs.total &&
-    !data.pending.count && !data.excluded.count && !data.reviewReasons.length && data.history.every((m) => !m.sales && m.target === null);
+    !data.pending.count && !data.undetermined?.count && !data.undeterminedCost?.count && !data.excluded.count && !data.reviewReasons.length && data.history.every((m) => !m.sales && m.target === null);
 
   return (
     <div>
@@ -121,10 +125,17 @@ function BusinessRecovery({ businessProfileId }: { businessProfileId: number | n
       <PageHead
         eyebrow="Insights"
         title="Recovery target"
+        info={
+          <InfoTip label="About break-even" title="Break-even">
+            <p>Break-even is the amount you need to sell this month to cover your costs. A sales target also includes the profit you want to earn.</p>
+            <p>If each ₱100 sale leaves ₱60 after variable costs, ₱600 in fixed costs takes ₱1,000 in sales to cover.</p>
+          </InfoTip>
+        }
         subtitle={data ? `Based on records through ${shortDate(data.asOf, true)}.` : "How much you need to sell this month to cover your costs."}
-        actions={businessProfileId ? <AddRecordMenu onSale={addRecord.openSales} onExpense={addRecord.openExpense} /> : null}
+        actions={businessProfileId && data?.salesTarget ? (
+          <SalesTargetAction key={data.month} businessProfileId={businessProfileId} data={data} goal={data.salesTarget} disabled={!!error} />
+        ) : null}
       />
-      {addRecord.popups}
       {!businessProfileId ? (
         <EmptyState title="Choose a business">Pick a business to see its recovery target.</EmptyState>
       ) : null}
@@ -139,84 +150,21 @@ function BusinessRecovery({ businessProfileId }: { businessProfileId: number | n
         <div className="space-y-4">
           {empty ? (
             <EmptyState title="Start tracking your recovery target">
-              Add your sales and expenses so FinSight can estimate how much you need to sell.
+              <Link to="/records" className="font-semibold link-action">Add sales and expenses in Records</Link> to see how much you need to sell.
             </EmptyState>
-          ) : (
-            <>
-              <TargetHero data={data} />
-              <div className="grid gap-4 has-[details[open]]:items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
-                <SalesSplit data={data} />
-                <CostBreakdown data={data} />
-              </div>
-            </>
+          ) : <TargetHero data={data} />}
+          {data.salesTarget && <SalesTargetSummary data={data} goal={data.salesTarget} />}
+          {!empty && (
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
+              <SalesSplit data={data} />
+              <CostBreakdown data={data} />
+            </div>
           )}
           <Trends data={data} months={months} onMonths={setMonths} loading={changingRange} />
           <Insights data={data} />
         </div>
       ) : null}
-      <AskFinSightButton originModule="Dashboard" initialQuestion="Explain my recovery target for this month. Which costs affect it, and what records should I check?" />
-    </div>
-  );
-}
-
-function AddRecordMenu({ onSale, onExpense }: { onSale: () => void; onExpense: () => void }) {
-  const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLUListElement>(null);
-  useLayoutEffect(() => {
-    if (!open) return;
-    const list = menu.current!;
-    const position = () => {
-      const button = trigger.current!.getBoundingClientRect();
-      list.style.right = button.right - list.offsetWidth >= 8 ? "0" : "auto";
-    };
-    position();
-    list.querySelector("button")?.focus();
-    const close = (event: PointerEvent) => {
-      if (event.target instanceof Node && !trigger.current?.parentElement?.contains(event.target)) setOpen(false);
-    };
-    window.addEventListener("resize", position);
-    document.addEventListener("pointerdown", close);
-    return () => {
-      window.removeEventListener("resize", position);
-      document.removeEventListener("pointerdown", close);
-    };
-  }, [open]);
-  const pick = (action: () => void) => () => { setOpen(false); action(); };
-  const items = [
-    { label: "Add sale", run: onSale },
-    { label: "Add expense", run: onExpense },
-    { label: "Scan receipt", run: () => navigate("/records/receipts/new") },
-    { label: "Import CSV", run: () => navigate("/records/csv-imports/new") },
-  ];
-  return (
-    <div className="relative" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
-      onKeyDown={e => {
-        if (e.key === "Escape") {
-          setOpen(false);
-          trigger.current?.focus();
-        }
-        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-        e.preventDefault();
-        if (!open) return setOpen(true);
-        const buttons = Array.from(menu.current?.querySelectorAll("button") ?? []);
-        const index = buttons.findIndex(b => b === document.activeElement);
-        buttons[(index + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
-      }}>
-      <Button ref={trigger} size="sm" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>+ Add record</Button>
-      {open ? (
-        <ul ref={menu} role="menu" aria-label="Add record" className="absolute z-20 mt-1 w-44 rounded-xl bg-paper p-1 shadow-md ring-1 ring-paper-200">
-          {items.map((item) => (
-            <li key={item.label} role="none">
-              <button type="button" role="menuitem" onClick={pick(item.run)}
-                className="min-h-tap w-full rounded-lg px-3 py-2 text-left text-sm text-ink-800 hover:bg-paper-100 focus:bg-paper-100 focus:outline-none">
-                {item.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <AskFinSightButton originModule="Recovery Target" initialQuestion="Explain my recovery target for this month. Which costs affect it, and what records should I check?" />
     </div>
   );
 }
@@ -227,7 +175,6 @@ const shortDate = (key: string, year = false) =>
   });
 
 const disclosure = "group flex min-h-tap cursor-pointer list-none items-center gap-2 text-sm font-semibold text-tone-brand [&::-webkit-details-marker]:hidden";
-const caret = <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-500 motion-safe:transition-transform group-open:rotate-180" />;
 
 function RecoveryMeter({ progress }: { progress: number }) {
   const fill = Math.min(100, Math.max(0, progress));
@@ -250,6 +197,33 @@ function RecoveryMeter({ progress }: { progress: number }) {
   );
 }
 
+/** A button that opens a centred popup, portalled like InfoTip. Closing returns focus to the button. */
+function Popup({ title, className, trigger, children }: {
+  title: string; className: string; trigger: ReactNode; children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => { setOpen(false); button.current?.focus(); };
+  return (
+    <>
+      <button ref={button} type="button" aria-haspopup="dialog" className={className} onClick={() => setOpen(true)}>{trigger}</button>
+      {open ? createPortal(<Modal open onClose={close} title={title}>{children(close)}</Modal>, document.body) : null}
+    </>
+  );
+}
+
+const cardTitle = (title: string, tip: ReactNode) => <span className="inline-flex items-center gap-3">{title}{tip}</span>;
+
+function ExplainFigure({ label, question, onAsk }: { label: string; question: string; onAsk?: () => void }) {
+  const ask = useAskFinSight("Recovery Target");
+  return (
+    <button type="button" className="min-h-tap text-left text-sm font-semibold text-tone-brand hover:underline"
+      onClick={() => { onAsk?.(); ask(question); }}>
+      {label}
+    </button>
+  );
+}
+
 function TargetHero({ data }: { data: RecoveryTarget }) {
   const status = STATUS[data.status];
   const provisional = data.marginBasis === "previous_month";
@@ -260,11 +234,18 @@ function TargetHero({ data }: { data: RecoveryTarget }) {
   const reached = data.status === "reached";
   const headlineAmount = gap ? data.remaining : data.salesAboveTarget;
   const headline = headlineAmount === null ? "" : formatMoney(headlineAmount);
-  const showReview = data.reviewReasons.length || data.pending.count || data.excluded.count || data.marginWarning;
+  const showReview = data.pending.count || data.excluded.count || data.marginWarning ||
+    (data.reviewReasons.length && !data.undetermined?.count && !data.undeterminedCost?.count);
   const profitLabel = data.estimatedProfit < 0 ? "Estimated operating loss"
     : data.estimatedProfit > 0 ? "Estimated operating profit" : "Operating profit or loss";
   return (
-    <Panel title="Monthly recovery target" action={<Pill tone={status.tone}>{status.label}</Pill>}
+    <Panel title={cardTitle("Monthly recovery target",
+      <InfoTip label="About the monthly recovery target" title="Monthly recovery target">
+        <p><strong className="text-ink-900">What it shows:</strong> how much you need to sell this month so your sales cover all your costs. That amount is your break-even target.</p>
+        <p><strong className="text-ink-900">The ring:</strong> how far your sales so far have gone toward that target. At 100% your costs are covered.</p>
+        <p><strong className="text-ink-900">Sales still needed:</strong> the extra sales you need before the month ends to break even.</p>
+        <p><strong className="text-ink-900">Profit or loss:</strong> sales minus all costs so far. A loss early in the month is normal while sales catch up.</p>
+      </InfoTip>)} action={<Pill tone={status.tone}>{status.label}</Pill>}
       className="summary-wash" bodyClassName="!pb-1">
       <div className="grid min-w-0 items-center gap-4 pb-5 sm:gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         {confirmed ? (
@@ -285,6 +266,7 @@ function TargetHero({ data }: { data: RecoveryTarget }) {
               <p className="mt-1.5 text-sm leading-snug text-ink-600">
                 {gap ? "To break even this month." : reached ? "Your sales match this month’s target." : "You’ve covered this month’s operating costs."}
               </p>
+              {gap ? <ExplainFigure label="Explain sales still needed" question="How much more do I need to sell to reach my recovery target?" /> : null}
             </div>
           </div>
         ) : (
@@ -313,29 +295,54 @@ function TargetHero({ data }: { data: RecoveryTarget }) {
         <dl className="min-w-0 space-y-3 border-t border-paper-200 pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
           <AmountRow label="Sales so far" amount={data.sales} />
           {confirmed ? <AmountRow label="Break-even target" amount={data.target!} /> : null}
-          {!confirmed && data.costs.total > 0 ? <AmountRow label="Operating costs" amount={data.costs.total} /> : null}
+          {!confirmed && data.costs.total > 0 ? <AmountRow label="Total operating costs" amount={data.costs.total} /> : null}
           {hasResult ? <AmountRow label={profitLabel} amount={Math.abs(data.estimatedProfit)}
             tone={data.estimatedProfit < 0 ? "text-tone-danger" : "text-tone-brand"} separated /> : null}
         </dl>
       </div>
-      {data.pending.count || data.excluded.count ? (
+      {data.pending.count || data.undetermined?.count || data.undeterminedCost?.count || data.excluded.count ? (
         <div className="space-y-1 border-t border-paper-200 py-3 text-sm leading-relaxed text-ink-600">
+          {data.undeterminedCost && data.undeterminedCost.count > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <p className="figure text-tone-accent">
+                {data.undeterminedCost.count} {data.undeterminedCost.count === 1 ? "expense needs" : "expenses need"} a cost type.
+                {" "}{formatMoney(data.undeterminedCost.amount)} counts as spending but is excluded from break-even.
+              </p>
+              <Link className="inline-flex min-h-tap items-center gap-1 font-semibold text-tone-brand hover:underline"
+                to={`/records?type=expense&costBehavior=UNCLASSIFIED&dateFrom=${data.month}-01&dateTo=${data.asOf}`}>
+                Review cost types <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </div>
+          ) : null}
+          {data.undetermined && data.undetermined.count > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <p className="figure text-tone-accent">{data.undetermined.count} expense{data.undetermined.count === 1 ? "" : "s"} worth {formatMoney(data.undetermined.amount)} {data.undetermined.count === 1 ? "needs" : "need"} a category. We left {data.undetermined.count === 1 ? "it" : "them"} out of break-even.</p>
+              <Link className="inline-flex min-h-tap items-center gap-1 font-semibold text-tone-brand hover:underline"
+                to={`/records?type=expense&categoryStatus=undetermined&dateFrom=${data.month}-01&dateTo=${data.asOf}`}>
+                Review expense{data.undetermined.count === 1 ? "" : "s"} <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </div>
+          ) : null}
           {data.pending.count ? <p className="figure">{data.pending.count} pending expense{data.pending.count === 1 ? "" : "s"} worth {formatMoney(data.pending.amount)} awaiting review. The target excludes these costs.</p> : null}
           {data.excluded.count ? <p className="figure">{data.excluded.count} non-operating payment{data.excluded.count === 1 ? "" : "s"} ({formatMoney(data.excluded.amount)}) excluded from the target. {data.excluded.count === 1 ? "It still affects" : "They still affect"} cash.</p> : null}
         </div>
       ) : null}
       <div className="relative flex flex-wrap items-start justify-between gap-x-4 border-t border-paper-200">
-        <details className="min-w-0 flex-auto open:w-full">
-          <summary className={disclosure}>{caret} How is this calculated?</summary>
-          <div className="max-w-prose space-y-2 pb-3 text-sm leading-relaxed text-ink-700">
-            <p>We divide monthly bills by the share of each sale left after supplies and sales costs.</p>
+        <Popup title="How is this calculated?" className={disclosure + " flex-auto"}
+          trigger={<><Info aria-hidden className="size-4 shrink-0 text-ink-500" /> How is this calculated?</>}>
+          {(close) => <div className="space-y-3 text-sm leading-relaxed text-ink-700">
+            <p>We divide fixed costs by the share of each sale left after variable costs.</p>
             {data.marginRatio !== null && data.marginRatio > 0 && data.target !== null ? (
               <p className="figure font-semibold text-ink-900">{formatMoney(data.costs.fixed)} ÷ {Number(data.marginRatio.toPrecision(5))} ≈ {formatMoney(data.target)}</p>
             ) : null}
-            <p className="figure">Monthly bills include {formatMoney(data.costs.recordedFixed)} recorded{data.costs.expectedBills ? <> and {formatMoney(data.costs.expectedBills)} in expected bills</> : null}. We count reviewed records through {shortDate(data.asOf, true)} and leave out duplicates.</p>
-            {hasResult ? <p>Operating profit or loss is sales minus supplies, sales costs and monthly bills. Each new sale also has costs, so the sales gap can be larger than the loss.</p> : null}
-          </div>
-        </details>
+            <p className="figure">Fixed costs include {formatMoney(data.costs.recordedFixed)} recorded{data.costs.expectedBills ? <> and {formatMoney(data.costs.expectedBills)} in expected bills</> : null}. We count reviewed records through {shortDate(data.asOf, true)} and leave out duplicates and expenses that need a category or cost type.</p>
+            {hasResult ? <p>Operating profit or loss is sales minus variable and fixed costs. Each new sale also has costs, so the sales gap can be larger than the loss.</p> : null}
+            <ExplainFigure label="Ask FinSight about these costs" question="How do my fixed and variable costs affect break-even this month?" onAsk={close} />
+          </div>}
+        </Popup>
+        {data.target !== null && data.target > 0 ? (
+          <ExplainFigure label="Explain this number" question={`How did you calculate my recovery target of ${formatMoney(data.target)}?`} />
+        ) : null}
         {showReview ? <Link className="inline-flex min-h-tap items-center gap-1 text-sm font-semibold text-tone-brand hover:underline" to={`/records?dateFrom=${data.month}-01&dateTo=${data.asOf}`}>Review in Records <ArrowRight className="size-4" aria-hidden /></Link> : null}
       </div>
     </Panel>
@@ -357,7 +364,14 @@ function SalesSplit({ data }: { data: RecoveryTarget }) {
   const kept = data.marginRatio;
   const reliable = kept !== null && kept > 0 && kept <= 1 && data.status !== "needs_review" && data.marginBasis === "this_month";
   return (
-    <Panel title={reliable ? "Where each ₱1 goes" : "Sales after supplies and sales costs"}>
+    <Panel title={reliable ? "Where each ₱1 goes" : "Sales after variable costs"} action={
+      <InfoTip title="Where each ₱1 goes" label="About contribution margin">
+        <p><strong className="text-ink-900">What it shows:</strong> how every ₱1 you earn from sales is split.</p>
+        <p><strong className="text-ink-900">Supplies & sales costs:</strong> the part spent on things that grow with each sale, like ingredients and packaging.</p>
+        <p><strong className="text-ink-900">For bills and profit:</strong> the part you keep. This is your contribution margin. It pays your monthly bills first, and anything left is profit.</p>
+        <p>Example: sell a drink for ₱100 and spend ₱40 on ingredients and cup. You keep ₱60, a 60% contribution margin. A higher margin means you reach break-even sooner.</p>
+      </InfoTip>
+    }>
       {!data.sales || data.marginBasis === "previous_month" ? (
         <p className="text-sm text-ink-600">Record sales to see how much of each peso goes toward your bills.</p>
       ) : !reliable ? (
@@ -398,17 +412,26 @@ function SalesSplit({ data }: { data: RecoveryTarget }) {
           </div>
         </div>
       )}
+      {data.marginPercent !== null && data.marginBasis === "this_month" ? (
+        <ExplainFigure label="Explain contribution margin" question="How did you calculate my contribution margin?" />
+      ) : null}
     </Panel>
   );
 }
 
 function CostBreakdown({ data }: { data: RecoveryTarget }) {
   const rows = [
-    { type: "FIXED", label: "Monthly bills", amount: data.costs.fixed },
-    { type: "VARIABLE", label: "Supplies & sales costs", amount: data.costs.variable },
+    { type: "FIXED", label: "Fixed costs", amount: data.costs.fixed, hint: "Usually stay the same as sales change, like rent." },
+    { type: "VARIABLE", label: "Variable costs", amount: data.costs.variable, hint: "Usually rise as you sell more, like ingredients or packaging." },
   ];
   return (
-    <Panel title="Cost breakdown" action={
+    <Panel title={cardTitle("Cost breakdown",
+      <InfoTip label="About the cost breakdown" title="Cost breakdown">
+        <p><strong className="text-ink-900">What it shows:</strong> all the operating costs counted this month, split into two kinds.</p>
+        <p><strong className="text-ink-900">Fixed costs:</strong> bills you pay whether you sell a lot or a little, like rent, salaries and internet. Your sales must cover these to break even.</p>
+        <p><strong className="text-ink-900">Variable costs:</strong> costs that go up when you sell more, like ingredients and packaging.</p>
+        <p>Tap either row to see which categories and expected bills make up the amount. To move a category between the two, open Categories.</p>
+      </InfoTip>)} action={
       <Link to="/records/categories" className="-my-2.5 inline-flex min-h-tap items-center gap-1 text-sm font-semibold text-tone-brand hover:underline">
         Categories <ArrowRight aria-hidden className="size-4" />
       </Link>
@@ -426,8 +449,8 @@ function CostBreakdown({ data }: { data: RecoveryTarget }) {
             const categories = data.categories.filter((c) => c.costType === row.type);
             const expected = row.type === "FIXED" ? data.expectedBills : [];
             return (
-              <details key={row.type} className="border-t border-paper-200">
-                <summary className={disclosure + " py-3"}>
+              <Popup key={row.type} title={`${row.label} · ${formatMoney(row.amount)}`} className={disclosure + " w-full border-t border-paper-200 py-3 text-left"}
+                trigger={<>
                   <span className="grid min-w-0 flex-1 gap-2">
                     <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                       <span className="text-ink-800">{row.label}</span>
@@ -438,27 +461,34 @@ function CostBreakdown({ data }: { data: RecoveryTarget }) {
                     <span className="h-2 overflow-hidden rounded-full bg-paper-100" aria-hidden>
                       <span className={`block h-full rounded-full ${row.type === "FIXED" ? "bg-[rgb(var(--chart-emphasis))]" : "bg-ink-500"}`} style={{ width: `${share}%` }} />
                     </span>
+                    <span className="text-xs font-normal leading-relaxed text-ink-600">{row.hint}</span>
                   </span>
-                  {caret}
-                </summary>
-                <ul className="space-y-2 pb-4 pl-3 pr-6 text-sm text-ink-700">
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-500" />
+                </>}>
+                {() => <>
+                <p className="mb-3 text-sm text-ink-600">{row.hint}</p>
+                <ul className="divide-y divide-paper-200 text-sm text-ink-700">
                   {categories.map(c => (
-                    <li key={c.categoryId} className="flex flex-wrap justify-between gap-x-3 break-words [overflow-wrap:anywhere]">
+                    <li key={c.categoryId} className="flex flex-wrap justify-between gap-x-3 py-2 break-words [overflow-wrap:anywhere]">
                       <span>{c.name}</span><span className="figure">{formatMoney(c.amount)}</span>
                     </li>
                   ))}
                   {expected.map((bill, index) => (
-                    <li key={index} className="flex flex-wrap justify-between gap-x-3 [overflow-wrap:anywhere]">
+                    <li key={index} className="flex flex-wrap justify-between gap-x-3 py-2 [overflow-wrap:anywhere]">
                       <span>{bill.label} <span className="block text-xs text-ink-600">Expected {shortDate(bill.dueDate)}</span></span>
                       <span className="figure">{formatMoney(bill.amount)}</span>
                     </li>
                   ))}
-                  {!categories.length && !expected.length ? <li>None this month</li> : null}
+                  {!categories.length && !expected.length ? <li className="py-2">None this month</li> : null}
                 </ul>
-              </details>
+                </>}
+              </Popup>
             );
           })}
           {data.costs.expectedBills > 0 ? <p className="figure text-sm text-ink-600">Includes {formatMoney(data.costs.expectedBills)} in expected bills.</p> : null}
+          {data.costs.fixed > 0 ? (
+            <ExplainFigure label="Explain monthly bills" question="Which monthly bills count toward my recovery target?" />
+          ) : null}
         </>
       )}
     </Panel>
@@ -523,7 +553,15 @@ function Trends({ data, months, onMonths, loading }: {
   const [custom, setCustom] = useState(typeof months !== "number");
   const [startMonth, setStart] = useState(data.history[0]?.month ?? data.month);
   const [endMonth, setEnd] = useState(data.history.at(-1)?.month ?? data.month);
-  const rows = data.history.map((m) => ({ ...m, label: `${monthName(m.month, "short")} '${m.month.slice(2, 4)}` }));
+  const rows = data.history.map((m) => {
+    const needsReview = m.status === "needs_review" || (m.month === data.month && data.status === "needs_review");
+    return {
+      ...m,
+      target: needsReview ? null : m.target,
+      status: needsReview ? "needs_review" : m.status,
+      label: `${monthName(m.month, "short")} '${m.month.slice(2, 4)}`,
+    };
+  });
   const error = ![startMonth, endMonth].every(value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value))
     ? "Enter both months as YYYY-MM."
     : startMonth < "1900-01" ? "Choose January 1900 or later."
@@ -533,7 +571,13 @@ function Trends({ data, months, onMonths, loading }: {
     : null;
   return (
     <Panel
-      title="Monthly recovery trends"
+      title={cardTitle("Monthly recovery trends",
+        <InfoTip label="About monthly recovery trends" title="Monthly recovery trends">
+          <p><strong className="text-ink-900">What it shows:</strong> your sales each month compared with that month’s break-even target.</p>
+          <p><strong className="text-ink-900">Bars:</strong> total sales for the month. The lighter bar is this month so far.</p>
+          <p><strong className="text-ink-900">Line:</strong> the break-even target. A bar above the line means sales covered that month’s costs.</p>
+          <p>The table below lists each month with its status. Use the menu to show more months or pick a custom range.</p>
+        </InfoTip>)}
       action={
         <select aria-label="Months shown" value={custom ? "custom" : String(months)} className={monthControl}
           onChange={(e) => {

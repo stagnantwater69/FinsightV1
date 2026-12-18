@@ -1,20 +1,21 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Pencil, Store, Wallet, type LucideIcon } from "lucide-react";
+import { Pencil, Store, type LucideIcon } from "lucide-react";
 import type { BusinessProfileInput } from "../lib/types";
 import { Button } from "./Button";
 import { StarterCategories } from "./StarterCategories";
 import { FormError } from "./Field";
-import { BusinessBasicsFields, BusinessNumbersFields, DetailRow } from "./BusinessFields";
+import { BusinessBasicsFields, BusinessOperatingDaysField, BusinessScheduleLink, DetailRow } from "./BusinessFields";
 import { Card } from "./ui";
 import {
   EMPTY_DRAFT,
-  applyExpensesUnsure,
   applyFieldUpdate,
   draftFromProfile,
   hasErrors,
   toBusinessProfileInput,
   validateBasics,
-  validateDraft,
+  validateSetupDetails,
+  toBusinessProfileDetails,
+  toNewBusinessProfileInput,
   type BusinessFieldErrors,
   type BusinessProfileDraft,
   type BusinessTextField,
@@ -42,19 +43,6 @@ interface Props {
   profileTimeZone?: string;
 }
 
-/**
- * One titled band of the form.
- *
- * WHY THE FORM IS BANDED AT ALL. It asks six questions of two completely
- * different kinds — what the business IS, and what its money looks like — and
- * rendered them as one undifferentiated stack of controls. Nothing said where
- * one subject ended and the next began, so the only way to find a field was to
- * read every label from the top.
- *
- * The two bands are also the two steps of the setup wizard, in the same order
- * and under the same names. An owner who set the business up and comes back to
- * edit it a month later meets the shape they already learned.
- */
 function Section({
   title,
   description,
@@ -95,14 +83,6 @@ function Section({
   );
 }
 
-/**
- * The single-screen form, used for EDITING an existing business.
- *
- * Creating one goes through the three-step wizard in pages/Onboarding instead,
- * which asks for these same fields a few at a time. Both render the field
- * groups from BusinessFields.tsx, so the questions and their explanations
- * cannot drift apart.
- */
 export function BusinessProfileForm({
   initialValues,
   submitLabel,
@@ -160,20 +140,11 @@ export function BusinessProfileForm({
     setFieldErrors((e) => (key in e ? { ...e, [key]: undefined } : e));
   }
 
-  function setExpensesUnsure(unsure: boolean) {
-    const next = applyExpensesUnsure(draft, unsure);
-    const nextDirty = !sameDraft(next, baseline);
-    setDraft(next);
-    setDirty(nextDirty);
-    onDirtyChange?.(nextDirty);
-    setFieldErrors((e) => ({ ...e, expectedMonthlyExpenses: undefined }));
-  }
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
 
-    const errors = identityOnly ? validateBasics(draft) : validateDraft(draft);
+    const errors = initialValues ? validateBasics(draft) : validateSetupDetails(draft);
     if (hasErrors(errors)) {
       setFieldErrors(errors);
       requestAnimationFrame(() => {
@@ -186,7 +157,7 @@ export function BusinessProfileForm({
 
     setSubmitting(true);
     try {
-      const input = toBusinessProfileInput(draft);
+      const input = initialValues ? toBusinessProfileInput(draft) : toNewBusinessProfileInput(toBusinessProfileDetails(draft));
       if (!initialValues && !profileId && starterCategoryKeys.length) input.starterCategoryKeys = starterCategoryKeys;
       await onSubmit(input);
       setBaseline(draft);
@@ -293,9 +264,6 @@ export function BusinessProfileForm({
         icon={compact ? undefined : Store}
         description={compact ? undefined : "Name it and pick the closest fit."}
       >
-        {/* The logo belongs with the name and the type: all three are the
-            business's identity, and it was previously stranded above the form
-            with no heading to say what it was part of. */}
         {logo}
         <BusinessBasicsFields
           draft={draft}
@@ -304,6 +272,7 @@ export function BusinessProfileForm({
           compact={compact}
           brief={!compact}
         />
+        {!initialValues ? <BusinessOperatingDaysField draft={draft} errors={fieldErrors} update={update} /> : null}
         {!initialValues && !profileId && draft.type.trim() ? (
           <StarterCategories
             key={draft.type.trim()}
@@ -315,34 +284,10 @@ export function BusinessProfileForm({
         ) : null}
       </Section>
 
-      <Section
-        title="Starting figures"
-        icon={compact ? undefined : Wallet}
-        description={compact ? undefined : "Rough numbers are fine. You can change them later."}
-      >
-        <BusinessNumbersFields
-          draft={draft}
-          errors={fieldErrors}
-          update={update}
-          setExpensesUnsure={setExpensesUnsure}
-          compact={compact}
-          brief={!compact}
-          existingProfile={Boolean(initialValues)}
-          scheduleProfileId={profileId}
-          scheduleTimeZone={profileTimeZone}
-        />
-      </Section>
+      {profileId ? <BusinessScheduleLink profileId={profileId} timeZone={profileTimeZone} /> : null}
 
       {error ? <FormError>{error}</FormError> : null}
 
-      {/*
-        Actions on their own band, separated from the last field.
-
-        Save used to sit flush under the final input, where it read as that
-        field's control rather than the form's. Cancel is new: the only way off
-        this screen was the browser's back button, which on a form with unsaved
-        edits is the one control nobody wants to guess about.
-      */}
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-paper-200 pt-5">
         {onCancel ? (
           <Button

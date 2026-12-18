@@ -104,6 +104,17 @@ function ready(transport: ChatTransport): ChatStore {
 }
 
 describe("lazy creation", () => {
+  it("rejects an incorrectly scoped history response even when the conversation ID matches", async () => {
+    const store = ready(fakeTransport({
+      getConversation: vi.fn(async (id: number) => ({
+        ...conversation(id), businessProfileId: 2, messages: [message(100, "assistant", "Foreign result")],
+      })),
+    }));
+    await store.selectConversation(4);
+    expect(store.getState().messages).toEqual([]);
+    expect(store.getState().messagesError).toMatch(/another business/);
+  });
+
   /**
    * THE RULE THIS FILE EXISTS FOR. Reading the greeting and leaving must
    * persist nothing, or the history list fills with empty threads nobody
@@ -268,7 +279,7 @@ describe("switching conversations", () => {
     await Promise.resolve();
 
     await store.selectConversation(4);
-    expect(transport.getConversation).toHaveBeenCalledWith(4);
+    expect(transport.getConversation).toHaveBeenCalledWith(4, 1, undefined);
     expect(store.getState().activeId).toBe(4);
     expect(store.getState().messages.map((m) => m.content)).toEqual(["earlier question", "earlier answer"]);
     expect(store.getState().messagesLoading).toBe(false);
@@ -295,7 +306,7 @@ describe("renaming and deleting", () => {
     await Promise.resolve();
 
     await store.rename(3, "  Fridge decision  ");
-    expect(transport.renameConversation).toHaveBeenCalledWith(3, "Fridge decision");
+    expect(transport.renameConversation).toHaveBeenCalledWith(3, "Fridge decision", 1);
     expect(store.getState().conversations[0]?.title).toBe("Fridge decision");
   });
 
@@ -337,7 +348,7 @@ describe("renaming and deleting", () => {
     await store.selectConversation(3);
 
     await store.remove(3);
-    expect(transport.deleteConversation).toHaveBeenCalledWith(3);
+    expect(transport.deleteConversation).toHaveBeenCalledWith(3, 1);
     expect(store.getState().conversations.map((c) => c.id)).toEqual([4]);
     expect(store.getState().activeId).toBeNull();
     expect(store.getState().messages).toEqual([]);
@@ -549,7 +560,7 @@ describe("rating a reply", () => {
 
     await store.rate(reply.id, "up");
     expect(store.getState().messages.at(-1)!.feedback).toBe("up");
-    expect(transport.rateMessage).toHaveBeenCalledWith(7, reply.id, "up");
+    expect(transport.rateMessage).toHaveBeenCalledWith(7, reply.id, "up", 1);
   });
 
   it("rolls the thumb back and says so when saving fails", async () => {

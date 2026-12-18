@@ -49,7 +49,7 @@ export function AccountMenu() {
   const navigate = useNavigate();
   const plan = useAccountPlan();
   const planLabel = plan?.plan === "PLUS"
-    ? plan.isSimulated ? "Simulated Plus" : "Plus plan"
+    ? plan.isSimulated ? "Simulated Pro" : "Pro plan"
     : plan?.plan === "FREE" ? "Free plan" : null;
 
   const [open, setOpen] = useState(false);
@@ -155,7 +155,7 @@ export function AccountMenu() {
             {plan?.plan === "FREE" && !plan.unlimited && (
               <Link to="/settings/plan" onClick={() => setOpen(false)} className={item + " lg:hidden"}>
                 <IconSparkle aria-hidden className="h-4 w-4 shrink-0 text-ink-500" />
-                Upgrade to Plus
+                Upgrade to Pro
               </Link>
             )}
             <Link to="/profile" onClick={() => setOpen(false)} className={item}>

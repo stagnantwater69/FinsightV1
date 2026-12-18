@@ -8,6 +8,7 @@ import * as fixtures from './support/fixtures';
 import type { RecoveryTarget } from '../../src/screens/RecoveryTargetScreen';
 
 const apiGet = vi.fn();
+const apiPut = vi.fn();
 const prepareQuestion = vi.fn();
 let selected = fixtures.businessProfile;
 
@@ -17,7 +18,7 @@ vi.mock('@react-navigation/native', () => ({
   },
 }));
 vi.mock('../../src/lib/api', () => ({
-  api: { get: (...args: unknown[]) => apiGet(...args), put: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  api: { get: (...args: unknown[]) => apiGet(...args), put: (...args: unknown[]) => apiPut(...args), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   errorMessage: (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong.'),
   ApiError: class ApiError extends Error {},
 }));
@@ -74,9 +75,113 @@ beforeEach(() => {
   prepareQuestion.mockReset();
   navigation.navigate.mockReset();
   apiGet.mockReset();
+  apiPut.mockReset();
 });
 
 describe('RecoveryTargetScreen', () => {
+  const options = {
+    desiredProfit: null, monthly: null, daily: null, marginRatio: 0.6, provisional: false,
+    operatingDays: 24, dayBasis: 'schedule' as const,
+  };
+  const saved = { ...options, desiredProfit: 6000, monthly: 60000, daily: 2500 };
+  const path = '/insights/recovery-target/sales-target';
+  const scope = { businessProfileId: fixtures.businessProfile.id, month: BELOW.month };
+
+  it('opens only expenses missing a category for the active business and reporting dates', async () => {
+    const screen = await renderScreen({
+      ...BELOW, status: 'needs_review', undetermined: { count: 2, amount: 1234.56 },
+      reviewReasons: ['Choose categories for unresolved expenses before relying on this target.'],
+    });
+    expect(await screen.findByText(/2 expenses.*1,234\.56.*need a category/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Review 2 expenses' }));
+    expect(navigation.navigate).toHaveBeenCalledWith('Records', {
+      initial: false, screen: 'RecordsList', params: {
+        businessProfileId: selected.id, type: 'expense', categoryStatus: 'undetermined',
+        dateFrom: '2026-12-01', dateTo: '2026-12-17',
+      },
+    });
+  });
+
+  it('sets operating days with a new sales target and includes special openings', async () => {
+    const week = { openWeekdays: null, weekdayCounts: [4, 4, 5, 5, 4, 4, 3], specialOpenDays: 1 };
+    const screen = await renderScreen({ ...BELOW, salesTarget: { ...options, week, dayBasis: 'estimate' } });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add sales target' }));
+    await fireEvent.changeText(screen.getByLabelText('Desired profit (₱)'), '6000');
+    await fireEvent.press(screen.getByRole('button', { name: 'Monday' }));
+    expect(screen.getByText('5 open days this month')).toBeTruthy();
+    expect(screen.getByText('₱12,000.00')).toBeTruthy();
+    apiGet.mockResolvedValueOnce({ ...BELOW, salesTarget: saved });
+    await fireEvent.press(screen.getByRole('button', { name: 'Save target' }));
+    expect(apiPut).toHaveBeenCalledWith(path, { ...scope, desiredProfit: 6000, openWeekdays: [1] });
+  });
+
+  it('previews sales separately from break-even, validates profit and refreshes the saved target', async () => {
+    const screen = await renderScreen({ ...BELOW, salesTarget: options });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add sales target' }));
+    const input = screen.getByLabelText('Desired profit (₱)');
+    for (const bad of ['-2', '5.001', '1e5', '10000000000', '']) {
+      await fireEvent.changeText(input, bad);
+      await fireEvent.press(screen.getByRole('button', { name: 'Save target' }));
+      expect(apiPut).not.toHaveBeenCalled();
+    }
+    await fireEvent.changeText(input, '6,000');
+    expect(screen.getByText('₱60,000.00')).toBeTruthy();
+    expect(screen.getByText('₱2,500.00')).toBeTruthy();
+    expect(screen.getByText(/24 open days/)).toBeTruthy();
+    await fireEvent.press(screen.getByText('How does profit affect my target?'));
+    expect(screen.getByText('(₱30,000.00 + ₱6,000.00) ÷ 0.6 ≈ ₱60,000.00')).toBeTruthy();
+    apiGet.mockResolvedValueOnce({ ...BELOW, salesTarget: saved });
+    await fireEvent.press(screen.getByRole('button', { name: 'Save target' }));
+    expect(apiPut).toHaveBeenCalledWith(path, { ...scope, desiredProfit: 6000 });
+    expect(await screen.findByRole('button', { name: 'Edit sales target' })).toBeTruthy();
+    expect(screen.getByText('₱60,000.00')).toBeTruthy();
+    expect(screen.getByLabelText('Recovery progress 65%')).toBeTruthy();
+  });
+
+  it('can set zero profit and remove the saved target independently', async () => {
+    const screen = await renderScreen({ ...BELOW, salesTarget: saved });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Edit sales target' }));
+    await fireEvent.changeText(screen.getByLabelText('Desired profit (₱)'), '0');
+    apiGet.mockResolvedValueOnce({ ...BELOW, salesTarget: { ...saved, desiredProfit: 0, monthly: 50000, daily: 2083.33 } });
+    await fireEvent.press(screen.getByRole('button', { name: 'Save target' }));
+    expect(apiPut).toHaveBeenCalledWith(path, { ...scope, desiredProfit: 0 });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Edit sales target' }));
+    expect(screen.getByText('₱2,083.33')).toBeTruthy();
+    apiGet.mockResolvedValueOnce({ ...BELOW, salesTarget: options });
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove target' }));
+    expect(apiPut).toHaveBeenLastCalledWith(path, { ...scope, desiredProfit: null });
+    expect(await screen.findByRole('button', { name: 'Add sales target' })).toBeTruthy();
+  });
+
+  it('flags provisional data, avoids an unavailable daily average and clears the editor on a business switch', async () => {
+    const screen = await renderScreen({ ...BELOW, salesTarget: { ...saved, dayBasis: 'unavailable', provisional: true } });
+    expect(await screen.findByText(/Provisional target/)).toBeTruthy();
+    expect(screen.queryByText('Average per open day')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit sales target' }));
+    await fireEvent.changeText(screen.getByLabelText('Desired profit (₱)'), '5555');
+    apiPut.mockRejectedValueOnce(new Error('Save failed'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save target' }));
+    expect(await screen.findByText('Save failed')).toBeTruthy();
+    apiGet.mockResolvedValueOnce({ ...BELOW, salesTarget: options });
+    selected = { ...fixtures.businessProfile, id: 995 };
+    await screen.rerender(screenTree());
+    expect(await screen.findByRole('button', { name: 'Add sales target' })).toBeTruthy();
+    expect(screen.queryByLabelText('Desired profit (₱)')).toBeNull();
+    expect(screen.queryByText('Save failed')).toBeNull();
+  });
+
+  it('asks about the visible gap, contribution margin or monthly bills without sending automatically', async () => {
+    const screen = await renderScreen();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Explain this number' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Explain my margin' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Explain monthly bills' }));
+    expect(prepareQuestion.mock.calls.map(([question, , , origin]) => [question, origin])).toEqual([
+      [expect.stringMatching(/17,500\.00 more in sales/), 'Recovery Target'],
+      [expect.stringMatching(/contribution margin/), 'Recovery Target'],
+      [expect.stringMatching(/monthly bills/), 'Recovery Target'],
+    ]);
+  });
+
   it('shows the monthly target and gap without a daily pace or operating schedule', async () => {
     const screen = await renderScreen();
     // Once on the target card, once on November's trend row.
@@ -198,8 +303,8 @@ describe('RecoveryTargetScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Review in Records' }));
     expect(navigation.navigate).toHaveBeenCalledWith('Records', { initial: false, screen: 'RecordsList' });
     expect(prepareQuestion).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole('button', { name: 'Ask about my target' }));
-    expect(prepareQuestion).toHaveBeenCalledWith(expect.stringMatching(/recovery target for this month/i), undefined, undefined, 'Dashboard');
+    await fireEvent.press(screen.getByRole('button', { name: 'Explain this number' }));
+    expect(prepareQuestion).toHaveBeenCalledWith(expect.stringMatching(/recovery target.*50,000\.00/i), undefined, undefined, 'Recovery Target');
   });
 
   it('validates custom months and keeps the current summary visible when a trend request fails', async () => {

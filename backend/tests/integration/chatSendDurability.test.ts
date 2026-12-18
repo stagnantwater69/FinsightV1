@@ -134,7 +134,7 @@ describe("durable chat sends", () => {
 
   it("keeps status and replay private to the owning account and business", async () => {
     const key = randomUUID();
-    await create(key, "Private owner's question?");
+    await create(key, "Why did my private supplier costs rise?");
     const other = await makeOwnerWithProfile();
     await expect(getChatSendStatus(other.user.id, other.profile.id, key)).rejects.toMatchObject({ status: 404 });
     await expect(getChatSendStatus(other.user.id, owner.profile.id, key)).rejects.toMatchObject({ status: 404 });
@@ -260,14 +260,14 @@ describe("durable chat sends", () => {
     } finally { release.resolve(); await Promise.allSettled([pending, ...(deletion ? [deletion] : [])]); }
   });
 
-  it("keeps the replay ledger behind deny-all RLS and zero client-role table privileges", async () => {
+  it.each(["ChatSendRequest", "ChatSelection", "ChatDataVersion"])("keeps %s behind deny-all RLS and zero client-role table privileges", async (table) => {
     const rows = await prisma.$queryRaw<Array<{ rls: boolean; policies: bigint; anon: boolean; authenticated: boolean }>>`
       SELECT c.relrowsecurity AS rls,
         (SELECT count(*) FROM pg_policy WHERE polrelid = c.oid) AS policies,
         has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS anon,
         has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS authenticated
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relname = 'ChatSendRequest'
+      WHERE n.nspname = 'public' AND c.relname = ${table}
     `;
     expect(rows).toEqual([{ rls: true, policies: 0n, anon: false, authenticated: false }]);
   });

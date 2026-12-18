@@ -50,14 +50,18 @@ describe("creating a business", () => {
     fireEvent.change(screen.getByLabelText(/^Business type/), { target: { value: "Sari-sari store" } });
     expect(screen.queryByRole("button", { name: "Choose starter categories" })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText(/^Opening balance/), { target: { value: "1000" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /not sure yet/i }));
+    expect(screen.queryByLabelText(/^Opening balance/)).toBeNull();
+    expect(screen.queryByLabelText(/^Starting monthly expense estimate/)).toBeNull();
+    expect(screen.queryByText(/daily sales target/i)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Operating days per month/), { target: { value: "24" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Create business" }));
     });
 
     expect(onSubmit).toHaveBeenCalledOnce();
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ name: "Corner Shop", type: "Sari-sari store" });
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      name: "Corner Shop", type: "Sari-sari store", operatingDays: 24, expectedMonthlyExpenses: null, availableFunds: 0,
+    });
     expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("starterCategoryKeys");
   });
 });

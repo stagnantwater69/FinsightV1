@@ -124,11 +124,12 @@ describe("regenerate", () => {
   });
 
   it("uses only the active turns before the question as history", async () => {
-    const created = await start("First question?");
+    const created = await start("Which expenses changed?");
     await regenerate(created.conversation.id, created.assistantMessage.id).expect(201);
-    const followUp = await append(created.conversation.id, "Second question?");
+    // Not "What about my sales?": that is answered locally and never reaches the provider.
+    const followUp = await append(created.conversation.id, "Why did my sales drop?");
     await regenerate(created.conversation.id, followUp.assistantMessage.id).expect(201);
-    expect(askSpy.mock.calls[3]![0].priorTurns).toEqual([{ question: "First question?", answer: "Answer number 2." }]);
+    expect(askSpy.mock.calls[3]![0].priorTurns).toEqual([{ question: "Which expenses changed?", answer: "Answer number 2." }]);
     expect(askSpy.mock.calls[3]![0].regenerate).toEqual({ previousAnswers: ["Answer number 3."] });
   });
 
@@ -252,8 +253,11 @@ describe("ownership", () => {
     ];
     for (const [actor, conversationId, messageId, businessProfileId] of attempts) {
       actAs(actor);
-      const regenerated = await regenerate(conversationId, messageId, randomUUID(), businessProfileId);
-      const switched = await activate(conversationId, messageId, businessProfileId);
+      const scope = { clientKey: randomUUID(), revision: 1 };
+      await request(app).post("/api/v1/ai/selection").set(...AUTH)
+        .send({ ...scope, businessProfileId: actor === mallory ? mallory.profile.id : businessProfileId }).expect(204);
+      const regenerated = await regenerate(conversationId, messageId, randomUUID(), businessProfileId).query(scope);
+      const switched = await activate(conversationId, messageId, businessProfileId).query(scope);
       expect([regenerated.status, switched.status]).toEqual([404, 404]);
       expect(JSON.stringify(regenerated.body) + JSON.stringify(switched.body)).not.toContain("Answer number");
     }

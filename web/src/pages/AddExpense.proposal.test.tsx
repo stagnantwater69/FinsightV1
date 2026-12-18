@@ -36,8 +36,7 @@ async function offer() {
   const category = screen.getByRole("combobox", { name: /^Category/ });
   await user.selectOptions(category, "3");
   await user.type(screen.getByLabelText(/^Description/), "Water bill");
-  await user.click(screen.getByRole("button", { name: "Suggest a category" }));
-  const create = await screen.findByRole("button", { name: "Create & apply" });
+  const create = await screen.findByRole("button", { name: "Create & apply" }, { timeout: 3000 });
   return { user, category, create, view };
 }
 
@@ -67,8 +66,7 @@ describe("manual expense category proposals", () => {
       .mockResolvedValueOnce({ data: accepted });
     render(form());
     await user.type(screen.getByLabelText(/^Description/), "Water bill");
-    await user.click(screen.getByRole("button", { name: "Suggest a category" }));
-    const create = await screen.findByRole("button", { name: "Create & apply" });
+    const create = await screen.findByRole("button", { name: "Create & apply" }, { timeout: 3000 });
     expect(screen.queryByRole("button", { name: "Choose existing" })).not.toBeInTheDocument();
     expect(screen.queryByText(/No clear match/)).not.toBeInTheDocument();
     await user.click(create);

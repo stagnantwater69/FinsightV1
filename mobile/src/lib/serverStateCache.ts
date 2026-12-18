@@ -233,7 +233,7 @@ export function invalidateRecordDerivedServerState(
     businessProfileId,
     // A record can raise a notification (a large expense, a possible
     // duplicate), so the list is cleared with the records, as web does.
-    pathPrefixes: ["/records", "/dashboard", "/insights", "/notifications", "/ai/starters", financialPositionPrefix],
+    pathPrefixes: ["/records", "/activity-history", "/dashboard", "/insights", "/notifications", "/ai/starters", financialPositionPrefix],
   });
 }
 

@@ -85,7 +85,7 @@ export function SandboxPlanCheckout({ summary, features, onChange }: {
                 }}
               >
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space.sm }}>
-                  <T variant="title">{isPlus ? "Plus" : "Free"}</T>
+                  <T variant="title">{isPlus ? "Pro" : "Free"}</T>
                   {checked && <T style={{ color: t.brandText, fontFamily: font.sansSemibold }}>Selected</T>}
                 </View>
                 {summary.plan === plan && <T style={{ color: t.textSecondary }}>Your current plan</T>}
@@ -101,12 +101,12 @@ export function SandboxPlanCheckout({ summary, features, onChange }: {
           })}
         </View>
       ) : (
-        <SubpageCard title={`Plus for ${periodDays} days`}>
+        <SubpageCard title={`Pro for ${periodDays} days`}>
           <View style={{ gap: space.sm }}>
             <T style={{ color: t.textSecondary }}>
               {step === "Payment"
                 ? "Sandbox uses a simulated payment. You can continue without entering payment details."
-                : "Plus starts when you confirm. You can cancel the simulation from Subscription."}
+                : "Pro starts when you confirm. You can cancel the simulation from Subscription."}
             </T>
             <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}>
               <T style={{ color: t.textSecondary }}>Plan price</T>
@@ -128,7 +128,7 @@ export function SandboxPlanCheckout({ summary, features, onChange }: {
         }} />
       )}
       {step === "Payment" && <Button title="Continue to confirmation" onPress={() => setStep("Confirm")} />}
-      {step === "Confirm" && <Button title="Activate simulated Plus" loading={saving} onPress={() => void activatePlus()} />}
+      {step === "Confirm" && <Button title="Activate simulated Pro" loading={saving} onPress={() => void activatePlus()} />}
       {step !== "Plan" && (
         <Button title="Back to previous step" variant="secondary" disabled={saving} onPress={() => {
           setError(null);

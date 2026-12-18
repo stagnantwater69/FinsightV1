@@ -3,14 +3,13 @@ import { Platform } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Svg, { Circle, Path } from "react-native-svg";
 
-type QuickActionKey = "categories" | "csv" | "scan" | "sales" | "expense";
+type QuickActionKey = "history" | "csv" | "scan" | "sales" | "expense";
 
 const shapes: Record<QuickActionKey, ReactNode> = {
-  categories: (
+  history: (
     <>
-      <Path d="M3 3h6l8 8a2 2 0 0 1 0 2.8L11.8 19a2 2 0 0 1-2.8 0l-6-6V3Z" />
-      <Path d="m13 3 8 8a2 2 0 0 1 0 2.8L15.8 19" />
-      <Circle cx={6.5} cy={6.5} r={0.75} />
+      <Path d="M3 4v5h5M3 9a9 9 0 1 1 0 6" />
+      <Path d="M12 7v5l3 2" />
     </>
   ),
   csv: (

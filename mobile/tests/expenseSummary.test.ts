@@ -103,7 +103,7 @@ describe("expense summary points", () => {
     const questions = expenseSummaryQuestions(expenseSummaryFigures(week, null), { ...ctx, unusualCount: 1 });
     expect(questions.map((q) => q.label)).toEqual([
       "Why did Supplies rise?",
-      "How can I spend less on Rent?",
+      "Which records make up Rent?",
       "What should I check first?",
     ]);
     expect(questions[0].question).toBe("Why did Supplies increase by ₱200.00 compared with Last week?");

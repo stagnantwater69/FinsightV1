@@ -178,8 +178,8 @@ export function expenseSummaryQuestions(summary: ExpenseSummaryFigures, ctx: Sum
   }
   if (summary.top) {
     questions.push({
-      label: `How can I spend less on ${summary.top.categoryName}?`,
-      question: `How can I reduce my ${summary.top.categoryName} expenses ${ctx.periodText} without hurting the business?`,
+      label: `Which records make up ${summary.top.categoryName}?`,
+      question: `Which recorded expenses make up the ${formatMoney(summary.top.current)} spent on ${summary.top.categoryName} ${ctx.periodText}?`,
     });
   }
   if (ctx.flaggedCount > 0 || ctx.unusualCount > 0) {

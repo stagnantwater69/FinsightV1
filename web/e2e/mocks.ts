@@ -148,6 +148,8 @@ export async function mockBackendSession(
     await route.abort("connectionrefused");
   });
 
+  await page.route("**/ai/selection", (route) => route.fulfill({ status: 204 }));
+
   await page.route("**/auth/login", async (route) => {
     await route.fulfill({
       status: 200,
@@ -263,12 +265,12 @@ export async function mockBackendSession(
       ],
       businessProfiles: { used: 1, limit: freeLimits.BUSINESS_PROFILES },
       catalogue: {
-        provisional: true,
+        provisional: false,
         cycleTimezone: "Asia/Manila",
-        plus: { priceCentavos: 9900, periodDays: 30 },
+        plus: { priceCentavos: 19900, periodDays: 30 },
         limits: {
           FREE: freeLimits,
-          PLUS: { RECEIPT_SCAN: 150, AI_CREDIT: 100, CSV_IMPORT: 30, BUSINESS_PROFILES: 3 },
+          PLUS: { RECEIPT_SCAN: 100, AI_CREDIT: 35, CSV_IMPORT: 30, BUSINESS_PROFILES: 3 },
         },
       },
       payments: [],

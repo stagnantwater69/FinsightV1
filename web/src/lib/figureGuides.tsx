@@ -65,6 +65,7 @@ export function ReviewChecksGuide() {
         <li>
           it&rsquo;s at or above your large-expense threshold. It still counts; it&rsquo;s here so you notice it;
         </li>
+        <li>its cost type is Undetermined. Edit the expense and choose Fixed or Variable to clear this flag.</li>
         <li>it&rsquo;s marked Check, waiting for you to confirm it.</li>
       </ul>
       <p>

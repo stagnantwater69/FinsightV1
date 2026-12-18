@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { isAxiosError } from "axios";
 import { api } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
-import { todayIso } from "../lib/dates";
+import { dateRangeError, futureDateError, todayIso } from "../lib/dates";
 import { countFor, exportRequest, MAX_EXPORT_ROWS, presetMonths, type ExportMode, type ExportMonth, type ExportType } from "../lib/exportChoice";
 import { Button } from "./Button";
 import { LoadingRows } from "./Skeleton";
@@ -174,7 +174,8 @@ export function ExportCsvButton({
   const shownYear = year && years.includes(year) ? year : years[0] ?? null;
   const available = new Set((counts ?? []).map((row) => row.month));
   const chosenMonths = mode === "months" ? picked.filter((month) => available.has(month)) : presetMonths(mode, today);
-  const rangeReady = mode === "range" && dateFrom !== "" && dateTo !== "" && dateFrom <= dateTo;
+  const rangeError = dateRangeError(dateFrom, dateTo) ?? futureDateError(dateFrom, today) ?? futureDateError(dateTo, today);
+  const rangeReady = mode === "range" && dateFrom !== "" && dateTo !== "" && !rangeError;
 
   const count = !counts || mode === "filtered" || mode === "range" ? null : countFor(counts, mode === "everything" ? null : chosenMonths ?? [], type);
   const tooMany = count !== null && count > MAX_EXPORT_ROWS;
@@ -195,7 +196,7 @@ export function ExportCsvButton({
     switch (option) {
       case "filtered": return "The search, type and filters on this page";
       case "months": return chosenMonths && mode === "months" && chosenMonths.length > 0 ? spanLabel(chosenMonths) : "Tick any months";
-      case "range": return dateFrom && dateTo && mode === "range" ? `${shortDate(dateFrom)} – ${shortDate(dateTo)}` : "Choose start and end";
+      case "range": return rangeReady ? `${shortDate(dateFrom)} – ${shortDate(dateTo)}` : "Choose start and end";
       case "everything": return "Every record you have";
       default: return spanLabel(presetMonths(option, today) ?? []);
     }
@@ -336,8 +337,8 @@ export function ExportCsvButton({
                 To
                 <input type="date" value={dateTo} max={today} onChange={(e) => setDateTo(e.target.value)} className="mt-1 block min-h-tap w-full rounded-lg border border-paper-200 bg-paper px-3 text-ink-800" />
               </label>
-              {dateFrom && dateTo && dateFrom > dateTo ? (
-                <p className="text-xs text-tone-danger sm:col-span-2">The start date is after the end date.</p>
+              {rangeError ? (
+                <p role="alert" className="text-xs text-tone-danger sm:col-span-2">{rangeError}</p>
               ) : null}
             </div>
           ) : null}

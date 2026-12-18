@@ -10,7 +10,6 @@ import { adminPaymentQrCodes, removePaymentQr, setPaymentQr } from "../services/
 import * as supportService from "../services/support.service";
 import { readBody, supportBody } from "../routes/support.routes";
 import { planCatalogue, paymentAccounts, PAYMENT_PROOF_RETENTION_DAYS, PAYMENT_PROOF_URL_TTL_SECONDS, PLUS_REMINDER_DAYS } from "../config/plans";
-import { STEP_UP_WINDOW_MS } from "../middleware/admin.middleware";
 
 const id = z.coerce.number().int().positive().max(2147483647);
 
@@ -208,7 +207,6 @@ export async function settings(_req: Request, res: Response) {
     paymentQr: await adminPaymentQrCodes(),
     proofRetentionDays: PAYMENT_PROOF_RETENTION_DAYS,
     proofLinkMinutes: PAYMENT_PROOF_URL_TTL_SECONDS / 60,
-    stepUpMinutes: STEP_UP_WINDOW_MS / 60_000,
     reminderDays: [PLUS_REMINDER_DAYS.first, PLUS_REMINDER_DAYS.last],
   });
 }

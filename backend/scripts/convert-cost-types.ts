@@ -19,9 +19,13 @@ export async function convertCostTypes(apply: boolean) {
     where: { costBehavior: { in: ["MIXED", "UNCLASSIFIED"] }, costBehaviorIsManual: false },
     select: { id: true, name: true, costBehavior: true, businessProfile: { select: { type: true } } },
   });
-  const counts = { found: legacy.length, fixed: 0, variable: 0, written: 0 };
+  const counts = { found: legacy.length, fixed: 0, variable: 0, undetermined: 0, written: 0 };
   for (const category of legacy) {
     const type = defaultCostBehavior(category.name, category.businessProfile.type);
+    if (type === "UNCLASSIFIED") {
+      counts.undetermined++;
+      continue;
+    }
     counts[type === "FIXED" ? "fixed" : "variable"] += 1;
     if (!apply) continue;
     const { count } = await prisma.expenseCategory.updateMany({

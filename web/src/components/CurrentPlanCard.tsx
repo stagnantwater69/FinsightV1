@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getErrorMessage } from "../lib/errors";
-import { FEATURE_LABEL, FEATURE_NOTE, PLAN_FEATURES, resetDay } from "../lib/planLimit";
+import { FEATURE_LABEL, FEATURE_NOTE, PLAN_FEATURES, resetDay, usageWarning } from "../lib/planLimit";
 import { getSubscriptionSummary } from "../lib/subscription";
 import type { SubscriptionSummary } from "../lib/types";
 import { Button } from "./Button";
@@ -16,6 +16,7 @@ const PLAN_DATE = new Intl.DateTimeFormat("en-PH", {
 });
 
 function Meter({ label, used, limit, note, unlimited }: { label: string; used: number; limit: number; note?: string; unlimited: boolean }) {
+  const warning = unlimited ? null : usageWarning(used, limit);
   const full = !unlimited && used >= limit;
   const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
   return (
@@ -44,6 +45,7 @@ function Meter({ label, used, limit, note, unlimited }: { label: string; used: n
           <div className={`h-full rounded-full ${full ? "bg-tone-danger" : "bg-brand-600"}`} style={{ width: `${percent}%` }} />
         </div>
       )}
+      {warning && <p role="status" className={`mt-1 text-xs font-semibold ${full ? "text-tone-danger" : "text-ink-700"}`}>{label} · {warning}</p>}
       {note && <p className="mt-1.5 text-xs text-ink-500">{note}</p>}
     </div>
   );
@@ -85,13 +87,13 @@ export function CurrentPlanCard({ memberSince }: { memberSince: string }) {
     { label: "Ends on", date: summary.endsAt },
   ];
   const status = summary.lapsedAt
-    ? "Your Plus period has ended. Free allowances now apply."
+    ? "Your Pro period has ended. Free limits apply. You can still open and edit your existing records."
     : "Manual entries, your full history and CSV export have no limit.";
 
   return (
     <Card className="p-5 sm:p-6">
       <h2 className="text-lg font-semibold text-ink-900" aria-live="polite">
-        {summary.isSimulated ? "Simulated Plus" : summary.plan === "PLUS" ? "Plus plan" : "Free plan"}
+        {summary.isSimulated ? "Simulated Pro" : summary.plan === "PLUS" ? "Pro plan" : "Free plan"}
       </h2>
       <p className="mt-1 text-sm text-ink-700">{status}</p>
       <dl className="mt-4 grid gap-x-5 gap-y-3 border-y border-paper-200 py-3 sm:grid-cols-2">

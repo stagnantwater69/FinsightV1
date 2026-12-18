@@ -825,12 +825,15 @@ export function uncertainPurposeChoices(
   description: string,
   key: TaxonomyKey,
   categories: { id: number; name: string }[],
+  { includeResale = false }: { includeResale?: boolean } = {},
 ): CategoryAlternative[] | null {
   const cls = productClassOf(description);
   if (purchasePurposes(description, cls).length) return null;
   const choices: [TaxonomyKey, string][] = [];
   if ((key === "raw_materials" || key === "inventory") && textileInput.test(normaliseItemText(description))) {
     choices.push(["raw_materials", "To make or alter products."], ["inventory", "To resell as fabric."]);
+  } else if (includeResale && key === "raw_materials" && (cls === "staple_food" || cls === "snack_drink")) {
+    choices.push(["inventory", "To sell to customers."], ["raw_materials", "To prepare food or drinks for sale."]);
   } else if ((key === "inventory" || key === "groceries") && (cls === "staple_food" || cls === "snack_drink")) {
     choices.push(["inventory", "To sell to customers."], ["raw_materials", "To prepare food or drinks for sale."],
       ["business_meals", "For staff meals or refreshments."], ["groceries", "For your household."]);

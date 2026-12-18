@@ -76,10 +76,11 @@ import { createPendingChatSend, parsePendingChatSend, type ChatSendPersistence, 
 /** Everything the store needs from the network, so a test can supply its own. */
 export interface ChatTransport {
   listConversations(businessProfileId: number, cursor?: string): Promise<ConversationPage | Conversation[]>;
-  getConversation(id: number, cursor?: string): Promise<ConversationDetail>;
+  getConversation(id: number, businessProfileId: number, cursor?: string): Promise<ConversationDetail>;
   createConversation(input: {
     businessProfileId: number;
     originModule: InteractionModule;
+    pageModule?: InteractionModule;
     question: string;
     idempotencyKey?: string;
     /**
@@ -101,7 +102,7 @@ export interface ChatTransport {
     question: string,
     reductionOpportunity?: ReductionOpportunity,
     focus?: ChatFocus,
-    send?: { businessProfileId: number; idempotencyKey: string },
+    send?: { businessProfileId: number; idempotencyKey: string; pageModule?: InteractionModule },
   ): Promise<ChatSendResponse>;
   getSendStatus?(key: string, businessProfileId: number): Promise<ChatSendStatus>;
   /** Another answer to the latest question, stored as a new version of it. */
@@ -109,9 +110,9 @@ export interface ChatTransport {
   /** Makes one stored answer the one the conversation continues from. */
   setActiveVersion?(conversationId: number, messageId: number, businessProfileId: number): Promise<ChatVersionSwitchResponse>;
   /** Thumbs up/down on one assistant reply; null clears it. */
-  rateMessage(conversationId: number, messageId: number, feedback: "up" | "down" | null): Promise<void>;
-  renameConversation(conversationId: number, title: string): Promise<void>;
-  deleteConversation(conversationId: number): Promise<void>;
+  rateMessage(conversationId: number, messageId: number, feedback: "up" | "down" | null, businessProfileId: number): Promise<void>;
+  renameConversation(conversationId: number, title: string, businessProfileId: number): Promise<void>;
+  deleteConversation(conversationId: number, businessProfileId: number): Promise<void>;
 }
 
 export interface ChatState {
@@ -247,7 +248,7 @@ export interface ChatStore {
   selectConversation(id: number): Promise<void>;
   reloadConversation(): Promise<void>;
   loadOlderMessages(): Promise<void>;
-  send(text: string): Promise<void>;
+  send(text: string, pageModule?: InteractionModule): Promise<void>;
   checkSend(): Promise<void>;
   retrySend(): Promise<void>;
   reloadRecovery(): Promise<void>;
@@ -405,11 +406,10 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
     const selection = selectionVersion;
     const messageVersion = messageVersions.get(id) ?? 0;
     try {
-      const detail = cursor ? await transport.getConversation(id, cursor) : await transport.getConversation(id);
+      const detail = await transport.getConversation(id, business, cursor);
       if (generation !== businessGeneration || deleted.has(id) || (messageVersions.get(id) ?? 0) !== messageVersion) return;
       if (!detail || detail.id !== id || !Array.isArray(detail.messages)) throw new Error("This conversation could not be verified.");
-      const receivedBusiness = (detail as ConversationDetail & { businessProfileId?: number }).businessProfileId;
-      if (receivedBusiness !== undefined && receivedBusiness !== business) throw new Error("This conversation belongs to another business.");
+      if (detail.businessProfileId !== undefined && detail.businessProfileId !== business) throw new Error("This conversation belongs to another business.");
       const nextCursor = detail.nextCursor ?? null;
       if (cursor && nextCursor !== null && (nextCursor === cursor || seenMessageCursors.has(nextCursor))) throw new Error("The message page did not advance. Reload this conversation before continuing.");
       const current = selection === selectionVersion && wanted === id;
@@ -538,7 +538,9 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
       const send = { businessProfileId: body.businessProfileId, idempotencyKey: body.idempotencyKey };
       const result = regen ? await transport.regenerate!(conversationId!, regen.messageId, send)
         : conversationId === null ? await transport.createConversation({ ...body, originModule: body.originModule! })
-        : await transport.sendMessage(conversationId, body.question, body.reductionOpportunity, body.focus, send);
+        : await transport.sendMessage(conversationId, body.question, body.reductionOpportunity, body.focus, {
+            ...send, ...(body.pageModule && { pageModule: body.pageModule }),
+          });
       if (generation !== businessGeneration) return;
       if (abandoned.delete(key)) { settleAbandoned(result); return; }
       publishAny(intent, result, generation, selection);
@@ -730,13 +732,13 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
     async reloadConversation() { if (state.activeId !== null) await openConversation(state.activeId, true); },
     async loadOlderMessages() { if (state.activeId !== null && state.messagesCursor) await openConversation(state.activeId, false, state.messagesCursor); },
 
-    async send(text) {
+    async send(text, pageModule) {
       const question = text.trim();
       if (!question || sendFlight || state.sending || state.regenerating !== null || businessProfileId === null || state.recoveryLoading || state.recoveryError) return;
       if (state.pendingSend) { set({ error: "Check the earlier question before sending different details." }); return; }
       try {
         const intent = createPendingChatSend(ownerId, state.activeId, {
-          businessProfileId, question,
+          businessProfileId, question, pageModule,
           ...(state.activeId === null ? { originModule: state.seedModule } : {}),
           ...(state.activeId === null && state.seedPeriod ? { pagePeriod: periodParams(state.seedPeriod) } : {}),
           ...(state.pendingReductionOpportunity ? { reductionOpportunity: state.pendingReductionOpportunity } : {}),
@@ -764,7 +766,7 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
         const version = (mutationVersions.get(key) ?? 0) + 1;
         mutationVersions.set(key, version);
         set({ conversations: state.conversations.map((row) => row.id === id ? { ...row, title: next } : row) });
-        try { await transport.renameConversation(id, next); }
+        try { await transport.renameConversation(id, next, forProfile); }
         catch (err) {
           if (businessProfileId !== forProfile || businessGeneration !== generation || deleted.has(id) || mutationVersions.get(key) !== version) return;
           set({ conversations: state.conversations.map((row) => row.id === id && row.title === next ? { ...row, title: before } : row), error: messageOf(err) });
@@ -777,7 +779,7 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
       const forProfile = businessProfileId;
       const generation = businessGeneration;
       try {
-        await transport.deleteConversation(id);
+        await transport.deleteConversation(id, forProfile);
       } catch (err) {
         if (businessProfileId !== forProfile || businessGeneration !== generation) return;
         set({ error: messageOf(err) });
@@ -827,7 +829,7 @@ export function createChatStore(transport: ChatTransport, persistence?: ChatSend
         messageVersions.set(conversationId, (messageVersions.get(conversationId) ?? 0) + 1);
         cacheMessages(conversationId, next, entry?.nextCursor ?? state.messagesCursor, entry?.at);
         if (state.activeId === conversationId) set({ messages: next });
-        try { await transport.rateMessage(conversationId, messageId, feedback); }
+        try { await transport.rateMessage(conversationId, messageId, feedback, forProfile); }
         catch (err) {
           if (businessProfileId !== forProfile || businessGeneration !== generation || deleted.has(conversationId) || mutationVersions.get(key) !== version) return;
           const current = cache.get(conversationId);

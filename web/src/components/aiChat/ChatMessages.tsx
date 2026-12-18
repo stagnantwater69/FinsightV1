@@ -35,8 +35,13 @@ export const MODULE_COPY: Record<InteractionModule, ModuleCopy> = {
   Dashboard: {
     title: "Ask FinSight about your dashboard",
     greeting:
-      "I can explain what's on your dashboard right now — your expenses, sales, alerts, and recovery pace. What would you like to know?",
+      "I can explain your sales, expenses and recovery target. Which figure would you like to check?",
     starters: ["Summarise this month for me", "What needs my attention?", "How can I reduce my expenses?"],
+  },
+  "Recovery Target": {
+    title: "Ask FinSight about your recovery target",
+    starters: ["How did you calculate my recovery target?", "Which monthly bills count toward my recovery target?", "How close am I to breaking even?"],
+    greeting: "I can explain how your sales and costs affect this month’s break-even target.",
   },
   "Expense Insights": {
     title: "Ask FinSight about your expenses",
@@ -314,6 +319,7 @@ export function ChatMessages({
             const rewriting = m.id === regeneratingId;
             const revealing = m.id === freshAnswerId && !rewriting;
             const current = latest && regeneratingId === null;
+            const unavailableReply = current && unavailable;
             const versionCount = m.versions && m.versions.length > 1 ? m.versions.length : 1;
             const controls = current && onRegenerate && onSwitchVersion ? (
               <AnswerVersionControls
@@ -334,6 +340,8 @@ export function ChatMessages({
                   <p className="text-sm font-semibold leading-8 text-ink-900">Fin</p>
                   {rewriting ? (
                     <div className="-mt-2 flex"><ThinkingBubble /></div>
+                  ) : unavailableReply ? (
+                    <p role="status" className="-mt-2 text-sm leading-6 text-ink-600">{m.content}</p>
                   ) : (
                     <div key={m.id} className={`-mt-2 text-[15px] leading-7 text-ink-700 ${m.id === swapId ? "motion-safe:animate-fade-in" : ""}`}>
                       {revealing ? (
@@ -346,12 +354,12 @@ export function ChatMessages({
                   {rewriting || revealing ? null : (
                     <div className={`flex flex-col gap-2 ${m.id === settledId ? "motion-safe:animate-fade-up" : ""}`}>
                       {/* Shown because the figure drives a real calculation: a misread "11,000" should be visible before the owner trusts the answer. */}
-                      {latest && detectedAmount !== null ? (
+                      {latest && !unavailableReply && detectedAmount !== null ? (
                         <p className="text-xs text-ink-500">
                           FinSight read <span className="figure text-ink-700">{formatMoney(detectedAmount)}</span> from your question and used it in this calculation.
                         </p>
                       ) : null}
-                      {m.metadata ? (
+                      {m.metadata && !unavailableReply ? (
                         <AnswerExtras
                           metadata={m.metadata}
                           content={m.content}
@@ -393,18 +401,6 @@ export function ChatMessages({
           <p role="status" aria-live="polite" className="sr-only">
             {sending ? "FinSight is preparing an answer." : regeneratingId !== null ? "Fin is writing another answer." : announced}
           </p>
-
-          {/*
-            Both providers failed. The backend still returns a placeholder answer
-            with a 2xx, so this says so out loud rather than letting it read like
-            a real, considered response.
-          */}
-          {unavailable ? (
-            <p className="rounded-xl bg-tint-danger p-3 text-xs text-tone-danger">
-              FinSight's AI assistant is unreachable right now, so the message above is a placeholder rather than a real
-              answer. Your numbers on the rest of the app are unaffected — they're calculated by FinSight, not by AI.
-            </p>
-          ) : null}
 
           {error ? (
             <div className="rounded-xl bg-tint-danger p-3">

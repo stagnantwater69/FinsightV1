@@ -189,7 +189,7 @@ export function useAiChat(): AiChatValue {
   return value;
 }
 
-export function AiChatProvider({ children }: { children: ReactNode }) {
+export function AiChatProvider({ children, pageModule }: { children: ReactNode; pageModule?: InteractionModule }) {
   const { selected } = useBusinessProfiles();
   const confirm = useConfirm();
   const toast = useToast();
@@ -454,7 +454,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       focus?: ChatFocus,
       period?: PeriodSelection,
     ) => {
-      setSeedModule(originModule);
+      setSeedModule(originModule === "Dashboard" && !initialQuestion && pageModule ? pageModule : originModule);
       setSeedContext({ period: period ?? null, findingId: focus?.kind === "finding" ? focus.findingId : null });
       // Only ever pre-fills the box — the same thing clicking a starter chip
       // does. It never sends on the owner's behalf.
@@ -484,7 +484,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       }
       setOpen(true);
     },
-    [setInput, activeId, activeOriginModule],
+    [setInput, activeId, activeOriginModule, pageModule],
   );
 
   // Closing mid-reveal settles the answer, so reopening shows it whole.
@@ -508,7 +508,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
   }, [clearExchangeState, setInput]);
 
   const loadMessages = useCallback(async (id: number, cursor: string | null = null) => {
-    if (deletedThreadIdsRef.current.has(id)) return;
+    if (businessProfileId === null || deletedThreadIdsRef.current.has(id)) return;
     messageRequestRef.current?.abort();
     const controller = new AbortController();
     messageRequestRef.current = controller;
@@ -522,9 +522,12 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const { data } = await api.get<ConversationDetail>(`/ai/conversations/${id}`, {
-        params: { pageSize: 50, ...(cursor ? { cursor } : {}) }, signal: controller.signal,
+        params: { businessProfileId, pageSize: 50, ...(cursor ? { cursor } : {}) }, signal: controller.signal,
       });
       if (!isCurrent()) return;
+      if (data.id !== id || (data.businessProfileId !== undefined && data.businessProfileId !== businessProfileId)) {
+        throw new Error("Conversation unavailable.");
+      }
       const nextCursor = data.nextCursor ?? null;
       const seenCursors = messageSeenCursorsRef.current.get(id) ?? new Set<string>();
       if (cursor !== null && nextCursor !== null && (nextCursor === cursor || seenCursors.has(nextCursor))) {
@@ -560,7 +563,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
         setMessagesLoadingOlder(false);
       }
     }
-  }, [cacheThread, isCurrentIdentity]);
+  }, [businessProfileId, cacheThread, isCurrentIdentity]);
 
   const selectConversation = useCallback((id: number) => {
     if (deletedThreadIdsRef.current.has(id)) return;
@@ -629,7 +632,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       setError(null);
       setUnavailable(data.provider === "unavailable");
       setDetectedAmount(data.detectedAmount);
-      setFreshAnswerId(data.assistantMessage.id);
+      setFreshAnswerId(data.provider === "local" || data.provider === "unavailable" ? null : data.assistantMessage.id);
     }
     setConversations((current) => {
       if (deletedThreadIdsRef.current.has(data.conversation.id)) return current;
@@ -699,6 +702,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     }
     const body: PendingChatSend["body"] = {
       businessProfileId, idempotencyKey: randomId(), question,
+      pageModule: pendingFocusRef.current ? seedModule : pageModule ?? seedModule,
       ...(activeId === null ? { originModule: seedModule } : {}),
       ...(pendingReductionOpportunityRef.current ? { reductionOpportunity: pendingReductionOpportunityRef.current } : {}),
       ...(pendingFocusRef.current ? { focus: pendingFocusRef.current } : {}),
@@ -725,7 +729,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     // A newer question makes an unconfirmed regenerate moot; a reload shows whichever answer the server kept.
     pendingRegenerateRef.current = null;
     await dispatchSend(request);
-  }, [activeId, businessProfileId, clearExchangeState, dispatchSend, messages, messagesNextCursor, regeneratingId, seedModule, seedContext, setInput]);
+  }, [activeId, businessProfileId, clearExchangeState, dispatchSend, messages, messagesNextCursor, pageModule, regeneratingId, seedModule, seedContext, setInput]);
 
   const checkSendStatus = useCallback(async () => {
     const request = pendingSendRef.current;
@@ -791,7 +795,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       const request = preceding.then(async () => {
         if (!isCurrentIdentity(identity) || deletedThreadIdsRef.current.has(id)) return;
         try {
-          await api.patch(`/ai/conversations/${id}`, { title });
+          await api.patch(`/ai/conversations/${id}`, { title, businessProfileId: identity.businessProfileId });
           if (!isCurrentIdentity(identity) || deletedThreadIdsRef.current.has(id)) return;
           confirmedTitlesRef.current.set(id, title);
           if (renameVersionsRef.current.get(id) !== version) return;
@@ -825,7 +829,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       if (!ok || !isCurrentIdentity(identity)) return;
 
       try {
-        await api.delete(`/ai/conversations/${conversation.id}`);
+        await api.delete(`/ai/conversations/${conversation.id}`, { params: { businessProfileId: identity.businessProfileId } });
         if (!isCurrentIdentity(identity)) return;
         deletedThreadIdsRef.current.add(conversation.id);
         cacheRef.current.delete(conversation.id);
@@ -885,7 +889,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       const request = preceding.then(async () => {
         if (!isCurrentIdentity(identity) || deletedThreadIdsRef.current.has(conversationId)) return;
         try {
-          await api.put(`/ai/conversations/${conversationId}/messages/${messageId}/feedback`, { feedback });
+          await api.put(`/ai/conversations/${conversationId}/messages/${messageId}/feedback`, { feedback, businessProfileId: identity.businessProfileId });
           if (isCurrentIdentity(identity) && !deletedThreadIdsRef.current.has(conversationId)) confirmedFeedbackRef.current.set(messageId, feedback);
         } catch (err) {
           if (!isCurrentIdentity(identity) || deletedThreadIdsRef.current.has(conversationId) || feedbackVersionsRef.current.get(messageId) !== version) return;
@@ -921,7 +925,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
       setUnavailable(data.provider === "unavailable");
       setDetectedAmount(data.detectedAmount);
       setAnswerNotice(null);
-      setFreshAnswerId(data.assistantMessage.id);
+      setFreshAnswerId(data.provider === "local" || data.provider === "unavailable" ? null : data.assistantMessage.id);
     } else {
       const cached = cacheRef.current.get(request.conversationId);
       if (cached) cacheThread(request.conversationId, replace(cached.messages), cached.nextCursor);
@@ -1013,6 +1017,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     });
     // Instant from local data; the server only records which one the thread continues from.
     show(versionId);
+    setUnavailable(false);
     setAnswerNotice(null);
     setFreshAnswerId(null);
     switchChainRef.current = switchChainRef.current.then(async () => {

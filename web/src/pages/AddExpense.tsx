@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { CategorySelect } from "../components/CategorySelect";
-import { ExpenseCategorySuggestion } from "../components/ExpenseCategorySuggestion";
+import { useAutomaticCategory } from "../components/useAutomaticCategory";
+import { ExpenseCategorySuggestion, FilingRuleRetry } from "../components/ExpenseCategorySuggestion";
 import { Celebration } from "../components/Confirmation";
 import { hasCelebratedFirstRecord, markFirstRecordCelebrated } from "../components/Confirmation";
 import { Button, ButtonLink } from "../components/Button";
@@ -42,7 +43,7 @@ function AddExpenseForm() {
   // rather than being copied, since a duplicate is almost always "the same
   // thing, today".
   const duplicateFrom = (useLocation().state as { duplicateFrom?: DuplicateExpenseState } | null)?.duplicateFrom;
-  const [categoryId, setCategoryId] = useState<number | "">(duplicateFrom?.categoryId ?? "");
+  const [manualCategoryId, setCategoryId] = useState<number | "">(duplicateFrom?.categoryId ?? "");
   const dateField = useTransactionDate();
   const [description, setDescription] = useState(duplicateFrom?.description ?? "");
   const [vendor, setVendor] = useState(duplicateFrom?.vendor ?? "");
@@ -73,9 +74,15 @@ function AddExpenseForm() {
     setDescription(frozenBody.description); setVendor(frozenBody.vendor ?? ""); setAmount(frozenBody.amount); setAmountText("");
   }, [frozenBody, setTransactionDate]);
 
+  const field = useAutomaticCategory({
+    scope: formScope, businessProfileId: selected?.id, description, vendor, manualCategoryId, setCategoryId, submitting,
+    enabled: !firstRecord && !recovery.loading && (!recovery.frozen || submitting),
+  });
+  const { categoryId } = field;
+
   if (!selected) return <NoBusinessProfile />;
 
-  const errors = validateRecordFields("expense", { amount, amountText, description, categoryId, date: dateField.date });
+  const errors = validateRecordFields("expense", { amount, amountText, description, categoryId: field.validCategoryId, date: dateField.date });
   const shownErrors = showErrors ? errors : {};
 
   async function handleSubmit(e: FormEvent) {
@@ -106,6 +113,7 @@ function AddExpenseForm() {
       });
       if (!data || !isCurrent()) return;
       confirmedSave.current = true;
+      if (!await field.saveRuleAfterExpense() || !isCurrent()) return;
 
       // Only celebrate if this business has never done it before.
       //
@@ -141,6 +149,14 @@ function AddExpenseForm() {
       savePending.current = false;
       if (isCurrent()) setSubmitting(false);
     }
+  }
+
+  if (field.needsRuleRetry) {
+    return (
+      <FormPage eyebrow="Records" title="Expense saved">
+        <FilingRuleRetry retry={field.saveRuleAfterExpense} onDone={() => navigate("/records")} />
+      </FormPage>
+    );
   }
 
   if (firstRecord) {
@@ -206,10 +222,15 @@ function AddExpenseForm() {
           />
         </Field>
         <Field label="Category" htmlFor="category" required error={shownErrors.category}>
-          <CategorySelect id="category" value={categoryId} onChange={setCategoryId}>
+          <CategorySelect
+            id="category" value={categoryId} onChange={field.choose} onClear={() => field.choose("")}
+            available={field.categories} onCatalogChange={setAcceptingCategory}
+            suggestedIds={field.choices.map((choice) => choice.id)}
+            onFocus={field.onPickerFocus} onBlur={field.onPickerBlur}
+          >
             <ExpenseCategorySuggestion
-              categoryFieldId="category" businessProfileId={selected.id} description={description} vendor={vendor}
-              categoryId={categoryId} onApply={setCategoryId} onAcceptingChange={setAcceptingCategory}
+              key={field.key} categoryFieldId="category" businessProfileId={selected.id} field={field}
+              onApply={field.choose} onAcceptingChange={setAcceptingCategory}
             />
           </CategorySelect>
         </Field>

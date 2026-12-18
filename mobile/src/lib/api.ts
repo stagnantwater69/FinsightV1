@@ -197,6 +197,8 @@ const sessionRequests = new Set<() => void>();
 /** Account changes cancel client work; an abort does not undo a server commit. */
 export function invalidateApiSessionRequests(): void {
   sessionGeneration += 1;
+  chatSelection?.controller.abort();
+  chatSelection = undefined;
   recovering = null;
   for (const cancel of sessionRequests) cancel();
   sessionRequests.clear();
@@ -432,6 +434,42 @@ function withTimeout(signal: AbortSignal | undefined, ms: number) {
   };
 }
 
+interface ChatSelection {
+  businessProfileId: number | null;
+  revision: number;
+  controller: AbortController;
+  ready?: Promise<string>;
+}
+
+let chatSelection: ChatSelection | undefined;
+let chatClientKey: string | undefined;
+let chatRevision = 0;
+const CHAT_PATH = /^\/ai\/(?:conversations|ask|history|starters|send-requests)(?:\/|$)/;
+
+function activateSelection(selection: ChatSelection): Promise<string> {
+  // Concurrent list, starter and message requests share one activation. A retry keeps its revision.
+  return selection.ready ??= (async () => {
+    const crypto = await import("expo-crypto");
+    const clientKey = chatClientKey ??= crypto.randomUUID();
+    const { businessProfileId, revision, controller } = selection;
+    await request<void>("POST", "/ai/selection", {
+      body: { clientKey, revision, businessProfileId },
+      signal: controller.signal,
+    });
+    return clientKey;
+  })().catch((error) => {
+    selection.ready = undefined;
+    throw error;
+  });
+}
+
+export function selectChatBusiness(businessProfileId: number | null): void {
+  if (chatSelection?.businessProfileId === businessProfileId) return;
+  chatSelection?.controller.abort();
+  chatSelection = { businessProfileId, revision: ++chatRevision, controller: new AbortController() };
+  void activateSelection(chatSelection).catch(() => undefined);
+}
+
 async function request<T>(method: string, path: string, opts: {
   body?: unknown;
   query?: ApiQuery;
@@ -451,8 +489,10 @@ async function request<T>(method: string, path: string, opts: {
   /** The stored-session token to send, set only on the one retry after a refresh. */
   retryToken?: string;
   requestGeneration?: number;
+  selectionRetried?: boolean;
   /** Return the body as text instead of parsing JSON (the CSV export). */
   rawText?: boolean;
+  onHeaders?: (headers: Headers) => void;
   timeoutMs?: number;
 } = {}): Promise<T> {
   const generation = opts.requestGeneration ?? sessionGeneration;
@@ -460,8 +500,20 @@ async function request<T>(method: string, path: string, opts: {
   // headers arrive, which looks identical to a hang from the screen's side.
   const deadline = withTimeout(opts.signal, opts.timeoutMs ?? JSON_REQUEST_TIMEOUT_MS);
   sessionRequests.add(deadline.abort);
+  const selection = CHAT_PATH.test(path) ? chatSelection : undefined;
   try {
     assertRequestCurrent(generation, deadline.signal);
+    let query = opts.query;
+    if (CHAT_PATH.test(path)) {
+      const business = query?.businessProfileId ?? (opts.body as { businessProfileId?: number } | undefined)?.businessProfileId;
+      if (!selection || selection.businessProfileId === null || selection.businessProfileId !== business) {
+        throw new ApiError(409, "Choose a business before opening this chat.");
+      }
+      selection.controller.signal.addEventListener("abort", deadline.abort, { once: true });
+      const clientKey = await waitWithSignal(activateSelection(selection), deadline.signal);
+      assertRequestCurrent(generation, deadline.signal);
+      query = { ...query, clientKey, revision: selection.revision };
+    }
     // A link token is never swapped for the stored session's token.
     let token: string | undefined;
     try {
@@ -472,7 +524,7 @@ async function request<T>(method: string, path: string, opts: {
     assertRequestCurrent(generation, deadline.signal);
     let res: Response;
     try {
-      res = await fetch(buildUrl(path, opts.query), {
+      res = await fetch(buildUrl(path, query), {
         method,
         signal: deadline.signal,
         headers: {
@@ -494,7 +546,14 @@ async function request<T>(method: string, path: string, opts: {
       if (recovery.kind === "refreshed") return request<T>(method, path, { ...opts, retryToken: recovery.token, requestGeneration: generation });
       if (recovery.kind === "unreachable") throw networkError(new Error("Could not refresh the session"));
     }
-    if (!res.ok) throw await toError(res, path, generation, deadline.signal, !opts.authToken);
+    if (!res.ok) {
+      const error = await toError(res, path, generation, deadline.signal, !opts.authToken);
+      if (selection && selection === chatSelection && error.status === 404 && error.code === "CHAT_SELECTION_INVALID" && !opts.selectionRetried) {
+        selection.ready = undefined;
+        return request<T>(method, path, { ...opts, selectionRetried: true, requestGeneration: generation });
+      }
+      throw error;
+    }
     if (res.status === 204) {
       invalidateServerStateForMutation(method, path, opts.body, opts.cacheScope);
       return undefined as T;
@@ -508,11 +567,13 @@ async function request<T>(method: string, path: string, opts: {
     }
     assertRequestCurrent(generation, deadline.signal);
     const data = (opts.rawText ? text : text ? JSON.parse(text) : undefined) as T;
+    opts.onHeaders?.(res.headers);
     invalidateServerStateForMutation(method, path, opts.body, opts.cacheScope, data);
     return data;
   } catch (err) {
     throw deadline.timedOut() ? networkError(new Error("The request timed out")) : err;
   } finally {
+    selection?.controller.signal.removeEventListener("abort", deadline.abort);
     sessionRequests.delete(deadline.abort);
     deadline.release();
   }
@@ -689,9 +750,12 @@ export const api = {
     path: string,
     query?: ApiQuery,
     signal?: AbortSignal,
-    /** Overrides JSON_REQUEST_TIMEOUT_MS for a poll that should give up sooner. */
-    timeoutMs?: number,
-  ) => request<T>("GET", path, { query, signal, timeoutMs }),
+    options?: number | { timeoutMs?: number; onHeaders: (headers: Headers) => void },
+  ) => request<T>("GET", path, {
+    query, signal,
+    timeoutMs: typeof options === "number" ? options : options?.timeoutMs,
+    onHeaders: typeof options === "object" ? options?.onHeaders : undefined,
+  }),
   getText: (path: string, query?: ApiQuery, signal?: AbortSignal) =>
     request<string>("GET", path, { query, signal, rawText: true }),
   /*

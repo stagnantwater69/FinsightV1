@@ -29,6 +29,7 @@ import type { BusinessProfile } from "../lib/types";
 const get = vi.fn();
 
 vi.mock("../lib/api", () => ({
+  selectChatBusiness: vi.fn(),
   api: { get: (...args: unknown[]) => get(...args), post: vi.fn(), patch: vi.fn() },
 }));
 

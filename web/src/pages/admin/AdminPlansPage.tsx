@@ -1,4 +1,4 @@
-import { pesos } from "../../lib/planLimit";
+import { pesos, PLAN_CYCLE, PLAN_INCLUSIONS } from "../../lib/planLimit";
 import type { LimitedFeature } from "../../lib/types";
 import { AdminPageHeader, AdminTable, LoadState } from "./AdminPageParts";
 import { adminApi, useAdminData } from "./adminApi";
@@ -23,19 +23,19 @@ export function AdminPlansPage() {
   const { data, loading, error, reload } = useAdminData(adminApi.plans, "plans");
   return (
     <>
-      <AdminPageHeader title="Plans">What each plan allows. Monthly allowances reset on the 1st, Asia/Manila time.</AdminPageHeader>
+      <AdminPageHeader title="Plans">{PLAN_CYCLE}</AdminPageHeader>
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data ? (
         <div className="max-w-2xl">
           <Provisional provisional={data.provisional} />
           <AdminTable label="Plan allowances table scroll area">
             <table className="w-full min-w-[22rem] text-sm">
-              <caption className="sr-only">Free and Plus allowances</caption>
+              <caption className="sr-only">Free and Pro allowances</caption>
               <thead>
                 <tr className="border-b border-paper-200 text-left text-ink-500">
                   <th scope="col" className="px-4 py-2 font-semibold">Allowance</th>
                   <th scope="col" className="px-4 py-2 text-right font-semibold">Free</th>
-                  <th scope="col" className="px-4 py-2 text-right font-semibold">Plus</th>
+                  <th scope="col" className="px-4 py-2 text-right font-semibold">Pro</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-paper-200">
@@ -48,7 +48,7 @@ export function AdminPlansPage() {
                 ))}
                 <tr>
                   <th scope="row" className="px-4 py-2 text-left font-normal text-ink-700">Price</th>
-                  <td className="px-4 py-2 text-right">Free</td>
+                  <td className="px-4 py-2 text-right">₱0</td>
                   <td className="figure px-4 py-2 text-right">
                     {pesos(data.plus.priceCentavos)} / {data.plus.periodDays} days
                   </td>
@@ -56,6 +56,7 @@ export function AdminPlansPage() {
               </tbody>
             </table>
           </AdminTable>
+          <p className="mt-3 text-sm text-ink-600">{PLAN_INCLUSIONS}</p>
         </div>
       ) : null}
     </>

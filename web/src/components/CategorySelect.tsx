@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useExpenseCategories } from "../context/ExpenseCategoryContext";
+import type { ExpenseCategory } from "../lib/types";
 import { SelectInput } from "./Field";
 import { CategoryCatalogPicker } from "./CategoryCatalogPicker";
 import { Button } from "./Button";
@@ -9,6 +10,11 @@ import { getErrorMessage } from "../lib/errors";
 interface Props {
   value: number | "";
   children?: ReactNode;
+  available?: ExpenseCategory[];
+  suggestedIds?: number[];
+  onCatalogChange?: (open: boolean) => void;
+  onFocus?: () => void;
+  onClear?: () => void;
   onChange: (categoryId: number) => void;
   /**
    * The id the <select> carries, so an enclosing <Field>'s label resolves to
@@ -22,15 +28,37 @@ interface Props {
   proposed?: { id: number; name: string }[];
 }
 
-export function CategorySelect({ value, onChange, id, onBlur, proposed = [], children }: Props) {
-  const { categories, createCategory, loading, loadingError, refresh, recentCategoryIds = [], rememberCategory } = useExpenseCategories();
+export function CategorySelect({
+  value, onChange, id, onFocus, onBlur, onClear, onCatalogChange,
+  available, suggestedIds = [], proposed = [], children,
+}: Props) {
+  const { categories: allCategories, createCategory, loading, loadingError, refresh, recentCategoryIds = [], rememberCategory } = useExpenseCategories();
+  const categories = available ?? allCategories;
   const toast = useToast();
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const createPending = useRef(false);
-  const recent = recentCategoryIds.map((recentId) => categories.find((category) => category.id === recentId)).filter((category) => category !== undefined);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    if (!creating || !onCatalogChange) return;
+    onCatalogChange(true);
+    return () => onCatalogChange(false);
+  }, [creating, onCatalogChange]);
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const take = (ids: number[]) => ids.flatMap((categoryId) => {
+    const category = byId.get(categoryId);
+    byId.delete(categoryId);
+    return category ? [category] : [];
+  });
+  const suggested = take(suggestedIds);
+  const recent = take(recentCategoryIds);
+  const rest = [...byId.values()];
 
   function choose(categoryId: number) {
     if (categoryId > 0) rememberCategory?.(categoryId);
@@ -58,6 +86,7 @@ export function CategorySelect({ value, onChange, id, onBlur, proposed = [], chi
 
   function leaveCreateMode() {
     returnFocus.current = true;
+    if (onCatalogChange) onBlur?.();
     setCreating(false);
     setError(null);
   }
@@ -69,6 +98,7 @@ export function CategorySelect({ value, onChange, id, onBlur, proposed = [], chi
     setError(null);
     try {
       const category = await createCategory({ name: newName.trim() });
+      if (!mounted.current) return;
       choose(category.id);
       // Announce it: the select re-renders with the new value already chosen,
       // which is easy to miss and impossible to perceive without sight.
@@ -125,9 +155,15 @@ export function CategorySelect({ value, onChange, id, onBlur, proposed = [], chi
       id={id}
       required
       value={value}
+      onFocus={onFocus}
       onBlur={onBlur}
       onChange={(e) => {
+        if (e.target.value === "") {
+          onClear?.();
+          return;
+        }
         if (e.target.value === "__new__") {
+          onFocus?.();
           setCreating(true);
           return;
         }
@@ -135,9 +171,14 @@ export function CategorySelect({ value, onChange, id, onBlur, proposed = [], chi
       }}
       disabled={loading || Boolean(loadingError && categories.length === 0)}
     >
-      <option value="" disabled>
+      <option value="" disabled={!onClear}>
         {loading ? "Loading categories…" : "Select a category"}
       </option>
+      {suggested.length > 0 ? (
+        <optgroup label="Suggested by FinSight">
+          {suggested.map((category) => <option key={category.id} value={category.id}>{category.name}{category.kind === "personal" ? " (Personal)" : ""}</option>)}
+        </optgroup>
+      ) : null}
       {recent.length > 0 ? (
         <optgroup label="Recently used">
           {recent.map((category) => <option key={category.id} value={category.id}>{category.name}{category.kind === "personal" ? " (Personal)" : ""}</option>)}
@@ -149,14 +190,14 @@ export function CategorySelect({ value, onChange, id, onBlur, proposed = [], chi
         cost by a slip of the list. A business with none sees one flat list.
       */}
       {(() => {
-        const rest = categories.filter((category) => !recentCategoryIds.includes(category.id));
         const personal = rest.filter((category) => category.kind === "personal");
         const option = (c: { id: number; name: string }) => <option key={c.id} value={c.id}>{c.name}</option>;
-        if (personal.length === 0) return rest.map(option);
+        const business = rest.filter((category) => category.kind !== "personal");
+        if (!suggested.length && !personal.length) return rest.map(option);
         return (
           <>
-            <optgroup label="Business">{rest.filter((category) => category.kind !== "personal").map(option)}</optgroup>
-            <optgroup label="Personal">{personal.map(option)}</optgroup>
+            {business.length ? <optgroup label="Business">{business.map(option)}</optgroup> : null}
+            {personal.length ? <optgroup label="Personal">{personal.map(option)}</optgroup> : null}
           </>
         );
       })()}

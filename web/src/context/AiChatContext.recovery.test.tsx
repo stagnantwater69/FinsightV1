@@ -62,6 +62,28 @@ beforeEach(() => {
 });
 
 describe("Ask FinSight requests preserve newer owner actions", () => {
+  it("carries the current page into a continued conversation without changing the original module", async () => {
+    let pageModule: "Dashboard" | "Recovery Target" = "Dashboard";
+    const chat = renderHook(() => useAiChat(), {
+      wrapper: ({ children }) => <AiChatProvider pageModule={pageModule}>{children}</AiChatProvider>,
+    });
+    await open(chat);
+    await select(chat, 1);
+    pageModule = "Recovery Target";
+    chat.rerender();
+    const question = "How did you get 27375.23?";
+    const reply = response(1);
+    reply.userMessage.content = question;
+    mocks.post.mockResolvedValue({ data: { ...reply, provider: "local" } });
+    await act(async () => { await chat.result.current.send(question); });
+    const [path, body] = mocks.post.mock.calls[0]!;
+    expect(path).toBe("/ai/conversations/1/messages");
+    expect(body).toMatchObject({ question, pageModule: "Recovery Target", businessProfileId: 1 });
+    expect(body).not.toHaveProperty("originModule");
+    expect(chat.result.current.unavailable).toBe(false);
+    expect(chat.result.current.freshAnswerId).toBeNull();
+  });
+
   it("preserves confirmed feedback when a detail reload captured before the rating arrives late", async () => {
     const chat = setup(); await select(chat, 1);
     const heldDetail = deferred<{ data: unknown }>(); mocks.get.mockReturnValueOnce(heldDetail.promise);
@@ -520,7 +542,7 @@ describe("Ask FinSight bounded history and refresh", () => {
     await select(chat, 1);
     act(() => chat.result.current.loadOlderMessages());
     await waitFor(() => expect(chat.result.current.messages.map((item) => item.id)).toEqual([1, 10, 11]));
-    expect(mocks.get.mock.calls.at(-1)![1].params).toEqual({ pageSize: 50, cursor: "message-cursor" });
+    expect(mocks.get.mock.calls.at(-1)![1].params).toEqual({ businessProfileId: 1, pageSize: 50, cursor: "message-cursor" });
     expect(chat.result.current.messagesNextCursor).toBeNull();
   });
 

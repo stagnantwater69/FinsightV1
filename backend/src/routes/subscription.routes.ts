@@ -84,7 +84,7 @@ const paymentBody = z.object({
   amount: z
     .string()
     .trim()
-    .regex(/^\d{1,6}(\.\d{1,2})?$/, "Enter the amount you paid, like 99 or 99.00.")
+    .regex(/^\d{1,6}(\.\d{1,2})?$/, "Enter the amount you paid in pesos with up to two decimal places.")
     .transform((value) => Math.round(Number(value) * 100))
     .refine((centavos) => centavos > 0, "Enter the amount you paid."),
   paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date you paid."),

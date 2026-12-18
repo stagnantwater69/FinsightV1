@@ -20,7 +20,7 @@ import { RECORD_SOURCE_LABELS, type RecordDetail, type RecordItem, type RecordSo
 import type { RecordsScreenProps } from "../../navigation/types";
 import { font, space, typeScale } from "../../theme/tokens";
 
-type Decision = "keep" | "discard" | "reviewed";
+type Decision = "keep" | "discard" | "reviewed" | "delete";
 type Loaded = { status: "loading" } | { status: "ready"; detail: RecordDetail } | { status: "missing" };
 
 /**
@@ -68,6 +68,13 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
   }
 
   const reason = flagReasonText(record, selected);
+  const costReview = record.type === "expense" && record.undeterminedCost;
+  const canConfirm = !costReview || record.largeExpenseFlag || record.reviewStatus === "Needs Review";
+  function editRecord() {
+    // A saved correction removes this flag. Don't return to a stale detail screen.
+    if (costReview) navigation.replace("EditRecord", { record, fromReview: true });
+    else navigation.navigate("EditRecord", { record });
+  }
   const categoryName = (id: number | undefined) => categories.find((c) => c.id === id)?.name ?? "No category";
   const date = (value: string) => new Date(value).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
@@ -75,7 +82,11 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
     setBusy(true);
     setError(null);
     try {
-      if (decision === "reviewed") {
+      if (decision === "delete") {
+        await api.delete(recordUpdatePath(record.type, record.id), undefined, {
+          cacheScope: { businessProfileId: record.businessProfileId },
+        });
+      } else if (decision === "reviewed") {
         await api.patch(
           recordUpdatePath(record.type, record.id),
           {
@@ -94,8 +105,8 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
           salesIds: record.type === "sales" ? [record.id] : [],
         });
       }
-      if (decision === "discard") haptics.warned(); else haptics.succeeded();
-      setFlash(decision === "discard" ? "Discarded 1 record" : decision === "keep" ? "Kept 1 record" : "Marked reviewed");
+      if (decision === "discard" || decision === "delete") haptics.warned(); else haptics.succeeded();
+      setFlash(decision === "delete" ? "Record deleted." : decision === "discard" ? "Discarded 1 record" : decision === "keep" ? "Kept 1 record" : "Marked reviewed");
       // Same return path as the header back button, which App.tsx wires with an untyped navigation too.
       returnFromFlagDetail(navigation as never);
     } catch (err) {
@@ -168,10 +179,21 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
               </View>
             ) : (
               <View style={{ flexDirection: "row", gap: space.sm }}>
-                <Button title="Edit" variant="secondary" disabled={busy} onPress={() => navigation.navigate("EditRecord", { record })} style={{ flex: 1 }} />
-                <Button title="Mark as reviewed" variant="brand" loading={busy} onPress={() => void decide("reviewed")} style={{ flex: 1 }} />
+                <Button title="Edit" variant={costReview ? "brand" : "secondary"} disabled={busy} onPress={editRecord} style={{ flex: 1 }} />
+                {costReview ? (
+                  <Button title="Delete" variant="danger" disabled={busy} onPress={() => setConfirmDiscard(true)} style={{ flex: 1 }} />
+                ) : null}
+                {!costReview ? (
+                  <Button title="Mark as reviewed" variant="brand" loading={busy} onPress={() => void decide("reviewed")} style={{ flex: 1 }} />
+                ) : null}
               </View>
             )}
+            {costReview && duplicate ? (
+              <Button title="Edit" variant="secondary" disabled={busy} onPress={editRecord} />
+            ) : null}
+            {costReview && !duplicate && canConfirm ? (
+              <Button title="Confirm other flags" variant="secondary" loading={busy} onPress={() => void decide("reviewed")} />
+            ) : null}
           </View>
         ))}
 
@@ -191,6 +213,9 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
             <Ionicons name="help-circle-outline" size={20} color={t.textMuted} />
             <T accessibilityRole="header" style={{ ...heading, flex: 1 }}>Why this was flagged</T>
           </View>
+          {costReview ? (
+            <T style={line}>Choose Fixed or Variable to include this expense in the recovery target. Other review actions leave the cost undetermined.</T>
+          ) : null}
           {duplicate ? (
             <T style={line}>{`It has the same date and amount as ${record.duplicateOfRecordId ? `record #${record.duplicateOfRecordId}` : "another record"}, which you already had. Two records like that are often the same purchase entered twice${record.importBatchId ? ", here by a CSV import" : ""}.`}</T>
           ) : null}
@@ -213,8 +238,12 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
           <T accessibilityRole="header" style={heading}>What each choice does</T>
           {(duplicate
             ? [
-                ["Keep", "It is a separate purchase. It stays and stops being flagged."],
+                ["Keep", "It is a separate purchase. This clears the duplicate flag."],
                 ["Discard", `It is a copy. It is deleted for good; ${record.duplicateOfRecordId ? `record #${record.duplicateOfRecordId}` : "the original"} stays exactly as it is.`],
+              ]
+            : costReview ? [
+                ["Edit", "Set the cost type for this expense."],
+                ["Delete", "Remove this expense from your records and totals."],
               ]
             : [
                 ["Mark as reviewed", "The amount is correct. It is marked reviewed and the flag is cleared."],
@@ -231,12 +260,12 @@ export function FlagDetailScreen({ navigation, route }: RecordsScreenProps<"Flag
 
       <ConfirmSheet
         visible={confirmDiscard}
-        title="Discard 1 record?"
-        body="This deletes this copy for good. The original record it duplicates is not flagged and stays exactly as it is."
-        confirmLabel="Discard 1"
+        title={duplicate ? "Discard 1 record?" : "Delete expense?"}
+        body={duplicate ? "This deletes this copy for good. The original record it duplicates is not flagged and stays exactly as it is." : `Remove "${record.description}" from your records and totals?`}
+        confirmLabel={duplicate ? "Discard 1" : "Delete expense"}
         confirmVariant="danger"
         busy={busy}
-        onConfirm={() => { void decide("discard").finally(() => setConfirmDiscard(false)); }}
+        onConfirm={() => { void decide(duplicate ? "discard" : "delete").finally(() => setConfirmDiscard(false)); }}
         onCancel={() => setConfirmDiscard(false)}
       />
     </Screen>

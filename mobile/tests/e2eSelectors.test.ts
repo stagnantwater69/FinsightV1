@@ -33,7 +33,10 @@ const NOT_APP_COPY = new Set<string>([
 
 /** Strings matched by regex on purpose — the flow uses a partial matcher. */
 const REGEX_SELECTORS = new Map<string, RegExp>([
-  ["What-if check.*", /What-if check/],
+  ["Compare monthly installments.*Nothing is saved.*", /Compare monthly installments\. Nothing is saved\./],
+  // Term headings interpolate a count from the server response.
+  ["1 month", /\{plan\.term\} \{plan\.term === 1 \? "month" : "months"\}/],
+  ["24 months", /\{plan\.term\} \{plan\.term === 1 \? "month" : "months"\}/],
 ]);
 
 function sourceText(): string {

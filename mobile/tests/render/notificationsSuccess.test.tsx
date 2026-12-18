@@ -466,7 +466,7 @@ describe('Alerts review and business isolation', () => {
     selected = secondBusiness;
     await screen.rerender(screenTree());
     await screen.findByRole('button', { name: 'Second business alert. Tap to mark as read.' });
-    expect(apiGet).toHaveBeenCalledWith('/notifications', { businessProfileId: 2 });
+    expect(apiGet).toHaveBeenCalledWith('/notifications', { businessProfileId: 2 }, undefined, { onHeaders: expect.any(Function) });
 
     await act(async () => {
       if (outcome === 'success') old.resolve([unreadAlert(50)]);
@@ -527,7 +527,7 @@ describe('Alerts filtering and presentation', () => {
     await fireEvent.press(collapse);
     expect(screen.getByText(message).props.numberOfLines).toBe(2);
     expect(apiGet).toHaveBeenCalledTimes(1);
-    expect(apiGet).toHaveBeenCalledWith('/notifications', { businessProfileId: fixtures.businessProfile.id });
+    expect(apiGet).toHaveBeenCalledWith('/notifications', { businessProfileId: fixtures.businessProfile.id }, undefined, { onHeaders: expect.any(Function) });
     expect(apiPatch).not.toHaveBeenCalled();
     expect(navigation.navigate).not.toHaveBeenCalled();
   });
@@ -710,5 +710,96 @@ describe('Alerts filtering and presentation', () => {
       expect(navigation.goBack).not.toHaveBeenCalled();
       expect(navigation.navigate).toHaveBeenCalledWith('More', { screen: 'MoreHome', initial: false });
     }
+  });
+});
+
+describe('Alert types and destinations', () => {
+  it('combines type with read status and resets a filter without marking hidden alerts', async () => {
+    apiGet.mockResolvedValue([
+      { ...unreadAlert(1), type: 'Needs category', message: 'Unassigned expense' },
+      { ...unreadAlert(2), type: 'Needs category', message: 'Checked expense', readStatus: true },
+      { ...unreadAlert(3), type: 'Possible Duplicate', message: 'Duplicate alert' },
+    ]);
+    const screen = await renderScreen();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Alert type: All types' }));
+    await fireEvent.press(screen.getByText('Missing categories'));
+    expect(screen.getByText('Checked expense')).toBeTruthy();
+    expect(screen.queryByText('Duplicate alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark all read' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Filter alerts, Unread (1)' }));
+    expect(screen.queryByText('Checked expense')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Alert type: Missing categories' }));
+    await fireEvent.press(screen.getByText('CSV imports'));
+    expect(screen.getByText('No matching alerts')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByText('Duplicate alert')).toBeTruthy();
+    expect(apiGet).toHaveBeenCalledTimes(1);
+    expect(apiPatch).not.toHaveBeenCalled();
+  });
+
+  it('opens the selected business’s CSV batch and missing category list', async () => {
+    const businessProfileId = fixtures.businessProfile.id;
+    apiGet.mockResolvedValue([
+      { ...unreadAlert(8), type: 'Needs Review', importBatchId: 130, message: 'Check batch' },
+      { ...unreadAlert(9), type: 'Needs category', message: 'Choose a category' },
+      { ...unreadAlert(10), businessProfileId: 9910, message: 'Different business' },
+    ]);
+    const navigation = { navigate: vi.fn() };
+    const screen = await renderScreen(navigation);
+    await fireEvent.press(await screen.findByText('Review import'));
+    expect(navigation.navigate).toHaveBeenCalledWith('Records', {
+      initial: false, screen: 'ImportReview',
+      params: expect.objectContaining({ businessProfileId, kind: 'csv', id: 130 }),
+    });
+    expect(screen.queryByText('Different business')).toBeNull();
+    await fireEvent.press(screen.getByText('Review categories'));
+    expect(navigation.navigate).toHaveBeenCalledWith('Records', {
+      initial: false, screen: 'RecordsList',
+      params: { businessProfileId, categoryStatus: 'undetermined', type: 'expense' },
+    });
+  });
+
+  it('keeps searching older pages possible when the first page has no matching alerts', async () => {
+    const first = { ...unreadAlert(10), type: 'Weekly Summary', readStatus: true };
+    const next = { ...unreadAlert(11), type: 'Import complete', message: 'Batch completed' };
+    apiGet.mockImplementationOnce((_path, _query, _signal, options) => {
+      options?.onHeaders(new Headers({ 'X-Next-Cursor': 'older', 'X-Unread-Count': '1' }));
+      return [first];
+    }).mockImplementationOnce((_path, _query, _signal, options) => {
+      options?.onHeaders(new Headers({ 'X-Unread-Count': '1' }));
+      return [first, next];
+    });
+    const screen = await renderScreen();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Alert type: All types' }));
+    await fireEvent.press(screen.getByText('CSV imports'));
+    expect(screen.queryByText('No matching alerts')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Load older alerts' }));
+    expect(await screen.findByText('Batch completed')).toBeTruthy();
+    expect(apiGet.mock.calls[1]?.[1]).toEqual({ businessProfileId: fixtures.businessProfile.id, cursor: 'older' });
+    expect(screen.queryByRole('button', { name: 'Load older alerts' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Alert type: CSV imports' }));
+    await fireEvent.press(screen.getByText('All types'));
+    expect(screen.getByRole('button', { name: 'Filter alerts, All (2)' })).toBeTruthy();
+  });
+
+  it('preserves failed read rollbacks while earlier pages are loading', async () => {
+    const read = deferred<unknown>();
+    const more = deferred<ReturnType<typeof unreadAlert>[]>();
+    apiGet.mockImplementationOnce((_path, _query, _signal, options) => {
+      options?.onHeaders(new Headers({ 'X-Next-Cursor': 'page-2', 'X-Unread-Count': '2' }));
+      return [unreadAlert(11)];
+    }).mockImplementationOnce((_path, _query, _signal, options) => {
+      options?.onHeaders(new Headers({ 'X-Unread-Count': '2' }));
+      return more.promise;
+    });
+    apiPatch.mockReturnValueOnce(read.promise);
+    const screen = await renderScreen();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Possible duplicate expense 11. Tap to mark as read.' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Load older alerts' }));
+    await act(async () => { read.reject(new Error('Could not update')); await read.promise.catch(() => undefined); });
+    await act(async () => { more.resolve([unreadAlert(12)]); await more.promise; });
+    expect(screen.getByRole('button', { name: 'Possible duplicate expense 11. Tap to mark as read.' })).toBeTruthy();
+    expect(screen.getByText('Possible duplicate expense 12')).toBeTruthy();
+    expect(screen.getByText('2 unread')).toBeTruthy();
   });
 });

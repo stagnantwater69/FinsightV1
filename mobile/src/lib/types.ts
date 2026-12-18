@@ -212,16 +212,16 @@ export type MonthlyEstimateRequest =
  */
 export type ExpenseCostBehavior = "FIXED" | "VARIABLE" | "MIXED" | "UNCLASSIFIED";
 
-/** Two cost types in the owner's words; the server no longer returns MIXED or UNCLASSIFIED. */
+/** MIXED is retained for older records. */
 export const EXPENSE_COST_TYPE_LABELS: Record<ExpenseCostBehavior, string> = {
   FIXED: "Same every month",
   VARIABLE: "Goes up when you sell more",
   MIXED: "Being set by FinSight",
-  UNCLASSIFIED: "Being set by FinSight",
+  UNCLASSIFIED: "Undetermined",
 };
 
 /** The cost types an owner can pick. */
-export const COST_TYPE_CHOICES = ["FIXED", "VARIABLE"] as const;
+export const COST_TYPE_CHOICES = ["FIXED", "VARIABLE", "UNCLASSIFIED"] as const;
 
 export interface ExpenseCategory {
   id: number;
@@ -258,6 +258,8 @@ export type ReviewStatus = "Reviewed" | "Needs Review";
 export type DuplicateStatus = "Not a Duplicate" | "Flagged";
 
 export interface RecordItem {
+  /** Set by the review queue for an expense still awaiting a Fixed or Variable choice. */
+  undeterminedCost?: boolean;
   id: number;
   type: "expense" | "sales";
   businessProfileId: number;
@@ -1103,7 +1105,7 @@ export interface PurchasePriceContext {
   windowDays: number;
 }
 
-export type InteractionModule = "Expense Insights" | "Spending Impact" | "Budget Target" | "Dashboard" | "Records Review";
+export type InteractionModule = "Recovery Target" | "Expense Insights" | "Spending Impact" | "Budget Target" | "Dashboard" | "Records Review";
 
 export interface AIInteraction {
   id: number;
@@ -1114,7 +1116,7 @@ export interface AIInteraction {
 }
 
 export interface AskResponse extends AIInteraction {
-  provider: "gemini" | "openrouter" | "unavailable";
+  provider: "gemini" | "openrouter" | "local" | "unavailable";
   detectedAmount: number | null;
 }
 
@@ -1256,6 +1258,7 @@ export type ChatFocus =
 
 /** `GET /ai/conversations/:id` — the conversation plus its messages, oldest first. */
 export interface ConversationDetail extends Conversation {
+  businessProfileId?: number;
   messages: ChatMessage[];
   nextCursor?: string | null;
 }
@@ -1288,7 +1291,7 @@ export interface ChatSendResponse {
   conversation: Conversation;
   userMessage: ChatMessage;
   assistantMessage: ChatMessage;
-  provider: "gemini" | "openrouter" | "unavailable";
+  provider: "gemini" | "openrouter" | "local" | "unavailable";
   detectedAmount: number | null;
 }
 
@@ -1298,7 +1301,7 @@ export interface ChatRegenerateResponse {
   conversation: Conversation;
   replyToId: number;
   assistantMessage: ChatMessage;
-  provider: "gemini" | "openrouter" | "unavailable";
+  provider: "gemini" | "openrouter" | "local" | "unavailable";
   detectedAmount: number | null;
 }
 
@@ -1328,6 +1331,7 @@ export interface CategorySuggestion {
 }
 
 export interface CategorySuggestionResult {
+  decision?: "autoSelect" | "review" | "none";
   suggestion: CategorySuggestion | null;
   proposal?: { categoryKey: string; categoryName: string; reason: string };
   alternatives?: CategoryAlternative[];
@@ -1398,9 +1402,9 @@ export interface SubscriptionSummary {
   isSimulated: boolean;
   unlimited: boolean;
   startsAt: string | null;
-  /** When Plus ends; null on Free. */
+  /** When Pro ends; null on Free. */
   endsAt: string | null;
-  /** When a past Plus ended, while the account is back on Free. */
+  /** When a past Pro ended, while the account is back on Free. */
   lapsedAt: string | null;
   cycle: { start: string; resetsAt: string };
   features: { feature: UsageFeature; used: number; limit: number }[];
@@ -1413,7 +1417,7 @@ export interface SubscriptionSummary {
   };
   /** The owner's latest payments, newest first. */
   payments: OwnerPayment[];
-  /** Where to send a Plus payment; null for a channel that is not set up. */
+  /** Where to send a Pro payment; null for a channel that is not set up. */
   paymentAccounts: { GOTYME: PaymentAccount | null; MAYA: PaymentAccount | null };
   /** Data URL of the QR an admin uploaded for each set-up account, or null. */
   paymentQr: { GOTYME: string | null; MAYA: string | null };
@@ -1427,7 +1431,7 @@ export interface PaymentAccount {
   number: string;
 }
 
-/** A Plus payment as its owner sees it. */
+/** A Pro payment as its owner sees it. */
 export interface OwnerPayment {
   id: number;
   channel: PaymentChannel;

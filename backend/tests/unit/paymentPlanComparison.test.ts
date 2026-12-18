@@ -1,9 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { buildPaymentPlans, projectPaymentPlans, recommendApproach, weeklyInflowSuggestion } from "../../src/lib/paymentPlanComparison";
+import { buildPaymentPlans, installmentOptions, projectPaymentPlans, recommendApproach, weeklyInflowSuggestion } from "../../src/lib/paymentPlanComparison";
 
 const date = (key: string) => new Date(`${key}T00:00:00.000Z`);
 
 describe("payment plan projection", () => {
+  it("does not search for a cash purchase date when only installments are displayed", () => {
+    const plan = buildPaymentPlans({ purchaseAmount: 12000, installmentTerm: 24, weeklyInflow: 300 }, date("2026-12-18"));
+    const result = projectPaymentPlans(plan, 2500, [], true);
+    expect(result.scenarios.map(row => row.kind)).toEqual(["installments"]);
+    expect(result.suggestedLaterDate).toBeNull();
+  });
+
+  it("shows all terms with exact final payments and each term's own cash horizon", () => {
+    const rows = installmentOptions({ purchaseAmount: 1000, monthlyRate: 3 }, date("2026-01-31"), 1200,
+      [{ nextDueDate: date("2026-03-10"), expectedAmount: 150, intervalDays: 0 }]);
+    expect(rows.map(row => row.term)).toEqual([1, 3, 6, 9, 12, 18, 24]);
+    expect(rows[0]).toMatchObject({ firstDue: "2026-02-28", lowestFunds: 170, firstShortfall: null });
+    expect(rows[1]).toMatchObject({
+      monthlyPayment: 363.33, lastPayment: 363.34, lastDue: "2026-04-30",
+      totalCost: 1090, interest: 90, firstShortfall: { date: "2026-04-30", amount: 40 },
+    });
+    for (const row of rows) {
+      expect(Math.round(row.monthlyPayment * 100) * (row.term - 1) + Math.round(row.lastPayment * 100))
+        .toBe(Math.round(row.totalCost * 100));
+    }
+  });
+
   it("keeps the installment anchor through February, aggregates today's fees, and preserves exact centavos", () => {
     const plan = buildPaymentPlans({
       purchaseAmount: 3.3,
@@ -171,6 +193,26 @@ describe("weekly inflow suggestion", () => {
     expect(weeklyInflowSuggestion([-200, -100, 50, 0, -10, -20, 30, -5])).toMatchObject({
       available: false, reason: "no_net_inflow", weeksWithRecords: 8,
     });
+  });
+});
+
+describe("annual flat interest", () => {
+  const today = date("2026-01-31");
+
+  it("matches a 1% monthly estimate for a 12% yearly quote on 12,000 across all terms", () => {
+    const annual = installmentOptions({ purchaseAmount: 12000, annualRate: 12 }, today, 14000, []);
+    expect(annual).toEqual(installmentOptions({ purchaseAmount: 12000, monthlyRate: 1 }, today, 14000, []));
+    expect(annual.find(row => row.term === 6)).toMatchObject({ monthlyPayment: 2120, interest: 720, totalCost: 12720 });
+  });
+
+  it("keeps fractional monthly rates precise and reconciles the last centavos", () => {
+    const plan = buildPaymentPlans({ purchaseAmount: 1000, installmentTerm: 12, annualRate: 10 }, today);
+    const result = projectPaymentPlans(plan, 2000, [], true);
+    expect(result.monthlyRate).toBeCloseTo(10 / 12, 10);
+    expect(result.scenarios[0]).toMatchObject({ totalCost: 1100, additionalCost: 100 });
+    expect(result.scenarios[0]!.payments.at(-1)?.amount).toBe(91.74);
+    const rows = installmentOptions({ purchaseAmount: 1000, annualRate: 0 }, today, 2000, []);
+    expect(rows.every(row => row.interest === 0 && row.totalCost === 1000)).toBe(true);
   });
 });
 

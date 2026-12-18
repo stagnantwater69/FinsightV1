@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import { FlatList, RefreshControl, ScrollView, View } from "react-native";
-import { FundsList } from "./BusinessFunds";
+import { FlatList, Pressable, RefreshControl, View } from "react-native";
+import { ActivityTimeline } from "./ActivityTimeline";
 import { CONTENT_WIDTH } from "../../components/ContentScrollView";
 import { formatDateLabel } from "../../components/DateField";
 import { useFabClearance } from "../../components/floatingTabBarLayout";
 import { NumberedPagination } from "../../components/NumberedPagination";
 import { SkeletonList } from "../../components/Skeleton";
-import { Button, Callout, Card, ErrorNote, ListCardRow, Screen, SegmentedControl, T } from "../../components/ui";
+import { Button, Callout, Card, ErrorNote, ListCardRow, Screen, T } from "../../components/ui";
 import { UndoImportPanel } from "../../components/UndoImportPanel";
 import { confirmationKey, setConfirmed, useConfirmedDuplicates } from "../../lib/confirmedDuplicates";
 import { useDuplicateDeletion } from "./importHistory/useDuplicateDeletion";
@@ -19,10 +19,15 @@ import { plural } from "../../lib/text";
 import type { ImportBatchPage, ImportBatchSummary } from "../../lib/types";
 import { useInsight } from "../../lib/useInsight";
 import type { RecordsScreenProps } from "../../navigation/types";
-import { space } from "../../theme/tokens";
+import { font, space, TAP, typeScale } from "../../theme/tokens";
 import type { ReceiptHistoryItem, ReceiptHistoryPage } from "./scanReceipt/types";
 
-const tabs = [{ value: "receipts", label: "Receipts" }, { value: "csv", label: "CSV imports" }, { value: "funds", label: "Funds" }] as const;
+const tabs = [
+  { value: "all", label: "All" },
+  { value: "records", label: "Records" },
+  { value: "receipts", label: "Receipts" },
+  { value: "csv", label: "CSV imports" },
+] as const;
 const PAGE_SIZE = 10;
 
 type HistoryTab = (typeof tabs)[number]["value"];
@@ -76,27 +81,65 @@ function canUndoImport(batch: ImportBatchSummary): boolean {
     : ["Completed", "Needs Review", "Partly undone"].includes(batch.status);
 }
 
-export function ImportHistoryScreen({ navigation }: RecordsScreenProps<"ImportHistory">) {
+type HistoryProps = RecordsScreenProps<"History">;
+
+export function HistoryScreen({ navigation, route }: HistoryProps) {
   const { selected } = useBusinessProfiles();
+  const { businessProfileId, initialTab = "all" } = route.params;
   return (
     <Screen>
-      {selected ? (
-        <ImportHistoryList key={selected.id} businessProfileId={selected.id} timezone={selected.timezone} navigation={navigation} />
+      {selected && selected.id === businessProfileId ? (
+        <HistoryTabs key={businessProfileId + ":" + initialTab} businessProfileId={businessProfileId}
+          timezone={selected.timezone} initialTab={initialTab} navigation={navigation} />
       ) : (
         <View style={{ padding: space.lg }}>
-          <T variant="heading">Set up a business first</T>
+          <T>Open Activity history from the plus menu for your current business.</T>
         </View>
       )}
     </Screen>
   );
 }
 
-function ImportHistoryList({ businessProfileId, timezone, navigation }: {
+type HistoryContentProps = {
   businessProfileId: number;
   timezone: string | undefined;
-  navigation: RecordsScreenProps<"ImportHistory">["navigation"];
-}) {
-  const [tab, setTab] = useState<HistoryTab>("receipts");
+  navigation: HistoryProps["navigation"];
+};
+
+function HistoryTabs({ initialTab, ...props }: HistoryContentProps & { initialTab: HistoryTab }) {
+  const [tab, setTab] = useState<HistoryTab>(initialTab);
+  const t = useTheme();
+  return (
+    <>
+      <View
+        // A grouping role: the tabs inside stay individually focusable.
+        accessible={false} accessibilityRole="tablist" style={{ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center",
+        flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", paddingHorizontal: space.lg,
+        columnGap: space.sm, borderBottomWidth: 1, borderColor: t.border }}>
+        {tabs.map(({ value, label }) => (
+          <Pressable key={value} accessibilityRole="tab" accessibilityLabel={label}
+            accessibilityState={{ selected: tab === value }} onPress={() => setTab(value)}
+            style={({ pressed }) => ({
+              minHeight: TAP, minWidth: TAP, justifyContent: "center", alignItems: "center", paddingVertical: space.sm,
+              borderBottomWidth: 2, borderBottomColor: tab === value ? t.brandText : "transparent", opacity: pressed ? 0.7 : 1,
+            })}>
+            <T style={{ fontSize: typeScale.label, fontFamily: font.sansSemibold, color: tab === value ? t.brandText : t.textMuted }}>
+              {label}
+            </T>
+          </Pressable>
+        ))}
+      </View>
+      {tab === "all" || tab === "records" ? (
+        <ActivityTimeline key={tab} tab={tab} businessProfileId={props.businessProfileId} timezone={props.timezone}
+          onViewImports={() => setTab("csv")} />
+      ) : (
+        <ImportHistoryList key={tab} {...props} tab={tab} />
+      )}
+    </>
+  );
+}
+
+function ImportHistoryList({ businessProfileId, timezone, navigation, tab }: HistoryContentProps & { tab: "receipts" | "csv" }) {
   const [page, setPage] = useState(0);
   const [lastCount, setLastCount] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -139,38 +182,18 @@ function ImportHistoryList({ businessProfileId, timezone, navigation }: {
     void front.load();
   };
   const deletion = useDuplicateDeletion(businessProfileId, reload);
-  const loadFront = useRef<typeof front.load | null>(front.load);
-  loadFront.current = tab === "funds" ? null : front.load;
+  const loadFront = useRef(front.load);
+  loadFront.current = front.load;
   const focusedOnce = useRef(false);
   // Back from a review: show what changed there. The first focus is the mount, which already loads.
   useFocusEffect(useCallback(() => {
-    if (focusedOnce.current) void loadFront.current?.();
+    if (focusedOnce.current) void loadFront.current();
     focusedOnce.current = true;
   }, []));
 
   return (
     <>
-      <View style={{ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center", paddingHorizontal: space.lg, paddingTop: space.md }}>
-        <SegmentedControl
-          options={tabs}
-          value={tab}
-          accessibilityLabel="Import history"
-          onChange={(value) => {
-            if (tab === value) return;
-            setTab(value);
-            setPage(0);
-            setLastCount(null);
-            setNotice(null);
-            list.current?.scrollToOffset({ offset: 0, animated: false });
-          }}
-        />
-      </View>
-      {tab === "funds" ? (
-        <ScrollView style={{ width: "100%", maxWidth: CONTENT_WIDTH, alignSelf: "center" }}
-          contentContainerStyle={{ padding: space.lg, paddingBottom: bottom }}>
-          <FundsList businessProfileId={businessProfileId} today={today} />
-        </ScrollView>
-      ) : <FlatList<HistoryRow>
+      <FlatList<HistoryRow>
         ref={list}
         data={rows}
         keyExtractor={(item) => `${tab}:${item.id}`}
@@ -298,7 +321,7 @@ function ImportHistoryList({ businessProfileId, timezone, navigation }: {
             onNext={() => changePage(page + 1)}
           />
         ) : undefined}
-      />}
+      />
       {deletion.sheet}
     </>
   );

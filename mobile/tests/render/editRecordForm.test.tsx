@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
+import type { RecordWithCost } from '../../src/lib/recordUpdate';
 import type { BusinessProfile, RecordItem } from '../../src/lib/types';
 import { ThemeProvider } from '../../src/context/ThemeContext';
 import * as fixtures from './support/fixtures';
@@ -69,7 +70,7 @@ const navigation = { goBack, dispatch, setOptions };
 const tree = (record: RecordItem = expense) =>
   <ThemeProvider initialMode="light"><EditRecordScreen navigation={navigation} route={{ params: { record } }} /></ThemeProvider>;
 
-async function openEdit(record: RecordItem = expense) {
+async function openEdit(record: RecordWithCost = expense) {
   const screen = await render(tree(record));
   await waitFor(() => expect(screen.getByLabelText('Amount (PHP)').props.value).toBe(record.amount.toFixed(2)));
   return screen;
@@ -105,6 +106,36 @@ beforeEach(() => {
 afterEach(async () => { await cleanup(); vi.restoreAllMocks(); });
 
 describe('Edit record form', () => {
+  it('changes the saved cost type for just this expense and guards unsaved changes', async () => {
+    const screen = await openEdit({ ...expense, costBehaviorSnapshot: 'FIXED' });
+    expect(screen.getByRole('button', { name: 'Fixed', selected: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Variable' }));
+    expect(guardEnabled()).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(apiPatch).toHaveBeenCalledWith('/records/expenses/8',
+      expect.objectContaining({ categoryId: 10, costBehaviorSnapshot: 'VARIABLE' }), expect.anything());
+  });
+
+  it.each([['FIXED', 'Undetermined', 'UNCLASSIFIED'], ['UNCLASSIFIED', 'Fixed', 'FIXED']] as const)(
+    'can change a saved %s expense to %s', async (from, label, to) => {
+      const screen = await openEdit({ ...expense, costBehaviorSnapshot: from });
+      await fireEvent.press(screen.getByRole('button', { name: label }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+      expect(apiPatch.mock.calls[0]?.[1]).toMatchObject({ categoryId: 10, costBehaviorSnapshot: to });
+    },
+  );
+
+  it('drops the cost correction when changing the category', async () => {
+    const screen = await openEdit({ ...expense, costBehaviorSnapshot: 'VARIABLE' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Fixed' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Stock, category' }));
+    await fireEvent.press(screen.getByText('Utilities'));
+    expect(screen.queryByText('Cost type')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(apiPatch.mock.calls[0]?.[1]).toMatchObject({ categoryId: 11 });
+    expect(apiPatch.mock.calls[0]?.[1]).not.toHaveProperty('costBehaviorSnapshot');
+  });
+
   it('sets the native header title per record type instead of an in-card heading', async () => {
     const screen = await openEdit();
     expect(setOptions).toHaveBeenCalledWith({ title: 'Edit expense' });

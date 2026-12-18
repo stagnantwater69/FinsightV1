@@ -8,6 +8,7 @@ import type { RecordItem } from '../../src/lib/types';
 const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPatch = vi.fn();
+const apiDelete = vi.fn();
 
 vi.mock('@react-navigation/native', () => ({ useFocusEffect: () => undefined }));
 
@@ -16,7 +17,7 @@ vi.mock('../../src/lib/api', () => ({
     get: (...args: unknown[]) => apiGet(...args),
     post: (...args: unknown[]) => apiPost(...args),
     patch: (...args: unknown[]) => apiPatch(...args),
-    delete: vi.fn(),
+    delete: (...args: unknown[]) => apiDelete(...args),
   },
   errorMessage: (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong.'),
   ApiError: class ApiError extends Error {},
@@ -59,7 +60,7 @@ function rec(id: number, extra: Partial<RecordItem> = {}): RecordItem {
   } as RecordItem;
 }
 
-const navigation = { navigate: vi.fn(), goBack: vi.fn(), reset: vi.fn(), setParams: vi.fn(), getState: () => ({ index: 1 }) };
+const navigation = { replace: vi.fn(), navigate: vi.fn(), goBack: vi.fn(), reset: vi.fn(), setParams: vi.fn(), getState: () => ({ index: 1 }) };
 
 function renderScreen(record: RecordItem) {
   return render(
@@ -73,6 +74,7 @@ beforeEach(() => {
   apiGet.mockReset();
   apiPost.mockReset();
   apiPatch.mockReset();
+  apiDelete.mockReset();
   Object.values(navigation).forEach((fn) => typeof fn === 'function' && 'mockReset' in fn && (fn as any).mockReset());
   apiGet.mockImplementation((path: string) => {
     const id = Number(path.split('/').pop());
@@ -83,6 +85,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('FlagDetailScreen', () => {
+  it('offers cost correction and deletes only after confirmation without duplicate resolution', async () => {
+    const record = rec(220, { undeterminedCost: true });
+    apiDelete.mockResolvedValue({});
+    const queries = await renderScreen(record);
+    expect(queries.getByText('Undetermined cost type')).toBeTruthy();
+    expect(queries.queryByRole('button', { name: 'Mark as reviewed' })).toBeNull();
+    await fireEvent.press(queries.getByRole('button', { name: 'Edit' }));
+    expect(navigation.replace).toHaveBeenCalledWith('EditRecord', { record, fromReview: true });
+    await fireEvent.press(queries.getByRole('button', { name: 'Delete' }));
+    expect(apiDelete).not.toHaveBeenCalled();
+    await fireEvent.press(queries.getByRole('button', { name: 'Delete expense' }));
+    await waitFor(() => expect(apiDelete).toHaveBeenCalledExactlyOnceWith(
+      '/records/expenses/220', undefined, { cacheScope: { businessProfileId: record.businessProfileId } },
+    ));
+    expect(apiPost).not.toHaveBeenCalled();
+    expect(apiPatch).not.toHaveBeenCalled();
+  });
+
+
   it('shows the flagged copy above the record it may duplicate', async () => {
     const queries = await renderScreen(rec(201, { duplicateStatus: 'Flagged', duplicateOfRecordId: 9 }));
     expect(queries.getByText('Possible duplicate of #9')).toBeTruthy();

@@ -57,7 +57,7 @@ async function loadBudget(
   const version = (date: Date) => versions.find(row => row.month.getTime() === date.getTime())?._max.revision ?? 0;
   const monthExpenses = { ...scope, ...COUNTED_EXPENSE, date: { gte: start, lt: cutoff } };
   const [categories, pastExpenseDays, pastSalesDays, spent, sales, largest, overrides] = await Promise.all([
-    db.expenseCategory.findMany({ where: scope, select: { id: true, name: true, costBehavior: true }, orderBy: { id: "asc" } }),
+    db.expenseCategory.findMany({ where: scope, select: { id: true, name: true, costBehavior: true, costBehaviorIsManual: true }, orderBy: { id: "asc" } }),
     db.expenseRecord.groupBy({
       by: ["categoryId", "date"],
       where: { ...scope, ...COUNTED_EXPENSE, date: { gte: from, lt: start } },
@@ -114,7 +114,7 @@ async function loadBudget(
     })
     : null;
   const effective = new Map<number, BudgetCategoryInput>(categories.map(c => [
-    c.id, { ...c, costBehavior: effectiveCostType(c.costBehavior, c.name, profile.type) },
+    c.id, { id: c.id, name: c.name, costBehavior: effectiveCostType(c.costBehavior, c.name, profile.type, c.costBehaviorIsManual) },
   ]));
   for (const line of saved?.lines ?? []) {
     effective.set(line.categoryId, { id: line.categoryId, name: line.name, costBehavior: line.costBehavior });

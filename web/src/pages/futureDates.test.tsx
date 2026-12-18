@@ -8,7 +8,7 @@ import { AddExpense } from "./AddExpense";
 import { AddSalesRecord } from "./AddSalesRecord";
 import { EditExpense } from "./EditExpense";
 import { AddExpenseModal } from "../components/AddExpenseModal";
-import { FUTURE_DATE_MESSAGE, todayIso } from "../lib/dates";
+import { FUTURE_DATE_MESSAGE, INVALID_DATE_MESSAGE, todayIso } from "../lib/dates";
 
 if (!HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -39,7 +39,11 @@ vi.mock("../lib/useManualRecordCreate", () => ({ useManualRecordCreate: () => ({
 }) }));
 vi.mock("../context/BusinessProfileContext", () => ({ useBusinessProfiles: () => ({ selected: mocks.selected }) }));
 vi.mock("../context/ExpenseCategoryContext", () => ({ useExpenseCategories: () => ({
-  categories: [{ id: 2, name: "Supplies" }], loading: false, recentCategoryIds: [], rememberCategory: vi.fn(),
+  categories: [
+    { id: 2, name: "Supplies", costBehavior: "VARIABLE" },
+    { id: 3, name: "Rent", costBehavior: "FIXED" },
+    { id: 4, name: "Uncategorised", costBehavior: "VARIABLE" },
+  ], loading: false, recentCategoryIds: [], rememberCategory: vi.fn(),
 }) }));
 vi.mock("../components/Toast", () => ({ useToast: () => vi.fn() }));
 
@@ -106,6 +110,16 @@ describe("Add expense date", () => {
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/records/expenses", expect.objectContaining({ date: today() })));
   });
 
+  it("rejects a mistyped five-digit year even if it sorts before today", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await fillExpense(user);
+    fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: "20026-12-17" } });
+    expect(screen.getByText(INVALID_DATE_MESSAGE)).toBeVisible();
+    expect(screen.getByRole("button", { name: /Save expense/ })).toBeDisabled();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
   it("refuses a typed tomorrow: inline error tied to the field, save disabled, nothing sent", async () => {
     const user = userEvent.setup();
     renderPage();
@@ -165,6 +179,7 @@ describe("Quick add expense date", () => {
     const user = userEvent.setup();
     render(<AddExpenseModal businessProfileId={1} open onClose={vi.fn()} onSaved={vi.fn()} />);
     await fillExpense(user);
+    expect(screen.queryByLabelText(/^Cost type/)).not.toBeInTheDocument();
     const date = screen.getByLabelText(/^Date/);
     expect(date).toHaveAttribute("max", today());
     fireEvent.change(date, { target: { value: tomorrow() } });
@@ -177,14 +192,14 @@ describe("Quick add expense date", () => {
   });
 });
 
-describe("Edit expense date", () => {
-  it("flags a record that is already future-dated until its date is corrected", async () => {
-    const user = userEvent.setup();
+describe("Edit expense", () => {
+  function renderEdit(date: string, categoryId = 2, modal = false) {
     mocks.get.mockResolvedValue({
-      data: { id: 7, date: `${tomorrow()}T00:00:00.000Z`, description: "Tablet", vendor: null, amount: 5000, categoryId: 2, origin: null },
+      data: { id: 7, date: `${date}T00:00:00.000Z`, description: "Tablet", vendor: null, amount: 5000, categoryId, costBehaviorSnapshot: "FIXED", origin: null },
     });
     mocks.patch.mockResolvedValue({ data: null });
-    render(
+    if (modal) return render(<AddExpenseModal businessProfileId={1} recordId={7} open onClose={vi.fn()} onSaved={vi.fn()} />);
+    return render(
       <MemoryRouter initialEntries={["/records/expenses/7/edit"]}>
         <Routes>
           <Route path="/records/expenses/:id/edit" element={<EditExpense />} />
@@ -192,6 +207,45 @@ describe("Edit expense date", () => {
         </Routes>
       </MemoryRouter>,
     );
+  }
+
+  it.each([[false, "VARIABLE"], [true, "VARIABLE"], [false, "UNCLASSIFIED"], [true, "UNCLASSIFIED"]] as const)(
+    "edits only this expense's saved cost type (modal %s, type %s)", async (modal, choice) => {
+      const user = userEvent.setup();
+      renderEdit(today(), 2, modal);
+      const field = await screen.findByLabelText(/^Cost type/);
+      expect(field).toHaveValue("FIXED");
+      await user.selectOptions(field, choice);
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+      await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith(
+        "/records/expenses/7", expect.objectContaining({ categoryId: 2, costBehaviorSnapshot: choice }), expect.anything(),
+      ));
+    },
+  );
+
+  it.each([false, true])("drops a pending correction when the category changes (modal %s)", async (modal) => {
+    const user = userEvent.setup();
+    renderEdit(today(), 2, modal);
+    await user.selectOptions(await screen.findByLabelText(/^Cost type/), "VARIABLE");
+    await user.selectOptions(screen.getByLabelText(/^Category/), "3");
+    expect(screen.queryByLabelText(/^Cost type/)).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(/^Category/), "2");
+    expect(screen.getByLabelText(/^Cost type/)).toHaveValue("FIXED");
+    await user.selectOptions(screen.getByLabelText(/^Category/), "3");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mocks.patch).toHaveBeenCalledOnce());
+    expect(mocks.patch.mock.calls[0][1]).not.toHaveProperty("costBehaviorSnapshot");
+  });
+
+  it("does not offer a correction until the expense has a category", async () => {
+    renderEdit(today(), 4);
+    await screen.findByDisplayValue("Tablet");
+    expect(screen.queryByLabelText(/^Cost type/)).not.toBeInTheDocument();
+  });
+
+  it("flags a record that is already future-dated until its date is corrected", async () => {
+    const user = userEvent.setup();
+    renderEdit(tomorrow());
     expect(await screen.findByText(FUTURE_DATE_MESSAGE)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Save/ })).toBeDisabled();
 
@@ -203,5 +257,6 @@ describe("Edit expense date", () => {
       { serverStateScope: { businessProfileId: 1 } },
     ));
     expect(await screen.findByText("Records list")).toBeInTheDocument();
+    expect(mocks.patch.mock.calls[0][1]).not.toHaveProperty("costBehaviorSnapshot");
   });
 });

@@ -94,6 +94,8 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
   );
   const target = recovery.loading || recovery.refreshing ? "Loading target…" : recoverySummary(recovery.error ? null : recovery.data);
   const targetMonth = !recovery.error && recovery.data?.month ? monthLabel(recovery.data.month) : "This month";
+  const monthly = recovery.error || recovery.loading || recovery.refreshing ? null : recovery.data;
+  const missing = monthly?.undetermined;
   const summary = summaryState.data;
   const loading = summaryState.loading;
   const [refreshing, setRefreshing] = useState(false);
@@ -412,6 +414,21 @@ function DashboardContent({ navigation }: DashboardScreenProps<"DashboardHome">)
                 onPress={summary.recordsNeedingReview > 0 ? () => openReviewTab(navigation) : undefined}
                 accessibilityLabel={`${summary.recordsNeedingReview} to review`}
               />
+              {monthly && missing && missing.count > 0 ? (
+                <ListCardRow
+                  icon="pricetag-outline"
+                  title="Needs category"
+                  subtitle={<T variant="caption" style={{ fontFamily: font.mono, fontVariant: ["tabular-nums"] }}>
+                    {missing.count} {missing.count === 1 ? "expense" : "expenses"} · {formatMoney(missing.amount)} excluded from the {targetMonth} target
+                  </T>}
+                  subtitleLines={3}
+                  onPress={() => openInTab(navigation, "Records", "RecordsList", {
+                    businessProfileId: selected.id, type: "expense", categoryStatus: "undetermined",
+                    dateFrom: monthly.month + "-01", dateTo: monthly.asOf,
+                  })}
+                  accessibilityLabel={`${missing.count} ${missing.count === 1 ? "expense needs" : "expenses need"} a category, ${formatMoney(missing.amount)}, ${targetMonth}`}
+                />
+              ) : null}
               {largestCategory ? (
                 <ListCardRow
                   icon="pie-chart-outline"

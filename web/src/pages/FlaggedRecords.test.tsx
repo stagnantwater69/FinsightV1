@@ -66,6 +66,7 @@ const outlier: AnomalyFinding = {
 type Params = Record<string, unknown> | undefined;
 
 let getHandlers: Record<string, (params: Params) => unknown>;
+const deleted = vi.fn();
 const patched: { url: string; body: unknown }[] = [];
 /** Every GET the page made, so a test can assert on what it asked for. */
 const gets: { url: string; params: Params }[] = [];
@@ -100,7 +101,7 @@ vi.mock("../lib/api", () => ({
       patched.push({ url, body });
       return { data: {} };
     },
-    delete: async () => ({ data: {} }),
+    delete: async (url: string) => { deleted(url); return { data: {} }; },
   },
 }));
 
@@ -134,6 +135,7 @@ function renderPage() {
 
 beforeEach(() => {
   openChat.mockClear();
+  deleted.mockClear();
   patched.length = 0;
   gets.length = 0;
   posted.length = 0;
@@ -145,6 +147,32 @@ beforeEach(() => {
 });
 
 describe("the unified review queue", () => {
+  it("offers edit and confirmed deletion for a reviewed expense with an undetermined cost", async () => {
+    getHandlers["/records/flagged"] = ok(flaggedPage([
+      record({ reviewStatus: "Reviewed", undeterminedCost: true, source: "RECEIPT_SCAN" }),
+    ]));
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Undetermined cost.*1/i }));
+    expect(screen.getByRole("link", { name: "Edit expense" }).getAttribute("href")).toBe("/records/expenses/1/edit");
+    expect(screen.getByText(/Choose Fixed or Variable/)).toBeTruthy();
+    expect(screen.queryByText(/unread value/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Keep" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleted).toHaveBeenCalledWith("/records/expenses/1"));
+    expect(patched).toHaveLength(0);
+  });
+
+  it("keeps the cost reason and actions on a single merged finding card", async () => {
+    getHandlers["/records/flagged"] = ok(flaggedPage([record({ undeterminedCost: true })]));
+    getHandlers["/insights/findings"] = ok({ items: [outlier], nextCursor: null });
+    renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: /Undetermined cost.*1/i }));
+    expect(screen.getByText(outlier.title)).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Edit expense" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+  });
+
   it("does not announce all clear when spending checks failed and the available record queue is empty", async () => {
     getHandlers["/insights/findings"] = () => { throw new Error("Findings unavailable"); };
     renderPage();

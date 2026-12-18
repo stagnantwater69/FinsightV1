@@ -38,6 +38,7 @@ vi.mock("../lib/api", () => ({
 }));
 
 vi.mock("../components/Toast", () => ({ useToast: () => () => {} }));
+vi.mock("../context/ExpenseCategoryContext", () => ({ useExpenseCategories: () => ({ categories: [] }) }));
 // The date field reads the business timezone to know what "today" is.
 vi.mock("../context/BusinessProfileContext", () => ({
   useBusinessProfiles: () => ({ selected: { id: 1, timezone: "Asia/Manila" } }),

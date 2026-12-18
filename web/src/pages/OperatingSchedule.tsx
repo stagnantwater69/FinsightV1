@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import { ArrowLeft, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { api } from "../lib/api";
 import { apiPage } from "../lib/apiPage";
 import { getErrorMessage } from "../lib/errors";
 import { useConfirm } from "../components/ConfirmDialog";
 import { useToast } from "../components/Toast";
-import { Button, ButtonLink } from "../components/Button";
+import { Button } from "../components/Button";
 import { Field, FormError, SelectInput, TextInput } from "../components/Field";
 import { Callout, PageHead, Panel, Pill } from "../components/ui";
 import { InfoTip } from "../components/InfoTip";
@@ -258,17 +258,11 @@ export function OperatingSchedule() {
         title="Operating schedule"
         info={
           <InfoTip title="What the operating schedule is for" label="About the operating schedule">
-            <p>FinSight counts the days your business is actually open. That count drives your daily averages, such as average daily sales.</p>
-            <p>Without a schedule, FinSight has to estimate open days, so those daily figures can be off. Days you mark closed don't count against you.</p>
+            <p>The payment calendar shows your closed days. Ask FinSight also skips closed days when checking for missing sales records.</p>
+            <p>Use Holidays and closures for any date that differs from your usual week.</p>
           </InfoTip>
         }
-        subtitle="Set the days this business is open so FinSight can count real operating days, not an estimate."
-        actions={
-          <ButtonLink to={`/business-profiles/${profile.id}/edit`} variant="secondary" size="sm">
-            <ArrowLeft size={16} aria-hidden />
-            Business profile
-          </ButtonLink>
-        }
+        subtitle="Choose the days this business usually opens."
       />
       {loading ? (
         <div className="space-y-4">

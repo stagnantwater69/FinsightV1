@@ -19,12 +19,12 @@ vi.mock('@react-native-community/datetimepicker', () => ({ default: () => null }
 vi.mock('../../src/lib/api', () => ({ api: { get, post }, errorMessage: (error: Error) => error.message }));
 vi.mock('../../src/context/BusinessProfileContext', () => ({ useBusinessProfiles: () => ({ selected: businessProfile }) }));
 
-const { ImportHistoryScreen } = await import('../../src/screens/records/ImportHistoryScreen');
+const { HistoryScreen } = await import('../../src/screens/records/HistoryScreen');
 const { ImportReviewScreen } = await import('../../src/screens/records/ImportReviewScreen');
 const { ThemeProvider } = await import('../../src/context/ThemeContext');
 const { beginServerStateSession, clearServerStateCache } = await import('../../src/lib/serverStateCache');
 const { confirmationKey, setConfirmed } = await import('../../src/lib/confirmedDuplicates');
-const History = testScreen(ImportHistoryScreen);
+const History = testScreen(HistoryScreen);
 const Review = testScreen(ImportReviewScreen);
 
 function record(over: Record<string, unknown>) {
@@ -74,9 +74,9 @@ afterEach(async () => {
 
 describe('Import history review', () => {
   it('shows why an import needs review and opens its review, with no delete yet', async () => {
-    const queries = await render(<ThemeProvider initialMode="light"><History navigation={navigation} /></ThemeProvider>);
+    const queries = await render(<ThemeProvider initialMode="light"><History navigation={navigation} route={{ params: { businessProfileId: businessProfile.id, initialTab: 'receipts' } }} /></ThemeProvider>);
     await queries.findByText('No receipt scans yet');
-    await fireEvent.press(queries.getByRole('button', { name: 'Import history, CSV imports' }));
+    await fireEvent.press(queries.getByRole('tab', { name: 'CSV imports' }));
     expect(await queries.findByText(/1 possible duplicate and 1 invalid date/)).toBeTruthy();
     expect(queries.queryByRole('button', { name: /Delete duplicate/ })).toBeNull();
 

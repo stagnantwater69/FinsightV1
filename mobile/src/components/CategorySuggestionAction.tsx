@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { Button, T } from "./ui";
+import { InfoTip } from "./InfoTip";
+import { Button, Checkbox, T } from "./ui";
 import { api } from "../lib/api";
-import { saveCategoryRules } from "../lib/categoryRules";
 import { FIELD_LIMITS } from "../lib/fieldLimits";
 import type { CategorySuggestionResult, ExpenseCategory } from "../lib/types";
 import { space } from "../theme/tokens";
@@ -14,6 +14,12 @@ interface Props {
   categories: ExpenseCategory[];
   value: number | null;
   onApply: (categoryId: number) => void;
+  onAutoSelect?: (id: number) => void;
+  onSuggestionsChange?: (ids: number[]) => void;
+  automaticId?: number | null;
+  pickerOpen?: boolean;
+  ruleChecked?: boolean;
+  onRuleChange?: (checked: boolean) => void;
   onAcceptProposal?: (categoryKey: string) => Promise<ExpenseCategory>;
   onChooseExisting?: () => void;
 }
@@ -33,59 +39,82 @@ export function CategorySuggestionAction(props: Props) {
 
 function CategorySuggestionForInput({
   businessId, description, vendor, categories, value, onApply, onAcceptProposal, onChooseExisting,
+  onAutoSelect, onSuggestionsChange, automaticId, pickerOpen, ruleChecked, onRuleChange,
 }: Props) {
   const mounted = useRef(true);
-  const request = useRef<AbortController | null>(null);
-  const savingRule = useRef(false);
   const accepting = useRef(false);
   const selected = useRef(value);
   selected.current = value;
+  const initialChoice = useRef(value);
+  const published = useRef(false);
   const [acceptState, setAcceptState] = useState<"saving" | "failed" | null>(null);
   const creating = acceptState === "saving";
-  const [busy, setBusy] = useState(false);
-  const [offer, setOffer] = useState<CategorySuggestionResult | null>(null);
+  const [result, setResult] = useState<CategorySuggestionResult | null>(null);
+  const [dismissed, setDismissed] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [ruleState, setRuleState] = useState<"saving" | "saved" | "failed" | null>(null);
-  const suggestion = categories.some(({ id }) => id === offer?.suggestion?.categoryId) ? offer?.suggestion : null;
-  const choices = (suggestion?.alternatives ?? offer?.alternatives ?? [])
-    .filter(({ categoryId }) => categories.some(({ id }) => id === categoryId));
-  const ruleOffer = categories.some(({ id }) => id === offer?.ruleOffer?.categoryId) ? offer?.ruleOffer : null;
-  const proposal = onAcceptProposal ? offer?.proposal : undefined;
 
   useEffect(() => {
     mounted.current = true;
+    if (!description) return () => { mounted.current = false; };
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await api.post<CategorySuggestionResult>("/ai/suggest-category", {
+          businessProfileId: businessId,
+          description,
+          ...(vendor ? { vendor } : {}),
+          includeReviewChoices: true,
+          mode: "automatic",
+        }, controller.signal);
+        if (!controller.signal.aborted) setResult(response);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }, 500);
     return () => {
       mounted.current = false;
-      request.current?.abort();
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, []);
+  }, [businessId, description, vendor]);
 
-  async function suggest() {
-    if (request.current || accepting.current || description.length < 3) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setBusy(true);
-    setAcceptState(null);
-    setFailed(false);
-    setOffer(null);
-    try {
-      const result = await api.post<CategorySuggestionResult>("/ai/suggest-category", {
-        businessProfileId: businessId,
-        description,
-        ...(vendor ? { vendor } : {}),
-        includeReviewChoices: true,
-      }, controller.signal);
-      if (!controller.signal.aborted) setOffer(result);
-    } catch {
-      if (!controller.signal.aborted) setFailed(true);
-    } finally {
-      request.current = null;
-      if (!controller.signal.aborted) setBusy(false);
+  const [offer, setOffer] = useState<CategorySuggestionResult | null>(null);
+  useEffect(() => {
+    // Keep the open picker stable and give an intervening manual choice priority.
+    if (!result || pickerOpen || published.current) return;
+    published.current = true;
+    if (initialChoice.current !== value) return;
+    const valid = new Set(categories.filter((c) => c.businessProfileId === businessId).map((c) => c.id));
+    const pick = result.suggestion;
+    const alternatives = pick?.alternatives ?? result.alternatives ?? [];
+    const ranked = [...(pick ? [pick.categoryId] : []), ...alternatives.map((entry) => entry.categoryId)];
+    onSuggestionsChange?.([...new Set(ranked.filter((id) => valid.has(id)))].slice(0, 3));
+    setOffer(result);
+    if (value === null && result.decision === "autoSelect" && !result.clarification && !result.proposal &&
+        pick && pick.source !== "ai" && valid.has(pick.categoryId)) {
+      onAutoSelect?.(pick.categoryId);
     }
-  }
+  }, [businessId, categories, onAutoSelect, onSuggestionsChange, pickerOpen, result, value]);
+
+  const current = categories.filter((c) => c.businessProfileId === businessId);
+  const suggestion = current.find((c) => c.id === offer?.suggestion?.categoryId);
+  const ranked = [
+    ...(offer?.suggestion ? [offer.suggestion] : []),
+    ...(offer?.suggestion?.alternatives ?? offer?.alternatives ?? []),
+  ];
+  const choices = ranked
+    .flatMap((choice) => {
+      const category = current.find((c) => c.id === choice.categoryId);
+      if (!category) return [];
+      const name = category.kind === "personal" ? `${category.name} (Personal)` : category.name;
+      return [{ categoryId: category.id, categoryName: name, reason: choice.reason || category.description }];
+    }).filter((choice, index, all) => all.findIndex((c) => c.categoryId === choice.categoryId) === index).slice(0, 2);
+  const showChoices = value === null && choices.length === 2 && offer?.decision !== "autoSelect";
+  const ruleCategory = current.find((c) => c.id === offer?.ruleOffer?.categoryId && c.id === value);
+  const proposal = onAcceptProposal && !dismissed && value === initialChoice.current ? offer?.proposal : undefined;
 
   async function accept() {
-    if (!proposal || !onAcceptProposal || accepting.current || request.current || !mounted.current) return;
+    if (!proposal || !onAcceptProposal || accepting.current || !mounted.current) return;
     accepting.current = true;
     setAcceptState("saving");
     try {
@@ -94,7 +123,7 @@ function CategorySuggestionForInput({
       if (category.businessProfileId !== businessId || !Number.isSafeInteger(category.id) || category.id <= 0) {
         throw new Error("Invalid category.");
       }
-      setOffer(null);
+      setDismissed(true);
       setAcceptState(null);
       if (selected.current === value) onApply(category.id);
     } catch {
@@ -104,35 +133,25 @@ function CategorySuggestionForInput({
     }
   }
 
-  function applyExisting(id: number) {
-    if (accepting.current) return;
-    if (proposal) setOffer(null);
-    onApply(id);
-  }
-
-  async function saveRule() {
-    if (!ruleOffer || !vendor || savingRule.current) return;
-    savingRule.current = true;
-    setRuleState("saving");
-    try {
-      await saveCategoryRules(businessId, [{
-        kind: "itemVendor",
-        text: description,
-        vendor,
-        categoryId: ruleOffer.categoryId,
-      }]);
-      if (mounted.current) setRuleState("saved");
-    } catch {
-      if (mounted.current) setRuleState("failed");
-    } finally {
-      savingRule.current = false;
-    }
-  }
+  const automatic = suggestion && value === suggestion.id && automaticId === value;
+  const showRule = ruleCategory && vendor && onRuleChange;
+  if (!automatic && !showRule && !proposal && !showChoices && !(failed && !value)) return null;
 
   return (
     <View style={{ marginBottom: space.md, gap: space.xs }}>
-      <Button title="Suggest a category" variant="ghost" onPress={() => void suggest()} disabled={description.length < 3 || busy || creating} loading={busy} />
-      {failed ? <T variant="caption" accessibilityLiveRegion="polite">Suggestion unavailable. You can choose a category.</T> : null}
+      {failed && !value ? <T variant="caption" accessibilityLiveRegion="polite">Suggestion unavailable. You can choose a category.</T> : null}
+      {automatic ? (
+        <View style={{ flexDirection: "row", gap: space.xs, alignItems: "center" }}>
+          <T variant="caption" style={{ flexShrink: 1 }} accessibilityLiveRegion="polite" accessibilityLabel={`${suggestion.name} selected`}>
+            {offer?.suggestion?.source === "rule" ? "From your filing rule" : offer?.suggestion?.source === "history" ? "Based on previous purchases" : "Suggested by FinSight"}
+          </T>
+          {offer?.suggestion?.reason?.trim() ? (
+            <InfoTip label={`Why was ${suggestion.name} selected?`} title={`Why ${suggestion.name}?`}>
+              <T>{offer.suggestion.reason}</T>
+            </InfoTip>
+          ) : null}
+        </View>
+      ) : null}
       {proposal ? (
         <>
           <T variant="label" accessibilityLiveRegion="polite">New category: {proposal.categoryName}</T>
@@ -143,47 +162,35 @@ function CategorySuggestionForInput({
           ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
             {categories.length > 0 && onChooseExisting ? (
-              <Button title="Choose existing" variant="ghost" disabled={creating} onPress={() => { setOffer(null); onChooseExisting(); }} />
+              <Button title="Choose existing" variant="ghost" disabled={creating} onPress={() => { setDismissed(true); onChooseExisting(); }} />
             ) : null}
-            <Button title="Dismiss" variant="ghost" disabled={creating} onPress={() => setOffer(null)} />
+            <Button title="Dismiss" variant="ghost" disabled={creating} onPress={() => setDismissed(true)} />
           </View>
         </>
       ) : null}
-      {suggestion ? (
-        <>
-          <T variant="label" accessibilityLiveRegion="polite">Suggested: {suggestion.categoryName}</T>
-          {suggestion.reason ? <T variant="caption">{suggestion.reason}</T> : null}
-          {suggestion.categoryId !== value ? (
-            <Button title="Apply suggestion" variant="secondary" disabled={creating} onPress={() => applyExisting(suggestion.categoryId)} />
-          ) : <T variant="caption">Matches your selected category.</T>}
-        </>
-      ) : choices.length > 0 ? (
+      {showChoices ? (
         <T variant="label" accessibilityLiveRegion="polite">
-          {offer?.clarification === "purchasePurpose" && choices.length > 1 ? "What was this purchase for?" : "Categories to consider"}
+          {offer?.clarification === "purchasePurpose" ? "What was this purchase for?" : "Categories to consider"}
         </T>
-      ) : offer && !proposal ? (
-        <T variant="caption" accessibilityLiveRegion="polite">No clear match. Choose the category that fits best.</T>
       ) : null}
-      {choices.map((choice) => (
+      {showChoices && choices.map((choice) => (
         <View key={choice.categoryId}>
           <Button
-            title={choice.categoryId === value ? `Selected: ${choice.categoryName}` : `Use ${choice.categoryName}`}
+            title={choice.categoryName}
             variant="ghost"
-            accessibilityLabel={`${choice.categoryId === value ? "Selected:" : "Use"} ${choice.categoryName}. ${choice.reason}`}
-            disabled={creating || choice.categoryId === value}
-            onPress={() => applyExisting(choice.categoryId)}
+            accessibilityLabel={`Use ${choice.categoryName}${choice.reason ? `. ${choice.reason}` : ""}`}
+            disabled={creating}
+            onPress={() => onApply(choice.categoryId)}
           />
-          <T variant="caption">{choice.reason}</T>
+          {choice.reason ? <T variant="caption">{choice.reason}</T> : null}
         </View>
       ))}
-      {ruleState === "saved" ? (
-        <T variant="caption" accessibilityLiveRegion="polite">Filing rule saved.</T>
-      ) : ruleOffer && vendor && (value === ruleOffer.categoryId || value === null) ? (
-        <View style={{ marginTop: space.sm, gap: space.xs }}>
-          <T variant="caption">For future expenses, file {description} from {vendor} under {ruleOffer.categoryName}.</T>
-          <Button title="Save filing rule" variant="secondary" loading={ruleState === "saving"} onPress={() => void saveRule()} />
-          {ruleState === "failed" ? <T variant="caption" accessibilityLiveRegion="polite">Couldn't save the filing rule. Try again.</T> : null}
-        </View>
+      {showRule ? (
+        <Checkbox
+          label={`Always file ${description} from ${vendor} under ${ruleCategory.name}`}
+          checked={!!ruleChecked}
+          onChange={onRuleChange}
+        />
       ) : null}
     </View>
   );

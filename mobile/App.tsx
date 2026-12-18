@@ -60,7 +60,7 @@ import {
   RecordSourceDetailsScreen,
   FlagDetailScreen,
   ImportCsvScreen,
-  ImportHistoryScreen,
+  HistoryScreen,
   ImportReviewScreen,
   RecordsScreen,
   ScanReceiptScreen,
@@ -237,7 +237,7 @@ function RecordsStack() {
         keeps its header, because those do have somewhere to go back to.
       */}
       <RecordsNav.Screen name="RecordsList" component={RecordsScreen} options={{ headerShown: false }} />
-      <RecordsNav.Screen name="ImportHistory" component={ImportHistoryScreen} options={{ title: "Import history" }} />
+      <RecordsNav.Screen name="History" component={HistoryScreen} options={{ title: "Activity history" }} />
       <RecordsNav.Screen name="ImportReview" component={ImportReviewScreen} options={{ title: "Review" }} />
       <RecordsNav.Screen name="AddExpense" component={AddExpenseScreen} options={{ title: "Add expense" }} />
       <RecordsNav.Screen name="AddSales" component={AddSalesScreen} options={{ title: "Add sale" }} />
@@ -422,11 +422,11 @@ const TAB_TOUR_TARGETS: Record<string, TourTargetKey | undefined> = {
 };
 
 /**
- * The Records-stack screens reached only through the plus button's menu.
+ * The Records-stack destinations of the plus button's menu.
  * While one of these is focused, the plus button glows instead of Records —
  * see the `onQuickAddScreen` comment in MainTabs.
  */
-const QUICK_ADD_DESTINATION_SCREENS = ["AddExpense", "AddSales", "ScanReceipt", "ImportCsv", "Categories"];
+const QUICK_ADD_DESTINATION_SCREENS = ["AddExpense", "AddSales", "ScanReceipt", "ImportCsv", "History"];
 
 /** A tab icon that the tour can measure. Its own component for the hook. */
 function TabIcon({
@@ -516,13 +516,14 @@ function ScanTabButton({
 
 
 function MainTabs() {
+  const { selected } = useBusinessProfiles();
   const t = useTheme();
   const reduceMotion = useReducedMotion();
   // Every action on one quiet surface with a brand icon: the colours meant nothing
   // and the "+" button is already the one accent here.
   const actionSurface = { color: t.surfaceRaised, onColor: t.brandText };
   /**
-   * The five actions the "+" offers instead of going straight to the camera.
+   * The actions the "+" offers instead of going straight to the camera.
    * See components/QuickActionMenu for why they rise as a labelled stack.
    */
   const [menuOpen, setMenuOpen] = useState(false);
@@ -537,11 +538,11 @@ function MainTabs() {
   const tourHoldsMenu = QUICK_ADD_STEP_IDS.includes(tour?.activeStepId ?? "");
 
   /*
-   * AddExpense/AddSales/ScanReceipt/ImportCsv/Categories are screens on the
+   * AddExpense/AddSales/ScanReceipt/ImportCsv/History are screens on the
    * Records stack (see `openInRecords` below), so React Navigation's own
    * focus tracking genuinely and correctly marks the Records tab as focused
    * once one of them is pushed. But the owner didn't get there by pressing
-   * Records — they pressed the plus button and picked one of its five
+   * Records — they pressed the plus button and picked one of its
    * actions, so that's the button that should read as "where you are."
    *
    * Read off `navigationRef` rather than `useNavigationState`: that hook only
@@ -583,7 +584,7 @@ function MainTabs() {
    * bottom-tabs replays on every later press — is handled once in
    * `recordsTabPressAction` rather than here.
    */
-  const openInRecords = (screen: "AddExpense" | "AddSales" | "ScanReceipt" | "ImportCsv" | "Categories") => {
+  const openInRecords = (screen: "AddExpense" | "AddSales" | "ScanReceipt" | "ImportCsv") => {
     if (!navigationRef.isReady()) return;
     openInTab(navigationRef, "Records", screen);
   };
@@ -644,11 +645,13 @@ function MainTabs() {
       onPress: () => openInRecords("ImportCsv"),
     },
     {
-      key: "categories",
-      label: "Manage categories",
-      icon: "grid-outline",
+      key: "history",
+      label: "Activity history",
+      icon: "time-outline",
       ...actionSurface,
-      onPress: () => openInRecords("Categories"),
+      onPress: () => {
+        if (selected && navigationRef.isReady()) openInTab(navigationRef, "Records", "History", { businessProfileId: selected.id });
+      },
     },
   ];
 
@@ -659,9 +662,9 @@ function MainTabs() {
        * Records still gets special-cased, just not for the reason the old
        * comment here used to give.
        *
-       * AddExpense/AddSales/ScanReceipt/ImportCsv/Categories are ordinary
+       * AddExpense/AddSales/ScanReceipt/ImportCsv/History are ordinary
        * screens on the Records stack, so React Navigation's real focus
-       * tracking correctly marks Records as focused for all five. But the
+       * tracking correctly marks Records as focused for these screens. But the
        * owner reached them through the plus button's menu, not by pressing
        * Records, so both the tint (via the Records Tab.Screen's own
        * `options` below) and the glyph here are forced back to their

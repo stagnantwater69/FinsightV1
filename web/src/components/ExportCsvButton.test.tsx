@@ -7,7 +7,7 @@ vi.mock("../lib/api", () => ({ api: { get: (...args: unknown[]) => get(...args) 
 const toast = vi.fn();
 vi.mock("./Toast", () => ({ useToast: () => toast }));
 
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExportCsvButton } from "./ExportCsvButton";
 
@@ -82,7 +82,7 @@ describe("ExportCsvButton", () => {
   });
 
   it("starts on the page's own filters when any are on, and keeps the server's filename", async () => {
-    const filtered = { businessProfileId: 3, type: "expense", dateFrom: "2026-01-01" };
+    const filtered = { businessProfileId: 3, type: "expense", dateFrom: "2026-01-01", categoryStatus: "undetermined" };
     get.mockImplementation((url: string) =>
       url === "/records/export/months" ? Promise.resolve({ data: { months: MONTHS } }) : Promise.resolve(csv("finsight-expense-2026-01-01.csv")));
     render(<ExportCsvButton businessProfileId={3} filteredParams={filtered} />);
@@ -92,6 +92,18 @@ describe("ExportCsvButton", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Export as filtered" }));
     expect(exportCalls()[0]![1]).toEqual({ params: filtered, responseType: "blob" });
     expect(clickedLink()?.download).toBe("finsight-expense-2026-01-01.csv");
+  });
+
+  it("blocks exporting a five-digit year", async () => {
+    render(<ExportCsvButton businessProfileId={3} filteredParams={null} />);
+    await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    const dialog = within(screen.getByRole("dialog"));
+    await userEvent.click(dialog.getByRole("radio", { name: /^Date range/ }));
+    fireEvent.change(dialog.getByLabelText("From"), { target: { value: "20026-01-02" } });
+    fireEvent.change(dialog.getByLabelText("To"), { target: { value: "2026-01-03" } });
+    expect(dialog.getByText(/four-digit year/i)).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Choose both dates" })).toBeDisabled();
+    expect(exportCalls()).toHaveLength(0);
   });
 
   it("shows the server's message when the export is refused", async () => {

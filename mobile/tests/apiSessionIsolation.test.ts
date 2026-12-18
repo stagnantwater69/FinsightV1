@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthRetryableFetchError } from "@supabase/supabase-js";
 
 type SessionResult = { data: { session: { access_token: string } | null }; error: unknown };
+vi.mock("expo-crypto", () => ({ randomUUID: () => "84166619-4e60-4293-8516-33f07612fe37" }));
 const { getSession, refreshSession } = vi.hoisted(() => ({
   getSession: vi.fn<() => Promise<SessionResult>>(),
   refreshSession: vi.fn<() => Promise<SessionResult>>(),
@@ -101,6 +102,82 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   globalThis.XMLHttpRequest = originalXhr;
   setSessionEndedHandler(null);
+});
+
+describe("Ask FinSight business selection", () => {
+  it("blocks unselected or mismatched profiles and leaves category suggestions alone", async () => {
+    await expect(api.get("/ai/conversations", { businessProfileId: 1 })).rejects.toBeInstanceOf(ApiError);
+    expect(fetch).not.toHaveBeenCalled();
+    await api.post("/ai/suggest-category", { businessProfileId: 1 });
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/ai\/suggest-category$/), expect.anything());
+    transport.selectChatBusiness(1);
+    await expect(api.delete("/ai/conversations/2", undefined, { query: { businessProfileId: 2 } })).rejects.toBeInstanceOf(ApiError);
+    await flush();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("binds concurrent calls to the same revision and discards a late answer after a switch", async () => {
+    const response = deferred<Response>();
+    const send = vi.mocked(fetch).mockResolvedValueOnce(reply(204)).mockReturnValueOnce(response.promise);
+    transport.selectChatBusiness(11);
+    const pending = watch(api.post("/ai/conversations", { businessProfileId: 11, question: "My sales?" }));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    const activation = JSON.parse(String(send.mock.calls[0]?.[1]?.body));
+    expect(activation.businessProfileId).toBe(11);
+    expect(send.mock.calls[0]?.[0]).toMatch(/\/ai\/selection$/);
+    const query = new URL(String(send.mock.calls[1]?.[0])).searchParams;
+    expect(query.get("clientKey")).toBe(activation.clientKey);
+    expect(query.get("revision")).toBe(String(activation.revision));
+    transport.selectChatBusiness(22);
+    response.resolve(reply(200, { answer: "from 11" }));
+    await pending.done;
+    expect(pending.state.rejected).toBe(true);
+    await api.get("/ai/starters", { businessProfileId: 22 });
+    const next = JSON.parse(String(send.mock.calls[2]?.[1]?.body));
+    expect(next.businessProfileId).toBe(22);
+    expect(next.revision).toBeGreaterThan(activation.revision);
+    expect(next.clientKey).toBe(activation.clientKey);
+    transport.selectChatBusiness(null);
+    await flush();
+    expect(JSON.parse(String(send.mock.calls[4]?.[1]?.body)).businessProfileId).toBeNull();
+  });
+
+  it("retries a failed activation without advancing the revision", async () => {
+    const send = vi.mocked(fetch).mockResolvedValueOnce(reply(503));
+    transport.selectChatBusiness(11);
+    await flush();
+    await api.get("/ai/conversations", { businessProfileId: 11 });
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(send.mock.calls[1]?.[1]?.body).toBe(send.mock.calls[0]?.[1]?.body);
+  });
+
+  it("refreshes an expired selection once and never retries an unrecognized conversation", async () => {
+    const invalid = { code: "CHAT_SELECTION_INVALID" };
+    const send = vi.mocked(fetch).mockResolvedValueOnce(reply(204)).mockResolvedValueOnce(reply(404, invalid))
+      .mockResolvedValueOnce(reply(204)).mockResolvedValueOnce(reply(404, invalid)).mockResolvedValueOnce(reply(404));
+    transport.selectChatBusiness(11);
+    await expect(api.get("/ai/conversations/17", { businessProfileId: 11 })).rejects.toMatchObject(invalid);
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(send.mock.calls[2]?.[1]?.body).toBe(send.mock.calls[0]?.[1]?.body);
+    expect(send.mock.calls[3]?.[0]).toBe(send.mock.calls[1]?.[0]);
+    await expect(api.get("/ai/conversations/18", { businessProfileId: 11 })).rejects.toMatchObject({ status: 404 });
+    expect(send).toHaveBeenCalledTimes(5);
+  });
+
+  it("shares one activation across concurrent requests and cancels them on sign-out", async () => {
+    const activation = deferred<Response>();
+    const send = vi.mocked(fetch).mockReturnValueOnce(activation.promise);
+    transport.selectChatBusiness(11);
+    const starters = watch(api.get("/ai/starters", { businessProfileId: 11 }));
+    const history = watch(api.get("/ai/history", { businessProfileId: 11 }));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    replaceAccount(null);
+    activation.resolve(reply(204));
+    await Promise.all([starters.done, history.done]);
+    expect(starters.state.rejected).toBe(true);
+    expect(history.state.rejected).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("requests retain the account that started them", () => {

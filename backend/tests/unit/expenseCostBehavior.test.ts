@@ -13,8 +13,8 @@ describe("defaultCostBehavior", () => {
     ["Packaging Materials", "Milk tea shop", "VARIABLE"],
     ["Fuel", "Food business", "VARIABLE"],
     ["Electricity", "Services", "VARIABLE"],
-    ["Uncategorized", "Bakery", "VARIABLE"],
-    ["My own odd category", null, "VARIABLE"],
+    ["Uncategorized", "Bakery", "UNCLASSIFIED"],
+    ["My own odd category", null, "UNCLASSIFIED"],
   ])("%s for %s is %s", (name, business, expected) => {
     expect(defaultCostBehavior(name, business)).toBe(expected);
   });
@@ -41,16 +41,21 @@ describe("defaultCostBehavior", () => {
     expect(defaultCostBehavior("Printing Supplies", "Sari-sari store")).toBe("FIXED");
   });
 
-  it("gives every standard category and every starter category one of the two types", () => {
-    for (const entry of EXPENSE_TAXONOMY) expect(["FIXED", "VARIABLE"]).toContain(defaultCostBehavior(entry.name, "Bakery"));
+  it("leaves broad operating costs undetermined and classifies specific categories", () => {
+    for (const entry of EXPENSE_TAXONOMY) {
+      const type = defaultCostBehavior(entry.name, "Bakery");
+      if (entry.key === "other_operating") expect(type).toBe("UNCLASSIFIED");
+      else expect(["FIXED", "VARIABLE"], entry.name).toContain(type);
+    }
     for (const starter of starterCategoriesFor("Coffee shop")) {
-      expect(["FIXED", "VARIABLE"]).toContain(defaultCostBehavior(starter.name, "Coffee shop"));
+      expect(["FIXED", "VARIABLE", "UNCLASSIFIED"]).toContain(defaultCostBehavior(starter.name, "Coffee shop"));
     }
   });
 });
 
 describe("effectiveCostType", () => {
   it("keeps a stored Fixed or Variable and reads old Mixed or Not set rows as FinSight would set them", () => {
+    expect(effectiveCostType("UNCLASSIFIED", "Rent", null, true)).toBe("UNCLASSIFIED");
     expect(effectiveCostType("VARIABLE", "Rent", null)).toBe("VARIABLE");
     expect(effectiveCostType("MIXED", "Rent", null)).toBe("FIXED");
     expect(effectiveCostType("UNCLASSIFIED", "Electricity", null)).toBe("VARIABLE");

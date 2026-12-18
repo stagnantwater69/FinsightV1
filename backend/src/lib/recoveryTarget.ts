@@ -10,6 +10,8 @@ type ExpenseTotal = { count: number; amount: number };
 
 export interface RecoveryMonthFigures {
   pending?: ExpenseTotal;
+  undetermined?: ExpenseTotal;
+  undeterminedCost?: ExpenseTotal;
   bulk?: boolean;
   uncertain?: boolean;
   month: string;
@@ -65,7 +67,7 @@ function significant(pending: ExpenseTotal | undefined, month: RecoveryMonthFigu
 
 function reliable(month: RecoveryMonthFigures, allowsZeroVariable = false) {
   return month.sales > 0 && month.fixedCosts > 0 && (month.variableCosts > 0 || allowsZeroVariable)
-    && !month.bulk && !month.uncertain && !significant(month.pending, month);
+    && !month.undetermined?.count && !month.undeterminedCost?.count && !month.bulk && !month.uncertain && !significant(month.pending, month);
 }
 
 export function computeRecovery({
@@ -76,6 +78,8 @@ export function computeRecovery({
   const reviewSignificant = significant(pending, current, current.expectedBills);
   const missingVariable = current.sales > 0 && !current.variableCosts && (!allowsZeroVariable || !!previous?.variableCosts);
   const reviewReasons: string[] = [];
+  if (current.undetermined?.count) reviewReasons.push("Choose categories for unresolved expenses before relying on this target.");
+  if (current.undeterminedCost?.count) reviewReasons.push("Choose Fixed or Variable for expenses with an undetermined cost type.");
   if (missingVariable) reviewReasons.push("Check supplies and sales costs. None are recorded for this month.");
   if (reviewSignificant) reviewReasons.push("Review pending expenses that could change this month's target.");
   if (current.uncertain) reviewReasons.push("Check the category or payment details of expenses that may affect monthly costs.");
@@ -90,7 +94,8 @@ export function computeRecovery({
   if (prior) reviewReasons.push("This estimate uses last month's margin until you record sales this week.");
 
   let status: RecoveryStatus;
-  if (own.ratio !== null && own.ratio <= 0) status = "no_positive_margin";
+  if (current.undetermined?.count || current.undeterminedCost?.count) status = "needs_review";
+  else if (own.ratio !== null && own.ratio <= 0) status = "no_positive_margin";
   else if (reviewReasons.length) status = "needs_review";
   else if (target === null) status = "insufficient_data";
   else if (cents(fixedCosts) === 0) status = "no_fixed_costs";
@@ -102,6 +107,8 @@ export function computeRecovery({
   return {
     status,
     reviewReasons,
+    undeterminedCost: { count: current.undeterminedCost?.count ?? 0, amount: money(current.undeterminedCost?.amount ?? 0) },
+    undetermined: { count: current.undetermined?.count ?? 0, amount: money(current.undetermined?.amount ?? 0) },
     excluded: { count: excluded.count, amount: money(excluded.amount) },
     target,
     sales: money(current.sales),
@@ -110,7 +117,7 @@ export function computeRecovery({
     salesAboveTarget: comparable ? money(Math.max(0, current.sales - comparable)) : null,
     estimatedProfit: (cents(own.contributionMargin) - cents(fixedCosts)) / 100,
     contributionMargin: own.contributionMargin,
-    marginRatio: ratio === null ? null : Number(ratio.toPrecision(10)),
+    marginRatio: ratio,
     marginPercent: ratio === null ? null : Math.round(ratio * 1000) / 10,
     marginBasis: prior ? ("previous_month" as const) : ("this_month" as const),
     marginBasisMonth: prior ? prior.month : current.month,
@@ -128,6 +135,29 @@ export function computeRecovery({
 
 export type RecoverySummary = ReturnType<typeof computeRecovery>;
 
+export function salesTargetFigures(
+  recovery: RecoverySummary,
+  desiredProfit: number | null,
+  calendar: Map<string, boolean> | null,
+  monthlyDays: number,
+  daysInMonth: number,
+) {
+  const days = calendar ? [...calendar.values()].filter(Boolean).length : monthlyDays;
+  const operatingDays = Number.isInteger(days) && days > 0 && days <= daysInMonth ? days : null;
+  const dayBasis = !operatingDays ? "unavailable" : calendar ? "schedule" : "estimate";
+  const ratio = recovery.marginRatio;
+  const targetCents = desiredProfit === 0 && recovery.target !== null
+    ? cents(recovery.target)
+    : desiredProfit !== null && ratio !== null && ratio > 0
+      ? Math.round((cents(recovery.costs.fixed) + cents(desiredProfit)) / ratio) : null;
+  const monthly = targetCents !== null && Number.isSafeInteger(targetCents) ? targetCents / 100 : null;
+  return {
+    desiredProfit, monthly, operatingDays, dayBasis, marginRatio: ratio,
+    daily: monthly !== null && targetCents !== null && operatingDays ? Math.round(targetCents / operatingDays) / 100 : null,
+    provisional: recovery.status === "needs_review" || recovery.pending.count > 0 || recovery.marginBasis === "previous_month",
+  };
+}
+
 export type RecoveryHistoryStatus = "in_progress" | "needs_review" | "reached" | "below_target" | "no_data" | "no_sales" | "no_positive_margin";
 
 /** A finished month uses only its own records: no fallback margin, no expected bills. */
@@ -135,7 +165,7 @@ export function recoveryHistoryRow(figures: RecoveryMonthFigures, inProgress: bo
   const { ratio, target } = breakEven(figures.sales, figures.variableCosts, figures.fixedCosts);
   let status: RecoveryHistoryStatus;
   if (inProgress) status = "in_progress";
-  else if (significant(figures.pending, figures)) status = "needs_review";
+  else if (figures.undetermined?.count || figures.undeterminedCost?.count || significant(figures.pending, figures)) status = "needs_review";
   else if (figures.sales === 0 && figures.variableCosts === 0 && figures.fixedCosts === 0) status = "no_data";
   else if (ratio === null) status = "no_sales";
   else if (target === null) status = "no_positive_margin";

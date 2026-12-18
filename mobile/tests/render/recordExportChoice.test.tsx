@@ -158,6 +158,27 @@ async function openSheet() {
 }
 
 describe('Records CSV export sheet', () => {
+  it('loads and exports only the missing-category expenses opened from Recovery', async () => {
+    const params = {
+      businessProfileId: fixtures.businessProfile.id, type: 'expense' as const,
+      categoryStatus: 'undetermined' as const, dateFrom: '2026-08-01', dateTo: '2026-08-20',
+    };
+    const q = await render(
+      <ThemeProvider initialMode="light">
+        <RecordsScreen navigation={navigation} route={{ params }} />
+      </ThemeProvider>,
+    );
+    await q.findByText('Shop rent');
+    expect(apiGet.mock.calls.find(([path]) => path === '/records/search')?.[1]).toMatchObject(params);
+    await fireEvent.press(q.getByRole('button', { name: /^Filters/ }));
+    await fireEvent.press(q.getByRole('button', { name: 'Export these records as a CSV file' }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    await fireEvent.press(await q.findByText('As filtered'));
+    await fireEvent.press(q.getByText('Export as filtered'));
+    await waitFor(() => expect(exportCsv).toHaveBeenCalledWith(
+      expect.objectContaining({ ...params, limit: undefined, cursor: undefined }), undefined));
+  });
+
   it('exports any ticked months as one file, with the record count on the button', async () => {
     const q = await openSheet();
     // Nothing is filtered, so there is no "As filtered" choice.

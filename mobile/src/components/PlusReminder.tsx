@@ -35,10 +35,10 @@ export function PlusReminder({ onRenew }: { onRenew: () => void }) {
   return (
     <View style={{ gap: space.sm }}>
       <Callout tone={stage === "last" ? "warn" : "info"}>
-        {`${stage === "last" ? `Plus ends on ${when}, in less than a day.` : `Plus ends on ${when}.`} After that, Free allowances apply. Your records stay.`}
+        {`${stage === "last" ? `Pro ends on ${when}, in less than a day.` : `Pro ends on ${when}.`} After that, Free allowances apply. Your records stay.`}
       </Callout>
       <View style={{ flexDirection: "row", gap: space.sm }}>
-        <Button title={period?.sandbox ? "Open Subscription" : "Renew Plus"} variant="secondary" onPress={onRenew} />
+        <Button title={period?.sandbox ? "Open Subscription" : "Renew Pro"} variant="secondary" onPress={onRenew} />
         <Button title="Dismiss" variant="ghost" onPress={() => setDismissed(`${endsAt}:${stage}`)} />
       </View>
     </View>

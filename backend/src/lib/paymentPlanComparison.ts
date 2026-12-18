@@ -2,6 +2,7 @@ import { ApiError } from "./apiError";
 import { utcAddDays, utcDateKey, utcDaysInMonth, utcMonthKey } from "./dates";
 
 export interface PaymentPlanTerms {
+  includeInstallmentOptions?: boolean;
   purchaseAmount: number;
   installment?: {
     downPayment: number;
@@ -12,7 +13,7 @@ export interface PaymentPlanTerms {
   };
   /**
    * Instead of a lender quote: split the price into this many equal monthly
-   * payments, starting a month from today, plus `monthlyRate` interest. An estimate.
+   * payments, starting a month from today, plus flat interest. An estimate.
    */
   installmentTerm?: (typeof INSTALLMENT_TERMS)[number];
   /**
@@ -20,6 +21,8 @@ export interface PaymentPlanTerms {
    * of the price added to every payment). 0 when not given.
    */
   monthlyRate?: number;
+  /** Flat yearly percentage on the original price, mutually exclusive with monthlyRate. */
+  annualRate?: number;
   laterDate?: string;
   monthlyInflow?: number;
   /** Cash in every 7 days from today, e.g. the owner's accepted suggestion from recorded sales. */
@@ -30,6 +33,7 @@ export interface PaymentPlanTerms {
 export const INSTALLMENT_TERMS = [1, 3, 6, 9, 12, 18, 24] as const;
 /** The highest flat monthly rate the calculator accepts, in percent. */
 export const MAX_MONTHLY_RATE = 10;
+export const MAX_ANNUAL_RATE = MAX_MONTHLY_RATE * 12;
 
 interface ScenarioPayments {
   kind: "cash" | "installments" | "later";
@@ -82,19 +86,24 @@ function installmentDueDate(first: Date, monthOffset: number) {
 }
 
 /**
- * Equal parts of the price in whole centavos, the leftover centavos on the last
- * payment so the parts add up to the price exactly, plus the same flat interest
- * on every payment: price × monthly rate, rounded to the centavo.
+ * Split the total in whole centavos, with any remainder on the last payment.
  */
-function termEstimate(purchaseAmount: bigint, term: number, monthlyRate: number, today: Date): ScenarioPayments {
+function termEstimate(purchaseAmount: bigint, term: number, rates: PaymentPlanTerms, today: Date): ScenarioPayments {
   const count = BigInt(term);
-  const part = purchaseAmount / count;
-  const rateHundredths = BigInt(Math.round(monthlyRate * 100));
-  const interest = (purchaseAmount * rateHundredths + 5_000n) / 10_000n;
+  const annual = rates.annualRate !== undefined;
+  const rateHundredths = BigInt(Math.round((rates.annualRate ?? rates.monthlyRate ?? 0) * 100));
+  const scaled = purchaseAmount * rateHundredths;
+  // Annual quotes are prorated for the whole term before rounding. Existing
+  // monthly quotes continue to round each month's flat charge to a centavo.
+  const interest = annual
+    ? (scaled * count + 60_000n) / 120_000n
+    : ((scaled + 5_000n) / 10_000n) * count;
+  const total = purchaseAmount + interest;
+  const part = total / count;
   const payments = new Map<string, bigint>();
   for (let month = 1; month <= term; month += 1) {
-    const principal = month === term ? purchaseAmount - part * (count - 1n) : part;
-    addPayment(payments, utcDateKey(installmentDueDate(today, month)), principal + interest);
+    const payment = month === term ? total - part * (count - 1n) : part;
+    addPayment(payments, utcDateKey(installmentDueDate(today, month)), payment);
   }
   return { kind: "installments", payments, estimated: true };
 }
@@ -124,7 +133,7 @@ export function buildPaymentPlans(terms: PaymentPlanTerms, today: Date) {
     }
     options.push({ kind: "installments", payments });
   } else if (terms.installmentTerm) {
-    const option = termEstimate(purchaseAmount, terms.installmentTerm, terms.monthlyRate ?? 0, today);
+    const option = termEstimate(purchaseAmount, terms.installmentTerm, terms, today);
     options.push(option);
     latest = installmentDueDate(today, terms.installmentTerm);
   }
@@ -150,7 +159,7 @@ export function buildPaymentPlans(terms: PaymentPlanTerms, today: Date) {
     monthlyInflow: terms.monthlyInflow ?? null,
     weeklyInflow: terms.weeklyInflow ?? null,
     minimumReserve: terms.minimumReserve ?? 0,
-    monthlyRate: terms.monthlyRate ?? 0,
+    monthlyRate: terms.annualRate === undefined ? terms.monthlyRate ?? 0 : terms.annualRate / 12,
   };
 }
 
@@ -267,14 +276,41 @@ function simulateOption(
   };
 }
 
+/** Compare terms against one business snapshot. Each minimum covers only
+ * the months through that term's final bill, not the longest plan. */
+export function installmentOptions(
+  terms: PaymentPlanTerms, today: Date, startingFunds: number, schedules: readonly ScheduledBill[] | null,
+) {
+  const funds = centavos(startingFunds);
+  const end = monthEnd(installmentDueDate(today, Math.max(...INSTALLMENT_TERMS)));
+  const bills = projectBills(schedules ?? [], today, end);
+  return INSTALLMENT_TERMS.map(term => {
+    const plan = buildPaymentPlans({ ...terms, installment: undefined, laterDate: undefined, installmentTerm: term }, today);
+    const option = plan.options[1]!;
+    const scenario = simulateOption(plan, option, funds, bills.payments);
+    const firstDue = utcDateKey(installmentDueDate(today, 1));
+    const lastDue = utcDateKey(installmentDueDate(today, term));
+    return {
+      term, firstDue, lastDue,
+      monthlyPayment: pesos(option.payments.get(firstDue) ?? 0n),
+      lastPayment: pesos(option.payments.get(lastDue) ?? 0n),
+      totalCost: scenario.totalCost, interest: scenario.additionalCost,
+      lowestFunds: scenario.lowestFunds, firstShortfall: scenario.firstShortfall,
+      firstBelowReserve: scenario.firstBelowReserve,
+    };
+  });
+}
+
 export function projectPaymentPlans(
   plan: PaymentPlans,
   startingFunds: number,
   schedules: readonly ScheduledBill[] | null,
+  installmentsOnly = false,
 ) {
   const bills = projectBills(schedules ?? [], plan.today, plan.end);
   const funds = centavos(startingFunds);
-  const scenarios = plan.options.map((option) => simulateOption(plan, option, funds, bills.payments));
+  const options = installmentsOnly ? plan.options.filter(option => option.kind === "installments") : plan.options;
+  const scenarios = options.map((option) => simulateOption(plan, option, funds, bills.payments));
   return {
     asOfDate: plan.asOfDate,
     projectedThrough: utcDateKey(plan.end),
@@ -286,7 +322,8 @@ export function projectPaymentPlans(
     scheduledBillCount: bills.count,
     recurringBillsIncluded: schedules !== null,
     upcomingBills: bills.listed.map(({ date, amount, label }) => ({ date, amount: pesos(amount), label })),
-    suggestedLaterDate: suggestLaterDate(plan, scenarios[0]!, funds, bills.payments),
+    // Searching every future purchase date is unnecessary in the installment view.
+    suggestedLaterDate: installmentsOnly ? null : suggestLaterDate(plan, scenarios[0]!, funds, bills.payments),
     /** Cash if nothing is bought, over the same days, drawn behind each plan. */
     baseline: simulateOption(plan, { kind: "cash", payments: new Map() }, funds, bills.payments).timeline,
     scenarios,
