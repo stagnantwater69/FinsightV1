@@ -11,6 +11,7 @@ let businessId: number;
 const get = vi.fn();
 const put = vi.fn();
 const openChat = vi.fn();
+const askInNewChat = vi.fn();
 
 const noGoal = {
   desiredProfit: null, monthly: null, daily: null,
@@ -42,7 +43,7 @@ const below: RecoveryTarget = {
 
 vi.mock("../lib/api", () => ({ api: { get: (...args: unknown[]) => get(...args), put: (...args: unknown[]) => put(...args) } }));
 vi.mock("../context/BusinessProfileContext", () => ({ useBusinessProfiles: () => ({ selected: { id: businessId, name: "Shop" } }) }));
-vi.mock("../context/AiChatContext", () => ({ useAiChat: () => ({ openChat }) }));
+vi.mock("../context/AiChatContext", () => ({ useAiChat: () => ({ openChat, askInNewChat }) }));
 
 const renderPage = () => render(<MemoryRouter><RecoveryTargetPage /></MemoryRouter>);
 const hero = async () => within((await screen.findByRole("heading", { name: "Monthly recovery target" })).closest(".card") as HTMLElement);
@@ -53,11 +54,27 @@ beforeEach(() => {
   get.mockReset().mockImplementation(async () => ({ data: current }));
   put.mockReset().mockResolvedValue({ data: {} });
   openChat.mockReset();
+  askInNewChat.mockReset();
   beginServerStateSession(17);
 });
 afterEach(() => endServerStateSession());
 
 describe("Recovery target page", () => {
+  it("sends each summary question straight to Ask FinSight without opening a local dialog", async () => {
+    renderPage();
+    const card = await hero();
+    expect(askInNewChat).not.toHaveBeenCalled();
+    const questions = ["Why is there a gap?", "Which bills count?", "What if sales increase?", "How did last month compare?"];
+    for (const question of questions) {
+      fireEvent.click(screen.getByRole("button", { name: question }));
+      expect(askInNewChat).toHaveBeenLastCalledWith("Recovery Target", question);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+    expect(askInNewChat).toHaveBeenCalledTimes(questions.length);
+    expect(card.getByText("Sales still needed").parentElement).toHaveTextContent("₱17,500.00");
+    expect(put).not.toHaveBeenCalled();
+  });
+
   it("shows the monthly target, progress and gap without daily pacing", async () => {
     current = Object.assign({}, below, { dailyNeeded: 1166.67, openDaysLeft: 15 });
     renderPage();
@@ -83,6 +100,8 @@ describe("Recovery target page", () => {
     expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "200% of target");
     expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
     expect(card.queryByText("Sales still needed")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "How is the target set?" }));
+    expect(askInNewChat).toHaveBeenCalledWith("Recovery Target", "How is the target set?");
   });
 
   it("shows the peso split and lets owners open bills and see what is expected", async () => {
@@ -108,6 +127,8 @@ describe("Recovery target page", () => {
     const card = await hero();
     expect(card.getByText("Operating costs covered")).toBeVisible();
     expect(card.queryByText("Sales still needed")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "How is the target set?" }));
+    expect(askInNewChat).toHaveBeenCalledWith("Recovery Target", "How is the target set?");
     expect(card.queryByText("Estimated operating loss")).not.toBeInTheDocument();
   });
 

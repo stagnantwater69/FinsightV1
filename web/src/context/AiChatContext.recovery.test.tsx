@@ -62,6 +62,40 @@ beforeEach(() => {
 });
 
 describe("Ask FinSight requests preserve newer owner actions", () => {
+  it("replaces a previously selected period with the expense shortcut's period only on thread creation", async () => {
+    const chat = setup();
+    act(() => chat.result.current.openChat("Dashboard", undefined, undefined, undefined, { kind: "week" }));
+    act(() => chat.result.current.askInNewChat("Expense Insights", "Original question", { kind: "month", month: "2026-09" }));
+    await waitFor(() => expect(chat.result.current.activeId).toBe(1));
+    expect(mocks.post).toHaveBeenCalledWith("/ai/conversations", expect.objectContaining({
+      pageModule: "Expense Insights", originModule: "Expense Insights", pagePeriod: { period: "month", month: "2026-09" },
+    }));
+    const next = response(1);
+    next.userMessage.content = "Why did inventory rise?";
+    mocks.post.mockResolvedValue({ data: next });
+    await settle(() => chat.result.current.send(next.userMessage.content));
+    expect(mocks.post.mock.calls[1]?.[0]).toBe("/ai/conversations/1/messages");
+    expect(mocks.post.mock.calls[1]?.[1]).not.toHaveProperty("pagePeriod");
+  });
+
+  it("keeps the shortcut answer in history when the initial list arrives later", async () => {
+    const history = deferred<{ data: Conversation[] }>();
+    mocks.get.mockReturnValueOnce(history.promise);
+    const reply = response(3);
+    reply.conversation.originModule = "Recovery Target";
+    mocks.post.mockResolvedValue({ data: reply });
+    const chat = setup();
+    act(() => {
+      chat.result.current.askInNewChat("Recovery Target", "Original question");
+      chat.result.current.askInNewChat("Recovery Target", "Original question");
+    });
+    await waitFor(() => expect(chat.result.current.activeId).toBe(3));
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+    await settle(() => history.resolve({ data: [conversation(1)] }));
+    expect(chat.result.current.conversations.map(item => item.id)).toEqual([3, 1]);
+    expect(chat.result.current.active?.originModule).toBe("Recovery Target");
+  });
+
   it("carries the current page into a continued conversation without changing the original module", async () => {
     let pageModule: "Dashboard" | "Recovery Target" = "Dashboard";
     const chat = renderHook(() => useAiChat(), {

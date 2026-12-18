@@ -80,6 +80,102 @@ beforeEach(async () => {
 
 afterAll(disconnectDb);
 
+describe("inline dashboard analysis", () => {
+  async function expenseInput() {
+    const businessProfileId = alice.profile.id;
+    await prisma.expenseRecord.create({
+      data: { businessProfileId, categoryId: alice.categories.Inventory!, amount: 600, reviewStatus: "Reviewed",
+        date: new Date(businessDayString(alice.profile.timezone)), source: "MANUAL_ENTRY", description: "Private note" },
+    });
+    const { body } = await request(app).get("/api/v1/insights/expense-behavior").set(...AUTH)
+      .query({ businessProfileId, period: "week" }).expect(200);
+    return { section: "expense", businessProfileId, evidence: {
+      selection: { kind: "week" }, period: body.period, totals: body.totals, categories: body.categoryTrends,
+    } };
+  }
+  const analyze = (body: object) => request(app).post("/api/v1/ai/dashboard-analysis").set(...AUTH).send(body);
+
+  it("keeps the spending quote for a follow-up comparison in the same chat", async () => {
+    const businessProfileId = alice.profile.id;
+    const pageModule = "Spending Impact";
+    const first = await request(app).post(BASE).set(...AUTH).send({
+      businessProfileId, originModule: pageModule, pageModule,
+      question: "Compare 6 and 12 months for ₱12,000.00 at 1% monthly flat interest.",
+    }).expect(201);
+    expect(first.body.assistantMessage.content).toContain("₱2,120.00");
+    expect(first.body.assistantMessage.content).toContain("₱13,440.00");
+    const next = await request(app).post(`${BASE}/${first.body.conversation.id}/messages`).set(...AUTH)
+      .send({ businessProfileId, pageModule, question: "What about 3 and 9 months?" }).expect(201);
+    expect(next.body.assistantMessage.content).toContain("₱4,120.00");
+    expect(next.body.assistantMessage.content).toContain("₱13,080.00");
+    expect(askSpy).not.toHaveBeenCalled();
+  });
+
+  it("answers an expense shortcut and keeps the selected month for follow-ups", async () => {
+    const businessProfileId = alice.profile.id;
+    const month = "2025-03";
+    await prisma.expenseRecord.createMany({ data: [600, 250].map((amount, i) => ({
+      businessProfileId, categoryId: alice.categories.Inventory!, amount, reviewStatus: "Reviewed" as const,
+      date: new Date(i ? "2025-02-10" : "2025-03-10"), source: "MANUAL_ENTRY" as const, description: "Stock",
+    })) });
+    const first = await request(app).post(BASE).set(...AUTH).send({
+      businessProfileId, originModule: "Expense Insights", pageModule: "Expense Insights",
+      pagePeriod: { period: "month", month }, question: "What’s included?",
+    }).expect(201);
+    expect(first.body.assistantMessage.content).toContain("₱600.00");
+    const next = await request(app).post(`${BASE}/${first.body.conversation.id}/messages`).set(...AUTH)
+      .send({ businessProfileId, pageModule: "Expense Insights", question: "What changed most?" }).expect(201);
+    expect(next.body.assistantMessage.content).toContain("Inventory");
+    expect(next.body.assistantMessage.content).toContain("₱350.00");
+    expect(askSpy).not.toHaveBeenCalled();
+  });
+
+  it("uses the returned installment schedule, rejects mismatches and accepts a non-prescriptive check", async () => {
+    const businessProfileId = alice.profile.id;
+    const quote = { purchaseAmount: 12000, monthlyRate: 1 };
+    const { body } = await request(app).post("/api/v1/insights/spending-impact/payment-plans").set(...AUTH)
+      .send({ businessProfileId, ...quote, includeInstallmentOptions: true, installmentTerm: 24 }).expect(200);
+    const input = { businessProfileId, section: "spending", evidence: { ...quote, options: body.installmentOptions } };
+    const answer = "Check whether the quote includes a separate processing fee.";
+    askSpy.mockResolvedValue({ answer: "interest|" + answer, provider: "gemini" });
+    expect((await analyze(input).expect(200)).body.insight).toContain(answer);
+    await analyze({ ...input, evidence: { ...input.evidence, monthlyRate: 2 } }).expect(409);
+    expect(askSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not generate an optimistic explanation for missing recovery data", async () => {
+    const businessProfileId = alice.profile.id;
+    const { body } = await request(app).get("/api/v1/insights/recovery-target").set(...AUTH)
+      .query({ businessProfileId, months: 6 }).expect(200);
+    const evidence = { asOf: body.asOf, status: "below_target", target: 1, sales: 0, remaining: 1, marginPercent: 50 };
+    await analyze({ businessProfileId, section: "recovery", evidence }).expect(409);
+    expect(askSpy).not.toHaveBeenCalled();
+  });
+
+  it("checks the owner and displayed figures before calling AI and reuses verified answers without chat", async () => {
+    const input = await expenseInput();
+    await analyze({ ...input, businessProfileId: mallory.profile.id }).expect(404);
+    await analyze({ ...input, evidence: { ...input.evidence, totals: { current: 1, previous: 0 } } }).expect(409);
+    expect(askSpy).not.toHaveBeenCalled();
+    const answer = "Check whether the inventory purchase covers more than this week.";
+    askSpy.mockResolvedValue({ answer: "category" + alice.categories.Inventory + "|" + answer, provider: "gemini" });
+    const expected = "One entry accounts for all ₱600.00 in Inventory. " + answer;
+    expect((await analyze(input).expect(200)).body.insight).toBe(expected);
+    expect((await analyze(input).expect(200)).body.insight).toBe(expected);
+    expect(askSpy).toHaveBeenCalledTimes(1);
+    expect(askSpy.mock.calls[0]![0].context).not.toContain("Private note");
+    expect(await prisma.chatMessage.count()).toBe(0);
+    expect(await prisma.usageReservation.count({ where: { status: "COMMITTED" } })).toBe(1);
+  });
+
+  it("refunds an invented amount and an unsupported recommendation", async () => {
+    const input = await expenseInput();
+    askSpy.mockResolvedValue({ answer: "category" + alice.categories.Inventory + "|Check whether you should cut inventory costs by 35%.", provider: "gemini" });
+    expect((await analyze(input).expect(200)).body.insight).toBeNull();
+    expect(await prisma.usageReservation.count({ where: { status: "REFUNDED" } })).toBe(1);
+  });
+});
+
 describe("active business isolation", () => {
   const select = (clientKey: string, revision: number, businessProfileId: number | null) =>
     request(app).post(SELECT).set(...AUTH).send({ clientKey, revision, businessProfileId });

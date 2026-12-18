@@ -1,6 +1,7 @@
 import type { BusinessProfile } from "@prisma/client";
 import { isFollowUp } from "../lib/chatIntents";
 import { resolveBusinessToday, utcDateKey } from "../lib/dates";
+import { MAX_MONEY_AMOUNT } from "../lib/money";
 import { extractNamedMonths, extractQuestionPeriod } from "../lib/questionPeriod";
 import type { AnswerBasis, ChatAction } from "./aiAnswer.service";
 import { getRecoveryTarget } from "./recoveryTarget.service";
@@ -21,6 +22,24 @@ const CONTRIBUTING = /\b(?:included|contribut\w*|affect\w*|count\w*|made up|part
 const DETAIL = /\b(?:monthly bills?|expected bills?|supplies (?:and|&) sales costs|operating costs?|sales still needed|target under review|sales above target)\b/i;
 const EXPLAIN = /\b(?:how (?:did|do|was|is|are|come)|where (?:did|does|is)|explain|calculat\w*|compute\w*|derive\w*|paano|saan|galing|nakuha|asa|giunsa|gikan)\b/i;
 const FOLLOW_UP = /\b(?:why (?:is|was|did|does) (?:it|that|this)|how much (?:more|left)|(?:this|that|my) (?:number|amount|target)|under review|excluded|remaining sales|progress|formula|bakit|ngano)\b|^\s*why\s*\??$/i;
+// The web Recovery Target analysis chips, sent verbatim into a fresh chat.
+type Chip = "gap" | "target" | "bills" | "whatIf" | "compare";
+const CHIPS = new Map<string, Chip>([
+  ["why is there a gap", "gap"], ["how is the target set", "target"], ["which bills count", "bills"],
+  ["what if sales increase", "whatIf"], ["how did last month compare", "compare"],
+]);
+const chipOf = (question: string) => CHIPS.get(question.trim().toLowerCase().replace(/\s*\?+$/, ""));
+const EXTRA_SALES = /^(?:what about|how about|what if (?:I sell|sales increase by))\s+(?:₱|php\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?: more)?(?: instead)?\s*\??$/i;
+
+function extraSalesCents(question: string, prior: string[]) {
+  const match = EXTRA_SALES.exec(question.trim());
+  if (!match) return;
+  let index = prior.length - 1;
+  while (index >= 0 && EXTRA_SALES.test(prior[index]!.trim())) index--;
+  if (index < 0 || chipOf(prior[index]!) !== "whatIf") return;
+  const cents = Number(match[1]!.replaceAll(",", "")) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  if (cents > 0 && cents <= toCents(MAX_MONEY_AMOUNT)) return cents;
+}
 const MONEY = /(?:₱|\bphp\.?|\bp(?=\d))?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\b/gi;
 
 function askedAmount(question: string): number | undefined {
@@ -51,12 +70,20 @@ function lastTopic(priorQuestions: string[]) {
 
 export function matchesRecoveryQuestion(question: string, module: string, priorQuestions: string[] = []): boolean {
   if (RECOVERY.test(question) || GOAL.test(question)) return true;
+  if (module === "Recovery Target" && (chipOf(question) || extraSalesCents(question, priorQuestions))) return true;
   if (module !== "Recovery Target" && !lastTopic(priorQuestions)) return false;
   return isRecoveryDetail(question);
 }
 
 const currency = new Intl.NumberFormat("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const peso = (amount: number) => "₱" + currency.format(amount);
+const toCents = (amount: number) => Math.round(amount * 100);
+const monthName = (key: string) =>
+  new Date(key + "-01T00:00:00Z").toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+const shortDate = (key: string) =>
+  new Date(key + "T00:00:00Z").toLocaleString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const operatingResult = (amount: number) => toCents(amount) === 0
+  ? "break-even" : "an operating " + (amount < 0 ? "loss" : "profit") + " of " + peso(Math.abs(amount));
 
 function matchingMetrics(result: Recovery, cents: number) {
   const values: [string, number | undefined | null][] = [
@@ -131,11 +158,115 @@ function explainCosts(r: Recovery, goal: boolean) {
   return lines.join("\n");
 }
 
+function safeguards(result: Recovery) {
+  const lines: string[] = [];
+  if (result.excluded.count) lines.push("FinSight excluded " + peso(result.excluded.amount) + " in non-operating payments. They still affect cash.");
+  if (result.undeterminedCost?.count) lines.push("Expenses worth " + peso(result.undeterminedCost.amount) + " count as spending but need a cost type before they count toward break-even.");
+  if (result.undetermined?.count) lines.push("Expenses worth " + peso(result.undetermined.amount) + " still need categories.");
+  if (result.pending.count) lines.push("Expenses of " + peso(result.pending.amount) + " await review and stay outside this target.");
+  lines.push(...result.reviewReasons);
+  return lines;
+}
+
+/** Only simulate extra sales against a confirmed margin from this month. */
+function confirmed(r: Recovery) {
+  return r.marginBasis === "this_month" && ["below_target", "reached", "exceeded"].includes(r.status)
+    && r.target != null && r.target > 0 && r.remaining != null && r.marginRatio != null && r.marginRatio > 0
+    && r.marginRatio <= 1 && !r.marginWarning && !r.reviewReasons.length && !r.pending.count;
+}
+
+const NO_TARGET_REASON: Record<string, string> = {
+  needs_review: "some of its records needed review", no_positive_margin: "supplies and sales costs used up its sales",
+  no_sales: "it had no sales recorded",
+};
+
+function chipLines(chip: Chip, r: Recovery, requestedCents?: number): string[] {
+  const lines = [verdict(r)];
+  if (chip === "gap" || chip === "target") {
+    if (chip === "gap" && (r.status === "reached" || r.status === "exceeded")) lines.push("There is no sales gap this month.");
+    lines.push(explainCosts(r, chip === "target"));
+    if (chip === "gap" && r.status === "below_target" && r.marginBasis === "this_month" && r.remaining != null &&
+      r.marginRatio != null && r.estimatedProfit < 0 && toCents(r.remaining) > toCents(-r.estimatedProfit)) {
+      lines.push("The sales gap of " + peso(r.remaining) + " is bigger than the " + peso(-r.estimatedProfit) +
+        " operating shortfall because each new sale also has supplies and sales costs. Only about " +
+        peso(r.marginRatio * 100) + " of every ₱100 in new sales goes toward monthly bills.");
+    }
+    lines.push(...r.insights.map(item => item.message));
+  } else if (chip === "bills") {
+    const fixed = r.categories.filter(entry => entry.costType === "FIXED");
+    if (toCents(r.costs.fixed) === 0) lines.push("No monthly bills are recorded or expected for this month yet.");
+    else lines.push(r.costs.expectedBills > 0
+      ? "Monthly bills total " + peso(r.costs.fixed) + ": " + peso(r.costs.recordedFixed) + " recorded plus " + peso(r.costs.expectedBills) + " expected."
+      : "Monthly bills total " + peso(r.costs.fixed) + ", all recorded.");
+    if (fixed.length) lines.push("Recorded monthly bills this month: " + fixed.map(entry => entry.name + " (" + peso(entry.amount) + ")").join(", ") + ".");
+    if (r.expectedBills.length) {
+      lines.push("Expected bills not yet recorded: " + r.expectedBills.map(bill =>
+        bill.label + " (" + peso(bill.amount) + ", due " + shortDate(bill.dueDate) + ")").join(", ") + ".");
+    }
+    if (r.costs.variable > 0) {
+      lines.push("Supplies and sales costs of " + peso(r.costs.variable) + " are not monthly bills. They lower the share of each sale left for bills, which raises the target.");
+    }
+  } else if (chip === "whatIf") {
+    if (!confirmed(r)) {
+      lines.push("A what-if needs a confirmed target based on this month's records, so I can't estimate one yet.");
+    } else {
+      const extraCents = requestedCents ?? toCents(5000);
+      const nowCents = toCents(r.estimatedProfit);
+      const keptCents = Math.round(extraCents * r.marginRatio!);
+      const result = (nowCents + keptCents) / 100;
+      lines.push("Suppose you sold " + peso(extraCents / 100) + " more this month and kept the same " + r.marginPercent +
+        "% margin and " + peso(r.costs.fixed) + " in monthly bills.");
+      lines.push("Total sales would be " + peso((toCents(r.sales) + extraCents) / 100) + ". About " + peso((extraCents - keptCents) / 100) +
+        " of the extra would go to supplies and sales costs, leaving " + peso(keptCents / 100) + " for bills and profit.");
+      lines.push("That would mean " + operatingResult(result) + ", compared with " + operatingResult(r.estimatedProfit) + " now.");
+      if (r.status === "below_target") {
+        lines.push(toCents(r.remaining!) <= extraCents
+          ? "That would cover the remaining " + peso(r.remaining!) + " sales gap."
+          : "You would still need " + peso((toCents(r.remaining!) - extraCents) / 100) + " more in sales to reach break-even.");
+      }
+      if (!requestedCents) lines.push("To try a different amount, ask “What about ₱10,000 instead?”");
+    }
+  } else {
+    const date = new Date(r.month + "-01T00:00:00Z");
+    date.setUTCMonth(date.getUTCMonth() - 1);
+    const key = date.toISOString().slice(0, 7);
+    const prior = r.history.find(entry => entry.month === key);
+    const name = monthName(key);
+    const compare = [];
+    if (!prior || prior.status === "no_data") compare.push("There are no records for " + name + " to compare with.");
+    else if (prior.target != null && (prior.status === "reached" || prior.status === "below_target")) {
+      const diff = toCents(prior.sales) - toCents(prior.target);
+      compare.push("In " + name + " (full month), sales of " + peso(prior.sales) + (diff === 0
+        ? " matched" : diff > 0 ? " were " + peso(diff / 100) + " above" : " fell " + peso(-diff / 100) + " short of") +
+        " that month's break-even target of " + peso(prior.target) + ".");
+    } else {
+      compare.push("In " + name + ", sales were " + peso(prior.sales) + ". I can't confirm whether you broke even" +
+        (NO_TARGET_REASON[prior.status] ? " because " + NO_TARGET_REASON[prior.status] : "") + ".");
+    }
+    compare.push("This month so far (through " + shortDate(r.asOf) + "), sales are " + peso(r.sales) + ". " + lines[0]);
+    compare.push("This month is still in progress, so its totals aren't directly comparable with a full month.");
+    compare.push(...r.insights.filter(item => item.kind !== "what_if" && item.kind !== "needs_review").map(item => item.message));
+    return [...compare, ...safeguards(r)];
+  }
+  return [...lines, ...safeguards(r)];
+}
+
 export async function buildRecoveryReply(
   userId: number, profile: BusinessProfile, question: string, priorQuestions: string[] = [],
 ): Promise<RecoveryReply> {
   const today = resolveBusinessToday(profile.timezone);
   const month = utcDateKey(today).slice(0, 7);
+  const extra = extraSalesCents(question, priorQuestions);
+  const chip = extra ? "whatIf" : chipOf(question);
+  if (chip) {
+    const result = await getRecoveryTarget(userId, profile.id, 3);
+    const from = result.month + "-01";
+    return {
+      answer: chipLines(chip, result, extra).join("\n\n"), period: result.month,
+      basis: { ...result.basis, from, to: result.asOf },
+      actions: [{ kind: "open-records", recordType: "expense", dateFrom: from, dateTo: result.asOf, label: "Review this month's expenses" }],
+    };
+  }
   const topic = lastTopic(priorQuestions);
   const explicit = RECOVERY.test(question) || GOAL.test(question);
   let requested = extractQuestionPeriod(question, today);
@@ -194,11 +325,7 @@ export async function buildRecoveryReply(
     (result.status === "reached" || result.status === "exceeded") && /\bprogress\b/i.test(question))) {
     lines.push("Sales cover " + result.progress + "% of the target.");
   }
-  if (result.excluded.count) lines.push("FinSight excluded " + peso(result.excluded.amount) + " in non-operating payments. They still affect cash.");
-  if (result.undeterminedCost?.count) lines.push("Expenses worth " + peso(result.undeterminedCost.amount) + " count as spending but need a cost type before they count toward break-even.");
-  if (result.undetermined?.count) lines.push("Expenses worth " + peso(result.undetermined.amount) + " still need categories.");
-  if (result.pending.count) lines.push("Expenses of " + peso(result.pending.amount) + " await review and stay outside this target.");
-  lines.push(...result.reviewReasons);
+  lines.push(...safeguards(result));
   const from = result.month + "-01";
   return {
     answer: lines.join("\n\n"), period,

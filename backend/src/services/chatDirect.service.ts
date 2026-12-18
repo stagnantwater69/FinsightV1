@@ -4,6 +4,7 @@ import { ApiError } from "../lib/apiError";
 import { isFollowUp } from "../lib/chatIntents";
 import { resolveBusinessToday, utcDateKey } from "../lib/dates";
 import { formatPhpAmount as peso, moneyAmountSchema } from "../lib/money";
+import { INSTALLMENT_TERMS, MAX_ANNUAL_RATE, MAX_MONTHLY_RATE } from "../lib/paymentPlanComparison";
 import { extractQuestionPeriod, questionPeriodFromSelection, type QuestionPeriod } from "../lib/questionPeriod";
 import { resolveReportingWindow, windowDateFilter, type PeriodSelection } from "../lib/reportingPeriod";
 import { extractScenario, type ExtractedScenario } from "../lib/scenario";
@@ -11,8 +12,9 @@ import { breakdownTable, loadBreakdown, type AnswerTable } from "./aiAnalytics.s
 import type { AnswerBasis, ChatAction } from "./aiAnswer.service";
 import { getBudget } from "./budgetData.service";
 import { calculateAvailableFundsForOwnedBusiness, COUNTED_EXPENSE } from "./financialPosition.service";
-import { simulateSpendingImpact } from "./insights.service";
+import { getExpenseBehaviorForOwnedBusiness, simulateSpendingImpact } from "./insights.service";
 import { requireOwnedBusinessContext } from "./ownedBusinessContext.service";
+import { comparePaymentPlans } from "./paymentPlanComparison.service";
 
 export interface DirectReply {
   answer: string;
@@ -69,6 +71,65 @@ function simpleIntent(topic: string) {
   if (/^(?:(?:available )?(?:business )?funds(?: available| left)?|how much (?:cash|money) do (?:i|we) have(?: left| available)?|how (?:are my available funds calculated|do you calculate available funds))$/.test(noun)) return "funds";
   if (/^(?:(?:break down (?:my |our )?)?(?:expenses|spending) by category|(?:expense )?category breakdown|(?:top|largest|biggest) expense categor(?:y|ies)|which category (?:costs? the most|did (?:i|we) spend the most on))$/.test(noun)) return "categories";
   return null;
+}
+
+// Only carry a quote across consecutive term comparisons. A new topic ends the scenario.
+const quoteQuestion = /^compare (\d+) and (\d+) months for (?:₱|php\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))? at (\d+(?:\.\d{1,2})?)% (monthly|yearly) flat interest$/;
+const termQuestion = /^(?:what about|how about|compare) (\d+) and (\d+) months(?: instead)?$/;
+
+async function installmentReply(userId: number, businessProfileId: number, text: string, prior: string[]): Promise<DirectReply | null> {
+  const followUp = termQuestion.exec(text);
+  let quote = quoteQuestion.exec(text);
+  if (followUp) {
+    let i = prior.length - 1;
+    while (i >= 0 && termQuestion.test(normalize(prior[i]!))) i--;
+    if (i >= 0) quote = quoteQuestion.exec(normalize(prior[i]!));
+  }
+  const clarify = (answer: string) => ({ intent: "clarify:installments", answer });
+  if (!quote) {
+    if (followUp || /^compare \d+ and \d+ months for /.test(text)) {
+      return clarify("What price and flat interest rate should I use? Include whether the rate is monthly or yearly.");
+    }
+    return null;
+  }
+  const terms = followUp ?? quote;
+  const first = Number(terms[1]);
+  const second = Number(terms[2]);
+  if (first === second || !INSTALLMENT_TERMS.some(term => term === first) || !INSTALLMENT_TERMS.some(term => term === second)) {
+    return clarify("Choose two different terms from " + INSTALLMENT_TERMS.join(", ") + " months.");
+  }
+  const purchaseAmount = Number(quote[3]!.replaceAll(",", "") + "." + (quote[4] ?? "00"));
+  const rate = Number(quote[5]);
+  const yearly = quote[6] === "yearly";
+  const maxRate = yearly ? MAX_ANNUAL_RATE : MAX_MONTHLY_RATE;
+  if (!moneyAmountSchema.safeParse(purchaseAmount).success) return clarify("Check the purchase price and enter a positive peso amount.");
+  if (rate > maxRate) return clarify(`Enter a ${quote[6]} rate from 0 to ${maxRate}%.`);
+
+  const plan = await comparePaymentPlans(userId, {
+    businessProfileId, purchaseAmount, includeInstallmentOptions: true, installmentTerm: 24,
+    ...(yearly ? { annualRate: rate } : { monthlyRate: rate }),
+  });
+  const options = "installmentOptions" in plan ? plan.installmentOptions : [];
+  const short = options.find(o => o.term === Math.min(first, second));
+  const long = options.find(o => o.term === Math.max(first, second));
+  if (!short || !long) return clarify("I couldn't verify both terms. Refresh the installment estimates and try again.");
+
+  const monthly = Math.round(short.monthlyPayment * 100) - Math.round(long.monthlyPayment * 100);
+  const extra = Math.round(long.totalCost * 100) - Math.round(short.totalCost * 100);
+  const payment = monthly === 0 ? "keeps the regular payment the same"
+    : `${monthly > 0 ? "lowers" : "raises"} the regular payment by ${peso(Math.abs(monthly) / 100)}`;
+  const cost = extra === 0 ? "Both plans cost the same overall."
+    : `You pay ${peso(Math.abs(extra) / 100)} ${extra > 0 ? "more" : "less"} overall.`;
+  const lines = [`For ${peso(purchaseAmount)} at ${rate}% ${quote[6]} flat interest, the ${long.term}-month plan ${payment}. ${cost}`];
+  for (const option of [short, long]) {
+    const last = option.lastPayment === option.monthlyPayment ? "" : ` (last payment ${peso(option.lastPayment)})`;
+    const warning = option.firstShortfall ? ` First shortfall on ${option.firstShortfall.date}.`
+      : option.firstBelowReserve ? ` First below reserve on ${option.firstBelowReserve.date}.` : "";
+    lines.push(`${option.term}-month plan at ${peso(option.monthlyPayment)} per month${last}. Total cost is ${peso(option.totalCost)}, including ${peso(option.interest)} interest. Lowest projected balance is ${peso(option.lowestFunds)}.${warning}`);
+  }
+  lines.push(`Each projection starts with ${peso(plan.startingFunds)} and runs through that plan's last month. Scheduled bills are ${plan.recurringBillsIncluded ? "included" : "excluded"}. No future income is assumed.`);
+  if (rate === 3) lines.push("If you're using the example rate, check your lender's quote before deciding.");
+  return { intent: "whatif:installments", answer: lines.join("\n\n") };
 }
 
 async function impactReply(userId: number, id: number, text: string, module: string): Promise<DirectReply | null> {
@@ -229,6 +290,104 @@ async function totalsReply(
   return { intent, answer, period: period.label, actions, basis: { from, to, salesRecords, expenseRecords } };
 }
 
+type ExpenseTopic = "changes" | "categories" | "unusual" | "records" | "included";
+const expenseQuestions = new Map<string, ExpenseTopic>([
+  ["what changed most", "changes"],
+  ["where did the money go", "categories"],
+  ["is this unusual", "unusual"],
+  ["which records matter", "records"],
+  ["what is included", "included"],
+]);
+
+export function expenseInsightTopic(module: string, question: string) {
+  return module === "Expense Insights" ? expenseQuestions.get(normalize(question)) : undefined;
+}
+
+async function expenseInsightReply(
+  userId: number, profileId: number, topic: ExpenseTopic,
+  period: QuestionPeriod, today: Date,
+): Promise<DirectReply> {
+  const window = resolveReportingWindow(period.selection, today);
+  const context = await requireOwnedBusinessContext(userId, profileId);
+  const data = await getExpenseBehaviorForOwnedBusiness(context, period.selection);
+  const { totals, categoryTrends, unusualExpenses, insufficientHistoryCategories } = data;
+  const current = categoryTrends.filter(row => row.recordCount > 0).sort((a, b) => b.current - a.current);
+  const count = current.reduce((sum, row) => sum + row.recordCount, 0);
+  const from = window.start && utcDateKey(window.start);
+  const to = utcDateKey(windowDateFilter(window, today).lte);
+  const actions: ChatAction[] = [];
+  const reply: DirectReply = {
+    intent: "expense:" + topic, period: period.label, actions,
+    basis: { from, to, expenseRecords: count, salesRecords: 0 },
+    answer: "No expenses were counted for " + period.label + ". Check for unreviewed or missing entries before comparing spending.",
+  };
+  const largest = current[0];
+  if (!largest) return reply;
+  const comparable = window.previous !== null && totals.previous > 0;
+  const movers = [...categoryTrends].sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+  const lead = comparable ? movers.find(row => row.recordCount && row.change) ?? largest : largest;
+  const lines: string[] = [];
+  const view = (dateFrom: string, dateTo: string, label: string, categoryId?: number) =>
+    actions.push({ kind: "open-records", recordType: "expense", dateFrom, dateTo, label, categoryId });
+
+  if (topic === "included") {
+    lines.push(`The ${peso(totals.current)} total for ${period.label} includes ${count} reviewed ${count === 1 ? "expense" : "expenses"} across ${current.length} ${current.length === 1 ? "category" : "categories"}.`);
+    lines.push("Pending entries, flagged duplicates and unfinished imports are left out. A blank day can also mean nothing was logged.");
+  } else if (topic === "unusual") {
+    const hit = unusualExpenses[0];
+    if (hit) {
+      const date = utcDateKey(hit.date);
+      const description = hit.description?.trim().slice(0, 80);
+      lines.push(`The ${peso(hit.amount)} ${hit.categoryName} entry${description ? " (“" + description + "”)" : ""} on ${date} stands out against the category average of ${peso(hit.categoryMean)}.`);
+      lines.push("Check the receipt for a larger order or a payment covering several weeks. The amount alone doesn't show an error.");
+      view(date, date, "Check this day's expenses", hit.categoryId);
+    } else {
+      lines.push(`No unusual expense was flagged for ${period.label} in the available comparisons.`);
+    }
+    if (insufficientHistoryCategories.length) {
+      lines.push("There isn't enough history to check " + insufficientHistoryCategories.slice(0, 3).map(row => row.categoryName).join(", ") +
+        (insufficientHistoryCategories.length > 3 ? " and other categories." : "."));
+    }
+  } else if (topic === "records") {
+    lines.push(`${lead.categoryName} accounts for ${peso(lead.current)} across ${lead.recordCount} ${lead.recordCount === 1 ? "entry" : "entries"} for ${period.label}.`);
+    const peak = data.dailyTotals.reduce<typeof data.dailyTotals[number] | undefined>((best, row) =>
+      !best || row.total > best.total ? row : best, undefined);
+    if (peak && peak.total > 0) {
+      const date = data.dailyBucket === "month" ? peak.date.slice(0, 7) : peak.date;
+      lines.push(`Across all categories, the highest ${data.dailyBucket === "month" ? "monthly" : "daily"} total was ${peso(peak.total)} on ${date}.`);
+    }
+    lines.push("Match the dates and amounts to your receipts before treating these purchases as recurring.");
+    if (from) view(from, to, "View " + lead.categoryName + " expenses", lead.categoryId);
+  } else if (topic === "changes" && window.previous && comparable) {
+    const previousFrom = utcDateKey(window.previous.start);
+    const previousTo = utcDateKey(window.previous.end);
+    const delta = Math.round(totals.current * 100) - Math.round(totals.previous * 100);
+    const change = delta === 0 ? "stayed flat" : (delta > 0 ? "rose by " : "fell by ") + peso(Math.abs(delta) / 100);
+    lines.push(`Overall spending for ${period.label} ${change} compared with ${previousFrom} to ${previousTo} (${peso(totals.previous)} to ${peso(totals.current)}).`);
+    const up = movers.find(row => row.change > 0);
+    const down = movers.find(row => row.change < 0);
+    for (const row of [up, down]) {
+      if (row) lines.push(`${row.categoryName} ${row.change > 0 ? "rose" : "fell"} by ${peso(Math.abs(row.change))}, from ${peso(row.previous)} to ${peso(row.current)}.`);
+    }
+    if (up || down) lines.push("Compare quantities and payment dates on the receipts before attributing the change to prices.");
+    else lines.push("Each category stayed the same.");
+    if (from) view(from, to, "View selected period");
+    view(previousFrom, previousTo, "View previous period");
+  } else {
+    lines.push(`Of ${peso(totals.current)} spent for ${period.label}, the largest category was ${largest.categoryName} at ${peso(largest.current)}.`);
+    if (!comparable) lines.push("There is no earlier spending here to compare it with.");
+    reply.table = breakdownTable({
+      subject: "expense", groupBy: "category", order: "desc", periodLabel: period.label,
+      from, to, count, total: totals.current, empty: [],
+      rows: current.map(row => ({
+        key: row.categoryName, label: row.categoryName, amount: row.current, count: row.recordCount, partial: false,
+      })),
+    });
+  }
+  if (!actions.length && from) view(from, to, "View expenses");
+  return { ...reply, answer: lines.join("\n\n") };
+}
+
 export async function buildDirectReply(
   userId: number, profile: BusinessProfile, question: string, priorQuestions: string[], module: string,
   pagePeriod?: PeriodSelection | null,
@@ -242,15 +401,20 @@ export async function buildDirectReply(
   if (/\b(?:funds|cash)\b/.test(text) && /\bnet\b/.test(text) && /\b(?:differ\w*|same|compare|why|versus|vs)\b/.test(text)) {
     return { intent: "funds:net", answer: "Net compares sales with counted expenses for the selected period. Available funds start with your opening balance and include owner deposits and confirmed sales, minus confirmed expenses since the balance date. An owner deposit increases funds without increasing sales." };
   }
+  if (module === "Spending Impact") {
+    const comparison = await installmentReply(userId, profile.id, text, priorQuestions);
+    if (comparison) return comparison;
+  }
   const impact = await impactReply(userId, profile.id, text, module);
   if (impact) return impact;
   const today = resolveBusinessToday(profile.timezone);
   const { topic, period: explicit } = resolveTopic(text, priorQuestions, today);
+  const expenseTopic = expenseInsightTopic(module, topic);
   const comparison = topic.match(/^(?:why|how) did (?:my )?([a-z][a-z &-]{0,79}?) (?:increase|decrease|change|go up|go down)$/);
   const requestedCategory = comparison?.[1] ??
     topic.match(/^(?:how much did (?:i|we) spend on|expenses in (?:the )?category) ([a-z][a-z &-]{0,79})$/)?.[1];
   const intent = requestedCategory ? "expenses" : simpleIntent(topic);
-  if (!intent) return null;
+  if (!intent && !expenseTopic) return null;
   const todayKey = utcDateKey(today);
   if (intent === "funds") {
     if (explicit && explicit.label !== "today") return null;
@@ -266,6 +430,8 @@ export async function buildDirectReply(
   const period = explicit ?? questionPeriodFromSelection(usePage && pagePeriod ? pagePeriod : { kind: "rolling", days: 30 });
   const { start } = resolveReportingWindow(period.selection, today);
   if (start && start > today) return { intent: "future", answer: "That period hasn't started yet for this business." };
+  if (expenseTopic) return expenseInsightReply(userId, profile.id, expenseTopic, period, today);
+  if (!intent) return null;
   if (requestedCategory) {
     const matches = await prisma.expenseCategory.findMany({
       where: { businessProfileId: profile.id, name: { equals: requestedCategory, mode: "insensitive" } },

@@ -78,13 +78,14 @@ export function PaymentPlanComparison({ purchaseAmount, businessProfileId }: {
   purchaseAmount: number | "";
   businessProfileId?: number;
 }) {
-  const priceReady = purchaseAmount !== "" && isMoney(purchaseAmount, 0.01);
+  const validPurchaseAmount = typeof purchaseAmount === "number" && isMoney(purchaseAmount, 0.01) ? purchaseAmount : null;
+  const priceReady = validPurchaseAmount !== null;
   const [rateDraft, setRateDraft] = useState(String(EXAMPLE_MONTHLY_RATE));
   const group = useId();
   const [period, setPeriod] = useState<InterestPeriod>("monthly");
   const { rates, error: rateError, hint } = installmentRateInput(rateDraft, period);
-  const requestKey = businessProfileId !== undefined && priceReady && rates
-    ? JSON.stringify({ businessProfileId, purchaseAmount, includeInstallmentOptions: true, installmentTerm: 24, ...rates })
+  const requestKey = businessProfileId !== undefined && validPurchaseAmount !== null && rates
+    ? JSON.stringify({ businessProfileId, purchaseAmount: validPurchaseAmount, includeInstallmentOptions: true, installmentTerm: 24, ...rates })
     : null;
   const { current, retry } = useComparison(requestKey);
   const comparison = current?.status === "ready" ? current.comparison : null;
@@ -123,8 +124,13 @@ export function PaymentPlanComparison({ purchaseAmount, businessProfileId }: {
         <div role="alert" className="text-sm text-tone-danger">{current.message}
           <Button type="button" variant="ghost" onClick={retry}>Retry comparison</Button>
         </div>
-      ) : comparison ? (
-        <InstallmentResults comparison={comparison} />
+      ) : comparison && validPurchaseAmount !== null && rates ? (
+        <InstallmentResults
+          comparison={comparison}
+          businessProfileId={businessProfileId}
+          purchaseAmount={validPurchaseAmount}
+          rates={rates}
+        />
       ) : <p role="status" className="text-sm text-ink-600">Checking installments and scheduled bills…</p>}
       {monthly && <BudgetPreview scenario={monthly} />}
     </div>

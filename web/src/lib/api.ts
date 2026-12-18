@@ -24,7 +24,7 @@ const baseURL = import.meta.env.VITE_API_BASE_URL as string;
  */
 export const api = axios.create({ baseURL, timeout: 90_000 });
 
-const chatRoutes = /^\/ai\/(?:conversations|ask|history|starters|send-requests)(?:[/?]|$)/;
+const chatRoutes = /^\/ai\/(?:conversations|ask|history|starters|send-requests|dashboard-analysis)(?:[/?]|$)/;
 const clientKey = randomId();
 let revision = 0;
 interface ChatSelection {

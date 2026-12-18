@@ -84,6 +84,7 @@ interface AiChatValue {
     focus?: ChatFocus,
     period?: PeriodSelection,
   ) => void;
+  askInNewChat: (originModule: InteractionModule, question: string, period?: PeriodSelection) => void;
   closeChat: () => void;
 
   /** Where the next NEW conversation will say it started. */
@@ -206,7 +207,7 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
   const [listLoaded, setListLoaded] = useState(false);
   const [listNextCursor, setListNextCursor] = useState<string | null>(null);
   const [listLoadingMore, setListLoadingMore] = useState(false);
-  const listRequestRef = useRef<AbortController | null>(null);
+  const listRequestRef = useRef<{ controller: AbortController; sent: Set<number> } | null>(null);
   const listUpdatedAtRef = useRef(0);
   const listSeenCursorsRef = useRef(new Set<string>());
 
@@ -302,7 +303,7 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      listRequestRef.current?.abort();
+      listRequestRef.current?.controller.abort();
       messageRequestRef.current?.abort();
       statusRequestRef.current?.abort();
     };
@@ -331,7 +332,7 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
     listUpdatedAtRef.current = 0;
     listSeenCursorsRef.current.clear();
     messageSeenCursorsRef.current.clear();
-    listRequestRef.current?.abort();
+    listRequestRef.current?.controller.abort();
     messageRequestRef.current?.abort();
     selectionRevisionRef.current += 1;
     sendPendingRef.current = false;
@@ -382,9 +383,10 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
    */
   const loadConversations = useCallback(async (cursor: string | null = null) => {
     if (businessProfileId === null) return;
-    listRequestRef.current?.abort();
+    listRequestRef.current?.controller.abort();
     const controller = new AbortController();
-    listRequestRef.current = controller;
+    const sent = new Set<number>();
+    listRequestRef.current = { controller, sent };
     const identity = identityRef.current;
     const renameVersionsAtRequest = new Map(renameVersionsRef.current);
     if (cursor === null) setListLoading(true);
@@ -411,7 +413,9 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
           const newerTitle = current.find((conversation) => conversation.id === item.id)?.title ?? confirmedTitlesRef.current.get(item.id);
           return newerTitle && (renamedSinceRequest || renameRequestsRef.current.has(item.id)) ? { ...item, title: newerTitle } : item;
         });
-        return cursor === null ? items : [...current.filter((item) => !deletedThreadIdsRef.current.has(item.id)), ...items.filter((item) => !current.some((existing) => existing.id === item.id))];
+        // The first history request can finish after a shortcut has already received its answer.
+        if (cursor === null) return [...current.filter(item => sent.has(item.id)), ...items.filter(item => !sent.has(item.id))];
+        return [...current.filter((item) => !deletedThreadIdsRef.current.has(item.id)), ...items.filter((item) => !current.some((existing) => existing.id === item.id))];
       });
       setListNextCursor(page.nextCursor);
       listUpdatedAtRef.current = Date.now();
@@ -419,6 +423,7 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
     } catch (err) {
       if (!controller.signal.aborted && isCurrentIdentity(identity)) setListError(getErrorMessage(err));
     } finally {
+      if (listRequestRef.current?.controller === controller) listRequestRef.current = null;
       if (!controller.signal.aborted && isCurrentIdentity(identity)) {
         setListLoading(false);
         setListLoadingMore(false);
@@ -620,6 +625,7 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
     const next = [...(cached?.messages ?? request.previous).filter((item) => !additions.some((addition) => addition.id === item.id)), ...additions];
     const nextCursor = cached?.nextCursor ?? request.nextCursor;
     cacheThread(data.conversation.id, next, nextCursor);
+    listRequestRef.current?.sent.add(data.conversation.id);
     const stillSelected = wantedRef.current === data.conversation.id || (selectionRevisionRef.current === request.selectionRevision && wantedRef.current === request.conversationId);
     if (stillSelected) {
       messageRequestRef.current?.abort();
@@ -693,29 +699,38 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
     }
   }, [clearPendingSend, isCurrentIdentity, publishSend, setInput]);
 
-  const send = useCallback(async (text: string) => {
+  const send = useCallback(async (text: string, newOrigin?: InteractionModule, newPeriod?: PeriodSelection) => {
     const question = text.trim();
     if (!question || sendPendingRef.current || regeneratingId !== null || businessProfileId === null) return;
     if (pendingSendRef.current) {
       setRecoveryMessage("Check the previous answer's status before sending another question.");
       return;
     }
+    // A shortcut sends in this same click, before React renders the new thread.
+    const conversationId = newOrigin ? null : activeId;
+    const period = newOrigin ? newPeriod : seedContext.period;
+    if (newOrigin) {
+      newChat();
+      setSeedModule(newOrigin);
+      setSeedContext({ period: period ?? null, findingId: null });
+    }
     const body: PendingChatSend["body"] = {
       businessProfileId, idempotencyKey: randomId(), question,
-      pageModule: pendingFocusRef.current ? seedModule : pageModule ?? seedModule,
-      ...(activeId === null ? { originModule: seedModule } : {}),
+      pageModule: newOrigin ?? (pendingFocusRef.current ? seedModule : pageModule ?? seedModule),
+      ...(conversationId === null ? { originModule: newOrigin ?? seedModule } : {}),
       ...(pendingReductionOpportunityRef.current ? { reductionOpportunity: pendingReductionOpportunityRef.current } : {}),
       ...(pendingFocusRef.current ? { focus: pendingFocusRef.current } : {}),
       // New threads only: a thread keeps the period it started with (stored server-side).
-      ...(activeId === null && seedContext.period ? { pagePeriod: periodParams(seedContext.period) } : {}),
+      ...(conversationId === null && period ? { pagePeriod: periodParams(period) } : {}),
     };
     const request: PendingSendState = {
       hasDispatched: false,
-      ownerId: captureServerStateAccount()?.userId ?? null, conversationId: activeId,
-      body: structuredClone(body), previous: activeId === null ? [] : messages,
-      nextCursor: messagesNextCursor, selectionRevision: selectionRevisionRef.current, clearedDraftRevision: draftRevisionRef.current,
+      ownerId: captureServerStateAccount()?.userId ?? null, conversationId,
+      body: structuredClone(body), previous: conversationId === null ? [] : messages,
+      nextCursor: conversationId === null ? null : messagesNextCursor, selectionRevision: selectionRevisionRef.current, clearedDraftRevision: draftRevisionRef.current,
     };
     try { storePendingChatSend(request); } catch {
+      if (newOrigin) setInput(question);
       setError("FinSight couldn't save this question for safe recovery. Your question is still here. Try again.");
       return;
     }
@@ -729,7 +744,7 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
     // A newer question makes an unconfirmed regenerate moot; a reload shows whichever answer the server kept.
     pendingRegenerateRef.current = null;
     await dispatchSend(request);
-  }, [activeId, businessProfileId, clearExchangeState, dispatchSend, messages, messagesNextCursor, pageModule, regeneratingId, seedModule, seedContext, setInput]);
+  }, [activeId, businessProfileId, clearExchangeState, dispatchSend, messages, messagesNextCursor, newChat, pageModule, regeneratingId, seedModule, seedContext, setInput]);
 
   const checkSendStatus = useCallback(async () => {
     const request = pendingSendRef.current;
@@ -1035,6 +1050,10 @@ export function AiChatProvider({ children, pageModule }: { children: ReactNode; 
   const value: AiChatValue = {
     open,
     openChat,
+    askInNewChat: (origin, question, period) => {
+      setOpen(true);
+      void send(question, origin, period);
+    },
     closeChat,
     seedModule,
     seedContext,

@@ -161,10 +161,11 @@ const reductionOpportunity: ReductionOpportunity = {
 
 function Page({ name, module }: { name: string; module: InteractionModule }) {
   const ask = useAskFinSight(module);
-  const { openChat } = useAiChat();
+  const { openChat, askInNewChat } = useAiChat();
   return (
     <main>
       <h1>{name}</h1>
+      <button type="button" onClick={() => askInNewChat("Recovery Target", "Which bills count?")}>Ask about bills</button>
       <button type="button" onClick={() => ask()}>
         Ask FinSight from {name}
       </button>
@@ -219,6 +220,26 @@ async function openHistory() {
 }
 
 describe("the drawer's open flag is not a conversation lifecycle", () => {
+  it("sends a dashboard question once in a fresh conversation and continues there", async () => {
+    renderApp();
+    await open();
+    await openHistory();
+    await userEvent.click(await screen.findByText("Why did rent go up?"));
+    await screen.findByText("Rent rose by 8%.");
+    await userEvent.click(screen.getByRole("button", { name: "Close Ask FinSight" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ask about bills" }));
+    expect(isOpen()).toBe(true);
+    await waitFor(() => expect(within(drawer()).getByText("Here is what I found.")).toBeVisible());
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith("/ai/conversations", expect.objectContaining({
+      originModule: "Recovery Target", pageModule: "Recovery Target", businessProfileId: 7, question: "Which bills count?",
+    }));
+    expect(box()).toHaveValue("");
+    await userEvent.type(box(), "And rent?{Enter}");
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/ai/conversations/99/messages",
+      expect.objectContaining({ question: "And rent?" })));
+  });
+
   it("starts closed, parked out of the tab order rather than unmounted", () => {
     renderApp();
     expect(isOpen()).toBe(false);

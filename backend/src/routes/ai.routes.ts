@@ -4,6 +4,7 @@ import * as aiController from "../controllers/ai.controller";
 import { requireAuth, requireOwner } from "../middleware/auth.middleware";
 import { LIMITS, limitAuthenticatedWrites, rateLimits, SHARED_BUDGETS } from "../middleware/rateLimit.middleware";
 import { asyncHandler } from "../lib/asyncHandler";
+import { dashboardAnalysis, analysisInput } from "../services/dashboardAnalysis.service";
 
 export const aiRouter = Router();
 
@@ -11,6 +12,14 @@ aiRouter.use(requireAuth, requireOwner);
 aiRouter.use(limitAuthenticatedWrites);
 aiRouter.post("/selection", asyncHandler(aiController.selectBusiness));
 aiRouter.use(["/ask", "/history", "/starters", "/conversations", "/send-requests"], requireChatScope);
+aiRouter.post(
+  "/dashboard-analysis",
+  requireChatScope,
+  rateLimits(LIMITS.ASK_BURST, LIMITS.ASK_HOURLY, LIMITS.ASK_DAILY, SHARED_BUDGETS.AI_ANSWERS),
+  asyncHandler(async (req, res) => {
+    res.json(await dashboardAnalysis(req.user!.id, analysisInput.parse(req.body)));
+  }),
+);
 
 /*
  * Rate limits on the routes that call a billed model. `history` is a plain

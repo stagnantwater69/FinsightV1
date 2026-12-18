@@ -300,13 +300,10 @@ vi.mock("../components/AskFinSightButton", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../components/AskFinSightButton")>()),
   AskFinSightButton: () => null,
 }));
-// The page's "expand on this" link and each opportunity card's "Ask FinSight
-// about this" button reach Ask FinSight through the provider in the
-// authenticated layout, which this file does not mount. `openChat` is a spy
-// (not a plain no-op) so tests below can assert what a card actually hands it.
 const openChat = vi.fn();
+const askInNewChat = vi.fn();
 vi.mock("../context/AiChatContext", () => ({
-  useAiChat: () => ({ openChat }),
+  useAiChat: () => ({ openChat, askInNewChat }),
 }));
 
 let entry = "/insights/expense-behavior";
@@ -325,6 +322,7 @@ beforeEach(() => {
   getFinancialPosition.mockReset();
   getFinancialPosition.mockResolvedValue(financialPosition());
   openChat.mockClear();
+  askInNewChat.mockClear();
   postCalls = [];
   postHandlers = {};
   getCalls = [];
@@ -340,6 +338,43 @@ beforeEach(() => {
 });
 
 describe("ExpenseInsight resilience", () => {
+  it("distinguishes offsetting changes from the change across every category", async () => {
+    const categories = [["Inventory", 3000], ["Power", -2000], ["Fuel", -800], ["Rent", -700]] as const;
+    handlers["/insights/expense-overview"] = ok(detailOverview({ status: "available", data: {
+      ...behavior, totals: { current: 11500, previous: 12000 },
+      categoryTrends: categories.map(([categoryName, change], i) => ({
+        ...behavior.categoryTrends[0]!, categoryName, categoryId: i + 1, current: 3000 + change,
+        previous: 3000, direction: change > 0 ? "up" : "down", change, percentChange: change / 30,
+      })),
+    } }));
+    renderPage();
+    const region = await screen.findByRole("region", { name: "Fin’s analysis" }, { timeout: 3000 });
+    expect(region).toHaveTextContent("Inventory rose by ₱3,000.00 while Power fell by ₱2,000.00.");
+    expect(region).toHaveTextContent("Across all categories, spending fell by ₱500.00.");
+  });
+  it("sends each expense question directly to chat with the selected month", async () => {
+    renderPage();
+    await screen.findByText("Total expenses", undefined, {timeout: 3000});
+    const analysis = within(screen.getByRole("region", { name: "Fin’s analysis" }));
+    expect(analysis.getByText(/Inventory rose by/)).toHaveTextContent("₱3,000.00");
+    expect(askInNewChat).not.toHaveBeenCalled();
+    const questions = ["What changed most?", "Is this unusual?", "Which records matter?", "What’s included?"];
+    for (const question of questions) {
+      await userEvent.click(analysis.getByRole("button", { name: question }));
+      expect(askInNewChat).toHaveBeenLastCalledWith("Expense Insights", question, { kind: "month", month: "2026-09" });
+    }
+    expect(askInNewChat).toHaveBeenCalledTimes(questions.length);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("asks where the money went for a week without a comparison", async () => {
+    handlers["/insights/expense-overview"] = ok(detailOverview({ status: "available", data: {
+      ...behavior, totals: { current: 12000, previous: 0 },
+    } }));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "This week" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Where did the money go?" }));
+    expect(askInNewChat).toHaveBeenCalledWith("Expense Insights", "Where did the money go?", { kind: "week" });
+  });
   it("shows no available-funds share and does not load the balance", async () => {
     renderPage();
 

@@ -17,6 +17,7 @@ import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { getErrorMessage } from "../lib/errors";
 import { cachedApiGet, peekCachedApiData } from "../lib/serverStateApi";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
+import { RecoveryAnalysis } from "./RecoveryAnalysis";
 import { SalesTargetAction, SalesTargetSummary, type SalesTarget } from "./SalesTarget";
 
 /** GET /insights/recovery-target (backend/src/services/recoveryTarget.service.ts). */
@@ -152,7 +153,10 @@ function BusinessRecovery({ businessProfileId }: { businessProfileId: number | n
             <EmptyState title="Start tracking your recovery target">
               <Link to="/records" className="font-semibold link-action">Add sales and expenses in Records</Link> to see how much you need to sell.
             </EmptyState>
-          ) : <TargetHero data={data} />}
+          ) : <>
+            <TargetHero data={data} />
+            {businessProfileId && !error ? <RecoveryAnalysis businessProfileId={businessProfileId} data={data} /> : null}
+          </>}
           {data.salesTarget && <SalesTargetSummary data={data} goal={data.salesTarget} />}
           {!empty && (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
@@ -161,7 +165,6 @@ function BusinessRecovery({ businessProfileId }: { businessProfileId: number | n
             </div>
           )}
           <Trends data={data} months={months} onMonths={setMonths} loading={changingRange} />
-          <Insights data={data} />
         </div>
       ) : null}
       <AskFinSightButton originModule="Recovery Target" initialQuestion="Explain my recovery target for this month. Which costs affect it, and what records should I check?" />
@@ -641,25 +644,6 @@ function Trends({ data, months, onMonths, loading }: {
       <HistoryRows key={rows[0]?.month + ":" + rows.length} rows={rows} />
       </>
       )}
-    </Panel>
-  );
-}
-
-function Insights({ data }: { data: RecoveryTarget }) {
-  if (!data.insights.length) return null;
-  return (
-    <Panel title="Recovery insights">
-      <ul className="divide-y divide-paper-200">
-        {data.insights.map((insight) => (
-          <li key={insight.kind} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-            <Info className="mt-0.5 size-4 shrink-0 text-ink-500" aria-hidden />
-            <div>
-              <p className="text-sm font-semibold text-ink-900">{insight.title}</p>
-              <p className="mt-1 text-sm leading-relaxed text-ink-700">{insight.message}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
     </Panel>
   );
 }

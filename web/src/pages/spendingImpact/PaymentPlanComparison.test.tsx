@@ -6,7 +6,8 @@ import { addDays } from "../../lib/paymentCalendar";
 import type { SpendingPaymentPlanComparison } from "../../lib/spendingImpactPlans";
 import { PaymentPlanComparison } from "./PaymentPlanComparison";
 
-const { post } = vi.hoisted(() => ({ post: vi.fn() }));
+const { post, askInNewChat } = vi.hoisted(() => ({ post: vi.fn(), askInNewChat: vi.fn() }));
+vi.mock("../../context/AiChatContext", () => ({ useAiChat: () => ({ askInNewChat }) }));
 vi.mock("../../lib/api", () => ({ api: { post } }));
 
 const zone = "Asia/Manila";
@@ -48,12 +49,28 @@ function fill(label: RegExp, value: string) {
 describe("Spending Impact payment plans", () => {
   beforeEach(() => {
     post.mockReset();
+    askInNewChat.mockClear();
   });
 
-  it("shows every term in one request without a plan picker", async () => {
+  it("sends the selected pair once, with the price and rate, without opening a local dialog", async () => {
+    post.mockResolvedValue({ data: comparison });
+    render(<PaymentPlanComparison purchaseAmount={12000} businessProfileId={1} />);
+    const compare = await screen.findByRole("button", { name: "Compare the trade-offs" });
+    expect(screen.getByText(/Going from 6 months to 12 months/)).toHaveTextContent("₱2,160.00 more");
+    fill(/Second term/, "24");
+    expect(screen.getByText(/Going from 6 months to 24 months/)).toHaveTextContent("₱6,480.00 more");
+    expect(askInNewChat).not.toHaveBeenCalled();
+    fireEvent.click(compare);
+    expect(askInNewChat).toHaveBeenCalledExactlyOnceWith("Spending Impact",
+      "Compare 6 and 24 months for ₱12,000.00 at 3% monthly flat interest.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows every term in one request and hides the chat shortcut for an invalid rate", async () => {
     post.mockResolvedValue({ data: comparison });
     const { container } = render(<PaymentPlanComparison purchaseAmount={12000} businessProfileId={1} />);
-    expect(await screen.findByText("24 months")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "24 months" })).toBeVisible();
     expect(screen.getAllByRole("listitem")).toHaveLength(7);
     expect(screen.getByText("₱2,360.00")).toBeVisible();
     expect(screen.getAllByText(/Shortfall on/)).toHaveLength(7);
@@ -63,6 +80,7 @@ describe("Spending Impact payment plans", () => {
       { purchaseAmount: 12000, businessProfileId: 1, installmentTerm: 24, monthlyRate: 3, includeInstallmentOptions: true },
       expect.objectContaining({ signal: expect.anything() }));
     fill(/Monthly interest/, "11");
+    expect(screen.queryByRole("button", { name: "Compare the trade-offs" })).toBeNull();
     expect(screen.queryByText("24 months")).toBeNull();
     fill(/Monthly interest/, "0");
     await waitFor(() => expect(post).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ monthlyRate: 0 }), expect.anything()));
@@ -76,7 +94,9 @@ describe("Spending Impact payment plans", () => {
     expect(screen.getByLabelText("Yearly interest (%)")).toHaveValue("3");
     fill(/Yearly interest/, "12");
     expect(screen.getByText(/1% monthly/)).toBeVisible();
-    await screen.findByText("24 months");
+    fireEvent.click(await screen.findByRole("button", { name: "Compare the trade-offs" }));
+    expect(askInNewChat).toHaveBeenCalledExactlyOnceWith("Spending Impact",
+      "Compare 6 and 12 months for ₱12,000.00 at 12% yearly flat interest.");
     expect(post.mock.calls.at(-1)![1]).toEqual({
       businessProfileId: 1, purchaseAmount: 12000, includeInstallmentOptions: true, installmentTerm: 24, annualRate: 12,
     });

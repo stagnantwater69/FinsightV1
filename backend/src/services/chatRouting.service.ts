@@ -5,7 +5,7 @@ import { resolveBusinessToday, utcDateKey } from "../lib/dates";
 import type { PeriodSelection } from "../lib/reportingPeriod";
 import type { InteractionModule, ModuleContext } from "./aiContext.service";
 import { buildRecoveryReply, matchesRecoveryQuestion } from "./chatRecovery.service";
-import { buildDirectReply, type DirectReply } from "./chatDirect.service";
+import { buildDirectReply, expenseInsightTopic, type DirectReply } from "./chatDirect.service";
 import { chatDataVersion } from "./chatSelection.service";
 import { ApiError } from "../lib/apiError";
 
@@ -51,7 +51,7 @@ export async function routeChat(
   const recovery = matchesRecoveryQuestion(question, module, prior);
   if (!live && !recovery) return null;
   if (!recovery && !subject.test(question) && explanation.test(question.trim()) && module !== "Spending Impact") return asContext(clarify);
-  if (!recovery && !subject.test(question) && !prior.length && !/\d/.test(question)
+  if (!recovery && !subject.test(question) && !prior.length && !/\d/.test(question) && !expenseInsightTopic(module, question)
     && !/\b(?:today|yesterday|month|week|year|attention|changed|unusual|summary|summari[sz]e|doing|regular|due|left|available|largest|lowest|highest|flagged|recurring|reduce|increase|decrease|risen|compare|this|why|period|payment|large|within|earning|debt|charge|supplier|costly|enough|how far over|magkano|pila|saan|kumusta|ngayon|buwan|semana)\b/i.test(question)) {
     return asContext({ intent: "scope", answer: "What would you like to check about this business? I can explain its sales, expenses, funds or targets." });
   }

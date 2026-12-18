@@ -70,6 +70,7 @@ import {
   isDefinitiveScheduleUnavailable,
 } from "./expenseInsight/supplement";
 import { CategorySummary } from "./expenseInsight/CategorySummary";
+import { ExpenseAnalysis } from "./expenseInsight/ExpenseAnalysis";
 import { CashFlowSection } from "./expenseInsight/CashFlowSection";
 import { SupplementNotice } from "./expenseInsight/ExpenseReview";
 
@@ -880,6 +881,8 @@ function ExpenseInsightPage() {
             )}
           </section>
 
+          <ExpenseAnalysis businessProfileId={selected.id} data={data} selection={selection}
+            refreshing={isRefreshing || Boolean(refreshError)} />
           <CashFlowSection key={selected.id} businessProfileId={selected.id} timeZone={selected.timezone} />
 
           <CategorySummary
