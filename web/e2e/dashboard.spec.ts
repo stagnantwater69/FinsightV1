@@ -156,7 +156,7 @@ test("aligns KPI amounts and dividers across each row", async ({ page }) => {
   }
 });
 
-test("opens Net guidance and keeps gross margin scoped to the selected period", async ({ page }) => {
+test("opens Net guidance without a gross margin calculator for any period", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   let chatSends = 0;
   await page.route("**/ai/conversations**", async (route) => {
@@ -172,18 +172,7 @@ test("opens Net guidance and keeps gross margin scoped to the selected period", 
   await expect(dialog.getByText("₱9,800.00", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("definition").filter({ hasText: "₱4,500.00" })).toBeVisible();
   await expect.poll(() => dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await dialog.getByRole("button", { name: "Calculate gross margin" }).click();
-  const cost = dialog.getByLabel("Cost of goods sold", { exact: true });
-  await cost.fill("4900");
-  await expect(dialog.getByText(/^50(?:\.0+)?%$/)).toBeVisible();
-  await cost.fill("19600");
-  await expect(dialog.getByText(/^[-−]100(?:\.0+)?%$/)).toBeVisible();
-  await cost.fill("0");
-  await expect(dialog.getByText(/^100(?:\.0+)?%$/)).toBeVisible();
-  await cost.fill("1.234");
-  await expect(cost).toHaveAttribute("aria-invalid", "true");
-  await cost.fill("");
-  await expect(dialog.getByText(/^100(?:\.0+)?%$/)).toHaveCount(0);
+  await expect(dialog.getByText(/gross margin/i)).toHaveCount(0);
 
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -191,7 +180,7 @@ test("opens Net guidance and keeps gross margin scoped to the selected period", 
   await page.getByRole("button", { name: "All time" }).click();
   await trigger.click();
   await expect(dialog.getByText("₱480,000.00", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Calculate gross margin" })).toHaveCount(0);
+  await expect(dialog.getByText(/gross margin/i)).toHaveCount(0);
 
   await dialog.getByRole("button", { name: "Ask FinSight" }).click();
   await expect(dialog).toHaveCount(0);

@@ -391,7 +391,6 @@ function DashboardPage() {
               action={
                 <NetImprovementAction
                   key={`${selected.id}:${periodKey(selection)}:${netWindowKey}`}
-                  businessProfileId={selected.id}
                   businessName={selected.name}
                   period={selection}
                   summary={summary}

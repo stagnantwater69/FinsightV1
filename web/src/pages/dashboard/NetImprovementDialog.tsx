@@ -2,21 +2,15 @@ import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useAskFinSight } from "../../components/AskFinSightButton";
 import { Button } from "../../components/Button";
-import { Field, MoneyInput, TextInput } from "../../components/Field";
-import { IconChevronDown } from "../../components/icons";
 import { Modal } from "../../components/Modal";
 import { Money } from "../../components/Money";
 import { useAiChat } from "../../context/AiChatContext";
 import { formatCalendarDate } from "../../lib/dates";
 import type { DashboardExpenseComparison } from "../../lib/expenseOverview";
-import { MAX_AMOUNT } from "../../lib/recordFormValidation";
-import { EMPTY_MARGIN_DRAFT, marginAdvice, marginQuestion, marginResult, readMarginDraft, type MarginDraft, type MarginResult } from "../../lib/netMargin";
 import { periodLabel, periodPhrase, type PeriodSelection } from "../../lib/reportingPeriod";
 import type { DashboardSummary } from "../../lib/types";
-import { GrossMarginExample, GrossMarginPreview } from "./GrossMarginPreview";
 
 interface Props {
-  businessProfileId: number;
   businessName: string;
   period: PeriodSelection;
   summary: DashboardSummary;
@@ -29,136 +23,12 @@ interface Props {
 
 const sectionHeading = "text-base font-semibold text-ink-900";
 
-function Fraction({ name, top, bottom, times100 = false }: { name: string; top: string; bottom: string; times100?: boolean }) {
-  return (
-    <div role="img" aria-label={`${name} equals ${top} divided by ${bottom}${times100 ? ", times 100" : ""}`}
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-700">
-      <span className="font-semibold text-ink-900">{name} =</span>
-      <span className="inline-flex flex-col items-center text-center leading-5">
-        <span className="px-1">{top}</span>
-        <span className="w-full border-t border-ink-500 px-1">{bottom}</span>
-      </span>
-      {times100 ? <span>× 100</span> : null}
-    </div>
-  );
-}
-
 function ResultLine({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
       <dt className="text-ink-700">{label}</dt>
       <dd className="ml-auto min-w-0 text-right font-semibold text-ink-900 [overflow-wrap:anywhere]">{children}</dd>
     </div>
-  );
-}
-
-function MarginCalculator({ sales, draft, onDraft, result }: {
-  sales: number;
-  draft: MarginDraft;
-  onDraft: (draft: MarginDraft) => void;
-  result: MarginResult | null;
-}) {
-  const [shown, setShown] = useState(false);
-  const [showExample, setShowExample] = useState(false);
-  const { errors } = readMarginDraft(draft);
-  const edit = (change: Partial<MarginDraft>) => onDraft({ ...draft, ...change });
-  const advice = result ? marginAdvice(result) : null;
-  const tab = "min-h-tap min-w-tap rounded-md px-3 text-sm font-semibold text-ink-600 hover:text-ink-900 aria-pressed:bg-paper aria-pressed:text-ink-900 aria-pressed:shadow-sm";
-
-  return (
-    <section className="rounded-xl border border-paper-200 bg-paper-50">
-      <h3>
-        <button
-          type="button"
-          aria-expanded={shown}
-          className="group flex min-h-tap w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-base font-semibold text-ink-900 transition-colors hover:bg-paper-100"
-          onClick={() => setShown(!shown)}
-        >
-          Calculate gross margin
-          <IconChevronDown className="size-4 shrink-0 text-ink-500 group-aria-expanded:rotate-180 motion-safe:transition-transform" />
-        </button>
-      </h3>
-      {shown ? (
-        <div className="border-t border-paper-200">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-paper-200 px-4 py-3 sm:flex-nowrap sm:justify-between">
-            <p className="min-w-0 max-w-sm text-sm text-ink-700">Gross margin is the share of sales left after paying for the goods you sold.</p>
-            <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={() => setShowExample(!showExample)}>
-              {showExample ? "Back to your numbers" : "Try an example"}
-            </Button>
-          </div>
-          {showExample ? (
-            <div className="p-4"><GrossMarginExample /></div>
-          ) : sales <= 0 ? (
-            <p className="p-4 text-sm text-ink-700" role="status">Record a sale for this period to calculate your own margin. You can still try the example.</p>
-          ) : (
-            <div className="space-y-4 px-4 pt-4">
-              <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-6">
-                <fieldset className="min-w-0">
-                  <legend className="mb-2 text-sm font-medium text-ink-700">Cost entry method</legend>
-                  <div className="inline-flex flex-wrap gap-1 rounded-lg bg-paper-100 p-1">
-                    <button type="button" aria-pressed={draft.mode === "total"} className={tab} onClick={() => edit({ mode: "total" })}>Total cost</button>
-                    <button type="button" aria-pressed={draft.mode === "item"} className={tab} onClick={() => edit({ mode: "item" })}>Per item</button>
-                  </div>
-                </fieldset>
-                {draft.mode === "total" ? (
-                  <Field label="Cost of goods sold" hint="What did it cost to buy or make the goods you sold this period?" error={errors.costOfGoods}>
-                    <MoneyInput min={0} max={MAX_AMOUNT} value={draft.costOfGoods} onChange={(event) => edit({ costOfGoods: event.target.value })} />
-                  </Field>
-                ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Items sold" hint="How many you sold this period." error={errors.units} fillRow>
-                      <TextInput inputMode="numeric" value={draft.units} onChange={(event) => edit({ units: event.target.value })} />
-                    </Field>
-                    <Field label="Cost per item" hint="What each item costs to buy or make." error={errors.costPerItem} fillRow>
-                      <MoneyInput min={0} max={MAX_AMOUNT} value={draft.costPerItem} onChange={(event) => edit({ costPerItem: event.target.value })} />
-                    </Field>
-                  </div>
-                )}
-              </div>
-              <div aria-live="polite" className="empty:!mt-0">
-                <GrossMarginPreview sales={sales} result={result} />
-              </div>
-              {result && advice ? (
-                <div className="space-y-3">
-                  <dl className="divide-y divide-paper-200 text-sm">
-                    {result.perItem ? (
-                      <>
-                        <ResultLine label="Average selling price"><Money value={result.perItem.averagePrice} /></ResultLine>
-                        <ResultLine label="Profit per item">
-                          <Money value={result.perItem.profitPerItem} className={result.perItem.profitPerItem <= 0 ? "text-tone-danger" : undefined} />
-                        </ResultLine>
-                      </>
-                    ) : null}
-                    <ResultLine label="Other costs"><Money value={result.otherCosts} /></ResultLine>
-                    {result.perItem && result.perItem.breakEvenUnits !== null ? (
-                      <ResultLine label="Items to break even">
-                        <span className="figure">{result.perItem.breakEvenUnits.toLocaleString("en-US")}</span>
-                      </ResultLine>
-                    ) : null}
-                  </dl>
-                  <div className={`rounded-xl p-3 text-sm ${result.diagnosis === "covered" ? "bg-tint-brand" : "bg-tint-accent"}`}>
-                    <p className="font-semibold text-ink-900">{advice.title}</p>
-                    <p className="mt-1 text-ink-800">{advice.body}</p>
-                  </div>
-                  <p className="text-xs text-ink-600">
-                    {result.costExceedsExpenses
-                      ? "The cost you entered is more than all your recorded expenses, so it is counted on top of them. If you bought this stock, record it as an expense."
-                      : "Other costs are your recorded expenses minus the cost of goods, assuming the goods are among them. These figures use your entries and are not saved."}
-                  </p>
-                </div>
-              ) : null}
-              <details className="border-t border-paper-200">
-                <summary className="disclosure">How gross margin is calculated</summary>
-                <div className="space-y-2 pb-4">
-                  <Fraction name="Gross margin (%)" top="Sales − Cost of goods sold" bottom="Sales" times100 />
-                  {draft.mode === "item" ? <Fraction name="Average selling price" top="Total sales" bottom="Items sold" /> : null}
-                </div>
-              </details>
-            </div>
-          )}
-        </div>
-      ) : null}
-    </section>
   );
 }
 
@@ -179,13 +49,9 @@ export function NetImprovementAction(props: Props) {
   );
 }
 
-function NetImprovementDialog({ open, onClose, businessProfileId, businessName, period, summary, net, previousPeriodLabel, comparison, comparisonState, retryDetails }: Props & { open: boolean; onClose: () => void }) {
+function NetImprovementDialog({ open, onClose, businessName, period, summary, net, previousPeriodLabel, comparison, comparisonState, retryDetails }: Props & { open: boolean; onClose: () => void }) {
   const askFinSight = useAskFinSight("Dashboard");
   const { newChat } = useAiChat();
-  // Typed costs belong to one business and period; another scope starts blank.
-  const scope = JSON.stringify([businessProfileId, period]);
-  const [typed, setTyped] = useState({ scope, draft: EMPTY_MARGIN_DRAFT });
-  const draft = typed.scope === scope ? typed.draft : EMPTY_MARGIN_DRAFT;
   const allTime = period.kind === "all";
   const { totalSalesReference: sales, totalExpenses: expenses } = summary.overview;
   const previous = summary.periodComparison;
@@ -209,24 +75,17 @@ function NetImprovementDialog({ open, onClose, businessProfileId, businessName, 
     ? increases.map(({ categoryId, categoryName, change }) => ({ categoryId, categoryName, amount: change }))
     : largest.map(({ categoryId, categoryName, total }) => ({ categoryId, categoryName, amount: total }));
 
-  const margin = allTime ? null : marginResult(sales, expenses, draft);
-
-  function close() {
-    setTyped({ scope, draft: EMPTY_MARGIN_DRAFT });
-    onClose();
-  }
-
   function openChat() {
     const phrase = allTime ? "across all time" : periodPhrase(period);
-    flushSync(close);
+    flushSync(onClose);
     newChat();
-    askFinSight(marginQuestion(phrase, margin));
+    askFinSight(`How can I improve my Net ${phrase}?`);
   }
 
   return (
     <Modal
       open={open}
-      onClose={close}
+      onClose={onClose}
       title="Improve your Net"
       size="wide"
       subtitle={open ? (
@@ -237,9 +96,8 @@ function NetImprovementDialog({ open, onClose, businessProfileId, businessName, 
         </p>
       ) : null}
       footer={open ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-          {margin ? <p className="min-w-0 text-xs text-ink-600">The question will include your business cost entries.</p> : null}
-          <Button type="button" variant="primary" className="shrink-0 sm:ml-auto" onClick={openChat}>Ask FinSight</Button>
+        <div className="flex flex-col sm:flex-row sm:justify-end">
+          <Button type="button" variant="primary" onClick={openChat}>Ask FinSight</Button>
         </div>
       ) : null}
     >
@@ -302,10 +160,6 @@ function NetImprovementDialog({ open, onClose, businessProfileId, businessName, 
               ) : null}
             </section>
           </div>
-
-          {allTime ? (
-            <p className="text-sm text-ink-600">Choose a week or month to calculate gross margin.</p>
-          ) : <MarginCalculator sales={sales} draft={draft} onDraft={(next) => setTyped({ scope, draft: next })} result={margin} />}
         </div>
       ) : null}
     </Modal>
