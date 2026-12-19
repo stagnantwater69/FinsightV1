@@ -2,6 +2,9 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import * as businessProfileService from "../services/businessProfile.service";
 import * as financialPositionService from "../services/financialPosition.service";
+import { logger } from "../config/logger";
+import { monthlyExpenseForecast } from "../services/monthlyExpenseForecast.service";
+import { requireOwnedBusinessContext } from "../services/ownedBusinessContext.service";
 import { ApiError } from "../middleware/error.middleware";
 import { nonnegativeMoneyAmountSchema } from "../lib/money";
 import { starterCategoriesFor } from "../lib/starterCategories";
@@ -96,6 +99,19 @@ export async function update(req: Request, res: Response) {
 
 export async function financialPosition(req: Request, res: Response) {
   const id = parseId(req.params.id!);
+  if (req.query.forecast === "1") {
+    const context = await requireOwnedBusinessContext(req.user!.id, id);
+    const now = new Date();
+    const [position, forecast] = await Promise.all([
+      financialPositionService.getFinancialPositionForOwnedBusiness(context, now),
+      monthlyExpenseForecast(context, now).catch(() => {
+        logger.warn("Monthly expense forecast unavailable");
+        return null;
+      }),
+    ]);
+    res.status(200).json({ ...position, forecast });
+    return;
+  }
   const position = await financialPositionService.getFinancialPosition(req.user!.id, id);
   res.status(200).json(position);
 }

@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { InfoTip } from "./InfoTip";
-import { FinancialPositionGuide, MarkMonthGuide } from "../lib/figureGuides";
+import { FinancialPositionGuide } from "../lib/figureGuides";
 import { useBusinessProfiles } from "../context/BusinessProfileContext";
 import { getErrorMessage } from "../lib/errors";
 import { monthLabel } from "../lib/reportingPeriod";
-import type { BusinessProfile, CompletenessOptions, FinancialPosition } from "../lib/types";
-import { monthlyCostsSource } from "../lib/monthlyCosts";
+import type { BusinessProfile, FinancialPosition } from "../lib/types";
+import type { DashboardPosition, MonthlyForecast } from "../lib/monthlyCosts";
+import { useDashboardExplanation } from "../lib/useDashboardExplanation";
 import { useServerStateRefresh } from "../lib/useServerStateRefresh";
 import { Button } from "./Button";
-import { Checkbox, FormError } from "./Field";
+import { FormError } from "./Field";
 import { formatMoney } from "./Money";
-import { useToast } from "./Toast";
 import { Card } from "./ui";
 
 export function FinancialPositionDisclosure({ profile, initiallyOpen }: { profile: BusinessProfile; initiallyOpen: boolean }) {
@@ -46,19 +46,11 @@ function dateLabel(dateKey: string): string {
 }
 
 export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }) {
-  const {
-    getFinancialPosition,
-    setExpenseRecordsCompleteThroughMonth,
-  } = useBusinessProfiles();
-  const toast = useToast();
-  const [position, setPosition] = useState<FinancialPosition | null>(null);
+  const { getFinancialPosition } = useBusinessProfiles();
+  const [position, setPosition] = useState<DashboardPosition | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadVersion, setLoadVersion] = useState(0);
-  const localCompletenessWrite = useRef(false);
-  const [noExpenses, setNoExpenses] = useState(false);
-
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -86,38 +78,8 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
       businessProfileId: profile.id,
       tags: ["financial"],
     }],
-    (_signal, target) => {
-      const profileOnlyInvalidation =
-        target.tags?.length === 1 && target.tags[0] === "financial";
-      if (localCompletenessWrite.current && profileOnlyInvalidation) return;
-      setLoadVersion((version) => version + 1);
-    },
+    () => setLoadVersion((version) => version + 1),
   );
-
-  async function save(write: () => Promise<FinancialPosition>, done: string) {
-    setSaving(true);
-    setError(null);
-    localCompletenessWrite.current = true;
-    try {
-      setPosition(await write());
-      toast(done);
-      return true;
-    } catch (err) {
-      setError(getErrorMessage(err));
-      // A refusal usually means the month changed underneath the panel; show the current facts.
-      setLoadVersion((version) => version + 1);
-      return false;
-    } finally {
-      setSaving(false);
-      queueMicrotask(() => {
-        localCompletenessWrite.current = false;
-      });
-    }
-  }
-
-  const markComplete = (month: string | null, options: CompletenessOptions, done: string) =>
-    save(() => setExpenseRecordsCompleteThroughMonth(profile.id, month, options), done);
-
   if (loading && !position) {
     return (
       <Card className="p-5 shadow-none sm:p-7">
@@ -152,14 +114,8 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
   }
 
   const funds = position.availableFunds;
-  const basis = position.monthlyExpenseBasis;
   const last = position.previousMonth;
-  const lastLabel = monthLabel(last.month);
-  const savedMonth = basis.recordsCompleteThroughMonth;
-  // Only the month right before this one feeds Monthly expenses, so an older mark no longer counts.
-  const lastMarked = savedMonth !== null && savedMonth >= last.month;
-  const noEstimate = position.ownerEstimate.amount === null;
-
+  const forecast = position.forecast;
   return (
     <Card className="p-5 shadow-none sm:p-7">
       <PanelHeading position={position} />
@@ -187,15 +143,11 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
         </section>
 
         <section className="min-w-0 border-t border-paper-200 pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-          <h3 className="text-sm font-semibold text-ink-700">
-            Monthly expenses
-          </h3>
-          <p className="figure mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink-900 [overflow-wrap:anywhere] sm:text-3xl">
-            {basis.source === "owner_estimate" && noEstimate ? "Not set yet" : formatMoney(basis.amount)}
-          </p>
-          <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-ink-600">
-            {monthlyCostsSource(basis, noEstimate)}
-          </p>
+          {loading ? <p role="status">Updating estimate…</p> : error || !forecast ? (
+            <p className="text-sm text-ink-600">The monthly estimate is unavailable right now.</p>
+          ) : (
+            <ExpenseForecast key={profile.id + forecast.version} businessProfileId={profile.id} forecast={forecast} />
+          )}
           {last.missingBills.length > 0 ? (
             <ul className="mt-3 space-y-1 text-sm text-ink-600">
               {last.missingBills.map((bill) => (
@@ -206,68 +158,56 @@ export function FinancialPositionPanel({ profile }: { profile: BusinessProfile }
               ))}
             </ul>
           ) : null}
-          {lastMarked ? (
-            <div className="mt-5 flex items-center gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={saving}
-                onClick={() => void markComplete(null, { replacing: savedMonth! }, "Mark removed. Monthly expenses use your starting estimate")}
-              >
-                {saving ? "Saving…" : "Remove mark"}
-              </Button>
-              <InfoTip title={`${lastLabel} is marked complete`} label={`About the ${lastLabel} mark`}>
-                <MarkMonthGuide position={position} marked={lastMarked} />
-              </InfoTip>
-            </div>
-          ) : (
-            <>
-              {last.awaitingReviewCount > 0 ? (
-                <p className="mt-4 text-sm text-tone-accent">
-                  {last.awaitingReviewCount} {lastLabel}{" "}
-                  {last.awaitingReviewCount === 1 ? "expense needs" : "expenses need"} review first.{" "}
-                  <Link to="/records/flagged" className="tap-inline font-semibold link-action">
-                    Review now
-                  </Link>
-                </p>
-              ) : last.recordCount === 0 ? (
-                <div className="mt-4">
-                  <Checkbox
-                    label={`I had no expenses in ${lastLabel}`}
-                    hint={`Only tick this if the month really had none. Monthly expenses would be ${formatMoney(0)}.`}
-                    checked={noExpenses}
-                    onChange={setNoExpenses}
-                  />
-                </div>
-              ) : null}
-              <div className="mt-5 flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="brand"
-                  size="sm"
-                  disabled={saving || last.awaitingReviewCount > 0 || (last.recordCount === 0 && !noExpenses)}
-                  onClick={() =>
-                    void markComplete(
-                      last.month,
-                      last.recordCount === 0 ? { noExpensesConfirmed: true } : {},
-                      `${lastLabel} marked complete`,
-                    )
-                  }
-                >
-                  {saving ? "Saving…" : `Mark ${lastLabel} complete`}
-                </Button>
-                <InfoTip title={`Is ${lastLabel} complete?`} label={`About marking ${lastLabel} complete`}>
-                  <MarkMonthGuide position={position} marked={lastMarked} />
-                </InfoTip>
-              </div>
-            </>
-          )}
         </section>
       </div>
 
       {error ? <div className="mt-3"><FormError>{error}</FormError></div> : null}
     </Card>
+  );
+}
+
+function ExpenseForecast({ businessProfileId, forecast }: { businessProfileId: number; forecast: MonthlyForecast }) {
+  const { status, amount, recorded, unpaid, remaining, months, version } = forecast;
+  const period = monthLabel(forecast.asOf.slice(0, 7));
+  const body = status === "ready" && version
+    ? JSON.stringify({ businessProfileId, section: "forecast", evidence: { version } }) : null;
+  const explanation = useDashboardExplanation(businessProfileId, body)?.detail;
+  return (
+    <>
+      <h3 className="text-sm font-semibold text-ink-700">
+        {amount === null ? `Reviewed expenses · ${period}` : `Estimated monthly expenses · ${period}`}
+      </h3>
+      <p className="figure mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink-900 [overflow-wrap:anywhere] sm:text-3xl">
+        {amount === null && recorded === 0 ? "No reviewed expenses yet" : formatMoney(amount ?? recorded)}
+      </p>
+      <dl className="mt-4 max-w-sm space-y-2 text-sm">
+        {amount !== null && <CalculationRow label="Recorded this month" amount={recorded} />}
+        {unpaid > 0 && <CalculationRow label="Scheduled bills still due" amount={unpaid} />}
+        {remaining !== null && remaining > 0 && <CalculationRow label="Other spending expected" amount={remaining} />}
+      </dl>
+      <div className="mt-3 max-w-[60ch] space-y-2 text-sm leading-relaxed text-ink-600 [overflow-wrap:anywhere]">
+        {status === "ready" && (
+          <p>Based on {months} earlier months{forecast.usesPace ? " and your spending pace so far" : ""}.
+            {forecast.driver && !explanation?.scenario && ` ${forecast.driver} makes up the largest part of other expected spending.`}</p>
+        )}
+        {status === "history" && <p>FinSight needs more history to estimate the full month. It looks for spending across at least two earlier months.</p>}
+        {status === "sparse" && <p>There are gaps in this month’s records. The estimate will update as you add expenses.</p>}
+        {status === "review" && (
+          <p>{forecast.pending} {forecast.pending === 1 ? "expense needs" : "expenses need"} review before the estimate can update.{" "}
+            <Link to="/records/flagged" className="tap-inline font-semibold link-action">Review expenses</Link></p>
+        )}
+        {status === "bills" && <p>A scheduled payment needs checking. Review the payment dates before relying on a monthly total.</p>}
+        {status === "month_end" && <p>It’s the last day of the month. No further everyday spending is projected.</p>}
+        {forecast.nextBill && <p>Next bill to check · {forecast.nextBill}</p>}
+        {!forecast.billsIncluded && <p className="text-xs">Scheduled bills aren’t checked separately.</p>}
+        <div aria-live="polite">
+          {explanation ? <p><span className="font-semibold text-ink-800">Fin’s AI analysis</span>{" "}
+            {explanation.finding} {explanation.scenario} {explanation.check}</p> : forecast.concentrated ? (
+              <p>One entry accounts for over a third of this month’s spending. FinSight hasn’t treated it as a daily purchase.</p>
+            ) : null}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -285,7 +225,7 @@ function PanelHeading({ position }: { position?: FinancialPosition }) {
         ) : null}
       </div>
       <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-ink-500">
-        Your starting figures plus reviewed records.
+        Available funds use reviewed records. The estimate updates separately.
       </p>
     </div>
   );

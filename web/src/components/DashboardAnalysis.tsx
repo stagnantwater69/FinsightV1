@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { api } from "../lib/api";
+import { useDashboardExplanation } from "../lib/useDashboardExplanation";
 
 type Question = { label: string; ask: () => void };
-type AnalysisReply = {
-  insight: string | null;
-  detail?: { finding: string; scenario?: string; check: string };
-};
 type Props = {
   businessProfileId: number;
   evidence: object | null;
@@ -69,27 +65,9 @@ export function DashboardAnalysis(props: Props) {
 
 function Analysis(props: Props & { body: string | null }) {
   const { businessProfileId, section, summary, body } = props;
-  const [answer, setAnswer] = useState<AnalysisReply | null>(null);
-  const detail = answer?.detail;
   const inline = section === "spending";
-  useEffect(() => {
-    if (!body) return;
-    // Honor previous opt-outs before starting a metered check.
-    try {
-      if (localStorage.getItem("finsight:auto-analysis:" + businessProfileId) === "off") return;
-    } catch { /* Storage may be unavailable. */ }
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const { data } = await api.post<AnalysisReply>("/ai/dashboard-analysis", JSON.parse(body), { signal: controller.signal });
-        if (!controller.signal.aborted) setAnswer(data.insight ? data : null);
-      } catch {
-        if (!controller.signal.aborted) setAnswer(null);
-      }
-    }, inline ? 2500 : 1800);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [body, businessProfileId, inline]);
-
+  const answer = useDashboardExplanation(businessProfileId, body, inline ? 2500 : 1800);
+  const detail = answer?.detail;
   return (
     <section aria-label="Fin’s analysis" className={inline ? "min-w-0" : "card min-w-0 rounded-2xl p-4 sm:px-5"}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

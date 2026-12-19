@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useState, type R
 import { api, selectChatBusiness } from "../lib/api";
 import { getErrorMessage } from "../lib/errors";
 import { useAuth } from "./AuthContext";
+import type { DashboardPosition } from "../lib/monthlyCosts";
 import type {
   BusinessProfile,
   BusinessProfileInput,
@@ -31,7 +32,7 @@ interface BusinessProfileContextValue {
   selectProfile: (id: number) => void;
   createProfile: (input: BusinessProfileInput) => Promise<BusinessProfile>;
   updateProfile: (id: number, input: Partial<BusinessProfileInput>) => Promise<BusinessProfile>;
-  getFinancialPosition: (id: number, signal?: AbortSignal) => Promise<FinancialPosition>;
+  getFinancialPosition: (id: number, signal?: AbortSignal) => Promise<DashboardPosition>;
   setExpenseRecordsCompleteThroughMonth: (
     id: number,
     completeThroughMonth: string | null,
@@ -110,9 +111,9 @@ export function BusinessProfileProvider({ children }: { children: ReactNode }) {
   }
 
   async function getFinancialPosition(id: number, signal?: AbortSignal) {
-    const { data } = await api.get<FinancialPosition>(
+    const { data } = await api.get<DashboardPosition>(
       `/business-profiles/${id}/financial-position`,
-      { signal },
+      { signal, params: { forecast: "1" } },
     );
     return data;
   }

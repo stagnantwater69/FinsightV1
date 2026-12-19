@@ -55,7 +55,7 @@ export const FAQS: Faq[] = [
   {
     topic: "Getting started",
     q: "What if I don't know my monthly expenses yet?",
-    a: "You can start recording expenses right away. When last month's records are complete, mark the month complete under Insights, then Expenses. FinSight uses that month's confirmed expenses as your monthly basis.",
+    a: "Start recording expenses right away. On the web, Expense Insights shows reviewed spending so far and estimates the full month automatically once there’s enough history.",
   },
   {
     topic: "Getting started",

@@ -155,26 +155,14 @@ export function RecurringExpensesGuide() {
   );
 }
 
-/**
- * Starting monthly expense estimate: the recovery basis (insights.service.ts
- * monthly expense basis) and largeExpenseThresholdFor (expenseRecord.service.ts).
- */
 export function MonthlyEstimateGuide() {
   return (
     <>
-      <p>Your best guess at a normal month&rsquo;s rent, stock, wages and bills. FinSight uses it for two things:</p>
-      <ul className="list-disc space-y-1 pl-5">
-        <li>your monthly expenses and sales target, until you mark a past month of expenses complete;</li>
-        <li>the large-expense amount, which is saved as a share of this estimate.</li>
-      </ul>
-      <p>
-        After you mark a past month complete, monthly expenses come from that month&rsquo;s confirmed expenses
-        instead.
-      </p>
+      <p>Enter what you usually spend on rent, stock, wages and bills. FinSight uses a share of this amount to flag large expenses.</p>
+      <p>Expense Insights estimates the current month separately from your reviewed records.</p>
     </>
   );
 }
-
 /**
  * Large-expense threshold: isLargeExpense / largeExpenseThresholdFor
  * (expenseRecord.service.ts); stored as a percent (lib/largeExpenseThreshold.ts);
@@ -220,20 +208,8 @@ export function SpendingImpactGuide({ thresholdPercent }: { thresholdPercent: nu
   );
 }
 
-/**
- * Recorded financial position (FinancialPositionPanel), as the owner's own sum.
- * Funds include owner contributions and confirmed sales less confirmed expenses.
- * Monthly expenses:
- * resolveMonthlyExpenseBasisForOwnedBusiness (financialPosition.service.ts) -
- * the previous month's counted expenses if marked complete, else the owner estimate.
- */
 export function FinancialPositionGuide({ position }: { position: FinancialPosition }) {
   const funds = position.availableFunds;
-  const basis = position.monthlyExpenseBasis;
-  const noEstimate = basis.source === "owner_estimate" && position.ownerEstimate.amount === null;
-  const marked = basis.source === "previous_complete_month";
-  const lastMonth = shortMonth(position.previousMonth.month);
-  const costsFrom = marked && basis.sourceMonth ? `${shortMonth(basis.sourceMonth)} (marked complete)` : "Your starting estimate";
   return (
     <>
       <p className="text-xs text-ink-500">From your records, not your bank.</p>
@@ -254,128 +230,16 @@ export function FinancialPositionGuide({ position }: { position: FinancialPositi
         <p className="mt-2 text-xs text-ink-600">Unreviewed records not counted.</p>
       </div>
 
-      <div className="rounded-xl bg-paper-100 p-3">
-        <p className="text-xs font-semibold text-ink-700">Monthly expenses</p>
-        <p className="mt-2 text-sm text-ink-700">Is {lastMonth} marked complete?</p>
-        <ul className="mt-1 space-y-1 text-sm">
-          <ChoiceRow active={marked} answer="Yes" result={`${lastMonth}'s confirmed expenses`} />
-          <ChoiceRow active={!marked} answer="No" result="Your starting estimate" />
-        </ul>
-        <dl className="figure mt-2 border-t border-paper-300 pt-1 text-sm">
-          {noEstimate ? (
-            <div className="flex justify-between gap-3">
-              <dt className="text-ink-600">Starting estimate</dt>
-              <dd className="font-semibold text-ink-900">Not set</dd>
-            </div>
-          ) : (
-            <SumRow sign="=" label={costsFrom} value={basis.amount} strong />
-          )}
-        </dl>
-      </div>
-
-      <div>
-        <p className="text-xs font-semibold text-ink-700">To mark a month complete</p>
-        <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm">
-          <li>Enter every expense for the month.</li>
-          <li>Review any that need it.</li>
-          <li>Press <span className="font-semibold">Mark complete</span> on this card.</li>
-        </ol>
-        <p className="mt-1 text-xs text-ink-600">Only last month counts, so mark each month as it ends.</p>
-      </div>
-
-      <div>
-        <p className="text-xs font-semibold text-ink-700">Starting estimate</p>
-        <p className="mt-1 text-sm">
-          {position.ownerEstimate.sourceMonth
-            ? `From ${shortMonth(position.ownerEstimate.sourceMonth)}'s confirmed expenses.`
-            : noEstimate
-              ? "Not set. Type one in your business settings."
-              : "The amount you typed in your business settings."}
-        </p>
+      <div className="space-y-2 text-sm">
+        <p className="font-semibold text-ink-800">Estimated monthly expenses</p>
+        <p>FinSight adds reviewed expenses since the first of the month, unpaid scheduled bills when available, and likely spending for the rest of the month.</p>
+        <p>It looks at the last three months for costs that repeat. It needs at least two months with reviewed expenses spread across the month.</p>
+        <p>For frequent purchases, this month’s pace can lower the estimate. A single large purchase is never multiplied by the days left.</p>
+        <p>Missing records can make the estimate too low. It doesn’t change available funds or your saved settings.</p>
       </div>
     </>
   );
 }
-
-/**
- * The (i) beside Mark complete / Remove mark (FinancialPositionPanel). Same
- * rule as FinancialPositionGuide: a mark on the previous month swaps the
- * starting estimate for that month's counted expenses, for this month only.
- */
-export function MarkMonthGuide({ position, marked }: { position: FinancialPosition; marked: boolean }) {
-  const basis = position.monthlyExpenseBasis;
-  const last = position.previousMonth;
-  const lastMonth = shortMonth(last.month);
-  const estimate = position.ownerEstimate.amount;
-  const records = `${last.recordCount} ${last.recordCount === 1 ? "record" : "records"}`;
-  return marked ? (
-    <>
-      <div className="rounded-xl bg-paper-100 p-3">
-        <p className="text-xs font-semibold text-ink-700">Monthly expenses now</p>
-        <dl className="figure mt-2 text-sm">
-          <SumRow sign="=" label={`${lastMonth}'s confirmed expenses`} value={basis.amount} strong />
-        </dl>
-        <p className="mt-2 text-xs text-ink-600">For this month only.</p>
-      </div>
-      <div>
-        <p className="text-xs font-semibold text-ink-700">If you remove the mark</p>
-        <dl className="figure mt-1 text-sm">
-          {estimate === null ? (
-            <div className="flex justify-between gap-3">
-              <dt className="text-ink-600">Starting estimate</dt>
-              <dd className="font-semibold text-ink-900">Not set</dd>
-            </div>
-          ) : (
-            <SumRow label="Starting estimate" value={estimate} />
-          )}
-        </dl>
-      </div>
-      <p className="text-xs text-ink-600">Next month, mark this month complete the same way.</p>
-    </>
-  ) : (
-    <>
-      <div className="rounded-xl bg-paper-100 p-3">
-        <p className="text-xs font-semibold text-ink-700">Monthly expenses</p>
-        <dl className="figure mt-2 space-y-1 text-sm">
-          {estimate === null && basis.source === "owner_estimate" ? (
-            <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-baseline gap-x-2">
-              <span aria-hidden />
-              <dt className="text-ink-600">Now</dt>
-              <dd className="text-right text-ink-800">Not set</dd>
-            </div>
-          ) : (
-            <SumRow label="Now" value={basis.amount} />
-          )}
-          <div className="border-t border-paper-300 pt-1">
-            <SumRow sign="=" label={`After marking · ${lastMonth}, ${records}`} value={last.recordedAmount} strong />
-          </div>
-        </dl>
-      </div>
-      <div>
-        <p className="text-xs font-semibold text-ink-700">Before you mark it</p>
-        <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm">
-          <li>Enter every {lastMonth} expense.</li>
-          <li>Review any that need it.</li>
-        </ol>
-      </div>
-      <p className="text-xs text-ink-600">Counts for this month only, so mark each month as it ends.</p>
-    </>
-  );
-}
-
-function ChoiceRow({ active, answer, result }: { active: boolean; answer: string; result: string }) {
-  return (
-    <li className={`grid grid-cols-[2.25rem_1rem_minmax(0,1fr)] gap-x-1 ${active ? "font-semibold text-ink-900" : "text-ink-600"}`}>
-      <span>{answer}</span>
-      <span aria-hidden>→</span>
-      <span>
-        {result}
-        {active ? <span className="sr-only"> (this month)</span> : null}
-      </span>
-    </li>
-  );
-}
-
 function SumRow({ sign, label, value, strong = false }: { sign?: string; label: string; value: number; strong?: boolean }) {
   return (
     <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-baseline gap-x-2">
@@ -387,10 +251,6 @@ function SumRow({ sign, label, value, strong = false }: { sign?: string; label: 
       </dd>
     </div>
   );
-}
-
-function shortMonth(key: string): string {
-  return new Date(`${key.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 function shortDate(key: string): string {
