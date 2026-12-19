@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { FinancialPositionGuide, MarkMonthGuide } from "./figureGuides";
+import { FinancialPositionGuide } from "./figureGuides";
 import type { FinancialPosition } from "./types";
 
 function position(basis: Partial<FinancialPosition["monthlyExpenseBasis"]>, estimate: number | null = 30000): FinancialPosition {
@@ -55,37 +55,10 @@ describe("FinancialPositionGuide", () => {
     expect(screen.getByText(/63,750/)).toBeInTheDocument();
   });
 
-  it("names where monthly expenses came from", () => {
-    const { rerender } = render(<FinancialPositionGuide position={position({})} />);
-    expect(screen.getByText(/Is Nov.* marked complete\?/)).toBeInTheDocument();
-    // The answer that applies now is the one announced as this month's.
-    expect(screen.getByText("(this month)", { exact: false }).parentElement).toHaveTextContent("Your starting estimate");
-
-    rerender(<FinancialPositionGuide position={position({ source: "previous_complete_month", sourceMonth: "2026-11" })} />);
-    expect(screen.getByText(/Nov.*\(marked complete\)/)).toBeInTheDocument();
-    expect(screen.getByText("(this month)", { exact: false }).parentElement).toHaveTextContent(/Nov.*confirmed expenses/);
-
-    rerender(<FinancialPositionGuide position={position({}, null)} />);
-    expect(screen.getByText("Not set")).toBeInTheDocument();
-  });
-});
-
-describe("MarkMonthGuide", () => {
-  it("shows what marking last month changes, before it is marked", () => {
-    render(<MarkMonthGuide position={position({})} marked={false} />);
-    expect(screen.getByText("Now").nextElementSibling).toHaveTextContent("30,000");
-    expect(screen.getByText(/After marking · Nov.*, 3 records/).nextElementSibling).toHaveTextContent("5,500");
-    expect(screen.getByText(/Enter every Nov.* expense\./)).toBeInTheDocument();
-  });
-
-  it("shows what removing the mark goes back to", () => {
-    const { rerender } = render(
-      <MarkMonthGuide position={position({ amount: 5500, source: "previous_complete_month", sourceMonth: "2026-11" })} marked />,
-    );
-    expect(screen.getByText(/Nov.*'s confirmed expenses/).nextElementSibling).toHaveTextContent("5,500");
-    expect(screen.getByText("Starting estimate").nextElementSibling).toHaveTextContent("30,000");
-
-    rerender(<MarkMonthGuide position={position({ amount: 5500, source: "previous_complete_month" }, null)} marked />);
-    expect(screen.getByText("Starting estimate").nextElementSibling).toHaveTextContent("Not set");
+  it("explains the forecast without the manual confirmation flow", () => {
+    render(<FinancialPositionGuide position={position({})} />);
+    expect(screen.getByText(/unpaid scheduled bills/)).toBeVisible();
+    expect(screen.getByText(/Missing records can make/)).toBeVisible();
+    expect(screen.queryByText(/mark.*complete/i)).toBeNull();
   });
 });

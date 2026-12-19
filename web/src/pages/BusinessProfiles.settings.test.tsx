@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { BusinessProfiles } from "./BusinessProfiles";
 import { BusinessProfileFormModal } from "../components/BusinessProfileFormModal";
 import { FinancialPositionPanel } from "../components/FinancialPositionPanel";
+import type { DashboardPosition, MonthlyForecast } from "../lib/monthlyCosts";
 import { BEFORE_BUSINESS_PROFILE_SWITCH } from "../lib/navigationGuards";
 import type {
   BusinessProfile,
@@ -35,7 +36,7 @@ const updateProfile = vi.fn<
 const uploadLogo = vi.fn<(id: number, file: File) => Promise<BusinessProfile>>();
 const refresh = vi.fn<() => Promise<void>>();
 const getFinancialPosition = vi.fn<
-  (id: number, signal?: AbortSignal) => Promise<FinancialPosition>
+  (id: number, signal?: AbortSignal) => Promise<DashboardPosition>
 >();
 const setExpenseRecordsCompleteThroughMonth = vi.fn<
   (id: number, month: string | null) => Promise<FinancialPosition>
@@ -93,7 +94,8 @@ vi.mock("../context/BusinessProfileContext", () => ({
   }),
 }));
 
-vi.mock("../lib/api", () => ({ api: { get: async () => ({ data: [] }) } }));
+const analyze = vi.hoisted(() => vi.fn());
+vi.mock("../lib/api", () => ({ api: { get: async () => ({ data: [] }), post: analyze } }));
 
 vi.mock("../components/Toast", () => ({
   useToast: () => toast,
@@ -329,106 +331,65 @@ describe("BusinessProfiles settings", () => {
 });
 
 describe("FinancialPositionPanel", () => {
-  it("shows the calculated funds and the active monthly-expense source", async () => {
+  const base: MonthlyForecast = {
+    asOf: "2026-10-01", status: "ready", recorded: 8000, unpaid: 4000, remaining: 3200,
+    months: 3, amount: 15200, pending: 0, billsIncluded: true, version: "a".repeat(64), driver: "Stock",
+    nextBill: "Rent", usesPace: false, concentrated: false,
+  };
+  it("adds a grounded explanation automatically without changing the estimate", async () => {
+    analyze.mockResolvedValueOnce({ data: {
+      insight: "Stock", detail: { finding: "Stock is the biggest expected purchase.",
+        scenario: "If that order is covered, the month could end near ₱12,000.00 instead.",
+        check: "Check whether the delivery covers the rest of the month." },
+    } });
+    getFinancialPosition.mockResolvedValue({ ...financialPosition, forecast: base });
     renderFinancialPosition();
-
-    expect(await screen.findByText("Recorded available funds")).toBeVisible();
-    expect(screen.getByText("₱72,500.00")).toBeVisible();
-    expect(screen.getByText("Your starting estimate, until you mark a past month of expenses complete.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Mark September 2026 complete" })).toBeVisible();
-    expect(getFinancialPosition).toHaveBeenCalledWith(41, expect.any(AbortSignal));
+    expect(await screen.findByText("₱15,200.00")).toBeVisible();
+    expect(await screen.findByText(/Check whether the delivery/, {}, { timeout: 5000 })).toHaveTextContent("₱12,000.00");
+    expect(screen.getByText("₱15,200.00")).toBeVisible();
+    expect(analyze).toHaveBeenCalledWith("/ai/dashboard-analysis", {
+      section: "forecast", businessProfileId: 41, evidence: { version: base.version },
+    }, expect.anything());
+  });
+  it("shows the automatic current-month estimate separately from available funds", async () => {
+    getFinancialPosition.mockResolvedValue({ ...financialPosition, forecast: base });
+    renderFinancialPosition();
+    expect(await screen.findByText("₱72,500.00")).toBeVisible();
+    expect(screen.getByText("₱15,200.00")).toBeVisible();
+    expect(screen.getByText("₱4,000.00")).toBeVisible();
+    expect(screen.getByText("₱3,200.00")).toBeVisible();
+    expect(screen.queryByText("₱200,000.00")).toBeNull();
+    expect(screen.queryByRole("button", { name: /mark .*complete|remove mark/i })).toBeNull();
+    expect(setExpenseRecordsCompleteThroughMonth).not.toHaveBeenCalled();
   });
 
-  it("keeps the starting estimate when past months have records but none is marked complete", async () => {
-    getFinancialPosition.mockResolvedValue({
-      ...financialPosition,
-      monthlyExpenseBasis: {
-        ...financialPosition.monthlyExpenseBasis,
-        amount: 55_000,
-        ownerEstimate: 55_000,
-      },
-      previousMonth: { ...financialPosition.previousMonth, missingBills: [{ label: "Stall rent", monthsRecorded: 3 }] },
-    });
+  it("shows reviewed spending when there is too little history and preserves missing bill reminders", async () => {
+    const forecast: MonthlyForecast = { ...base, status: "history", recorded: 6150, unpaid: 0, nextBill: null,
+      remaining: null, amount: null, months: 1, pending: 0, billsIncluded: false };
+    getFinancialPosition.mockResolvedValue({ ...financialPosition, forecast,
+      previousMonth: { ...financialPosition.previousMonth, missingBills: [{ label: "Stall rent", monthsRecorded: 3 }] } });
     renderFinancialPosition();
-
-    expect(await screen.findByText("₱55,000.00")).toBeVisible();
-    expect(screen.getByText("Your starting estimate, until you mark a past month of expenses complete.")).toBeVisible();
+    expect(await screen.findByText("₱6,150.00")).toBeVisible();
+    expect(screen.getByText(/more history/i)).toBeVisible();
     expect(screen.getByText(/No Stall rent recorded in September 2026/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Mark September 2026 complete" })).toBeEnabled();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
-  it("says there is no estimate yet instead of showing ₱0.00", async () => {
-    getFinancialPosition.mockResolvedValue({
-      ...financialPosition,
-      monthlyExpenseBasis: { ...financialPosition.monthlyExpenseBasis, amount: 0, ownerEstimate: 0 },
-      ownerEstimate: { amount: null, sourceMonth: null },
-    });
+  it("links to pending reviews without offering to confirm an entire month", async () => {
+    const forecast: MonthlyForecast = { ...base, status: "review", recorded: 900, amount: null, nextBill: null,
+      unpaid: 0, remaining: null, months: 2, pending: 2, billsIncluded: true };
+    getFinancialPosition.mockResolvedValue({ ...financialPosition, forecast });
     renderFinancialPosition();
-    expect(await screen.findByText("Not set yet")).toBeVisible();
-    expect(screen.getByText(/record a full month of expenses and mark it complete/i)).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Review expenses" })).toHaveAttribute("href", "/records/flagged");
+    expect(screen.queryByText("₱200,000.00")).toBeNull();
   });
 
-  it("lets an owner with a complete mark switch back to the starting estimate", async () => {
-    const user = userEvent.setup();
-    getFinancialPosition.mockResolvedValue({
-      ...financialPosition,
-      monthlyExpenseBasis: {
-        ...financialPosition.monthlyExpenseBasis,
-        amount: 154_000,
-        source: "previous_complete_month",
-        sourceMonth: "2026-09",
-        recordsCompleteThroughMonth: "2026-09",
-        recordsCompleteThroughConfirmedAt: "2026-10-01T03:00:00.000Z",
-      },
-    });
+  it("keeps available funds visible when the forecast is unavailable", async () => {
     renderFinancialPosition();
-    await user.click(await screen.findByRole("button", { name: "Remove mark" }));
-    await waitFor(() => expect(setExpenseRecordsCompleteThroughMonth).toHaveBeenCalledWith(41, null, { replacing: "2026-09" }));
+    expect(await screen.findByText("₱72,500.00")).toBeVisible();
+    expect(screen.getByText(/estimate is unavailable/i)).toBeVisible();
+    expect(screen.queryByText("₱200,000.00")).toBeNull();
   });
-
-  it("marks last month complete", async () => {
-    const user = userEvent.setup();
-    renderFinancialPosition();
-    await user.click(await screen.findByRole("button", { name: "Mark September 2026 complete" }));
-    await waitFor(() => expect(setExpenseRecordsCompleteThroughMonth).toHaveBeenCalledWith(41, "2026-09", {}));
-  });
-
-  it("waits for held expenses before a month can be marked", async () => {
-    getFinancialPosition.mockResolvedValue({
-      ...financialPosition,
-      previousMonth: { ...financialPosition.previousMonth, awaitingReviewCount: 2 },
-    });
-    renderFinancialPosition();
-    expect(await screen.findByText(/2 September 2026 expenses need review first/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Mark September 2026 complete" })).toBeDisabled();
-  });
-
-  it("marks an empty month only after the owner ticks that it had no expenses", async () => {
-    const user = userEvent.setup();
-    getFinancialPosition.mockResolvedValue({
-      ...financialPosition,
-      previousMonth: { ...financialPosition.previousMonth, recordedAmount: 0, recordCount: 0 },
-    });
-    renderFinancialPosition();
-    const mark = await screen.findByRole("button", { name: "Mark September 2026 complete" });
-    expect(mark).toBeDisabled();
-    await user.click(screen.getByRole("checkbox", { name: /I had no expenses in September 2026/ }));
-    await user.click(mark);
-    await waitFor(() =>
-      expect(setExpenseRecordsCompleteThroughMonth).toHaveBeenCalledWith(41, "2026-09", { noExpensesConfirmed: true }),
-    );
-  });
-
-  it("does not offer to replace the starting estimate with a past month", async () => {
-    getFinancialPosition.mockResolvedValue({
-      ...financialPosition,
-      estimateCandidate: { month: "2026-09", amount: 154_000, recordCount: 18, heldCount: 0 },
-    });
-    renderFinancialPosition();
-    expect(await screen.findByRole("button", { name: "Mark September 2026 complete" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Use as my estimate" })).toBeNull();
-  });
-
   it("refreshes the financial panel only for its business", async () => {
     const refreshedPosition: FinancialPosition = {
       ...financialPosition,

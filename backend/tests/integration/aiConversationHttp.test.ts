@@ -96,6 +96,43 @@ describe("inline dashboard analysis", () => {
   }
   const analyze = (body: object) => request(app).post("/api/v1/ai/dashboard-analysis").set(...AUTH).send(body);
 
+  it("forecasts from reviewed expenses without confirming a month or replacing the funds calculation", async () => {
+    const businessProfileId = alice.profile.id;
+    const path = `/api/v1/business-profiles/${businessProfileId}/financial-position`;
+    const position = () => request(app).get(path).query({ forecast: "1" }).set(...AUTH);
+    const today = businessDayString(alice.profile.timezone);
+    const month = today.slice(0, 7);
+    const row = { businessProfileId, source: "MANUAL_ENTRY" as const, categoryId: alice.categories.Inventory!,
+      amount: 100, reviewStatus: "Reviewed", description: "Private order" };
+    await prisma.expenseRecord.create({ data: { ...row, date: new Date(today) } });
+    const sparse = (await position().expect(200)).body;
+    expect(sparse.forecast).toMatchObject({ recorded: 100, amount: null });
+    await prisma.expenseRecord.createMany({ data: [-3, -2, -1].flatMap(offset =>
+      ["01","09","17","26"].map(day => ({ ...row, date: new Date(addMonths(month, offset) + "-" + day) }))) });
+    if (today.slice(-2) !== "01") {
+      await prisma.expenseRecord.create({ data: { ...row, date: new Date(month + "-01") } });
+    }
+    const ordinary = (await request(app).get(path).set(...AUTH).expect(200)).body;
+    const { forecast, ...unchanged } = (await position().expect(200)).body;
+    expect(unchanged).toEqual(ordinary);
+    expect(forecast.months).toBe(3);
+    expect(forecast.amount).toBeGreaterThanOrEqual(forecast.recorded);
+    const input = { businessProfileId, section: "forecast", evidence: { version: forecast.version } };
+    if (forecast.status === "ready") {
+      askSpy.mockResolvedValueOnce({ answer: "expense|Check whether the last stock purchase covers the rest of this month.", provider: "gemini" });
+      const response = await analyze(input).expect(200);
+      expect(response.body.detail.check).toContain("stock purchase");
+      expect(response.body.detail.scenario).toContain(today.slice(-2) === "01" ? "₱100.00" : "₱200.00");
+      expect(JSON.stringify(askSpy.mock.calls)).not.toContain("Private order");
+      expect((await analyze(input).expect(200)).body.cached).toBe(true);
+    }
+    await prisma.expenseRecord.create({ data: { ...row, reviewStatus: "Needs Review", date: new Date(today) } });
+    expect((await position().expect(200)).body.forecast).toMatchObject({ status: "review", amount: null });
+    await analyze(input).expect(409);
+    actAs(mallory);
+    await position().expect(404);
+  });
+
   it("compares last month's share at this month's bills without changing the target", async () => {
     const owner = await makeOwnerWithProfile({}, ["Inventory", "Rent"]);
     actAs(owner);
