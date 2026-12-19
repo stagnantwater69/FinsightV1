@@ -6,6 +6,11 @@
 # Compose reads DOMAIN (and optionally HSTS_MAX_AGE) from a .env file next to
 # this one. That file is gitignored and created on the server.
 services:
+  backend:
+    env_file:
+      - path: ./.env.expense-checks
+        required: false
+
   nginx:
     # The SPA and the proxy in one image; see web/Dockerfile.
     image: finsight-edge

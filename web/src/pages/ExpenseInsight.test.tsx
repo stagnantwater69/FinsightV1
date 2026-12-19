@@ -338,6 +338,33 @@ beforeEach(() => {
 });
 
 describe("ExpenseInsight resilience", () => {
+  it.each([["Normal for my business", "normal"], ["Unusual for me", "unusual"]])(
+    "shows the expense and a plain comparison, then saves %s only once",
+    async (label, answer) => {
+      const version = "a".repeat(64);
+      handlers["/insights/expense-overview"] = ok({
+        ...detailOverview(),
+        expenseCheck: {
+          id: 42, version, description: "Milk", date: "2026-01-22", amount: 500,
+          detail: "None of the previous 100 expenses list Fresh Dairy.",
+          method: "isolation-forest", score: 0.991, detectorVersion: "IQR",
+        },
+      });
+      renderPage();
+      const check = await screen.findByRole("region", { name: "Was this expense expected?" });
+      expect(check).toHaveTextContent("Milk");
+      expect(check).toHaveTextContent("Fresh Dairy");
+      expect(check).not.toHaveTextContent(/forest|IQR|0\.991|score|detector/i);
+      expect(screen.queryByText("All clear")).toBeNull();
+      await userEvent.click(within(check).getByRole("button", { name: label }));
+      expect(await screen.findByText("Answer saved. Your expense stays the same.")).toBeInTheDocument();
+      expect(within(check).queryByRole("button")).toBeNull();
+      expect(postCalls.filter(call => call.url === "/insights/expense-check")).toEqual([{
+        url: "/insights/expense-check", body: { id: 42, version, businessProfileId: profile.id, answer },
+      }]);
+    },
+  );
+
   it("distinguishes offsetting changes from the change across every category", async () => {
     const categories = [["Inventory", 3000], ["Power", -2000], ["Fuel", -800], ["Rent", -700]] as const;
     handlers["/insights/expense-overview"] = ok(detailOverview({ status: "available", data: {

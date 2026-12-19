@@ -118,6 +118,7 @@ const envSchema = z.object({
    * detectors (fail open).
    */
   ANOMALY_ISOLATION_FOREST_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  EXPENSE_PATTERN_PILOT_PROFILE_IDS: z.string().default(""),
   /** The Python scoring sidecar (ml/worker/server.py). Local-only by default. */
   ML_WORKER_URL: z.string().url().default("http://127.0.0.1:8321"),
   WORKER_LANES: workerLanesSchema,

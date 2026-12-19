@@ -271,6 +271,9 @@ function mutationInvalidation(
   if (url.startsWith("/records/categories") || url.startsWith("/expense-categories")) {
     return withBusiness({ tags: ["financial"] });
   }
+  if (url === "/insights/expense-check") {
+    return withBusiness({ resourcePrefixes: ["/insights/expense-overview"] });
+  }
   if (url.startsWith("/insights/findings")) {
     return withBusiness({
       resourcePrefixes: ["/insights/findings", "/insights/expense-overview", "/insights/recovery-target", "/dashboard/summary", "/ai/starters"],

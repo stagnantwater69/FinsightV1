@@ -1,4 +1,10 @@
 import { env } from "../../config/env";
+import type { Prisma } from "@prisma/client";
+
+// A refresh can retire a SHADOW row as SUPERSEDED. Its source stays private.
+export const OWNER_FINDING_FILTER = {
+  NOT: [{ status: "SHADOW" }, { type: "ML_OUTLIER" }, { method: "isolation-forest" }],
+} satisfies Prisma.AnomalyFindingWhereInput;
 
 export interface DetectionFeatureFlags {
   amountOutlier: boolean;

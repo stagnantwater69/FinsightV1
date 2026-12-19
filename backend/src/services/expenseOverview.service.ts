@@ -1,4 +1,5 @@
 import { logger } from "../config/logger";
+import { getExpenseCheck, type ExpenseCheck } from "./anomalyDetection/expenseCheck.service";
 import type { PeriodSelection } from "../lib/reportingPeriod";
 import {
   getExpenseBehaviorForOwnedBusiness,
@@ -28,6 +29,7 @@ export interface DashboardExpenseOverviewResponse {
 
 export interface ExpenseInsightOverviewResponse {
   view: "detail";
+  expenseCheck?: ExpenseCheck;
   behavior: ExpenseOverviewPanel<ExpenseBehaviorResult>;
   opportunities: ExpenseOverviewPanel<ReductionOpportunityResponse>;
 }
@@ -157,9 +159,17 @@ export async function getExpenseOverview(
     };
   }
 
+  const expenseCheck = behavior.panel.status === "available"
+    ? await getExpenseCheck(context, behavior.panel.data).catch(() => {
+        logger.warn("Optional expense check unavailable");
+        return undefined;
+      })
+    : undefined;
+  timings.totalMs = performance.now() - totalStartedAt;
   return {
     result: {
       view,
+      ...(expenseCheck && { expenseCheck }),
       behavior: behavior.panel,
       opportunities: opportunities.panel,
     },

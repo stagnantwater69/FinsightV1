@@ -2,11 +2,12 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { ApiError } from "../lib/apiError";
-import { formatPhpAmount, moneyAmountSchema } from "../lib/money";
+import { moneyAmountSchema } from "../lib/money";
 import { MAX_ANNUAL_RATE, MAX_MONTHLY_RATE } from "../lib/paymentPlanComparison";
 import { MONTH_KEY_PATTERN } from "../lib/reportingPeriod";
 import { checkCurrentSelection } from "../middleware/chatScope.middleware";
 import { askFinSight, withAiCredit } from "./ai.service";
+import { expenseEvidence, recoveryEvidence, type Evidence } from "./dashboardEvidence";
 import { chatDataVersion } from "./chatSelection.service";
 import { getExpenseBehaviorForOwnedBusiness } from "./insights.service";
 import { requireOwnedBusinessContext, type OwnedBusinessContext } from "./ownedBusinessContext.service";
@@ -45,37 +46,19 @@ function match(expected: unknown, displayed: unknown) {
 
 async function factsFor(context: OwnedBusinessContext, input: Input) {
   const { userId, profile } = context;
-  const support: Record<string, string> = {};
   if (input.section === "expense") {
     const { selection, ...displayed } = input.evidence;
-    const { period, totals, categoryTrends, unusualExpenses } = await getExpenseBehaviorForOwnedBusiness(context, selection);
-    match({ period, totals, categories: categoryTrends }, displayed);
-    if (!totals.current) return null;
-    const categories = [...categoryTrends].sort((a,b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, 4);
-    for (const row of categories) {
-      if (!row.recordCount) continue;
-      support["category" + row.categoryId] = row.recordCount === 1
-        ? `One entry accounts for all ${formatPhpAmount(row.current)} in ${row.categoryName}.`
-        : `${row.categoryName} includes ${row.recordCount} entries totaling ${formatPhpAmount(row.current)}.`;
-    }
-    const unusual = unusualExpenses[0];
-    if (unusual) support.unusual = `A ${formatPhpAmount(unusual.amount)} entry in ${unusual.categoryName} stands out against its history.`;
-    return { support, period, totals, categories };
+    const data = await getExpenseBehaviorForOwnedBusiness(context, selection, undefined, { includeComparisonCounts: true });
+    match({ period: data.period, totals: data.totals, categories: data.categoryTrends }, displayed);
+    return data.totals.current ? expenseEvidence(data) : null;
   }
   if (input.section === "recovery") {
-    const r = await getRecoveryTarget(userId, profile.id);
-    const { asOf, status, target, sales, remaining, marginPercent } = r;
+    const data = await getRecoveryTarget(userId, profile.id, 3, { includeAnalysisBasis: true });
+    const { asOf, status, target, sales, remaining, marginPercent } = data;
     match({ asOf, status, target, sales, remaining, marginPercent }, input.evidence);
-    if (!target || !r.marginRatio || r.marginRatio <= 0 || r.marginBasis !== "this_month"
-      || r.pending.count || r.reviewReasons.length || !["below_target","reached","exceeded"].includes(status)) return null;
-    if (r.costs.expectedBills > 0) support.expected = `The target includes ${formatPhpAmount(r.costs.expectedBills)} in expected bills.`;
-    if (r.excluded.count) support.excluded = `${formatPhpAmount(r.excluded.amount)} in outflows are outside this operating target.`;
-    for (const kind of ["FIXED", "VARIABLE"] as const) {
-      const row = r.categories.find(c => c.costType === kind);
-      if (row) support[kind] = `${row.name} accounts for ${formatPhpAmount(row.amount)} in ${kind === "FIXED" ? "fixed costs" : "costs tied to sales"}.`;
-    }
-    return { support, status, sales, remaining, costs: r.costs, marginPercent };
+    return recoveryEvidence(data);
   }
+  const support: Record<string, string> = {};
   const { options, ...rates } = input.evidence;
   const plan = await comparePaymentPlans(userId, {
     businessProfileId: profile.id, ...rates, includeInstallmentOptions: true, installmentTerm: 24,
@@ -92,12 +75,12 @@ async function factsFor(context: OwnedBusinessContext, input: Input) {
 }
 
 const directions = {
-  expense: "Focus on the most informative category change or unusual entry. Distinguish payment timing, quantities and unit prices where relevant.",
-  recovery: "Identify a concrete check on the costs behind the target, such as whether supplies cover later periods or a fixed bill has been counted.",
+  expense: "Choose the evidence that best explains the largest change. Prefer a standout entry, or a change in entry count versus average size. Ask about a specific way to verify it, such as split receipts or a restock covering several periods. Entries are not units or orders. Do not infer a price change or waste.",
+  recovery: "Choose the most useful explanation for this break-even result. Prefer a stock timing warning or expected bill, a change in the share kept, then a conditional sales pace. Check the selected assumption against the relevant stock, bill or opening schedule. Never present pace as a forecast.",
   spending: "Identify a payment timing or quote detail to verify across these terms. No future income is assumed. Never judge affordability or pick a plan.",
 };
 
-function checked(text: string, section: Input["section"], support: Record<string, string>) {
+function checked(text: string, section: Input["section"], support: Record<string, Evidence | string>) {
   const [key, sentence, ...rest] = text.split("|").map(piece => piece.trim());
   if (!key || !sentence || rest.length || !Object.hasOwn(support, key)) return null;
   if (!/^Check whether [\p{L} ,’'-]{12,143}\.$/u.test(sentence)
@@ -107,12 +90,30 @@ function checked(text: string, section: Input["section"], support: Record<string
     recovery: /supply|supplies|cost|stock|sale|rent|payment|bill|ingredient|wage|purchase|inventory|expense|record/i,
     spending: /fee|payment|interest|bill|quote|due|term|balance|installment|cash|income/i,
   };
-  return vocabulary[section].test(sentence) ? support[key] + " " + sentence : null;
+  const evidence = support[key];
+  if (!evidence) return null;
+  if (typeof evidence === "string") return vocabulary[section].test(sentence) ? { insight: evidence + " " + sentence } : null;
+  const subject: Record<string, RegExp> = {
+    pace: /open|schedule|trading day|holiday|closed|closure/i,
+    expected: /bill|due|paid|payment|invoice/i,
+    margin: /suppl|ingredient|stock|cost|sale|inventory|purchase/i,
+    stock: /stock|suppl|purchase|inventory|deliver/i,
+    peak: /day|date|together|batch/i,
+    goal: /goal|sale|cost|profit|suppl/i,
+    history: /record|entr(y|ies)|receipt|log/i,
+    fixed: /bill|rent|payment|cost|contract|lease/i,
+    bills: /bill|rent|payment|invoice/i,
+  };
+  if (!(subject[key] ?? vocabulary[section]).test(sentence)
+    || /\b(?:fraud|theft|waste|proves?|causes?|causing|profits? fell|too (?:much|high)|your (?:records|expenses|bills) are (?:correct|accurate|complete))\b/i.test(sentence)) return null;
+  const detail = { ...evidence, check: sentence };
+  return { insight: [detail.finding, detail.scenario, sentence].filter(Boolean).join(" "), detail };
 }
 
 // A cache hit still requires an authorized selection and matching database revision.
-const answers = new Map<string, string>();
-const pending = new Map<string, Promise<string | null>>();
+type Answer = NonNullable<ReturnType<typeof checked>>;
+const answers = new Map<string, Answer>();
+const pending = new Map<string, Promise<Answer | null>>();
 export async function dashboardAnalysis(userId: number, input: Input) {
   const id = input.businessProfileId;
   const version = await chatDataVersion(userId, id);
@@ -127,12 +128,12 @@ export async function dashboardAnalysis(userId: number, input: Input) {
   }
   await verify();
   const cached = answers.get(key);
-  if (cached) return { insight: cached, cached: true };
+  if (cached) return { ...cached, cached: true };
   const existing = pending.get(key);
   if (existing) {
     const insight = await existing;
     await verify();
-    return { insight, cached: true };
+    return { ...(insight ?? { insight: null }), cached: true };
   }
   const task = withAiCredit(userId, "dashboard.analysis", async (_, reserve) => {
     await reserve();
@@ -147,7 +148,7 @@ export async function dashboardAnalysis(userId: number, input: Input) {
       if (answers.size >= 512) answers.delete(answers.keys().next().value!);
       answers.set(key, insight);
     }
-    return { insight, cached: false };
+    return { ...(insight ?? { insight: null }), cached: false };
   } finally {
     pending.delete(key);
   }

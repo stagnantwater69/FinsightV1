@@ -154,7 +154,7 @@ export async function getExpenseBehaviorForOwnedBusiness(
    * existing caller's behaviour. Ignored when `period` is a selection.
    */
   endDate?: Date,
-  options: { maximumAnalysisCategories?: number } = {},
+  options: { maximumAnalysisCategories?: number; includeComparisonCounts?: boolean } = {},
 ) {
   const { profile } = context;
   const businessProfileId = profile.id;
@@ -278,8 +278,9 @@ export async function getExpenseBehaviorForOwnedBusiness(
           by: ["categoryId"],
           where: selectedPreviousWindow,
           _sum: { amount: true },
+          _count: true,
         })
-      : Promise.resolve([] as { categoryId: number; _sum: { amount: Prisma.Decimal | null } }[]),
+      : Promise.resolve([] as { categoryId: number; _sum: { amount: Prisma.Decimal | null }; _count: number }[]),
     prisma.expenseCategory.findMany({
       where: {
         businessProfileId,
@@ -500,6 +501,9 @@ export async function getExpenseBehaviorForOwnedBusiness(
     /** The resolved window, as date keys. */
     period: describeWindow(window),
     totals: { current: totalCurrent, previous: totalPrevious },
+    ...(options.includeComparisonCounts ? {
+      previousCounts: new Map(previousByCategory.map(row => [row.categoryId, row._count])),
+    } : {}),
     dailyTotals,
     /** "month" when the series is too long to read one point per day (all time). */
     dailyBucket,

@@ -50,6 +50,7 @@ insightsRouter.get(
   expenseAnalyticsReadLimit,
   asyncHandler(insightsController.expenseOverview),
 );
+insightsRouter.post("/expense-check", asyncHandler(insightsController.answerExpenseCheck));
 insightsRouter.get("/reduction-opportunities", asyncHandler(insightsController.reductionOpportunities));
 insightsRouter.post("/reduction-simulation", asyncHandler(insightsController.reductionSimulation));
 insightsRouter.post("/reduction-opportunities/feedback", asyncHandler(insightsController.reductionOpportunityFeedback));

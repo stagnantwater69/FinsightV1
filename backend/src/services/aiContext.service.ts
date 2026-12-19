@@ -14,7 +14,7 @@ import { prisma } from "../config/prisma";
 import { extractScenario, type ExtractedScenario } from "../lib/scenario";
 import { resolveBusinessToday, utcAddDays, utcDateKey, utcEndOfDay } from "../lib/dates";
 import { dueStateOf } from "./recurringSchedule.service";
-import { RUNTIME_DETECTION_CONFIG } from "./anomalyDetection/config";
+import { OWNER_FINDING_FILTER, RUNTIME_DETECTION_CONFIG } from "./anomalyDetection/config";
 import { COUNTED_EXPENSE } from "./financialPosition.service";
 import { simulateReductionOpportunity, type ReductionSpec } from "./reductionOpportunity.service";
 import {
@@ -477,7 +477,7 @@ async function expenseInsightsLines(
   const [behavior, findings] = await Promise.all([
     (loadBehavior ?? (() => loadExpenseBehaviorForContext(userId, profile.id, DEFAULT_PERIOD_DAYS)))(),
     prisma.anomalyFinding.findMany({
-      where: { businessProfileId: profile.id, status: "OPEN" },
+      where: { businessProfileId: profile.id, status: "OPEN", ...OWNER_FINDING_FILTER },
       orderBy: [{ severity: "desc" }, { detectedAt: "desc" }],
       take: 10,
       include: { expenseRecord: { select: { id: true, description: true, amount: true, date: true } } },
@@ -988,7 +988,7 @@ async function focusLines(
 ): Promise<{ lines: string[]; actions: ChatAction[] }> {
   if (focus.kind === "finding") {
     const finding = await prisma.anomalyFinding.findFirst({
-      where: { id: focus.findingId, businessProfileId: profile.id, status: { not: "SHADOW" } },
+      where: { id: focus.findingId, businessProfileId: profile.id, ...OWNER_FINDING_FILTER },
       include: {
         expenseRecord: {
           select: { id: true, description: true, amount: true, date: true, vendor: true, category: { select: { name: true } } },
@@ -1681,7 +1681,7 @@ async function unreadAlertLines(userId: number, profile: BusinessProfile, includ
 async function recordsReviewLines(profile: BusinessProfile, refs: ReferenceRegistry = new ReferenceRegistry()): Promise<string[]> {
   const [findings, flaggedDuplicates, largeExpenses] = await Promise.all([
     prisma.anomalyFinding.findMany({
-      where: { businessProfileId: profile.id, status: "OPEN" },
+      where: { businessProfileId: profile.id, status: "OPEN", ...OWNER_FINDING_FILTER },
       orderBy: [{ severity: "desc" }, { detectedAt: "desc" }],
       take: 10,
       include: { expenseRecord: { select: { id: true, description: true, amount: true, date: true, vendor: true } } },
