@@ -4,7 +4,7 @@ import { resolveBusinessToday, utcAddDays } from "../lib/dates";
 import { MAX_STARTER_NAME_LENGTH, periodPhrase, STARTER_TEXT, type StarterSignal } from "../lib/askStarters";
 import { formatPhpAmount } from "../lib/money";
 import type { PeriodSelection } from "../lib/reportingPeriod";
-import { RUNTIME_DETECTION_CONFIG } from "./anomalyDetection/config";
+import { OWNER_FINDING_FILTER, RUNTIME_DETECTION_CONFIG } from "./anomalyDetection/config";
 import { getExpenseBehavior } from "./insights.service";
 import { getBudget } from "./budgetData.service";
 import { requireOwnedBusinessContext } from "./ownedBusinessContext.service";
@@ -76,7 +76,7 @@ async function expenseSignals(
   // Separate reads: a failed analysis must not also lose the findings count.
   const [findings, analysis] = await Promise.all([
     safely("findings", async (): Promise<Starter[]> =>
-      (await prisma.anomalyFinding.count({ where: { businessProfileId, status: "OPEN" } })) > 0
+      (await prisma.anomalyFinding.count({ where: { businessProfileId, status: "OPEN", ...OWNER_FINDING_FILTER } })) > 0
         ? [{ id: "open-findings", text: STARTER_TEXT["open-findings"] }]
         : []),
     safely("expense-behavior", async (): Promise<Starter[]> => {
@@ -143,7 +143,7 @@ async function reviewSignals(businessProfileId: number): Promise<Starter[]> {
 /** Questions about the one flag the owner opened the chat from; its focus block is already first in context. */
 async function findingSignals(businessProfileId: number, findingId: number): Promise<Starter[]> {
   const finding = await prisma.anomalyFinding.findFirst({
-    where: { id: findingId, businessProfileId, status: { not: "SHADOW" } },
+    where: { id: findingId, businessProfileId, ...OWNER_FINDING_FILTER },
     select: { type: true, metadata: true },
   });
   if (!finding) return [];

@@ -21,6 +21,14 @@ export interface DashboardExpenseOverview {
 
 export interface DetailExpenseOverview {
   view: "detail";
+  expenseCheck?: {
+    id: number;
+    version: string;
+    date: string;
+    description: string;
+    amount: number;
+    detail: string;
+  };
   behavior: ExpenseOverviewPanel<ExpenseBehavior>;
   opportunities: ExpenseOverviewPanel<ReductionOpportunityResponse>;
 }

@@ -3,6 +3,10 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "../lib/api";
 
 type Question = { label: string; ask: () => void };
+type AnalysisReply = {
+  insight: string | null;
+  detail?: { finding: string; scenario?: string; check: string };
+};
 type Props = {
   businessProfileId: number;
   evidence: object | null;
@@ -65,7 +69,8 @@ export function DashboardAnalysis(props: Props) {
 
 function Analysis(props: Props & { body: string | null }) {
   const { businessProfileId, section, summary, body } = props;
-  const [check, setCheck] = useState<string | null>();
+  const [answer, setAnswer] = useState<AnalysisReply | null>(null);
+  const detail = answer?.detail;
   const inline = section === "spending";
   useEffect(() => {
     if (!body) return;
@@ -76,10 +81,10 @@ function Analysis(props: Props & { body: string | null }) {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const { data } = await api.post<{ insight: string | null }>("/ai/dashboard-analysis", JSON.parse(body), { signal: controller.signal });
-        if (!controller.signal.aborted) setCheck(data.insight || null);
+        const { data } = await api.post<AnalysisReply>("/ai/dashboard-analysis", JSON.parse(body), { signal: controller.signal });
+        if (!controller.signal.aborted) setAnswer(data.insight ? data : null);
       } catch {
-        if (!controller.signal.aborted) setCheck(null);
+        if (!controller.signal.aborted) setAnswer(null);
       }
     }, inline ? 2500 : 1800);
     return () => { window.clearTimeout(timer); controller.abort(); };
@@ -89,11 +94,19 @@ function Analysis(props: Props & { body: string | null }) {
     <section aria-label="Fin’s analysis" className={inline ? "min-w-0" : "card min-w-0 rounded-2xl p-4 sm:px-5"}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <img width="28" height="28" src="/favicon-newmascot-v2-48.png" alt="" />
-        <h3 className="text-sm font-bold text-tone-brand">{check ? "Fin’s AI analysis" : "Fin’s summary"}</h3>
+        <h3 className="text-sm font-bold text-tone-brand">{answer ? "Fin’s AI analysis" : "Fin’s summary"}</h3>
       </div>
       <div className="mt-1.5 text-sm leading-relaxed text-ink-800 [overflow-wrap:anywhere]">
         <span className="font-semibold">{summary}</span>
-        <span aria-live="polite">{check && " " + check}</span>
+        <span aria-live="polite" aria-atomic="true">
+          {detail ? (
+            <>
+              <span className="figure mt-1 block">{detail.finding}</span>
+              {detail.scenario && <span className="figure block text-ink-700">{detail.scenario}</span>}
+              <span className="mt-1 block font-semibold text-tone-brand">{detail.check}</span>
+            </>
+          ) : answer && " " + answer.insight}
+        </span>
       </div>
       {props.section === "spending" ? props.children : <QuestionRow questions={props.questions} />}
     </section>

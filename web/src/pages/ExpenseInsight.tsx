@@ -30,6 +30,7 @@ import { PageHead, Panel, Callout } from "../components/ui";
 import { PeriodFilter } from "../components/PeriodFilter";
 import { SeeAllFooter } from "../components/SeeAllFooter";
 import { CandidateRow } from "./expenseInsight/reviewItems";
+import { ExpenseCheck } from "./expenseInsight/ExpenseCheck";
 import {
   CANDIDATES_PREVIEW_COUNT,
   EXPENSE_RECURRING_PATH,
@@ -131,7 +132,7 @@ function ExpenseInsightPage() {
     if (sharedSelection.kind === "all") setSelection(THIS_WEEK);
   }, [setSelection, sharedSelection.kind]);
 
-  const [data, setData] = useState<ExpenseInsightData | null>(null);
+  const [data, setData] = useState<(ExpenseInsightData & Pick<DetailExpenseOverview, "expenseCheck">) | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -162,7 +163,7 @@ function ExpenseInsightPage() {
   function applyExpenseOverview(overview: DetailExpenseOverview) {
     setRefreshError(null);
     if (overview.behavior.status === "available") {
-      setData(overview.behavior.data);
+      setData({ ...overview.behavior.data, expenseCheck: overview.expenseCheck });
       setError(null);
     } else {
       setData(null);
@@ -572,7 +573,7 @@ function ExpenseInsightPage() {
   const unusualCount = data?.unusualExpenses.length ?? 0;
   const showAllClear =
     flaggedCountState === "ready" && flaggedTotal === 0 && unusualCount === 0 &&
-    findingsState === "ready" && findings.length === 0 && !refreshError;
+    findingsState === "ready" && findings.length === 0 && !refreshError && !data?.expenseCheck;
   const showReview = showAllClear || flaggedCountState === "stale" || flaggedCountState === "unavailable";
 
   // ---- headline figures, all from one denominator ----
@@ -896,6 +897,14 @@ function ExpenseInsightPage() {
             allTime={allTime}
           />
 
+          {data.expenseCheck && !isRefreshing && !refreshError ? (
+            <ExpenseCheck
+              key={expenseScopeKey + data.expenseCheck.version}
+              check={data.expenseCheck}
+              businessProfileId={selected.id}
+              refresh={() => void load(undefined, true)}
+            />
+          ) : null}
           {showReview ? (
             <section
               id="expense-review"

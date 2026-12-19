@@ -11,6 +11,7 @@ vi.mock("../../src/config/supabase", async (importOriginal) => {
 
 import request from "supertest";
 import { app } from "../../src/app";
+import { env } from "../../src/config/env";
 import { prisma } from "../../src/config/prisma";
 import { saveFinding } from "../../src/services/anomalyDetection/finding.service";
 import { disconnectDb, makeOwnerWithProfile, resetDb } from "../setup/testDb";
@@ -31,6 +32,75 @@ beforeEach(async () => {
 afterAll(disconnectDb);
 
 describe("anomaly finding HTTP API", () => {
+  it("offers a private expense check only to enrolled owners without changing the record or alert status", async () => {
+    const businessProfileId = ctx.profile.id;
+    const base = {
+      businessProfileId, categoryId: ctx.categories.Inventory!, source: "MANUAL_ENTRY" as const,
+      reviewStatus: "Reviewed", description: "Milk", amount: 500,
+    };
+    await prisma.expenseRecord.createMany({ data: Array.from({ length: 100 }, (_, i) => ({
+      ...base, date: new Date(Date.now() - (i + 3) * 86400000), vendor: "Daily Dairy",
+    })) });
+    const record = await prisma.expenseRecord.create({
+      data: { ...base, date: new Date(Date.now() - 86400000), vendor: "Fresh Dairy" },
+    });
+    const finding = await saveFinding({
+      businessProfileId, expenseRecordId: record.id, fingerprint: "private", type: "ML_OUTLIER",
+      method: "isolation-forest", status: "SHADOW", title: "Internal", reasons: ["raw score"],
+      detectorVersion: "internal", severity: "LOW", score: 0.99,
+    });
+    const overview = (view = "detail") => request(app).get("/api/v1/insights/expense-overview")
+      .set(...AUTH).query({ businessProfileId, view, periodDays: 30 }).expect(200);
+    const post = (version: string) => request(app).post("/api/v1/insights/expense-check")
+      .set(...AUTH).send({ businessProfileId, id: finding.id, version, answer: "normal" });
+    const previous = { ANOMALY_ISOLATION_FOREST_ENABLED: env.ANOMALY_ISOLATION_FOREST_ENABLED,
+      EXPENSE_PATTERN_PILOT_PROFILE_IDS: env.EXPENSE_PATTERN_PILOT_PROFILE_IDS };
+    try {
+      env.ANOMALY_ISOLATION_FOREST_ENABLED = true;
+      env.EXPENSE_PATTERN_PILOT_PROFILE_IDS = "";
+      const original = (await overview()).body;
+      expect(original.expenseCheck).toBeUndefined();
+      env.EXPENSE_PATTERN_PILOT_PROFILE_IDS = String(businessProfileId);
+      const enabled = (await overview()).body;
+      expect(enabled.behavior).toEqual(original.behavior);
+      expect(enabled.expenseCheck).toEqual({
+        id: finding.id, version: expect.any(String), date: expect.any(String),
+        amount: 500, description: "Milk", detail: expect.stringContaining("Fresh Dairy"),
+      });
+      const { version } = enabled.expenseCheck;
+      expect((await overview("dashboard")).body.expenseCheck).toBeUndefined();
+      await request(app).patch(`/api/v1/insights/findings/${finding.id}/review`).set(...AUTH)
+        .send({ status: "DISMISSED", feedback: "EXPECTED_TRANSACTION" }).expect(404);
+      env.ANOMALY_ISOLATION_FOREST_ENABLED = false;
+      await post(version).expect(404);
+      env.ANOMALY_ISOLATION_FOREST_ENABLED = true;
+      authUserId.value = (await makeOwnerWithProfile()).user.authId;
+      await post(version).expect(404);
+      authUserId.value = ctx.user.authId;
+      await post("0".repeat(64)).expect(409);
+      await prisma.expenseRecord.update({ where: { id: record.id }, data: { largeExpenseFlag: true } });
+      expect((await overview()).body.expenseCheck).toBeUndefined();
+      await post(version).expect(409);
+      await prisma.expenseRecord.update({ where: { id: record.id }, data: { largeExpenseFlag: false } });
+      await prisma.anomalyFinding.updateMany({ where: { fingerprint: "http-test" }, data: { expenseRecordId: record.id } });
+      expect((await overview()).body.expenseCheck).toBeUndefined();
+      await post(version).expect(409);
+      await prisma.anomalyFinding.updateMany({ where: { fingerprint: "http-test" }, data: { expenseRecordId: null } });
+      await post(version).expect(204);
+      await post(version).expect(409);
+      expect((await overview()).body.expenseCheck).toBeUndefined();
+      expect(await prisma.expenseRecord.findUnique({ where: { id: record.id } })).toEqual(record);
+      expect(await prisma.anomalyFinding.findUnique({ where: { id: finding.id } })).toMatchObject({
+        status: "SHADOW", feedback: "EXPECTED_TRANSACTION", reviewedAt: expect.any(Date),
+      });
+      await prisma.anomalyFinding.update({ where: { id: finding.id }, data: { status: "SUPERSEDED" } });
+      const list = await request(app).get("/api/v1/insights/findings").set(...AUTH).query({ businessProfileId });
+      expect(list.body.items).toHaveLength(1);
+    } finally {
+      Object.assign(env, previous);
+    }
+  });
+
   it("lists the flagged expense's amount, date and description with its finding", async () => {
     const expense = await prisma.expenseRecord.create({
       data: {

@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import * as insightsService from "../services/insights.service";
 import * as expenseOverviewService from "../services/expenseOverview.service";
+import { saveExpenseCheck } from "../services/anomalyDetection/expenseCheck.service";
 import * as budgetDataService from "../services/budgetData.service";
 import { getRecoveryTarget, setSalesTarget } from "../services/recoveryTarget.service";
 import { getBudgetHistory } from "../services/budgetHistory.service";
@@ -85,6 +86,18 @@ const spendingImpactQuerySchema = z.object({
   periodDays: z.coerce.number().int().positive().max(366).default(30),
   ...periodQueryFields,
 });
+
+const expenseCheckSchema = z.object({
+  businessProfileId: z.number().int().positive().max(2147483647),
+  id: z.number().int().positive().max(2147483647),
+  version: z.string().regex(/^[a-f0-9]{64}$/),
+  answer: z.enum(["normal", "unusual"]),
+}).strict();
+
+export async function answerExpenseCheck(req: Request, res: Response) {
+  await saveExpenseCheck(req.user!.id, expenseCheckSchema.parse(req.body));
+  res.sendStatus(204);
+}
 
 export async function expenseOverview(req: Request, res: Response) {
   const query = expenseOverviewQuerySchema.parse(req.query);

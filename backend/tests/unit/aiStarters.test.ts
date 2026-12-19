@@ -24,7 +24,10 @@ vi.mock("../../src/config/logger", () => ({ logger: { warn: vi.fn(), error: vi.f
 vi.mock("../../src/services/insights.service", () => ({ getExpenseBehavior: mocks.behavior }));
 vi.mock("../../src/services/budgetData.service", () => ({ getBudget: mocks.budget }));
 vi.mock("../../src/services/ownedBusinessContext.service", () => ({ requireOwnedBusinessContext: mocks.owned }));
-vi.mock("../../src/services/anomalyDetection/config", () => ({ RUNTIME_DETECTION_CONFIG: { featureFlags: { recurring: true } } }));
+vi.mock("../../src/services/anomalyDetection/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/services/anomalyDetection/config")>()),
+  RUNTIME_DETECTION_CONFIG: { featureFlags: { recurring: true } },
+}));
 vi.mock("../../src/lib/dates", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/dates")>()),
   resolveBusinessToday: () => new Date(Date.UTC(2026, 11, 8)),
@@ -160,7 +163,12 @@ describe("buildStarterQuestions", () => {
   it("asks about a flag's duplicate or its usual amount on Records Review", async () => {
     mocks.findingFirst.mockResolvedValueOnce({ type: "POSSIBLE_DUPLICATE", metadata: {} });
     expect((await texts(1, 9, "Records Review", { findingId: 4 }))[0]).toBe("Is this record entered twice?");
-    expect(mocks.findingFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 4, businessProfileId: 9 }) }));
+    expect(mocks.findingFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: 4, businessProfileId: 9,
+        NOT: expect.arrayContaining([{ status: "SHADOW" }, { type: "ML_OUTLIER" }]),
+      }),
+    }));
     mocks.findingFirst.mockResolvedValueOnce({ type: "AMOUNT_OUTLIER", metadata: { categoryMean: 400, historyCount: 6 } });
     expect((await texts(1, 9, "Records Review", { findingId: 4 }))[0]).toBe("Is this amount normal for this category?");
     expect(await texts(1, 9, "Records Review")).toEqual(STATIC_STARTERS["Records Review"]);

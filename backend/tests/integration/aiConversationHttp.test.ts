@@ -42,6 +42,7 @@ vi.mock("../../src/services/ai.service", async (importOriginal) => {
 import request from "supertest";
 import { app } from "../../src/app";
 import { prisma } from "../../src/config/prisma";
+import { addMonths } from "../../src/services/budget.service";
 import { resetRateLimits } from "../../src/middleware/rateLimit.middleware";
 import { businessDayString, disconnectDb, makeOwnerWithProfile, makeProfile, resetDb } from "../setup/testDb";
 
@@ -94,6 +95,58 @@ describe("inline dashboard analysis", () => {
     } };
   }
   const analyze = (body: object) => request(app).post("/api/v1/ai/dashboard-analysis").set(...AUTH).send(body);
+
+  it("compares last month's share at this month's bills without changing the target", async () => {
+    const owner = await makeOwnerWithProfile({}, ["Inventory", "Rent"]);
+    actAs(owner);
+    await prisma.expenseCategory.update({ where: { id: owner.categories.Rent! }, data: { costBehavior: "FIXED" } });
+    const businessProfileId = owner.profile.id;
+    const month = businessDayString(owner.profile.timezone).slice(0, 7);
+    for (const [key, variable, fixed] of [[month, 20000, 25000], [addMonths(month, -1), 24000, 22000]] as const) {
+      const common = { businessProfileId, date: new Date(key + "-01"), source: "MANUAL_ENTRY" as const, reviewStatus: "Reviewed" };
+      await prisma.salesReferenceRecord.create({ data: { ...common, description: "Sales", amount: 40000 } });
+      await prisma.expenseRecord.createMany({ data: [
+        { ...common, description: "Rent", categoryId: owner.categories.Rent!, amount: fixed },
+        { ...common, description: "Stock", categoryId: owner.categories.Inventory!, amount: variable },
+      ] });
+    }
+    const targetPage = () => request(app).get("/api/v1/insights/recovery-target").set(...AUTH).query({ businessProfileId, months: 6 });
+    const result = (await targetPage().expect(200)).body;
+    expect(result).toMatchObject({ status: "below_target", sales: 40000, costs: { fixed: 25000, variable: 20000 }, target: 50000 });
+    const { asOf, status, target, sales, remaining, marginPercent } = result;
+    const input = { section: "recovery", businessProfileId, evidence: { asOf, status, target, sales, remaining, marginPercent } };
+    askSpy.mockResolvedValueOnce({ answer: "margin|Check whether the supplies cover several months.", provider: "gemini" });
+    const { detail } = (await analyze(input).expect(200)).body;
+    expect(detail.finding).toContain("₱40.00 last month");
+    expect(detail.scenario).toContain("₱62,500.00");
+    expect((await targetPage().expect(200)).body).toMatchObject({ target: 50000, remaining: 10000 });
+    expect(askSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains an increase from more entries even when the average entry fell", async () => {
+    const businessProfileId = alice.profile.id;
+    const categoryId = alice.categories.Inventory!;
+    const rows = [["02-04", 500], ["02-12", 500], ["03-04", 400], ["03-08", 400], ["03-12", 400]] as const;
+    await prisma.expenseRecord.createMany({ data: rows.map(([day, amount]) => ({
+      businessProfileId, categoryId, amount, date: new Date("2025-" + day), description: "Private note",
+      reviewStatus: "Reviewed", source: "MANUAL_ENTRY" as const,
+    })) });
+    const { body } = await request(app).get("/api/v1/insights/expense-behavior").set(...AUTH)
+      .query({ businessProfileId, period: "month", month: "2025-03" }).expect(200);
+    const input = { section: "expense", businessProfileId, evidence: {
+      selection: { kind: "month", month: "2025-03" }, period: body.period, totals: body.totals, categories: body.categoryTrends,
+    } };
+    const check = "Check whether the extra entry was a separate delivery.";
+    askSpy.mockResolvedValue({ answer: "pattern" + categoryId + "|" + check, provider: "gemini" });
+    const result = (await analyze(input).expect(200)).body;
+    expect(result.detail.finding).toContain("2 to 3");
+    expect(result.detail.finding).toContain("₱500.00 to ₱400.00");
+    expect(result.detail.check).toBe(check);
+    expect(result.detail.scenario).toContain("₱1,500.00");
+    expect((await analyze(input).expect(200)).body.detail).toEqual(result.detail);
+    expect(askSpy).toHaveBeenCalledTimes(1);
+    expect(askSpy.mock.calls[0]![0].context).not.toContain("Private note");
+  });
 
   it("keeps the spending quote for a follow-up comparison in the same chat", async () => {
     const businessProfileId = alice.profile.id;
@@ -173,6 +226,15 @@ describe("inline dashboard analysis", () => {
     askSpy.mockResolvedValue({ answer: "category" + alice.categories.Inventory + "|Check whether you should cut inventory costs by 35%.", provider: "gemini" });
     expect((await analyze(input).expect(200)).body.insight).toBeNull();
     expect(await prisma.usageReservation.count({ where: { status: "REFUNDED" } })).toBe(1);
+  });
+
+  it("refuses an unsupported focus or generic advice even if the category exists", async () => {
+    const input = await expenseInput();
+    askSpy.mockResolvedValueOnce({ answer: "unusual|Check whether the receipt covers a restock.", provider: "gemini" })
+      .mockResolvedValueOnce({ answer: "category" + alice.categories.Inventory + "|Check whether your expenses are correct.", provider: "gemini" });
+    expect((await analyze(input).expect(200)).body.insight).toBeNull();
+    expect((await analyze(input).expect(200)).body.insight).toBeNull();
+    expect(await prisma.usageReservation.count({ where: { status: "REFUNDED" } })).toBe(2);
   });
 });
 

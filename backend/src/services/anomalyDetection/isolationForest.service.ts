@@ -20,10 +20,8 @@ import { runAnalysisMutation, type AnalysisMutationGuard } from "./mutationGuard
  * Runs batch-wise from the PROFILE_REFRESH analysis job (never per
  * transaction — ADR-1): one bounded history load, one feature matrix, one
  * sidecar call, and a handful of SHADOW findings for the most anomalous
- * records under a hard alert budget. SHADOW findings are invisible to the
- * owner, the clients, notifications, and Ask FinSight; they exist so the
- * evaluation endpoint can measure whether this detector finds anything the
- * rule-based detectors miss, before anyone is shown anything.
+ * records under a hard alert budget. The expense check pilot can select a
+ * record from this set for owner feedback. Raw findings stay private.
  *
  * Cold start: profiles with fewer than MINIMUM_HISTORY usable records are
  * skipped entirely — the deterministic detectors remain the only opinion for

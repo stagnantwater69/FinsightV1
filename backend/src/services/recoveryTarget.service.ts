@@ -63,7 +63,11 @@ export async function setSalesTarget(
 }
 
 /** This month's recovery target, its cost breakdown, monthly history and insights, for one owned business. */
-export async function getRecoveryTarget(userId: number, businessProfileId: number, range: 3 | 6 | 12 | { startMonth: string; endMonth: string } = 6) {
+export async function getRecoveryTarget(
+  userId: number, businessProfileId: number,
+  range: 3 | 6 | 12 | { startMonth: string; endMonth: string } = 6,
+  options: { includeAnalysisBasis?: boolean } = {},
+) {
   const context = await requireOwnedBusinessContext(userId, businessProfileId);
   const { profile } = context;
   if (profile.archivedAt) throw new ApiError(404, "Business profile not found");
@@ -210,6 +214,14 @@ export async function getRecoveryTarget(userId: number, businessProfileId: numbe
       asOf: today,
       month,
       basis,
+      ...(options.includeAnalysisBasis ? {
+        analysisBasis: {
+          openDaysAfterToday: calendar ? [...calendar].filter(([day, open]) => open && day > today).length : null,
+          previous: previous && !previous.pending?.count && history.some(row =>
+            row.month === previousKey && (row.status === "below_target" || row.status === "reached"))
+            ? { sales: previous.sales, variableCosts: previous.variableCosts } : null,
+        },
+      } : {}),
       ...summary,
       salesTarget: {
         ...salesTargetFigures(summary, goal ? Number(goal.desiredProfit) : null, calendar, profile.operatingDays, utcDaysInMonth(start)),

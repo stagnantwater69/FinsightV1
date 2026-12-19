@@ -1,6 +1,7 @@
 import { Prisma, type AnomalyFindingSeverity, type AnomalyFindingStatus, type AnomalyFindingType } from "@prisma/client";
 import { ApiError } from "../../middleware/error.middleware";
 import { prisma } from "../../config/prisma";
+import { OWNER_FINDING_FILTER } from "./config";
 import type { DetectionFinding, FindingReview } from "./types";
 import type { AnalysisWriteClient } from "./mutationGuard";
 
@@ -69,10 +70,8 @@ export async function listFindings(
     where: {
       businessProfileId,
       type: filters.type,
-      // SHADOW findings are evaluation data, not owner-facing content. They
-      // are unreachable through this API even by asking for them explicitly —
-      // shadow-mode exposure is a release decision, not a query parameter.
-      status: filters.status && filters.status !== "SHADOW" ? filters.status : { not: "SHADOW" },
+      ...OWNER_FINDING_FILTER,
+      status: filters.status,
       severity: filters.severity,
     },
     // The flagged expense itself, so the review card can show what it is about.
@@ -86,7 +85,9 @@ export async function listFindings(
 
 export async function reviewFinding(userId: number, findingId: number, review: FindingReview) {
   const finding = await prisma.anomalyFinding.findFirst({
-    where: { id: findingId, businessProfile: { userId } },
+    where: {
+      id: findingId, businessProfile: { userId }, ...OWNER_FINDING_FILTER,
+    },
     select: { id: true, businessProfileId: true, expenseRecordId: true },
   });
   if (!finding) throw new ApiError(404, "Finding not found");

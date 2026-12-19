@@ -10,7 +10,7 @@ export async function anomalyEvaluation(userId: number, businessProfileId: numbe
     prisma.expenseRecord.count({ where: { businessProfileId } }),
     prisma.analysisJob.groupBy({ by: ["status"], where: { businessProfileId }, _count: { _all: true } }),
     prisma.anomalyFinding.findMany({
-      where: { businessProfileId, reviewedAt: { not: null } },
+      where: { businessProfileId, reviewedAt: { not: null }, type: { not: "ML_OUTLIER" } },
       select: { detectedAt: true, reviewedAt: true }, take: 10_000,
     }),
   ]);
